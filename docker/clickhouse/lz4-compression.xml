@@ -1,0 +1,8 @@
+<clickhouse>
+    <!-- clickhouse-rs 0.14 only decodes LZ4 frames. ClickHouse 26.9+ defaults this to ZSTD. -->
+    <profiles>
+        <default>
+            <network_compression_method>lz4</network_compression_method>
+        </default>
+    </profiles>
+</clickhouse>

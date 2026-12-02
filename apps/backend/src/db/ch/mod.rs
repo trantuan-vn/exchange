@@ -13,11 +13,7 @@ pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
     let user = env::var("CH_USER").unwrap_or_else(|_| "default".to_string());
     let password = env::var("CH_PASSWORD").unwrap_or_else(|_| "".to_string());
 
-    let mut client = Client::default().with_url(&clickhouse_url).with_user(&user);
-
-    if !password.is_empty() {
-        client = client.with_password(&password);
-    }
+    let client = base_client(&clickhouse_url, &user, &password);
 
     // Create database if it doesn't exist
     log::info!("Creating ClickHouse database...");
@@ -28,14 +24,7 @@ pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
         .context("Failed to create ClickHouse database")?;
 
     // Create client with database
-    let mut client = Client::default()
-        .with_url(&clickhouse_url)
-        .with_user(&user)
-        .with_database("exchange");
-
-    if !password.is_empty() {
-        client = client.with_password(&password);
-    }
+    let client = base_client(&clickhouse_url, &user, &password).with_database("exchange");
 
     // Run schema initialization
     log::info!("Running ClickHouse schema initialization...");
@@ -43,6 +32,22 @@ pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
     log::info!("✅ ClickHouse schema initialization complete");
 
     Ok(client)
+}
+
+/// clickhouse-rs 0.14 only decodes LZ4 frames on `compress=1` responses.
+/// ClickHouse 26.9+ defaults `network_compression_method` to ZSTD, so every
+/// query fails with "decompression error: incorrect magic number".
+fn base_client(url: &str, user: &str, password: &str) -> Client {
+    let mut client = Client::default()
+        .with_url(url)
+        .with_user(user)
+        .with_option("network_compression_method", "lz4");
+
+    if !password.is_empty() {
+        client = client.with_password(password);
+    }
+
+    client
 }
 
 /// Initialize ClickHouse schema (tables and materialized views)

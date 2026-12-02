@@ -216,7 +216,13 @@ impl Executor {
             let db_clone = db.clone();
             let trade_clone = trade.clone();
             tokio::spawn(async move {
-                let _ = db_clone.insert_trade_to_clickhouse(&trade_clone).await;
+                if let Err(err) = db_clone.insert_trade_to_clickhouse(&trade_clone).await {
+                    log::warn!(
+                        "failed to insert trade {} into ClickHouse: {}",
+                        trade_clone.id,
+                        err
+                    );
+                }
             });
         }
 
