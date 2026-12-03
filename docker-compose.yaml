@@ -97,6 +97,8 @@ services:
     build:
       context: .
       dockerfile: apps/frontend/Dockerfile
+      # These come from the repo-root .env (or the shell), not apps/frontend/.env.
+      # Blank Turnkey args are ignored in the image build so Next can read apps/frontend/.env.
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8888}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8888/ws}

@@ -35,16 +35,19 @@ ARG NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID
 ARG NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID
 ARG NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL
 
-# Set environment variables for Next.js build
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
-ENV NEXT_PUBLIC_ORGANIZATION_ID=$NEXT_PUBLIC_ORGANIZATION_ID
-ENV NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID=$NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID
-ENV NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=$NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID
-ENV NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL=$NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL
-
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN bun run build
+
+# Compose interpolates these args from the repo-root .env, which is often empty.
+# The real values are in apps/frontend/.env. An empty process env would override
+# that file, so drop blank args and let Next load it. Non-empty args (CI) still win.
+RUN set -eu; \
+    if [ -z "${NEXT_PUBLIC_API_URL:-}" ]; then unset NEXT_PUBLIC_API_URL; fi; \
+    if [ -z "${NEXT_PUBLIC_WS_URL:-}" ]; then unset NEXT_PUBLIC_WS_URL; fi; \
+    if [ -z "${NEXT_PUBLIC_ORGANIZATION_ID:-}" ]; then unset NEXT_PUBLIC_ORGANIZATION_ID; fi; \
+    if [ -z "${NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID:-}" ]; then unset NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID; fi; \
+    if [ -z "${NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID:-}" ]; then unset NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID; fi; \
+    if [ -z "${NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL:-}" ]; then unset NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL; fi; \
+    bun run build
 
 # Stage 2: Runtime
 FROM oven/bun:1-slim

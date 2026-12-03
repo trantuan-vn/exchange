@@ -24,6 +24,8 @@ docker-compose.yaml
 .env
 .env.*
 !.env.example
+# Next inlines NEXT_PUBLIC_* at build time. Local Turnkey config lives here.
+!apps/frontend/.env
 
 # IDE
 .vscode
