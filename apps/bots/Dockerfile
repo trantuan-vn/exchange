@@ -3,7 +3,10 @@ FROM rust:1.90-bookworm AS builder
 WORKDIR /app
 
 # Install build dependencies
+ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
     pkg-config \
     libssl-dev \
     curl \
@@ -26,7 +29,10 @@ FROM debian:bookworm-slim AS runtime
 WORKDIR /app
 
 # Install runtime dependencies
+ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
     ca-certificates \
     libssl3 \
     && rm -rf /var/lib/apt/lists/*

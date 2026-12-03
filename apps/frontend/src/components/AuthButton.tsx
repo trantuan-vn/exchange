@@ -1,37 +1,99 @@
 "use client";
 
-import { useEffect } from "react";
-import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { useEffect, useRef, useState } from "react";
+import { AuthState, ClientState, useTurnkey, type Wallet as TurnkeyWallet } from "@turnkey/react-wallet-kit";
 import { useExchangeStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Copy, CheckCircle2, LogOut, Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { useState } from "react";
+
+function ethereumAddress(wallets: TurnkeyWallet[]): string | undefined {
+  const accounts = wallets.flatMap((wallet) =>
+    (wallet.accounts ?? [])
+      .filter((item) => item.address && item.addressFormat === "ADDRESS_FORMAT_ETHEREUM")
+      .map((item) => ({ address: item.address as string, source: wallet.source }))
+  );
+
+  // A connected external wallet is the address the user just authenticated with.
+  // Email and passkey sessions fall back to the embedded trading wallet.
+  return (
+    accounts.find((item) => item.source === "connected")?.address ??
+    accounts.find((item) => item.source === "embedded")?.address
+  );
+}
 
 export function AuthButton() {
-  const { handleLogin, wallets, authState, logout } = useTurnkey();
+  const { handleLogin, wallets, authState, clientState, logout, createWallet, createWalletAccounts, refreshWallets } =
+    useTurnkey();
   const userAddress = useExchangeStore((state) => state.userAddress);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const setUser = useExchangeStore((state) => state.setUser);
   const clearUser = useExchangeStore((state) => state.clearUser);
   const [copied, setCopied] = useState(false);
+  const [provisionError, setProvisionError] = useState<string | null>(null);
+  const [provisionAttempt, setProvisionAttempt] = useState(0);
+  const provisioningRef = useRef(false);
 
-  // Sync Turnkey auth state with our store
+  // Embedded signups create a trading wallet with the sub-org. If that account
+  // is missing after auth, create it here. External wallets already have an address.
   useEffect(() => {
-    if (authState === "authenticated" && wallets.length > 0 && !isAuthenticated) {
-      // User is authenticated in Turnkey but not in our store
-      const firstWallet = wallets[0];
-      if (firstWallet && firstWallet.accounts && firstWallet.accounts.length > 0) {
-        const address = firstWallet.accounts[0]?.address;
-        if (!address) return;
+    if (authState === AuthState.Authenticated) {
+      const address = ethereumAddress(wallets);
+      if (address && address !== userAddress) {
         setUser(address);
-        toast.success("Wallet connected successfully");
+        if (!isAuthenticated) toast.success("Wallet connected successfully");
       }
-    } else if (authState === "unauthenticated" && isAuthenticated) {
-      // User logged out from Turnkey, sync our store
+      return;
+    }
+
+    if (authState === AuthState.Unauthenticated && isAuthenticated) {
       clearUser();
     }
-  }, [authState, wallets, isAuthenticated, setUser, clearUser]);
+  }, [authState, wallets, userAddress, isAuthenticated, setUser, clearUser]);
+
+  useEffect(() => {
+    if (authState !== AuthState.Authenticated || clientState !== ClientState.Ready) {
+      provisioningRef.current = false;
+      return;
+    }
+    if (ethereumAddress(wallets) || provisioningRef.current) return;
+
+    provisioningRef.current = true;
+    setProvisionError(null);
+
+    void (async () => {
+      try {
+        const latest = (await refreshWallets()) ?? [];
+        if (ethereumAddress(latest)) return;
+
+        const embedded = latest.find((wallet) => wallet.source === "embedded");
+        if (embedded) {
+          await createWalletAccounts({
+            walletId: embedded.walletId,
+            accounts: ["ADDRESS_FORMAT_ETHEREUM"],
+          });
+          return;
+        }
+
+        await createWallet({
+          walletName: "Trading Wallet",
+          accounts: ["ADDRESS_FORMAT_ETHEREUM"],
+        });
+      } catch (error) {
+        provisioningRef.current = false;
+        const message = error instanceof Error ? error.message : "Could not finish wallet setup";
+        setProvisionError(message);
+      }
+    })();
+  }, [
+    authState,
+    clientState,
+    wallets,
+    provisionAttempt,
+    refreshWallets,
+    createWallet,
+    createWalletAccounts,
+  ]);
 
   const handleLogout = () => {
     // Call Turnkey logout and clear local state
@@ -82,6 +144,25 @@ export function AuthButton() {
           Disconnect
         </Button>
       </div>
+    );
+  }
+
+  if (authState === AuthState.Authenticated) {
+    return (
+      <Button
+        size="sm"
+        variant="default"
+        disabled={!provisionError}
+        className="gap-1.5 backdrop-blur-md bg-primary/80 hover:bg-primary/90 border-b-[3px] border-b-primary"
+        onClick={() => {
+          provisioningRef.current = false;
+          setProvisionError(null);
+          setProvisionAttempt((attempt) => attempt + 1);
+        }}
+      >
+        <Wallet className="h-4 w-4" />
+        {provisionError ? "Retry connection" : "Connecting..."}
+      </Button>
     );
   }
 
