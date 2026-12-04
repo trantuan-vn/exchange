@@ -2,6 +2,8 @@
 
 Tài liệu này là khung sản phẩm và kỹ thuật để đưa repo hiện tại thành một sàn giao dịch tài sản mã hóa tập trung (CEX), vận hành được trong thí điểm tại Việt Nam và tách được thành pháp nhân quốc tế sau này. Đây là spec để lập kế hoạch và chia việc, chưa phải thiết kế chi tiết từng API.
 
+Bộ đọc theo vai trò nằm ở [12 tài liệu cốt lõi](../core/README.md). Khi bộ đó và spec giai đoạn đang làm lệch nhau, spec giai đoạn thắng cho đến khi giai đoạn đóng.
+
 **Không phải tư vấn pháp lý.** Các ràng buộc dưới đây được rút từ văn bản công khai đến ngày 3/12/2026. Trước khi nộp hồ sơ hoặc nhận tiền thật, bộ phận pháp chế phải đối chiếu bản gốc và ý kiến của Ủy ban Chứng khoán Nhà nước, Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an.
 
 Văn bản neo:
@@ -314,11 +316,15 @@ Xong khi: kiểm thử hiện có vẫn xanh, cộng thêm kịch bản giết t
 
 ### Giai đoạn B. Định danh, phí, thuế trên sổ VND
 
+Chi tiết API, migration và vận hành: [02-giai-doan-b.md](02-giai-doan-b.md).
+
 Việc: hồ sơ tài khoản và trạng thái duyệt; thị trường `*/VND`; `investor_scope`; biểu phí có ngày hiệu lực và thông báo 30 ngày; khấu trừ 0,1% trên lệnh bán của cá nhân và tổ chức nước ngoài; sổ giá vốn cho tổ chức Việt Nam; nhật ký thiết bị và IP; dữ liệu nhạy cảm mã hóa.
 
 Xong khi: một cá nhân chưa duyệt không đặt được lệnh; một cặp không phải VND không tạo được trên sổ Việt Nam; tài sản `foreign_only` từ chối khách trong nước; mỗi lệnh bán ra đúng một bút toán thuế và một dòng trên sao kê.
 
 ### Giai đoạn C. Nạp rút và lưu ký
+
+Chi tiết API, migration và vận hành: [03-giai-doan-c.md](03-giai-doan-c.md).
 
 Việc: ví nóng, ấm, lạnh; nạp chain qua `suspense`; rút có phê duyệt và hạn mức; cổng ngân hàng và tài khoản chuyên dùng; đối soát; ngắt rút khi lệch; biểu mẫu người thụ hưởng.
 
@@ -326,17 +332,23 @@ Xong khi: diễn tập nạp, rút, nạp sai nội dung, rút khi đối soát 
 
 ### Giai đoạn D. Giám sát, vận hành, hồ sơ cấp phép
 
+Chi tiết API, migration và vận hành: [04-giai-doan-d.md](04-giai-doan-d.md).
+
 Việc: cổng vận hành hai người duyệt; cảnh báo giám sát tối thiểu; quy trình Điều 8 khoản 6 viết thành tài liệu vận hành và thành trạng thái trong hệ thống; gói báo cáo tháng; trang công bố; phương án cấp độ 4 và gói thẩm định Bộ Công an; tắt toàn bộ công cụ mint số dư.
 
 Xong khi: chạy được một ngày giao dịch giả lập từ mở tài khoản đến rút, rồi xuất được gói báo cáo tháng và nhật ký 10 nhóm dữ liệu phải lưu. Đây là mốc có thể đưa vào hồ sơ kỹ thuật của giấy phép, chưa phải mốc nhận khách thật.
 
 ### Giai đoạn E. Vận hành thí điểm
 
+Chi tiết API, migration và vận hành: [05-giai-doan-e.md](05-giai-doan-e.md).
+
 Chỉ bắt đầu sau giấy phép, tài khoản ngân hàng tách biệt, thẩm định cấp độ 4 và diễn tập phục hồi. Mở lần lượt từng tài sản. Bot tự doanh chạy bằng vốn nhà cái có hạn mức, trên cùng luật khớp với khách.
 
 Xong khi: đối soát ngày không lệch; báo cáo tháng gửi đúng hạn; một cuộc diễn tập sự cố công nghệ tạo được bản công bố trong 24 giờ.
 
 ### Giai đoạn F. Pháp nhân nước ngoài
+
+Chi tiết API, migration và vận hành: [06-giai-doan-f.md](06-giai-doan-f.md).
 
 Việc: tách triển khai, đồng thanh toán theo giấy phép sở tại, chính sách lưu trú theo nước đó, chương trình tạo thanh khoản riêng. Sổ Việt Nam không đổi luật để phục vụ sổ này.
 

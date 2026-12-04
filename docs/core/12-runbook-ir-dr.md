@@ -1,0 +1,127 @@
+# 12. Runbook, ứng phó sự cố và kế hoạch khôi phục
+
+Tài liệu này là việc người trực làm khi hệ thống lệch hoặc dừng. Nó không thay giấy phép và không phải thông báo pháp lý đã duyệt. Mẫu công bố ra ngoài do pháp chế giữ. Người trực có trách nhiệm gọi đúng người và không nhận khách mới trong khi sổ đang lệch.
+
+## 1. Vai trò khi có sự cố
+
+| Vai trò | Việc |
+| --- | --- |
+| Trực kỹ thuật | Xác định mức, ngắt phần cần ngắt, giữ hiện trường log và dump |
+| Trực vận hành | Trạng thái thị trường, thông báo nội bộ, hàng rút |
+| Đối soát | Chạy bất biến sổ cái, ví, ngân hàng. Là người được phép nói “sổ sạch” |
+| Tuân thủ | Quyết định hạn chế tài khoản, không sửa số dư |
+| Pháp chế | Bản công bố và thông báo cơ quan nếu sự cố ảnh hưởng giao dịch của khách |
+| Người giữ mảnh khóa | Chỉ vào khi sự cố đụng khóa. Không vào cuộc chỉ vì API chậm |
+
+Một người không vừa là người duy nhất kết luận sổ sạch, vừa là người tắt ngắt rút.
+
+## 2. Mức sự cố
+
+| Mức | Ví dụ | Việc ngay |
+| --- | --- | --- |
+| S1 | Lệch sổ cái với lệnh mở, nghi mất khóa, rút khi đối soát đã lệch | Ngắt cả sổ hoặc ngắt rút toàn bộ. Gọi người thứ hai |
+| S2 | Một tài sản lệch ví hoặc reorg sâu, một thị trường giá vỡ biên | Ngắt đúng tài sản hoặc đúng thị trường |
+| S3 | Nến chậm, một node lệch nhưng chưa ghi có, metric mất | Giữ giao dịch nếu đối soát còn sạch. Mở hồ sơ |
+| S4 | Lỗi giao diện không đụng đặt lệnh và không đụng số dư | Sửa theo quy trình thay đổi thường |
+
+S1 và S2 ảnh hưởng giao dịch của khách thì đồng hồ 24 giờ để công bố bắt đầu từ lúc người trực xác nhận khách đang bị ảnh hưởng, không bắt đầu từ lúc sửa xong.
+
+## 3. Ngắt
+
+Dùng đúng mức ở [quản trị rủi ro](09-quan-tri-rui-ro.md).
+
+Thứ tự khi chưa rõ tiền có lệch không:
+
+1. Ngắt rút.
+2. Ngắt đặt lệnh mới.
+3. Giữ lệnh mở.
+4. Chạy đối soát.
+5. Chỉ hủy hàng loạt khi hai người quyết định và sổ đang ngắt.
+
+Không sửa tay bảng số dư. Không xóa lệnh. Không chạy faucet để “bù” khách.
+
+## 4. Các tình huống
+
+### 4.1 Tiến trình engine chết
+
+1. Giữ database. Không tạo database mới đè lên.
+2. Khởi động lại cùng database. Engine nạp lệnh mở rồi phát lại `received` chưa có kết cục.
+3. Nếu bất biến lệch, tiến trình phải tự thoát. Người trực không tắt kiểm tra đó để mở cửa.
+4. Nếu engine không chịu mở cửa, giữ `halt`, lấy dump, gọi người viết sổ cái.
+5. Khách gửi lại cùng `command_id` sau khi cửa đã mở. Không bảo khách đổi mã để “chạy lại cho chắc”.
+
+### 4.2 PostgreSQL hỏng
+
+1. Ngắt cả sổ nếu bản chính không còn đọc được.
+2. Chọn bản sao mới nhất đã qua diễn tập loại đó. Không phục hồi từ một bản chưa từng restore thử nếu còn một bản đã từng thử.
+3. Phục hồi vào một instance trống, chạy `ledger_invariants.sql`. Có hàng lệch thì không đưa instance đó vào nhận lệnh.
+4. ClickHouse dựng lại từ giao dịch đã commit. Không lấy nến để sửa sổ cái.
+5. Ghi thời điểm lệnh cuối cùng đã commit. Lệnh chưa commit không tồn tại; khách gửi lại.
+
+Mục tiêu nội bộ khi đã vận hành, để diễn tập chứ chưa phải cam kết hợp đồng: mất dữ liệu không quá 5 phút giao dịch đã cam kết sẽ được nhìn thấy trên bản sao, và mở lại được cửa đọc trong 4 giờ. Chưa đạt trong diễn tập thì chưa sang giai đoạn E.
+
+### 4.3 Đối soát ví lệch
+
+1. Ngắt rút tài sản đó. Ngắt luôn ghi có nếu hai nguồn khối không thống nhất.
+2. Không chuyển ví nóng sang ví lạnh để làm số đẹp.
+3. Liệt kê khoản `suspense`, khoản đã phát chưa đủ xác nhận, và phí mạng chưa hạch toán.
+4. Khoản khách đã được ghi có mà chain không còn giao dịch: làm bút toán đảo theo spec ví, hai người duyệt.
+5. Chỉ mở rút khi lần đối soát sau sạch và đã ghi kết quả.
+
+### 4.4 Nghi lộ khóa nóng
+
+1. Ngắt ký nóng và ngắt rút tài sản liên quan.
+2. Coi mọi yêu cầu đã ký nhưng chưa đủ xác nhận là đáng ngờ. Không phát thêm.
+3. Buổi ký lạnh chuyển số còn lại sang cụm khóa mới.
+4. Hồ sơ sự cố, không viết khóa ra ticket.
+5. Mở rút chỉ sau khi địa chỉ nóng cũ hết quyền và đối soát sạch.
+
+Nghi lộ một mảnh khóa lạnh dùng cùng các bước này, cộng thêm việc đủ ngưỡng người giữ mảnh còn lại. Không đủ ngưỡng thì rút để đóng cho đến khi có cụm khóa mới theo quy chế đã chốt.
+
+### 4.5 Reorg
+
+Làm theo spec ví. Người trực không được chọn số xác nhận thấp hơn để “ghi có cho nhanh” trong lúc sự cố.
+
+### 4.6 Ngân hàng lệch
+
+Ngắt rút VND. Tiền chưa khớp tên, số tài khoản và mã tham chiếu ở lại tra soát. Không ghi có bằng tay vì khách gửi ảnh chụp ứng dụng ngân hàng. Chỉ ghi có từ sao kê của tài khoản tách biệt.
+
+### 4.7 Nghi thao túng hoặc lừa đảo
+
+Tuân thủ có thể chuyển tài khoản sang `restricted` và chặn rút. Không hủy lịch sử khớp. Không thông báo cho khách nội dung báo cáo giao dịch đáng ngờ.
+
+## 5. Nhật ký sự cố
+
+Mỗi sự cố S1 và S2 có một mã, giờ bắt đầu, người trực, mức ngắt đã bật, kết quả đối soát, quyết định, giờ mở lại, và đường dẫn bản công bố nếu có. Nhật ký này chỉ chèn.
+
+Sau sự cố, trong 5 ngày làm việc: viết việc gì đã chặn được, việc gì người trực phải làm bằng tay, và sửa runbook này nếu bước đó chưa có trong tài liệu.
+
+## 6. Diễn tập
+
+| Việc | Tần suất trước khi nhận tiền thật | Tần suất khi đã vận hành |
+| --- | --- | --- |
+| `pg_dump` và phục hồi vào database trống, truy vấn bất biến rỗng | Mỗi lần đóng giai đoạn A và trước mỗi lần nâng bản vận hành | Ít nhất mỗi tháng |
+| Giết tiến trình sau `received` và sau commit trên môi trường diễn tập | Cổng giai đoạn A | Mỗi lần đổi đường ghi sổ cái |
+| Mất ví nóng, chuyển sang cụm khóa mới | Trước giai đoạn E | Ít nhất mỗi sáu tháng |
+| Một tài sản reorg trên mạng thử | Trước khi tài sản đó `trading` | Mỗi lần đổi số xác nhận |
+| Viết một bản công bố sự cố giả trong 24 giờ | Trước giai đoạn E | Mỗi năm |
+
+`scripts/postgres/backup.sh` và `scripts/postgres/restore_drill.sh` là đường diễn tập database của giai đoạn A, gọi bằng `just drill-restore`. Script không ghi bí mật vào git. Lưu giữ mười năm và lưu trú tại Việt Nam áp dụng cho bản sao của sổ vận hành, không áp cho database máy cá nhân.
+
+Diễn tập không dùng khóa thật và không dùng dữ liệu KYC thật. Dùng bản sao đã được phép hoặc dữ liệu giả.
+
+## 7. Công bố
+
+Sự cố công nghệ ảnh hưởng giao dịch của khách cần một bản công bố trong 24 giờ. Bản đó nói việc khách đang gặp, tài sản hoặc thị trường bị ảnh hưởng, và việc khách không cần làm nếu không cần làm. Không đưa ước lượng số dư người khác, không đưa nguyên nhân chưa được đối soát xác nhận, không đưa thông tin khóa.
+
+Pháp chế gửi các đầu mối quản lý theo đúng nghĩa vụ đã chốt tại thời điểm sự cố. Người trực cung cấp mốc thời gian và phạm vi, không tự gửi cơ quan bằng một kênh chat.
+
+## 8. Trước khi mở lại cửa
+
+Tất cả các câu sau phải là có:
+
+1. Đối soát của phần bị ngắt đã sạch và đã ghi.
+2. Engine đang mở cửa là engine đã qua kiểm tra bất biến lúc khởi động.
+3. Hai người đã ký quyết định mở, trừ mức S3 và S4 không đụng số dư.
+4. Nếu khách đã bị ảnh hưởng, bản công bố đã phát hoặc đã được pháp chế xác nhận là chưa đến ngưỡng phải công bố.
+5. Không còn route faucet trên bản đang chạy.

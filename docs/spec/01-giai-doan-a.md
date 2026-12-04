@@ -21,6 +21,8 @@ Thêm bốn cổng ra, vì khung đã ghi chúng vào việc của giai đoạn 
 
 ## 2. Ngoài giai đoạn này
 
+Chi tiết các việc chuyển sang giai đoạn B nằm ở [02-giai-doan-b.md](02-giai-doan-b.md).
+
 | Việc | Giai đoạn nhận |
 | --- | --- |
 | Hồ sơ định danh, trạng thái duyệt, `investor_scope`, cặp `*/VND` | B |
