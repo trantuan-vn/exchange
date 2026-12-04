@@ -9,6 +9,8 @@ use testcontainers_modules::{clickhouse::ClickHouse, postgres::Postgres};
 /// Container handles for test databases
 pub struct TestContainers {
     pub(crate) db: Db,
+    pub(crate) postgres_url: String,
+    pub(crate) clickhouse_url: String,
     pub(crate) _postgres_container: testcontainers::ContainerAsync<Postgres>,
     pub(crate) _clickhouse_container: testcontainers::ContainerAsync<ClickHouse>,
 }
@@ -55,12 +57,14 @@ impl TestContainers {
         );
 
         // Connect with explicit URLs to avoid conflicts in parallel tests
-        let db = Db::connect_with_urls(Some(postgres_url), Some(clickhouse_url))
+        let db = Db::connect_with_urls(Some(postgres_url.clone()), Some(clickhouse_url.clone()))
             .await
-            .map_err(|e| anyhow::anyhow!("Failed to connect to databases: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to connect to databases: {:#}", e))?;
 
         Ok(TestContainers {
             db,
+            postgres_url,
+            clickhouse_url,
             _postgres_container: postgres_container,
             _clickhouse_container: clickhouse_container,
         })
@@ -83,6 +87,8 @@ impl TestContainers {
 #[allow(dead_code)]
 pub struct TestDb {
     pub db: Db,
+    pub postgres_url: String,
+    pub clickhouse_url: String,
     _containers: TestContainers,
 }
 
@@ -92,9 +98,13 @@ impl TestDb {
     pub async fn setup() -> anyhow::Result<Self> {
         let containers = TestContainers::setup().await?;
         let db = containers.db_clone();
+        let postgres_url = containers.postgres_url.clone();
+        let clickhouse_url = containers.clickhouse_url.clone();
 
         Ok(TestDb {
             db,
+            postgres_url,
+            clickhouse_url,
             _containers: containers,
         })
     }

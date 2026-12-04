@@ -48,7 +48,7 @@ async fn handle_socket(socket: WebSocket, state: crate::AppState) {
     let recv_task = {
         let socket_state = socket_state.clone();
         tokio::spawn(
-            async move { client::handle_client_messages(receiver, socket_state, ack_tx).await },
+            async move { client::handle_client_messages(receiver, socket_state, ack_tx, state.db).await },
         )
     };
 

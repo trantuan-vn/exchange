@@ -45,8 +45,6 @@ class TestGeneratedTypes:
         trade = TradeData(
             id="trade123",
             market_id="BTC/USDC",
-            buyer_address="buyer",
-            seller_address="seller",
             buyer_order_id="order1",
             seller_order_id="order2",
             price="110000000000",

@@ -1,17 +1,65 @@
 use crate::db::TestDb;
-use backend::models::domain::{Market, Token, Trade, User};
+use backend::auth;
+use backend::db::accounts::session_expiry;
+use backend::db::Db;
+use backend::models::domain::{Account, Market, Token, Trade};
+use chrono::Utc;
+use uuid::Uuid;
+
+/// A bearer session issued without a wallet signature. Test-tools and direct DB setup both use this shape.
+pub struct TestSession {
+    pub token: String,
+    pub account_id: Uuid,
+    pub signing_address: String,
+}
 
 // ============================================================================
 // Database Helpers - Direct DB Access for Backend Tests
 // ============================================================================
 
-/// Create a test user
-pub async fn create_user(test_db: &TestDb, address: &str) -> anyhow::Result<User> {
-    test_db
+/// Create the internal-venue account for a signing address.
+pub async fn create_user(test_db: &TestDb, address: &str) -> anyhow::Result<Account> {
+    let (account, _) = test_db
         .db
-        .create_user(address.to_string())
+        .get_or_create_account(address)
         .await
-        .map_err(|e| anyhow::anyhow!("Failed to create test user: {}", e))
+        .map_err(|e| anyhow::anyhow!("Failed to create test account: {}", e))?;
+    Ok(account)
+}
+
+/// Credit `client_available` through an opening ledger pair.
+pub async fn credit(db: &Db, signing_address: &str, token_ticker: &str, amount: u128) -> anyhow::Result<Uuid> {
+    let (account, _) = db
+        .get_or_create_account(signing_address)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to open account: {}", e))?;
+    db.credit_opening(account.id, token_ticker, amount)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to credit {token_ticker}: {}", e))?;
+    Ok(account.id)
+}
+
+/// Store a session token the WebSocket `auth` message and HTTP bearer can present.
+pub async fn open_session(db: &Db, signing_address: &str) -> anyhow::Result<TestSession> {
+    let (account, _) = db
+        .get_or_create_account(signing_address)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to open account: {}", e))?;
+    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    db.create_session(
+        account.id,
+        &auth::token_hash(&token),
+        session_expiry(Utc::now()),
+        None,
+        Some("test"),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("Failed to create session: {}", e))?;
+    Ok(TestSession {
+        token,
+        account_id: account.id,
+        signing_address: account.signing_address,
+    })
 }
 
 /// Create a test token
@@ -46,6 +94,7 @@ pub async fn create_market(
             1000000, // min_size
             10,      // maker_fee_bps
             20,      // taker_fee_bps
+            500,     // max_slippage_bps
         )
         .await
         .map_err(|e| anyhow::anyhow!("Failed to create test market: {}", e))
@@ -108,12 +157,17 @@ pub async fn create_candle(
         let trade = Trade {
             id: uuid::Uuid::new_v4(),
             market_id: market_id.to_string(),
-            buyer_address: format!("test_buyer_{}", i),
-            seller_address: format!("test_seller_{}", i),
+            buyer_account_id: backend::db::account_id_for(&format!("test_buyer_{}", i)),
+            seller_account_id: backend::db::account_id_for(&format!("test_seller_{}", i)),
             buyer_order_id: uuid::Uuid::new_v4(),
             seller_order_id: uuid::Uuid::new_v4(),
             price: *price,
             size: trade_size,
+            quote_amount: 0,
+            buyer_fee: 0,
+            seller_fee: 0,
+            maker_fee_bps_applied: 0,
+            taker_fee_bps_applied: 0,
             side: backend::models::domain::Side::Buy,
             timestamp: chrono::DateTime::from_timestamp(*ts as i64, 0)
                 .unwrap_or(chrono::DateTime::UNIX_EPOCH),

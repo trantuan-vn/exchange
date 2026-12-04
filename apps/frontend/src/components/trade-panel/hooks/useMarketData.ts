@@ -20,8 +20,8 @@ export function useMarketData() {
   const quoteBalance = balances.find((b) => b.token_ticker === quoteToken?.ticker);
 
   // Calculate available balances
-  const availableBase = baseBalance ? baseBalance.amountValue - baseBalance.lockedValue : 0;
-  const availableQuote = quoteBalance ? quoteBalance.amountValue - quoteBalance.lockedValue : 0;
+  const availableBase = baseBalance?.amountValue ?? 0;
+  const availableQuote = quoteBalance?.amountValue ?? 0;
 
   // Get price helpers
   const lastTradePrice = recentTrades.length > 0 && recentTrades[0] ? recentTrades[0].priceValue : null;

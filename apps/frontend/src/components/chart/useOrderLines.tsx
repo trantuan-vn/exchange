@@ -89,9 +89,7 @@ export function useOrderLines(widgetRef: React.RefObject<IChartingLibraryWidget 
               try {
                 // Cancel the old order
                 await client.cancelOrder({
-                  userAddress,
                   orderId: order.id,
-                  signature: "0x",
                 });
 
                 // Get market and token info for price formatting
@@ -114,13 +112,11 @@ export function useOrderLines(widgetRef: React.RefObject<IChartingLibraryWidget 
 
                 // Place new order at the new price
                 await client.placeOrder({
-                  userAddress,
                   marketId: order.market_id,
                   side: order.side,
                   orderType: order.order_type,
                   price: priceInAtoms.toString(),
                   size: order.size,
-                  signature: "0x",
                 });
 
                 console.log(`[OrderLines] Order modified: ${order.id} -> new price ${newPrice}`);
@@ -136,9 +132,7 @@ export function useOrderLines(widgetRef: React.RefObject<IChartingLibraryWidget 
 
               try {
                 await client.cancelOrder({
-                  userAddress,
                   orderId: order.id,
-                  signature: "0x",
                 });
                 console.log("[OrderLines] Order cancelled:", order.id);
               } catch (err) {

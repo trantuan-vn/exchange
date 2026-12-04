@@ -208,13 +208,11 @@ impl LmsrMarketMakerBot {
         let result = self
             .exchange_client
             .place_order_decimal(
-                self.config.user_address.clone(),
                 "BP/USDC".to_string(),
                 side,
                 OrderType::Limit,
                 format!("{:.6}", price),
                 format!("{:.6}", size),
-                "lmsr_market_maker".to_string(),
             )
             .await?;
 
@@ -235,11 +233,7 @@ impl LmsrMarketMakerBot {
 
         match self
             .exchange_client
-            .cancel_all_orders(
-                self.config.user_address.clone(),
-                Some("BP/USDC".to_string()),
-                "lmsr_market_maker".to_string(),
-            )
+            .cancel_all_orders(Some("BP/USDC".to_string()))
             .await
         {
             Ok(result) => {

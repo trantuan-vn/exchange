@@ -62,6 +62,7 @@ class WebSocketClient:
         self._last_pong_time = 0.0
         self._pong_timeout = 60.0  # seconds
         self._should_reconnect = True
+        self.session_token: Optional[str] = None
 
         # Message queue for when disconnected
         self._message_queue: list[dict[str, Any]] = []
@@ -89,6 +90,9 @@ class WebSocketClient:
             self._last_pong_time = asyncio.get_event_loop().time()
 
             self.logger.info("WebSocket connected")
+
+            if self.session_token:
+                await self._send({"type": "auth", "token": self.session_token})
 
             # Re-subscribe to all active subscriptions
             await self._resubscribe_all()
@@ -192,15 +196,17 @@ class WebSocketClient:
         for key in self._active_subscriptions.keys():
             channel, identifier = key.split(":", 1)
 
-            message = {
-                "type": "subscribe",
-                "channel": channel,
-                "market_id": identifier if channel in ["trades", "orderbook"] else None,
-                "user_address": identifier if channel in ["user_fills", "user_orders", "user_balances"] else None,
-            }
+            message = {"type": "subscribe", "channel": channel}
+            if channel in ["trades", "orderbook"]:
+                message["market_id"] = identifier
 
             await self._send(message)
             self.logger.debug(f"Re-subscribed to {key}")
+
+    def authenticate(self, token: str) -> None:
+        """Authenticate the socket, and send auth again after reconnect."""
+        self.session_token = token
+        asyncio.create_task(self._send({"type": "auth", "token": token}))
 
     async def _send(self, message: dict[str, Any]) -> None:
         """Send message to server."""
@@ -216,7 +222,7 @@ class WebSocketClient:
 
     def _get_subscription_key(self, channel: str, market_id: Optional[str] = None, user_address: Optional[str] = None) -> str:
         """Get subscription key for tracking."""
-        identifier = market_id or user_address or "global"
+        identifier = market_id or "global"
         return f"{channel}:{identifier}"
 
     async def subscribe(
@@ -236,12 +242,9 @@ class WebSocketClient:
         # Only send subscribe message if this is the first subscription
         if current_count == 0:
             self.logger.debug(f"Subscribing to {key}")
-            message = {
-                "type": "subscribe",
-                "channel": channel.value,
-                "market_id": market_id,
-                "user_address": user_address,
-            }
+            message = {"type": "subscribe", "channel": channel.value}
+            if market_id:
+                message["market_id"] = market_id
             await self._send(message)
         else:
             self.logger.debug(f"Already subscribed to {key} (count: {current_count}), incrementing ref count")
@@ -272,12 +275,9 @@ class WebSocketClient:
         # Only send unsubscribe message when ref count reaches 0
         if new_count == 0:
             self.logger.debug(f"Unsubscribing from {key}")
-            message = {
-                "type": "unsubscribe",
-                "channel": channel.value,
-                "market_id": market_id,
-                "user_address": user_address,
-            }
+            message = {"type": "unsubscribe", "channel": channel.value}
+            if market_id:
+                message["market_id"] = market_id
             await self._send(message)
             del self._active_subscriptions[key]
         else:
@@ -344,8 +344,6 @@ class WebSocketClient:
                 ws_trade: WsTradeData = {
                     "id": trade_data["id"],
                     "market_id": trade_data["market_id"],
-                    "buyer_address": trade_data["buyer_address"],
-                    "seller_address": trade_data["seller_address"],
                     "buyer_order_id": trade_data["buyer_order_id"],
                     "seller_order_id": trade_data["seller_order_id"],
                     "price": trade_data["price"],
@@ -420,56 +418,34 @@ class WebSocketClient:
 
         return unsubscribe
 
-    def on_user_orders(
-        self, user_address: str, handler: Callable[[dict[str, Any]], None]
-    ) -> Callable[[], None]:
-        """
-        Stream order updates for a user.
-
-        Args:
-            user_address: User address
-            handler: Handler function that receives order updates
-
-        Returns:
-            Unsubscribe function
-        """
-        self.logger.debug(f"Setting up user orders subscription for {user_address}")
+    def on_user_orders(self, handler: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
+        """Stream order updates for the signed-in account."""
+        self.logger.debug("Setting up user orders subscription")
 
         def order_handler(msg: dict[str, Any]):
-            if msg.get("type") == "order":
+            if msg.get("type") == "user_order":
                 handler({
                     "order_id": msg.get("order_id"),
                     "status": msg.get("status"),
                     "filled_size": msg.get("filled_size"),
                 })
 
-        remove_handler = self.on("order", order_handler)
-        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_ORDERS, user_address=user_address))
+        remove_handler = self.on("user_order", order_handler)
+        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_ORDERS))
 
         def unsubscribe():
-            self.logger.debug(f"Cleaning up user orders subscription for {user_address}")
+            self.logger.debug("Cleaning up user orders subscription")
             remove_handler()
-            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_ORDERS, user_address=user_address))
+            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_ORDERS))
 
         return unsubscribe
 
-    def on_user_trades(
-        self, user_address: str, handler: Callable[[EnhancedTrade], None]
-    ) -> Callable[[], None]:
-        """
-        Stream trade updates for a user (enhanced with display values).
-
-        Args:
-            user_address: User address
-            handler: Handler function that receives enhanced trades
-
-        Returns:
-            Unsubscribe function
-        """
-        self.logger.debug(f"Setting up user fills subscription for {user_address}")
+    def on_user_trades(self, handler: Callable[[EnhancedTrade], None]) -> Callable[[], None]:
+        """Stream fill updates for the signed-in account."""
+        self.logger.debug("Setting up user fills subscription")
 
         def trade_handler(msg: dict[str, Any]):
-            if msg.get("type") != "trade":
+            if msg.get("type") != "user_fill":
                 return
 
             if not self.cache.is_ready():
@@ -481,8 +457,8 @@ class WebSocketClient:
                 ws_trade: WsTradeData = {
                     "id": trade_data["id"],
                     "market_id": trade_data["market_id"],
-                    "buyer_address": trade_data["buyer_address"],
-                    "seller_address": trade_data["seller_address"],
+                    "buyer_account_id": trade_data.get("buyer_account_id", ""),
+                    "seller_account_id": trade_data.get("seller_account_id", ""),
                     "buyer_order_id": trade_data["buyer_order_id"],
                     "seller_order_id": trade_data["seller_order_id"],
                     "price": trade_data["price"],
@@ -495,30 +471,19 @@ class WebSocketClient:
             except Exception as e:
                 self.logger.error(f"Failed to enhance user trade: {e}")
 
-        remove_handler = self.on("trade", trade_handler)
-        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_FILLS, user_address=user_address))
+        remove_handler = self.on("user_fill", trade_handler)
+        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_FILLS))
 
         def unsubscribe():
-            self.logger.debug(f"Cleaning up user fills subscription for {user_address}")
+            self.logger.debug("Cleaning up user fills subscription")
             remove_handler()
-            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_FILLS, user_address=user_address))
+            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_FILLS))
 
         return unsubscribe
 
-    def on_user_balances(
-        self, user_address: str, handler: Callable[[dict[str, Any]], None]
-    ) -> Callable[[], None]:
-        """
-        Stream balance updates for a user.
-
-        Args:
-            user_address: User address
-            handler: Handler function that receives balance updates
-
-        Returns:
-            Unsubscribe function
-        """
-        self.logger.debug(f"Setting up user balances subscription for {user_address}")
+    def on_user_balances(self, handler: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
+        """Stream balance updates for the signed-in account."""
+        self.logger.debug("Setting up user balances subscription")
 
         def balance_handler(msg: dict[str, Any]):
             if msg.get("type") == "balance":
@@ -529,12 +494,12 @@ class WebSocketClient:
                 })
 
         remove_handler = self.on("balance", balance_handler)
-        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_BALANCES, user_address=user_address))
+        asyncio.create_task(self.subscribe(SubscriptionChannel.USER_BALANCES))
 
         def unsubscribe():
-            self.logger.debug(f"Cleaning up user balances subscription for {user_address}")
+            self.logger.debug("Cleaning up user balances subscription")
             remove_handler()
-            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_BALANCES, user_address=user_address))
+            asyncio.create_task(self.unsubscribe(SubscriptionChannel.USER_BALANCES))
 
         return unsubscribe
 

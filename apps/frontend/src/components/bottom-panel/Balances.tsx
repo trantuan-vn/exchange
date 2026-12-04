@@ -26,18 +26,21 @@ export function Balances() {
         header: () => <div className="text-right">Total Balance</div>,
         cell: ({ row }) => {
           const balance = row.original;
-          return <div className="text-right font-medium text-foreground/90">{balance.amountValue.toFixed(2)}</div>;
+          return (
+            <div className="text-right font-medium text-foreground/90">
+              {(balance.amountValue + balance.lockedValue).toFixed(2)}
+            </div>
+          );
         },
         size: 150,
       },
       {
         id: "available",
-        accessorFn: (row) => row.amountValue - row.lockedValue,
+        accessorFn: (row) => row.amountValue,
         header: () => <div className="text-right">Available Balance</div>,
         cell: ({ row }) => {
           const balance = row.original;
-          const available = balance.amountValue - balance.lockedValue;
-          return <div className="text-right text-muted-foreground/80">{available.toFixed(2)}</div>;
+          return <div className="text-right text-muted-foreground/80">{balance.amountValue.toFixed(2)}</div>;
         },
         size: 150,
         enableSorting: true,
@@ -46,13 +49,13 @@ export function Balances() {
         id: "usdValue",
         accessorFn: (row) => {
           const price = latestPrices[row.token_ticker] ?? 0;
-          return row.amountValue * price;
+          return (row.amountValue + row.lockedValue) * price;
         },
         header: () => <div className="text-right">USD Value</div>,
         cell: ({ row }) => {
           const balance = row.original;
           const price = latestPrices[balance.token_ticker] ?? 0;
-          const usdValue = balance.amountValue * price;
+          const usdValue = (balance.amountValue + balance.lockedValue) * price;
           return (
             <div className="text-right font-medium text-foreground/90">
               ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -78,7 +81,7 @@ export function Balances() {
     return (
       <div className="h-full flex pt-20 justify-center">
         <p className="text-muted-foreground text-sm">
-          No balances found. Use the faucet button in the top bar to get tokens!
+          No balances yet.
         </p>
       </div>
     );

@@ -14,6 +14,7 @@ import { useExchangeClient } from "./useExchangeClient";
 export function useUserTrades() {
   const client = useExchangeClient();
   const userAddress = useExchangeStore((state) => state.userAddress);
+  const accountId = useExchangeStore((state) => state.accountId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const setUserTrades = useExchangeStore((state) => state.setUserTrades);
@@ -33,7 +34,7 @@ export function useUserTrades() {
     // Fetch initial trades via REST (returns enhanced trades from SDK)
     const fetchInitialTrades = async () => {
       try {
-        const result = await client.getTrades(userAddress, selectedMarketId || undefined);
+        const result = await client.getTrades(selectedMarketId || undefined);
         // Limit to 50 most recent trades
         setUserTrades(result.slice(0, 50));
       } catch (err) {
@@ -50,12 +51,12 @@ export function useUserTrades() {
     }, 2000);
 
     // Subscribe to WebSocket trade updates
-    const unsubscribe = client.onUserFills(userAddress, (trade) => {
+    const unsubscribe = client.onUserFills((trade) => {
       addUserTrade(trade);
 
       // Show toast notification for new fills
       if (!isInitialLoadRef.current) {
-        const side = trade.buyer_address === userAddress ? "buy" : "sell";
+        const side = trade.buyer_account_id === accountId ? "buy" : "sell";
         toast.success(
           `Fill: ${side.toUpperCase()} ${trade.sizeDisplay} ${trade.market_id.split("/")[0]} @ ${trade.priceDisplay}`,
           {
@@ -70,7 +71,7 @@ export function useUserTrades() {
       clearTimeout(timer);
       unsubscribe();
     };
-  }, [userAddress, isAuthenticated, selectedMarketId, client, setUserTrades, addUserTrade]);
+  }, [userAddress, accountId, isAuthenticated, selectedMarketId, client, setUserTrades, addUserTrade]);
 
   // Filter trades by selected market if market is selected
   return selectedMarketId ? userTrades.filter((t) => t.market_id === selectedMarketId) : userTrades;

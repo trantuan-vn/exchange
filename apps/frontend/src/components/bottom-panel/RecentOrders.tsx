@@ -21,7 +21,7 @@ export function RecentOrders() {
     async (orderId: string) => {
       if (!userAddress) return;
       try {
-        await cancelOrder(userAddress, orderId);
+        await cancelOrder(orderId);
       } catch {
         // Error is already logged in the hook
       }
@@ -32,7 +32,7 @@ export function RecentOrders() {
   const handleCancelAll = useCallback(async () => {
     if (!userAddress) return;
     try {
-      await cancelAllOrders(userAddress, selectedMarketId || undefined);
+      await cancelAllOrders(selectedMarketId || undefined);
     } catch {
       // Error is already logged in the hook
     }

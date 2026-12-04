@@ -15,8 +15,8 @@ impl Db {
         let trade_row = ClickHouseTradeRow {
             id: trade.id.to_string(),
             market_id: trade.market_id.clone(),
-            buyer_address: trade.buyer_address.clone(),
-            seller_address: trade.seller_address.clone(),
+            buyer_address: trade.buyer_account_id.to_string(),
+            seller_address: trade.seller_account_id.to_string(),
             buyer_order_id: trade.buyer_order_id.to_string(),
             seller_order_id: trade.seller_order_id.to_string(),
             price: trade.price,
@@ -179,7 +179,7 @@ impl Db {
 
         let trades = self
             .clickhouse
-            .query("SELECT id, market_id, buyer_address, seller_address, buyer_order_id, seller_order_id, price, size, timestamp FROM trades WHERE market_id = ? ORDER BY timestamp DESC LIMIT ?")
+            .query("SELECT id, market_id, buyer_address, seller_address, buyer_order_id, seller_order_id, price, size, side, timestamp FROM trades WHERE market_id = ? ORDER BY timestamp DESC LIMIT ?")
             .bind(market_id)
             .bind(limit)
             .fetch_all::<ClickHouseTradeRow>()
@@ -191,12 +191,17 @@ impl Db {
                 Some(Trade {
                     id: uuid::Uuid::parse_str(&row.id).ok()?,
                     market_id: row.market_id,
-                    buyer_address: row.buyer_address,
-                    seller_address: row.seller_address,
+                    buyer_account_id: uuid::Uuid::parse_str(&row.buyer_address).ok()?,
+                    seller_account_id: uuid::Uuid::parse_str(&row.seller_address).ok()?,
                     buyer_order_id: uuid::Uuid::parse_str(&row.buyer_order_id).ok()?,
                     seller_order_id: uuid::Uuid::parse_str(&row.seller_order_id).ok()?,
                     price: row.price,
                     size: row.size,
+                    quote_amount: 0,
+                    buyer_fee: 0,
+                    seller_fee: 0,
+                    maker_fee_bps_applied: 0,
+                    taker_fee_bps_applied: 0,
                     side: if row.side == "buy" {
                         crate::models::domain::Side::Buy
                     } else {

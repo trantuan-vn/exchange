@@ -2,13 +2,18 @@
 pub mod ch;
 pub mod pg;
 
+pub mod accounts;
 pub mod balances;
 pub mod candles;
+pub mod events;
+pub mod ledger;
 pub mod markets;
 pub mod orders;
+pub mod sessions;
 pub mod tokens;
 pub mod trades;
-pub mod users;
+
+pub use accounts::account_id_for;
 
 // Re-export common types
 pub use clickhouse::Client;
@@ -37,7 +42,7 @@ impl Db {
     ) -> anyhow::Result<Self> {
         let postgres = pg::create_pool(pg_url)
             .await
-            .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {}", e))?;
+            .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
 
         let clickhouse = ch::create_client(ch_url)
             .await

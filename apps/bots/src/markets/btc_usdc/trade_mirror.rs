@@ -98,13 +98,11 @@ impl TradeMirrorBot {
         match self
             .exchange_client
             .place_order_decimal(
-                self.config.user_address.clone(),
                 self.config.market_id.clone(),
                 side,
                 OrderType::Market,
                 price_str.to_string(),
                 size_str.to_string(),
-                "trade_mirror".to_string(),
             )
             .await
         {

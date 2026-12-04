@@ -27,8 +27,8 @@
 //!     let market = client.get_market("BTC/USDC").await.unwrap();
 //!     println!("Market: {}/{}", market.base_ticker, market.quote_ticker);
 //!
-//!     // Get user trades
-//!     let trades = client.get_trades("alice", Some("BTC/USDC".to_string())).await.unwrap();
+//!     // Get the signed-in account's trades
+//!     let trades = client.get_trades(Some("BTC/USDC".to_string())).await.unwrap();
 //!     for trade in trades {
 //!         println!("Trade: {} @ {}", trade.size, trade.price);
 //!     }

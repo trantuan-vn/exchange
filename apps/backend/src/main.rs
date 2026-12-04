@@ -53,6 +53,13 @@ async fn main() -> anyhow::Result<()> {
         engine.run().await;
     });
 
+    let metrics_addr = std::env::var("METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9090".to_string());
+    tokio::spawn(async move {
+        if let Err(error) = backend::metrics::serve(&metrics_addr).await {
+            log::error!("metrics server stopped: {error}");
+        }
+    });
+
     // ===============================
     // Create axum app
     // ===============================

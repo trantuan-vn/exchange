@@ -4,10 +4,27 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 default-run = "backend"
+autobins = false
 
 [[bin]]
 name = "backend"
 path = "src/main.rs"
+
+[[bin]]
+name = "init_exchange"
+path = "src/bin/init_exchange.rs"
+
+[[bin]]
+name = "generate_openapi"
+path = "src/bin/generate_openapi.rs"
+
+[[bin]]
+name = "generate_websocket_schema"
+path = "src/bin/generate_websocket_schema.rs"
+
+[features]
+default = []
+test-tools = []
 
 [dependencies]
 anyhow.workspace = true
@@ -30,6 +47,17 @@ tower-http.workspace = true
 utoipa.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
+hex.workspace = true
+k256.workspace = true
+prometheus.workspace = true
+rand.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+
+[[bin]]
+name = "fault_child"
+path = "src/bin/fault_child.rs"
+required-features = ["test-tools"]
 
 [dev-dependencies]
 criterion.workspace = true

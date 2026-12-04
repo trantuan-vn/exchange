@@ -31,7 +31,7 @@ export function useUserOrders() {
   const refetchOrders = useCallback(async () => {
     if (!userAddress || !isAuthenticated) return;
     try {
-      const result = await client.getOrders(userAddress, selectedMarketId || undefined);
+      const result = await client.getOrders(selectedMarketId || undefined);
       setOrders(result);
     } catch (err) {
       console.error("Failed to refetch orders:", err);
@@ -48,7 +48,7 @@ export function useUserOrders() {
     // Fetch initial orders via REST (returns enhanced orders from SDK)
     const fetchInitialOrders = async () => {
       try {
-        const result = await client.getOrders(userAddress, selectedMarketId || undefined);
+        const result = await client.getOrders(selectedMarketId || undefined);
         setOrders(result);
       } catch (err) {
         console.error("Failed to fetch initial orders:", err);
@@ -64,7 +64,7 @@ export function useUserOrders() {
     }, 2000);
 
     // Subscribe to WebSocket order updates
-    const unsubscribe = client.onUserOrders(userAddress, async (orderUpdate) => {
+    const unsubscribe = client.onUserOrders(async (orderUpdate) => {
       // Get latest orders from store at callback time (not from stale closure)
       const currentOrders = useExchangeStore.getState().userOrders;
       const orderExists = currentOrders[orderUpdate.order_id];

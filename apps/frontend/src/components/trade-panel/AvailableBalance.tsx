@@ -21,6 +21,18 @@ export function AvailableBalance({
 }: AvailableBalanceProps) {
   const balance = side === "buy" ? availableQuote : availableBase;
   const ticker = side === "buy" ? quoteToken.ticker : baseToken.ticker;
+  const faucetEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
+
+  if (!faucetEnabled) {
+    return (
+      <div className="text-[10px] text-muted-foreground/60 w-full -mt-1 flex justify-between items-center py-1">
+        <span className="opacity-70">Available:</span>
+        <span className="font-medium">
+          {isAuthenticated ? formatNumber(balance, 4) : "0.00"} {ticker}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <button

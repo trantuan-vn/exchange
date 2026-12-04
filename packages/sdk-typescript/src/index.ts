@@ -260,22 +260,30 @@ export class ExchangeClient {
   /**
    * Get user balances
    */
-  getBalances(userAddress: string) {
-    return this.rest.getBalances(userAddress);
+  setSessionToken(token: string | null) {
+    this.rest.setSessionToken(token);
+    if (token) this.ws.authenticate(token);
   }
 
   /**
-   * Get user orders
+   * Get the signed-in account's balances
    */
-  getOrders(userAddress: string, marketId?: string) {
-    return this.rest.getOrders({ userAddress, marketId });
+  getBalances() {
+    return this.rest.getBalances();
   }
 
   /**
-   * Get user trades
+   * Get the signed-in account's orders
    */
-  getTrades(userAddress: string, marketId?: string) {
-    return this.rest.getTrades({ userAddress, marketId });
+  getOrders(marketId?: string) {
+    return this.rest.getOrders({ marketId });
+  }
+
+  /**
+   * Get the signed-in account's trades
+   */
+  getTrades(marketId?: string) {
+    return this.rest.getTrades({ marketId });
   }
 
   /**
@@ -289,28 +297,26 @@ export class ExchangeClient {
    * Place an order
    */
   placeOrder(params: {
-    userAddress: string;
     marketId: string;
     side: "buy" | "sell";
     orderType: "limit" | "market";
     price: string;
     size: string;
-    signature: string;
   }) {
     return this.rest.placeOrder(params);
   }
 
   /**
-   * Cancel an order
+   * Cancel an order owned by the signed-in account
    */
-  cancelOrder(params: { userAddress: string; orderId: string; signature: string }) {
+  cancelOrder(params: { orderId: string }) {
     return this.rest.cancelOrder(params);
   }
 
   /**
-   * Cancel all orders for a user, optionally filtered by market
+   * Cancel all orders for the signed-in account, optionally filtered by market
    */
-  cancelAllOrders(params: { userAddress: string; marketId?: string; signature: string }) {
+  cancelAllOrders(params: { marketId?: string } = {}) {
     return this.rest.cancelAllOrders(params);
   }
 
@@ -338,28 +344,22 @@ export class ExchangeClient {
   /**
    * Stream order updates for a user
    */
-  onUserOrders(
-    userAddress: string,
-    handler: (order: { order_id: string; status: string; filled_size: string }) => void
-  ) {
-    return this.ws.onUserOrders(userAddress, handler);
+  onUserOrders(handler: (order: { order_id: string; status: string; filled_size: string }) => void) {
+    return this.ws.onUserOrders(handler);
   }
 
   /**
-   * Stream trade updates for a user
+   * Stream trade updates for the signed-in account
    */
-  onUserFills(userAddress: string, handler: (trade: EnhancedTrade) => void) {
-    return this.ws.onUserFills(userAddress, handler);
+  onUserFills(handler: (trade: EnhancedTrade) => void) {
+    return this.ws.onUserFills(handler);
   }
 
   /**
-   * Stream balance updates for a user
+   * Stream balance updates for the signed-in account
    */
-  onUserBalances(
-    userAddress: string,
-    handler: (balance: { token_ticker: string; available: string; locked: string }) => void
-  ) {
-    return this.ws.onUserBalances(userAddress, handler);
+  onUserBalances(handler: (balance: { token_ticker: string; available: string; locked: string }) => void) {
+    return this.ws.onUserBalances(handler);
   }
 
   /**

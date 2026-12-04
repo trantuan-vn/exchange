@@ -38,7 +38,6 @@ async fn test_websocket_trade_events() {
         .subscribe(
             SubscriptionChannel::Trades,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to subscribe to trades");
 
@@ -61,29 +60,25 @@ async fn test_websocket_trade_events() {
 
     // Place orders that will match
     fixture
-        .client
-        .place_order(
-            "alice".to_string(),
+        .place(
+            "alice",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place alice's order");
 
     fixture
-        .client
-        .place_order(
-            "bob".to_string(),
+        .place(
+            "bob",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place bob's order");
@@ -100,8 +95,9 @@ async fn test_websocket_trade_events() {
             if msg["type"] == "trade" {
                 // Verify trade details
                 assert_eq!(msg["trade"]["market_id"], fixture.market_id);
-                assert_eq!(msg["trade"]["buyer_address"], "bob");
-                assert_eq!(msg["trade"]["seller_address"], "alice");
+                assert!(msg["trade"].get("buyer_account_id").is_none());
+                assert!(msg["trade"].get("seller_account_id").is_none());
+                assert!(msg["trade"].get("buyer_address").is_none());
                 assert_eq!(msg["trade"]["price"], "50000000000");
                 assert_eq!(msg["trade"]["size"], "1000000");
                 trade_received = true;
@@ -134,7 +130,6 @@ async fn test_websocket_orderbook_events() {
         .subscribe(
             SubscriptionChannel::Orderbook,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to subscribe to orderbook");
 
@@ -143,15 +138,13 @@ async fn test_websocket_orderbook_events() {
 
     // Place an order
     fixture
-        .client
-        .place_order(
-            "trader".to_string(),
+        .place(
+            "trader",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place order");
@@ -201,12 +194,12 @@ async fn test_websocket_user_events() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    fixture
+        .authenticate_ws(&mut alice_ws, "alice")
+        .await
+        .expect("alice websocket auth");
     alice_ws
-        .subscribe(
-            SubscriptionChannel::UserOrders,
-            None,
-            Some("alice".to_string()),
-        )
+        .subscribe(SubscriptionChannel::UserOrders, None)
         .expect("Failed to subscribe to user orders");
 
     // Wait for subscription confirmation
@@ -214,15 +207,13 @@ async fn test_websocket_user_events() {
 
     // Alice places an order
     fixture
-        .client
-        .place_order(
-            "alice".to_string(),
+        .place(
+            "alice",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place alice's order");
@@ -249,15 +240,13 @@ async fn test_websocket_user_events() {
 
     // Bob matches the order
     fixture
-        .client
-        .place_order(
-            "bob".to_string(),
+        .place(
+            "bob",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place bob's order");
@@ -307,12 +296,12 @@ async fn test_websocket_user_fills() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    fixture
+        .authenticate_ws(&mut bob_ws, "bob")
+        .await
+        .expect("bob websocket auth");
     bob_ws
-        .subscribe(
-            SubscriptionChannel::UserFills,
-            None,
-            Some("bob".to_string()),
-        )
+        .subscribe(SubscriptionChannel::UserFills, None)
         .expect("Failed to subscribe to user fills");
 
     // Wait for subscription confirmation
@@ -320,30 +309,26 @@ async fn test_websocket_user_fills() {
 
     // Alice places sell order
     fixture
-        .client
-        .place_order(
-            "alice".to_string(),
+        .place(
+            "alice",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place alice's order");
 
     // Bob places matching buy order
     fixture
-        .client
-        .place_order(
-            "bob".to_string(),
+        .place(
+            "bob",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place bob's order");
@@ -359,8 +344,9 @@ async fn test_websocket_user_fills() {
         {
             if msg["type"] == "user_fill" {
                 // Verify it's Bob's fill
-                assert_eq!(msg["trade"]["buyer_address"], "bob");
-                assert_eq!(msg["trade"]["seller_address"], "alice");
+                assert!(msg["trade"].get("buyer_account_id").is_none());
+                assert!(msg["trade"].get("seller_account_id").is_none());
+                assert!(msg["trade"].get("buyer_address").is_none());
                 assert_eq!(msg["trade"]["price"], "50000000000");
                 assert_eq!(msg["trade"]["size"], "1000000");
                 fill_received = true;
@@ -389,12 +375,12 @@ async fn test_websocket_user_balances() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    let trader_id = fixture
+        .authenticate_ws(&mut trader_ws, "trader")
+        .await
+        .expect("trader websocket auth");
     trader_ws
-        .subscribe(
-            SubscriptionChannel::UserBalances,
-            None,
-            Some("trader".to_string()),
-        )
+        .subscribe(SubscriptionChannel::UserBalances, None)
         .expect("Failed to subscribe to user balances");
 
     // Wait for subscription confirmation
@@ -402,15 +388,13 @@ async fn test_websocket_user_balances() {
 
     // Place an order which should lock balance
     fixture
-        .client
-        .place_order(
-            "trader".to_string(),
+        .place(
+            "trader",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place order");
@@ -425,7 +409,7 @@ async fn test_websocket_user_balances() {
                 .flatten()
         {
             if msg["type"] == "user_balance" {
-                assert_eq!(msg["user_address"], "trader");
+                assert_eq!(msg["account_id"], trader_id.to_string());
                 // Check that balance is locked (non-zero locked amount for USDC)
                 if msg["token_ticker"] == "USDC" && msg["locked"] != "0" {
                     balance_locked_received = true;
@@ -458,11 +442,15 @@ async fn test_websocket_multiple_subscriptions() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    fixture
+        .authenticate_ws(&mut ws_handle, "trader")
+        .await
+        .expect("trader websocket auth");
+
     ws_handle
         .subscribe(
             SubscriptionChannel::Trades,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to subscribe to trades");
 
@@ -470,16 +458,11 @@ async fn test_websocket_multiple_subscriptions() {
         .subscribe(
             SubscriptionChannel::Orderbook,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to subscribe to orderbook");
 
     ws_handle
-        .subscribe(
-            SubscriptionChannel::UserBalances,
-            None,
-            Some("trader".to_string()),
-        )
+        .subscribe(SubscriptionChannel::UserBalances, None)
         .expect("Failed to subscribe to user balances");
 
     // Wait for subscription confirmations
@@ -522,7 +505,6 @@ async fn test_websocket_unsubscribe() {
         .subscribe(
             SubscriptionChannel::Trades,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to subscribe");
 
@@ -533,7 +515,6 @@ async fn test_websocket_unsubscribe() {
         .unsubscribe(
             SubscriptionChannel::Trades,
             Some(fixture.market_id.clone()),
-            None,
         )
         .expect("Failed to unsubscribe");
 

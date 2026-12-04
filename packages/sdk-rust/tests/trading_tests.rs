@@ -29,25 +29,22 @@ async fn test_complete_trading_workflow() {
 
     // 1. Alice checks her balance
     let balances = fixture
-        .client
-        .get_balances("alice")
+        .balances("alice")
         .await
         .expect("Failed to get alice's balances");
     assert_eq!(balances.len(), 1);
     assert_eq!(balances[0].token_ticker, "BTC");
-    assert_eq!(balances[0].amount, 10_000_000);
+    assert_eq!(balances[0].available, 10_000_000);
 
     // 2. Alice places a sell order (maker)
     let alice_order = fixture
-        .client
-        .place_order(
-            "alice".to_string(),
+        .place(
+            "alice",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(), // $50,000
             "1000000".to_string(),     // 1 BTC
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place alice's order");
@@ -63,8 +60,7 @@ async fn test_complete_trading_workflow() {
 
     // 4. Alice can see her open order
     let orders = fixture
-        .client
-        .get_orders("alice", Some(fixture.market_id.clone()))
+        .orders("alice", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get alice's orders");
     assert_eq!(orders.len(), 1);
@@ -72,15 +68,13 @@ async fn test_complete_trading_workflow() {
 
     // 5. Bob places a buy order that matches (taker)
     let bob_order = fixture
-        .client
-        .place_order(
-            "bob".to_string(),
+        .place(
+            "bob",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(), // Willing to pay $50,000
             "1000000".to_string(),     // 1 BTC
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place bob's order");
@@ -93,46 +87,44 @@ async fn test_complete_trading_workflow() {
 
     // 6. Verify trade details
     let trade = &bob_order.trades[0];
-    assert_eq!(trade.buyer_address, "bob");
-    assert_eq!(trade.seller_address, "alice");
+    let bob_id = fixture.login("bob").await.expect("bob session");
+    let alice_id = fixture.login("alice").await.expect("alice session");
+    assert_eq!(trade.buyer_account_id, bob_id);
+    assert_eq!(trade.seller_account_id, alice_id);
     assert_eq!(trade.price, 50_000_000_000);
     assert_eq!(trade.size, 1_000_000);
 
     // 7. Check Alice received USDC (minus fees)
     let balances = fixture
-        .client
-        .get_balances("alice")
+        .balances("alice")
         .await
         .expect("Failed to get alice's balances");
     let usdc_balance = balances.iter().find(|b| b.token_ticker == "USDC");
     assert!(usdc_balance.is_some());
     let usdc = usdc_balance.unwrap();
     // Alice gets: 50_000_000_000 USDC (6 decimals) - 0.1% maker fee = ~49_950_000_000
-    assert!(usdc.amount > 49_900_000_000 && usdc.amount < 50_000_000_000);
+    assert!(usdc.available > 49_900_000_000 && usdc.available < 50_000_000_000);
 
     // 8. Check Bob received BTC (minus fees)
     let balances = fixture
-        .client
-        .get_balances("bob")
+        .balances("bob")
         .await
         .expect("Failed to get bob's balances");
     let btc_balance = balances.iter().find(|b| b.token_ticker == "BTC");
     assert!(btc_balance.is_some());
     let btc = btc_balance.unwrap();
     // Bob gets: 1_000_000 atoms - 0.2% taker fee (2_000 atoms) = 998_000 atoms
-    assert_eq!(btc.amount, 998_000);
+    assert_eq!(btc.available, 998_000);
 
     // 9. Both users can see their trade history
     let alice_trades = fixture
-        .client
-        .get_trades("alice", Some(fixture.market_id.clone()))
+        .trades("alice", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get alice's trades");
     assert_eq!(alice_trades.len(), 1);
 
     let bob_trades = fixture
-        .client
-        .get_trades("bob", Some(fixture.market_id.clone()))
+        .trades("bob", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get bob's trades");
     assert_eq!(bob_trades.len(), 1);
@@ -155,15 +147,13 @@ async fn test_partial_fill() {
 
     // Seller places order for 10 BTC
     let sell_order = fixture
-        .client
-        .place_order(
-            "seller".to_string(),
+        .place(
+            "seller",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "10000000".to_string(), // 10 BTC
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place sell order");
@@ -175,15 +165,13 @@ async fn test_partial_fill() {
 
     // Buyer only wants 3 BTC
     let buy_order = fixture
-        .client
-        .place_order(
-            "buyer".to_string(),
+        .place(
+            "buyer",
             fixture.market_id.clone(),
             Side::Buy,
             OrderType::Limit,
             "50000000000".to_string(),
             "3000000".to_string(), // 3 BTC only
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place buy order");
@@ -197,8 +185,7 @@ async fn test_partial_fill() {
 
     // Seller should have a partially filled order remaining
     let seller_orders = fixture
-        .client
-        .get_orders("seller", Some(fixture.market_id.clone()))
+        .orders("seller", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get seller orders");
 
@@ -225,15 +212,13 @@ async fn test_order_cancellation() {
 
     // Place an order
     let order = fixture
-        .client
-        .place_order(
-            "trader".to_string(),
+        .place(
+            "trader",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place order");
@@ -242,11 +227,9 @@ async fn test_order_cancellation() {
 
     // Cancel the order
     let cancelled = fixture
-        .client
-        .cancel_order(
-            "trader".to_string(),
+        .cancel(
+            "trader",
             order_id.clone(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to cancel order");
@@ -255,8 +238,7 @@ async fn test_order_cancellation() {
 
     // Order should no longer appear in active orders
     let orders = fixture
-        .client
-        .get_orders("trader", Some(fixture.market_id.clone()))
+        .orders("trader", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get orders");
 
@@ -326,7 +308,8 @@ async fn test_multiple_concurrent_orders() {
         .await
         .expect("Failed to create trader");
 
-    // Place multiple orders concurrently
+    // Place multiple orders concurrently. The session is shared by the cloned clients.
+    fixture.login("trader").await.expect("trader session");
     let mut handles = vec![];
 
     for i in 0..5 {
@@ -336,13 +319,11 @@ async fn test_multiple_concurrent_orders() {
         let handle = tokio::spawn(async move {
             client
                 .place_order(
-                    "trader".to_string(),
                     market_id,
                     Side::Sell,
                     OrderType::Limit,
                     format!("{}", 50_000_000_000u64 + (i * 1_000_000_000)),
                     "1000000".to_string(), // 1 BTC each (meets min_size requirement)
-                    "test_sig".to_string(),
                 )
                 .await
         });
@@ -363,8 +344,7 @@ async fn test_multiple_concurrent_orders() {
 
     // Verify all orders are tracked
     let orders = fixture
-        .client
-        .get_orders("trader", Some(fixture.market_id.clone()))
+        .orders("trader", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get orders");
 

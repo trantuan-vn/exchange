@@ -44,7 +44,13 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = { version = "5.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "9.0", features = ["axum"] }
-uuid = { version = "1.11", features = ["v4", "serde"] }
+hex = "0.4"
+k256 = { version = "0.13.4", features = ["ecdsa", "arithmetic"] }
+prometheus = "0.13"
+rand = "0.8"
+sha2 = "0.10"
+sha3 = "0.10"
+uuid = { version = "1.11", features = ["v4", "v5", "serde"] }
 
 # Workspace members
 backend = { path = "apps/backend" }

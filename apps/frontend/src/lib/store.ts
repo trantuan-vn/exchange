@@ -25,6 +25,7 @@ interface ExchangeState {
 
   // User Data
   userAddress: string | null;
+  accountId: string | null;
   isAuthenticated: boolean;
   userBalances: Record<string, Balance>; // Keyed by token_ticker
   userOrders: Record<string, Order>; // Keyed by order id
@@ -42,6 +43,7 @@ interface ExchangeState {
 
   // Actions - User Data
   setUser: (address: string) => void;
+  setSession: (address: string, accountId: string) => void;
   clearUser: () => void;
   setBalances: (balances: Balance[]) => void;
   updateBalance: (tokenTicker: string, available: string, locked: string) => void;
@@ -72,6 +74,7 @@ const initialState = {
 
   // User Data
   userAddress: null,
+  accountId: null,
   isAuthenticated: false,
   userBalances: {} as Record<string, Balance>,
   userOrders: {} as Record<string, Order>,
@@ -169,9 +172,17 @@ export const useExchangeStore = create<ExchangeState>()(
           state.isAuthenticated = true;
         }),
 
+      setSession: (address, accountId) =>
+        set((state) => {
+          state.userAddress = address;
+          state.accountId = accountId;
+          state.isAuthenticated = true;
+        }),
+
       clearUser: () =>
         set((state) => {
           state.userAddress = null;
+          state.accountId = null;
           state.isAuthenticated = false;
           state.userBalances = {};
           state.userOrders = {};
@@ -193,20 +204,18 @@ export const useExchangeStore = create<ExchangeState>()(
       updateBalance: (tokenTicker, available, locked) =>
         set((state) => {
           const existing = state.userBalances[tokenTicker];
-          const totalAmount = (BigInt(available) + BigInt(locked)).toString();
           const token = state.tokens[tokenTicker];
           if (!token) return;
 
           const divisor = Math.pow(10, token.decimals);
-          const amountValue = Number(BigInt(totalAmount)) / divisor;
+          const amountValue = Number(BigInt(available)) / divisor;
           const lockedValue = Number(BigInt(locked)) / divisor;
 
-          // O(1) insert or update - handles both new and existing balances
           state.userBalances[tokenTicker] = {
+            account_id: existing?.account_id || state.accountId || "",
             token_ticker: tokenTicker,
-            user_address: existing?.user_address || state.userAddress || "",
-            amount: totalAmount,
-            open_interest: locked,
+            available,
+            locked,
             updated_at: new Date(),
             amountDisplay: amountValue.toFixed(token.decimals),
             lockedDisplay: lockedValue.toFixed(token.decimals),

@@ -42,15 +42,32 @@ pub enum ExchangeError {
     #[error("Size is below minimum required")]
     SizeBelowMinimum,
 
-    #[error("Insufficient balance for user '{user_address}' token '{token_ticker}': required {required}")]
+    #[error("Insufficient balance for token '{token_ticker}': required {required}")]
     InsufficientBalance {
-        user_address: String,
         token_ticker: String,
         required: u128,
     },
 
     #[error("Order not found")]
     OrderNotFound,
+
+    #[error("Market order is outside the price band")]
+    MarketProtection,
+
+    #[error("Authentication required")]
+    Unauthenticated,
+
+    #[error("Invalid signature")]
+    BadSignature,
+
+    #[error("Forbidden")]
+    Forbidden,
+
+    #[error("Command conflicts with a previous request")]
+    CommandConflict,
+
+    #[error("{message}")]
+    StoredFailure { message: String, code: String },
 
     #[error("User '{address}' not found")]
     UserNotFound { address: String },
@@ -88,29 +105,35 @@ pub struct ErrorResponse {
 
 impl ExchangeError {
     /// Get the error code for this error
-    fn error_code(&self) -> &'static str {
+    fn error_code(&self) -> String {
         match self {
-            ExchangeError::TokenNotFound { .. } => "TOKEN_NOT_FOUND",
-            ExchangeError::MarketNotFound { .. } => "MARKET_NOT_FOUND",
-            ExchangeError::MarketAlreadyExists { .. } => "MARKET_ALREADY_EXISTS",
-            ExchangeError::InvalidParameter { .. } => "INVALID_PARAMETER",
-            ExchangeError::InvalidPrice => "INVALID_PRICE",
-            ExchangeError::InvalidSize => "INVALID_SIZE",
-            ExchangeError::InvalidAmount => "INVALID_AMOUNT",
-            ExchangeError::OrderValueOverflow => "ORDER_VALUE_OVERFLOW",
-            ExchangeError::InvalidTickSize => "INVALID_TICK_SIZE",
-            ExchangeError::InvalidLotSize => "INVALID_LOT_SIZE",
-            ExchangeError::SizeBelowMinimum => "SIZE_BELOW_MINIMUM",
-            ExchangeError::InsufficientBalance { .. } => "INSUFFICIENT_BALANCE",
-            ExchangeError::OrderNotFound => "ORDER_NOT_FOUND",
-            ExchangeError::UserNotFound { .. } => "USER_NOT_FOUND",
-            ExchangeError::EngineSendFailed => "ENGINE_SEND_FAILED",
-            ExchangeError::EngineReceiveFailed => "ENGINE_RECEIVE_FAILED",
-            ExchangeError::UnlockFailed => "UNLOCK_FAILED",
-            ExchangeError::Database(_) => "DATABASE_ERROR",
-            ExchangeError::ClickHouse(_) => "CLICKHOUSE_ERROR",
-            ExchangeError::ParseError(_) => "PARSE_ERROR",
-            ExchangeError::UuidParseError(_) => "UUID_PARSE_ERROR",
+            ExchangeError::TokenNotFound { .. } => "TOKEN_NOT_FOUND".to_string(),
+            ExchangeError::MarketNotFound { .. } => "MARKET_NOT_FOUND".to_string(),
+            ExchangeError::MarketAlreadyExists { .. } => "MARKET_ALREADY_EXISTS".to_string(),
+            ExchangeError::InvalidParameter { .. } => "INVALID_PARAMETER".to_string(),
+            ExchangeError::InvalidPrice => "INVALID_PRICE".to_string(),
+            ExchangeError::InvalidSize => "INVALID_SIZE".to_string(),
+            ExchangeError::InvalidAmount => "INVALID_AMOUNT".to_string(),
+            ExchangeError::OrderValueOverflow => "ORDER_VALUE_OVERFLOW".to_string(),
+            ExchangeError::InvalidTickSize => "INVALID_TICK_SIZE".to_string(),
+            ExchangeError::InvalidLotSize => "INVALID_LOT_SIZE".to_string(),
+            ExchangeError::SizeBelowMinimum => "SIZE_BELOW_MINIMUM".to_string(),
+            ExchangeError::InsufficientBalance { .. } => "INSUFFICIENT_BALANCE".to_string(),
+            ExchangeError::OrderNotFound => "ORDER_NOT_FOUND".to_string(),
+            ExchangeError::MarketProtection => "MARKET_PROTECTION".to_string(),
+            ExchangeError::Unauthenticated => "UNAUTHENTICATED".to_string(),
+            ExchangeError::BadSignature => "BAD_SIGNATURE".to_string(),
+            ExchangeError::Forbidden => "FORBIDDEN".to_string(),
+            ExchangeError::CommandConflict => "COMMAND_CONFLICT".to_string(),
+            ExchangeError::StoredFailure { code, .. } => code.clone(),
+            ExchangeError::UserNotFound { .. } => "USER_NOT_FOUND".to_string(),
+            ExchangeError::EngineSendFailed => "ENGINE_SEND_FAILED".to_string(),
+            ExchangeError::EngineReceiveFailed => "ENGINE_RECEIVE_FAILED".to_string(),
+            ExchangeError::UnlockFailed => "UNLOCK_FAILED".to_string(),
+            ExchangeError::Database(_) => "DATABASE_ERROR".to_string(),
+            ExchangeError::ClickHouse(_) => "CLICKHOUSE_ERROR".to_string(),
+            ExchangeError::ParseError(_) => "PARSE_ERROR".to_string(),
+            ExchangeError::UuidParseError(_) => "UUID_PARSE_ERROR".to_string(),
         }
     }
 
@@ -132,6 +155,18 @@ impl ExchangeError {
             ExchangeError::InvalidLotSize => StatusCode::BAD_REQUEST,
             ExchangeError::SizeBelowMinimum => StatusCode::BAD_REQUEST,
             ExchangeError::InsufficientBalance { .. } => StatusCode::BAD_REQUEST,
+            ExchangeError::MarketProtection => StatusCode::BAD_REQUEST,
+            ExchangeError::Unauthenticated => StatusCode::UNAUTHORIZED,
+            ExchangeError::BadSignature => StatusCode::UNAUTHORIZED,
+            ExchangeError::Forbidden => StatusCode::FORBIDDEN,
+            ExchangeError::CommandConflict => StatusCode::CONFLICT,
+            ExchangeError::StoredFailure { code, .. } => match code.as_str() {
+                "UNAUTHENTICATED" | "BAD_SIGNATURE" => StatusCode::UNAUTHORIZED,
+                "FORBIDDEN" => StatusCode::FORBIDDEN,
+                "COMMAND_CONFLICT" => StatusCode::CONFLICT,
+                "ORDER_NOT_FOUND" | "TOKEN_NOT_FOUND" | "MARKET_NOT_FOUND" => StatusCode::NOT_FOUND,
+                _ => StatusCode::BAD_REQUEST,
+            },
             ExchangeError::ParseError(_) => StatusCode::BAD_REQUEST,
             ExchangeError::UuidParseError(_) => StatusCode::BAD_REQUEST,
             // Server errors
@@ -164,7 +199,7 @@ impl IntoResponse for ExchangeError {
 
         let body = Json(ErrorResponse {
             error: error_message,
-            code: error_code.to_string(),
+            code: error_code,
         });
 
         (status, body).into_response()

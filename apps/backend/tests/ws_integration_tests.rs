@@ -17,6 +17,27 @@ async fn send_json<T: serde::Serialize>(ws: &mut WsStream, msg: &T) -> anyhow::R
     Ok(())
 }
 
+async fn authenticate(ws: &mut WsStream, token: &str) {
+    send_json(ws, &ClientMessage::Auth { token: token.to_string() })
+        .await
+        .expect("Failed to send auth");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let message = timeout(remaining, ws.next())
+            .await
+            .expect("auth timeout")
+            .expect("socket closed")
+            .expect("websocket error");
+        if let Message::Text(text) = message {
+            let parsed: ServerMessage = serde_json::from_str(&text).expect("auth json");
+            if matches!(parsed, ServerMessage::Authed { .. }) {
+                return;
+            }
+        }
+    }
+}
+
 // ============================================================================
 // Connection Tests
 // ============================================================================
@@ -115,6 +136,7 @@ async fn test_ws_subscribe_to_trades() {
         channel: SubscriptionChannel::Trades,
         market_id: Some("BTC/USD".to_string()),
         user_address: None,
+        account_id: None,
     };
 
     send_json(&mut ws, &subscribe_msg)
@@ -148,6 +170,7 @@ async fn test_ws_subscribe_to_orderbook() {
         channel: SubscriptionChannel::Orderbook,
         market_id: Some("ETH/USD".to_string()),
         user_address: None,
+        account_id: None,
     };
 
     send_json(&mut ws, &subscribe_msg)
@@ -173,6 +196,7 @@ async fn test_ws_subscribe_to_user_updates() {
         channel: SubscriptionChannel::UserBalances,
         market_id: None,
         user_address: Some("0x1234567890abcdef".to_string()),
+        account_id: None,
     };
 
     send_json(&mut ws, &subscribe_msg)
@@ -203,6 +227,7 @@ async fn test_ws_unsubscribe_from_channel() {
         channel: SubscriptionChannel::Trades,
         market_id: Some("BTC/USD".to_string()),
         user_address: None,
+        account_id: None,
     };
     send_json(&mut ws, &subscribe_msg)
         .await
@@ -213,6 +238,7 @@ async fn test_ws_unsubscribe_from_channel() {
         channel: SubscriptionChannel::Trades,
         market_id: Some("BTC/USD".to_string()),
         user_address: None,
+        account_id: None,
     };
     send_json(&mut ws, &unsubscribe_msg)
         .await
@@ -246,16 +272,19 @@ async fn test_ws_multiple_subscriptions_same_connection() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USD".to_string()),
             user_address: None,
+            account_id: None,
         },
         ClientMessage::Subscribe {
             channel: SubscriptionChannel::Orderbook,
             market_id: Some("ETH/USD".to_string()),
             user_address: None,
+            account_id: None,
         },
         ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some("0xuser123".to_string()),
+            account_id: None,
         },
     ];
 
@@ -438,6 +467,7 @@ async fn test_ws_rapid_subscribe_unsubscribe() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USD".to_string()),
             user_address: None,
+            account_id: None,
         };
         send_json(&mut ws, &subscribe_msg)
             .await
@@ -447,6 +477,7 @@ async fn test_ws_rapid_subscribe_unsubscribe() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USD".to_string()),
             user_address: None,
+            account_id: None,
         };
         send_json(&mut ws, &unsubscribe_msg)
             .await
@@ -526,32 +557,18 @@ async fn test_two_users_limit_order_matching_full_events() {
     let maker = "maker_full_test".to_string();
     let taker = "taker_full_test".to_string();
 
-    server
-        .test_db
-        .db
-        .create_user(maker.clone())
-        .await
-        .expect("Failed to create maker");
-    server
-        .test_db
-        .db
-        .create_user(taker.clone())
-        .await
-        .expect("Failed to create taker");
-
-    // Give balances
-    server
-        .test_db
-        .db
-        .add_balance(&maker, "BTC", 10_000_000)
+    helpers::credit(&server.test_db.db, &maker, "BTC", 10_000_000)
         .await
         .expect("Failed to add BTC");
-    server
-        .test_db
-        .db
-        .add_balance(&taker, "USDC", 100_000_000_000_000_000)
+    helpers::credit(&server.test_db.db, &taker, "USDC", 100_000_000_000_000_000)
         .await
         .expect("Failed to add USDC");
+    let maker_session = helpers::open_session(&server.test_db.db, &maker)
+        .await
+        .expect("maker session");
+    let taker_session = helpers::open_session(&server.test_db.db, &taker)
+        .await
+        .expect("taker session");
 
     // Connect WebSocket for maker - subscribe to user events
     let ws_url = server.ws_url.clone();
@@ -559,12 +576,14 @@ async fn test_two_users_limit_order_matching_full_events() {
         .await
         .expect("Failed to connect maker WebSocket");
 
+    authenticate(&mut ws_maker, &maker_session.token).await;
     send_json(
         &mut ws_maker,
         &ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(maker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -575,6 +594,7 @@ async fn test_two_users_limit_order_matching_full_events() {
         .await
         .expect("Failed to connect taker WebSocket");
 
+    authenticate(&mut ws_taker, &taker_session.token).await;
     // Taker subscribes to user balances and fills
     send_json(
         &mut ws_taker,
@@ -582,6 +602,7 @@ async fn test_two_users_limit_order_matching_full_events() {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -593,6 +614,7 @@ async fn test_two_users_limit_order_matching_full_events() {
             channel: SubscriptionChannel::UserFills,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -605,6 +627,7 @@ async fn test_two_users_limit_order_matching_full_events() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await
@@ -617,6 +640,7 @@ async fn test_two_users_limit_order_matching_full_events() {
             channel: SubscriptionChannel::Orderbook,
             market_id: Some("BTC/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await
@@ -673,14 +697,14 @@ async fn test_two_users_limit_order_matching_full_events() {
     .expect("Maker should receive BTC balance update after trade");
 
     if let ServerMessage::UserBalance {
-        user_address,
+        account_id,
         token_ticker,
         available,
         locked,
         ..
     } = maker_balance_msg
     {
-        assert_eq!(user_address, maker);
+        assert_eq!(account_id, maker_session.account_id.to_string());
         assert_eq!(token_ticker, "BTC");
         let available_btc = available.parse::<u128>().unwrap();
         assert!(
@@ -728,13 +752,13 @@ async fn test_two_users_limit_order_matching_full_events() {
         .await
         {
             Ok(Ok(ServerMessage::UserBalance {
-                user_address,
+                account_id,
                 token_ticker,
                 available,
                 locked,
                 ..
             })) => {
-                assert_eq!(user_address, taker);
+                assert_eq!(account_id, taker_session.account_id.to_string());
 
                 if token_ticker == "BTC" && locked == "0" {
                     let btc = available.parse::<u128>().unwrap();
@@ -780,34 +804,18 @@ async fn test_two_users_partial_fill_with_cancellation() {
     let maker = "maker_partial".to_string();
     let taker = "taker_partial".to_string();
 
-    server
-        .test_db
-        .db
-        .create_user(maker.clone())
-        .await
-        .expect("Failed to create maker");
-    server
-        .test_db
-        .db
-        .create_user(taker.clone())
-        .await
-        .expect("Failed to create taker");
-
-    // Maker has 1 BTC, taker wants to buy 2 BTC
-    // BTC uses 8 decimals: 1 BTC = 100_000_000 atoms
-    // USDC uses 6 decimals: 1 USDC = 1_000_000 atoms
-    server
-        .test_db
-        .db
-        .add_balance(&maker, "BTC", 100_000_000) // 1 BTC
+    helpers::credit(&server.test_db.db, &maker, "BTC", 100_000_000)
         .await
         .expect("Failed to add BTC");
-    server
-        .test_db
-        .db
-        .add_balance(&taker, "USDC", 200_000_000_000) // 200,000 USDC
+    helpers::credit(&server.test_db.db, &taker, "USDC", 200_000_000_000)
         .await
         .expect("Failed to add USDC");
+    let maker_session = helpers::open_session(&server.test_db.db, &maker)
+        .await
+        .expect("maker session");
+    let taker_session = helpers::open_session(&server.test_db.db, &taker)
+        .await
+        .expect("taker session");
 
     // Connect WebSockets
     let ws_url = server.ws_url.clone();
@@ -817,6 +825,8 @@ async fn test_two_users_partial_fill_with_cancellation() {
     let (mut ws_taker, _) = tokio_tungstenite::connect_async(&ws_url)
         .await
         .expect("Failed to connect");
+    authenticate(&mut ws_maker, &maker_session.token).await;
+    authenticate(&mut ws_taker, &taker_session.token).await;
 
     // Subscribe to user events (balances, fills, orders)
     send_json(
@@ -825,6 +835,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(maker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -836,6 +847,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -847,6 +859,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
             channel: SubscriptionChannel::UserFills,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -858,6 +871,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
             channel: SubscriptionChannel::UserOrders,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -870,6 +884,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await
@@ -1047,31 +1062,15 @@ async fn test_market_order_immediate_execution_all_events() {
     let maker = "maker_market".to_string();
     let taker = "taker_market".to_string();
 
-    server
-        .test_db
-        .db
-        .create_user(maker.clone())
-        .await
-        .expect("Failed to create maker");
-    server
-        .test_db
-        .db
-        .create_user(taker.clone())
-        .await
-        .expect("Failed to create taker");
-
-    server
-        .test_db
-        .db
-        .add_balance(&maker, "BTC", 5_000_000) // 0.05 BTC
+    helpers::credit(&server.test_db.db, &maker, "BTC", 5_000_000)
         .await
         .expect("Failed to add BTC");
-    server
-        .test_db
-        .db
-        .add_balance(&taker, "USDC", 200_000_000_000) // 200,000 USDC
+    helpers::credit(&server.test_db.db, &taker, "USDC", 200_000_000_000)
         .await
         .expect("Failed to add USDC");
+    let taker_session = helpers::open_session(&server.test_db.db, &taker)
+        .await
+        .expect("taker session");
 
     // Connect WebSockets with all subscriptions
     let ws_url = server.ws_url.clone();
@@ -1081,6 +1080,7 @@ async fn test_market_order_immediate_execution_all_events() {
     let (mut ws_taker, _) = tokio_tungstenite::connect_async(&ws_url)
         .await
         .expect("Failed to connect");
+    authenticate(&mut ws_taker, &taker_session.token).await;
 
     // Global connection subscribes to trades and orderbook
     send_json(
@@ -1089,6 +1089,7 @@ async fn test_market_order_immediate_execution_all_events() {
             channel: SubscriptionChannel::Trades,
             market_id: Some("BTC/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await
@@ -1100,6 +1101,7 @@ async fn test_market_order_immediate_execution_all_events() {
             channel: SubscriptionChannel::Orderbook,
             market_id: Some("BTC/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await
@@ -1112,6 +1114,7 @@ async fn test_market_order_immediate_execution_all_events() {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -1172,8 +1175,9 @@ async fn test_market_order_immediate_execution_all_events() {
     if let ServerMessage::Trade { trade } = trade {
         assert_eq!(trade.market_id, "BTC/USDC");
         assert_eq!(trade.size, "2000000");
-        assert_eq!(trade.buyer_address, taker);
-        assert_eq!(trade.seller_address, maker);
+        let raw = serde_json::to_string(&trade).unwrap();
+        assert!(!raw.contains("account_id"));
+        assert!(!raw.contains(&taker_session.account_id.to_string()));
     }
 
     // Verify taker receives balance updates for both BTC and USDC
@@ -1251,24 +1255,19 @@ async fn test_multiple_orders_and_cancellations_event_flow() {
         .expect("Failed to create market");
 
     let user = "multi_order_user".to_string();
-    server
-        .test_db
-        .db
-        .create_user(user.clone())
-        .await
-        .expect("Failed to create user");
-    server
-        .test_db
-        .db
-        .add_balance(&user, "USDC", 20_000_000_000) // 20,000 USDC
+    helpers::credit(&server.test_db.db, &user, "USDC", 20_000_000_000)
         .await
         .expect("Failed to add balance");
+    let session = helpers::open_session(&server.test_db.db, &user)
+        .await
+        .expect("session");
 
     // Connect WebSocket
     let ws_url = server.ws_url.clone();
     let (mut ws, _) = tokio_tungstenite::connect_async(&ws_url)
         .await
         .expect("Failed to connect");
+    authenticate(&mut ws, &session.token).await;
 
     send_json(
         &mut ws,
@@ -1276,6 +1275,7 @@ async fn test_multiple_orders_and_cancellations_event_flow() {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(user.clone()),
+            account_id: None,
         },
     )
     .await
@@ -1287,6 +1287,7 @@ async fn test_multiple_orders_and_cancellations_event_flow() {
             channel: SubscriptionChannel::UserOrders,
             market_id: None,
             user_address: Some(user.clone()),
+            account_id: None,
         },
     )
     .await
@@ -1298,6 +1299,7 @@ async fn test_multiple_orders_and_cancellations_event_flow() {
             channel: SubscriptionChannel::Orderbook,
             market_id: Some("ETH/USDC".to_string()),
             user_address: None,
+            account_id: None,
         },
     )
     .await

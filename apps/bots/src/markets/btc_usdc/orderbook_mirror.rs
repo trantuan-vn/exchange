@@ -145,13 +145,11 @@ impl OrderbookMirrorBot {
             match self
                 .exchange_client
                 .place_order_decimal(
-                    self.config.user_address.clone(),
                     self.config.market_id.clone(),
                     Side::Sell,
                     OrderType::Limit,
                     price.clone(),
                     size.clone(),
-                    "orderbook_mirror".to_string(),
                 )
                 .await
             {
@@ -181,13 +179,11 @@ impl OrderbookMirrorBot {
             match self
                 .exchange_client
                 .place_order_decimal(
-                    self.config.user_address.clone(),
                     self.config.market_id.clone(),
                     Side::Buy,
                     OrderType::Limit,
                     price.clone(),
                     size.clone(),
-                    "orderbook_mirror".to_string(),
                 )
                 .await
             {
@@ -219,11 +215,7 @@ impl OrderbookMirrorBot {
         for order_id in order_ids {
             match self
                 .exchange_client
-                .cancel_order(
-                    self.config.user_address.clone(),
-                    order_id.to_string(),
-                    "orderbook_mirror".to_string(),
-                )
+                .cancel_order(order_id.to_string())
                 .await
             {
                 Ok(_) => {
@@ -246,11 +238,7 @@ impl OrderbookMirrorBot {
         // Use the new cancel_all_orders endpoint for efficient bulk cancellation
         match self
             .exchange_client
-            .cancel_all_orders(
-                self.config.user_address.clone(),
-                Some(self.config.market_id.clone()),
-                "orderbook_mirror".to_string(),
-            )
+            .cancel_all_orders(Some(self.config.market_id.clone()))
             .await
         {
             Ok(result) => {

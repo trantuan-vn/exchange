@@ -10,33 +10,123 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use std::str::FromStr;
 
+async fn admin(base_url: &str, body: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    let response = reqwest::Client::new()
+        .post(format!("{base_url}/api/admin"))
+        .json(&body)
+        .send()
+        .await?;
+    let status = response.status();
+    let text = response.text().await?;
+    if !status.is_success() {
+        anyhow::bail!("admin {status}: {text}");
+    }
+    Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
+}
+
+async fn fund(
+    client: &ExchangeClient,
+    address: &str,
+    token: &str,
+    amount: &str,
+) -> anyhow::Result<()> {
+    admin(
+        client.base_url(),
+        serde_json::json!({
+            "type": "faucet",
+            "signing_address": address,
+            "token_ticker": token,
+            "amount": amount,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+async fn login(client: &ExchangeClient, address: &str) -> anyhow::Result<()> {
+    let issued = admin(
+        client.base_url(),
+        serde_json::json!({
+            "type": "issue_session",
+            "signing_address": address,
+        }),
+    )
+    .await?;
+    client.set_session_token(
+        issued["token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("issue_session missing token"))?,
+    );
+    Ok(())
+}
+
+async fn place_as(
+    client: &ExchangeClient,
+    address: &str,
+    market_id: String,
+    side: Side,
+    order_type: OrderType,
+    price: String,
+    size: String,
+) -> anyhow::Result<exchange_sdk::OrderPlaced> {
+    login(client, address).await?;
+    Ok(client
+        .place_order_with_rounding(market_id, side, order_type, price, size)
+        .await?)
+}
+
+async fn orders_as(
+    client: &ExchangeClient,
+    address: &str,
+    market_id: Option<String>,
+) -> anyhow::Result<Vec<backend::models::domain::Order>> {
+    login(client, address).await?;
+    Ok(client.get_orders(market_id).await?)
+}
+
+async fn balances_as(
+    client: &ExchangeClient,
+    address: &str,
+) -> anyhow::Result<Vec<backend::models::domain::Balance>> {
+    login(client, address).await?;
+    Ok(client.get_balances().await?)
+}
+
+async fn cancel_all_as(
+    client: &ExchangeClient,
+    address: &str,
+    market_id: Option<String>,
+) -> anyhow::Result<backend::models::api::OrdersCancelled> {
+    login(client, address).await?;
+    Ok(client.cancel_all_orders(market_id).await?)
+}
+
 /// Helper to setup test market with proper configuration
 async fn setup_test_market(server: &TestServer, _market_id: &str) -> anyhow::Result<()> {
-    let client = ExchangeClient::new(&server.base_url);
-
-    // Create BTC token
-    client
-        .admin_create_token("BTC".to_string(), 6, "Bitcoin".to_string())
-        .await?;
-
-    // Create USDC token
-    client
-        .admin_create_token("USDC".to_string(), 6, "USD Coin".to_string())
-        .await?;
-
-    // Create market with proper constraints
-    client
-        .admin_create_market(
-            "BTC".to_string(),
-            "USDC".to_string(),
-            1000000, // tick_size: 1 USDC (6 decimals)
-            1000,    // lot_size: 0.001 BTC (6 decimals)
-            1000,    // min_size: 0.001 BTC
-            5,       // maker_fee_bps: 0.05%
-            10,      // taker_fee_bps: 0.10%
-        )
-        .await?;
-
+    admin(
+        &server.base_url,
+        serde_json::json!({"type": "create_token", "ticker": "BTC", "decimals": 6, "name": "Bitcoin"}),
+    )
+    .await?;
+    admin(
+        &server.base_url,
+        serde_json::json!({"type": "create_token", "ticker": "USDC", "decimals": 6, "name": "USD Coin"}),
+    )
+    .await?;
+    admin(
+        &server.base_url,
+        serde_json::json!({
+            "type": "create_market",
+            "base_ticker": "BTC",
+            "quote_ticker": "USDC",
+            "tick_size": "1000000",
+            "lot_size": "1000",
+            "min_size": "1000",
+            "maker_fee_bps": 5,
+            "taker_fee_bps": 10
+        }),
+    )
+    .await?;
     Ok(())
 }
 
@@ -56,20 +146,10 @@ async fn test_bot_order_with_proper_rounding() {
 
     // Fund the test bot (need enough for collateral)
     // Note: Collateral calculation uses raw values, so we need massive amounts
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -89,16 +169,7 @@ async fn test_bot_order_with_proper_rounding() {
     let size = size_scaled.to_u128().unwrap().to_string();
 
     // Place order using bot's rounding helper
-    let result = client
-        .place_order_with_rounding(
-            user_address.clone(),
-            market_id,
-            Side::Buy,
-            OrderType::Limit,
-            price,
-            size,
-            "test_bot".to_string(),
-        )
+    let result = place_as(&client, &user_address.clone(), market_id, Side::Buy, OrderType::Limit, price, size)
         .await;
 
     assert!(
@@ -131,20 +202,10 @@ async fn test_bot_order_below_min_size_rounded_to_zero() {
     let market_id = "BTC/USDC".to_string();
 
     // Fund the bot (massive amounts for collateral)
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -158,16 +219,7 @@ async fn test_bot_order_below_min_size_rounded_to_zero() {
 
     let price = "95000000000".to_string(); // $95,000
 
-    let result = client
-        .place_order_with_rounding(
-            user_address,
-            market_id,
-            Side::Buy,
-            OrderType::Limit,
-            price,
-            size,
-            "test_bot".to_string(),
-        )
+    let result = place_as(&client, &user_address, market_id, Side::Buy, OrderType::Limit, price, size)
         .await;
 
     // Order should either be rejected OR rounded to 0
@@ -201,20 +253,10 @@ async fn test_bot_order_displays_correctly() {
     let market_id = "BTC/USDC".to_string();
 
     // Fund the bot (massive amounts for collateral)
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -222,16 +264,7 @@ async fn test_bot_order_displays_correctly() {
     let price = "95000000000".to_string(); // $95,000
     let size = "10000".to_string(); // 0.01 BTC
 
-    let result = client
-        .place_order_with_rounding(
-            user_address.clone(),
-            market_id.clone(),
-            Side::Buy,
-            OrderType::Limit,
-            price,
-            size,
-            "test_bot".to_string(),
-        )
+    let result = place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price, size)
         .await;
 
     assert!(result.is_ok(), "Failed to place order: {:?}", result);
@@ -239,8 +272,7 @@ async fn test_bot_order_displays_correctly() {
     let order_id = placed.order.id;
 
     // Fetch the order back from the API
-    let orders = client
-        .get_orders(&user_address, Some(market_id))
+    let orders = orders_as(&client, &user_address, Some(market_id))
         .await
         .expect("Failed to fetch orders");
 
@@ -288,20 +320,10 @@ async fn test_bot_order_with_fractional_price() {
     let market_id = "BTC/USDC".to_string();
 
     // Fund the bot (massive amounts for collateral)
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -316,16 +338,7 @@ async fn test_bot_order_with_fractional_price() {
 
     let size = "10000".to_string(); // 0.01 BTC
 
-    let result = client
-        .place_order_with_rounding(
-            user_address,
-            market_id,
-            Side::Buy,
-            OrderType::Limit,
-            price,
-            size,
-            "test_bot".to_string(),
-        )
+    let result = place_as(&client, &user_address, market_id, Side::Buy, OrderType::Limit, price, size)
         .await;
 
     // Should succeed with pre-rounded price
@@ -371,20 +384,10 @@ async fn test_bot_multiple_orders() {
     let market_id = "BTC/USDC".to_string();
 
     // Fund the bot generously
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -398,16 +401,7 @@ async fn test_bot_multiple_orders() {
     ];
 
     for (price, size) in orders {
-        let result = client
-            .place_order_with_rounding(
-                user_address.clone(),
-                market_id.clone(),
-                Side::Buy,
-                OrderType::Limit,
-                price.to_string(),
-                size.to_string(),
-                "test_bot".to_string(),
-            )
+        let result = place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price.to_string(), size.to_string())
             .await;
 
         assert!(
@@ -419,8 +413,7 @@ async fn test_bot_multiple_orders() {
     }
 
     // Verify all orders are in the orderbook
-    let orders = client
-        .get_orders(&user_address, Some(market_id))
+    let orders = orders_as(&client, &user_address, Some(market_id))
         .await
         .expect("Failed to fetch orders");
 
@@ -468,20 +461,10 @@ async fn test_bot_cancel_all_orders() {
     let market_id = "BTC/USDC".to_string();
 
     // Fund the bot (massive amounts for collateral)
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "BTC".to_string(),
-            "100000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "BTC", "100000000000000")
         .await
         .expect("Failed to fund BTC");
-    client
-        .admin_faucet(
-            user_address.clone(),
-            "USDC".to_string(),
-            "100000000000000000".to_string(),
-        )
+    fund(&client, &user_address.clone(), "USDC", "100000000000000000")
         .await
         .expect("Failed to fund USDC");
 
@@ -490,35 +473,19 @@ async fn test_bot_cancel_all_orders() {
         let price = format!("{}", 95000000000u128 + (i * 1000000)); // $95,000 + $1 increments
         let size = "5000".to_string(); // 0.005 BTC
 
-        client
-            .place_order_with_rounding(
-                user_address.clone(),
-                market_id.clone(),
-                Side::Buy,
-                OrderType::Limit,
-                price,
-                size,
-                "test_bot".to_string(),
-            )
+        place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price, size)
             .await
             .expect("Failed to place order");
     }
 
     // Verify orders were placed
-    let orders_before = client
-        .get_orders(&user_address, Some(market_id.clone()))
+    let orders_before = orders_as(&client, &user_address, Some(market_id.clone()))
         .await
         .expect("Failed to fetch orders");
     assert_eq!(orders_before.len(), 10, "Should have 10 orders");
 
     // Cancel all orders (like orderbook_mirror bot does)
-    let result = client
-        .cancel_all_orders(
-            user_address.clone(),
-            Some(market_id.clone()),
-            "test_bot".to_string(),
-        )
-        .await;
+    let result = cancel_all_as(&client, &user_address, Some(market_id.clone())).await;
 
     assert!(result.is_ok(), "Failed to cancel all orders: {:?}", result);
     let cancelled = result.unwrap();
@@ -528,8 +495,7 @@ async fn test_bot_cancel_all_orders() {
     tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
     // Verify orders were cancelled
-    let orders_after = client
-        .get_orders(&user_address, Some(market_id))
+    let orders_after = orders_as(&client, &user_address, Some(market_id))
         .await
         .expect("Failed to fetch orders");
 
@@ -553,32 +519,30 @@ async fn test_bot_cancel_all_orders() {
 
 /// Helper to setup BP/USDC prediction market
 async fn setup_bp_market(server: &TestServer) -> anyhow::Result<()> {
-    let client = ExchangeClient::new(&server.base_url);
-
-    // Create BP token (Binary Prediction)
-    client
-        .admin_create_token("BP".to_string(), 6, "Binary Prediction".to_string())
-        .await?;
-
-    // Create USDC token
-    client
-        .admin_create_token("USDC".to_string(), 6, "USD Coin".to_string())
-        .await?;
-
-    // Create BP/USDC market with appropriate constraints for prediction market
-    // Prices range from $0 to $1 (representing probabilities)
-    client
-        .admin_create_market(
-            "BP".to_string(),
-            "USDC".to_string(),
-            1000,    // tick_size: 0.001 USDC (6 decimals) - $0.001 increments
-            1000000, // lot_size: 1 BP (6 decimals)
-            1000000, // min_size: 1 BP minimum
-            5,       // maker_fee_bps: 0.05%
-            10,      // taker_fee_bps: 0.10%
-        )
-        .await?;
-
+    admin(
+        &server.base_url,
+        serde_json::json!({"type": "create_token", "ticker": "BP", "decimals": 6, "name": "Binary Prediction"}),
+    )
+    .await?;
+    admin(
+        &server.base_url,
+        serde_json::json!({"type": "create_token", "ticker": "USDC", "decimals": 6, "name": "USD Coin"}),
+    )
+    .await?;
+    admin(
+        &server.base_url,
+        serde_json::json!({
+            "type": "create_market",
+            "base_ticker": "BP",
+            "quote_ticker": "USDC",
+            "tick_size": "1000",
+            "lot_size": "1000000",
+            "min_size": "1000000",
+            "maker_fee_bps": 5,
+            "taker_fee_bps": 10
+        }),
+    )
+    .await?;
     Ok(())
 }
 
@@ -618,8 +582,7 @@ async fn test_lmsr_bot_places_orders() {
     tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
     // Verify bot was funded
-    let balances = client
-        .get_balances(&config.user_address)
+    let balances = balances_as(&client, &config.user_address)
         .await
         .expect("Failed to get balances");
 
@@ -691,8 +654,7 @@ async fn test_synthetic_trader_initialization() {
         .expect("Failed to create synthetic trader");
 
     // Verify trader was funded
-    let trader_balances = client
-        .get_balances(&trader_config.user_address)
+    let trader_balances = balances_as(&client, &trader_config.user_address)
         .await
         .expect("Failed to get trader balances");
 
@@ -704,7 +666,7 @@ async fn test_synthetic_trader_initialization() {
     // Verify balances are sufficient
     for balance in trader_balances {
         assert!(
-            balance.amount > 0,
+            balance.available > 0,
             "Balance for {} should be > 0",
             balance.token_ticker
         );
@@ -751,8 +713,7 @@ async fn test_bp_market_bots_initialization() {
         .expect("Failed to create synthetic trader");
 
     // Verify both bots were funded properly
-    let lmsr_balances = client
-        .get_balances(&lmsr_config.user_address)
+    let lmsr_balances = balances_as(&client, &lmsr_config.user_address)
         .await
         .expect("Failed to get LMSR balances");
     assert!(
@@ -760,8 +721,7 @@ async fn test_bp_market_bots_initialization() {
         "LMSR bot should have BP and USDC balances"
     );
 
-    let trader_balances = client
-        .get_balances(&trader_config.user_address)
+    let trader_balances = balances_as(&client, &trader_config.user_address)
         .await
         .expect("Failed to get trader balances");
     assert!(
@@ -772,7 +732,7 @@ async fn test_bp_market_bots_initialization() {
     // Verify balances are sufficient
     for balance in lmsr_balances {
         assert!(
-            balance.amount > 0,
+            balance.available > 0,
             "LMSR {} balance should be > 0",
             balance.token_ticker
         );
@@ -780,7 +740,7 @@ async fn test_bp_market_bots_initialization() {
 
     for balance in trader_balances {
         assert!(
-            balance.amount > 0,
+            balance.available > 0,
             "Trader {} balance should be > 0",
             balance.token_ticker
         );

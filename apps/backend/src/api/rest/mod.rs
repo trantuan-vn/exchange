@@ -7,14 +7,18 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::models::ApiResponse;
 
+#[cfg(feature = "test-tools")]
 pub mod admin;
 pub mod candles;
+#[cfg(feature = "test-tools")]
 pub mod drip;
 pub mod health;
 pub mod info;
+pub mod session;
 pub mod trade;
 pub mod user;
 
+#[cfg(not(feature = "test-tools"))]
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -27,9 +31,9 @@ pub mod user;
         info::info,
         user::user,
         trade::trade,
-        drip::drip,
-        admin::admin_handler,
         candles::candles,
+        session::open_session,
+        session::close_session,
     ),
     components(
         schemas(
@@ -45,12 +49,8 @@ pub mod user;
             // Trade types
             crate::models::api::TradeRequest,
             crate::models::api::TradeResponse,
-            // Drip types
-            crate::models::api::DripRequest,
-            crate::models::api::DripResponse,
-            // Admin types
-            crate::models::api::AdminRequest,
-            crate::models::api::AdminResponse,
+            crate::models::api::SessionRequest,
+            crate::models::api::SessionResponse,
             // Candles types
             crate::models::api::CandlesRequest,
             crate::models::api::ApiCandle,
@@ -72,21 +72,83 @@ pub mod user;
         (name = "info", description = "Information endpoints"),
         (name = "user", description = "User data endpoints"),
         (name = "trade", description = "Trading endpoints"),
-        (name = "drip", description = "Get free money"),
-        (name = "admin", description = "Admin operations (test/dev only)"),
+        (name = "candles", description = "OHLCV candle data")
+    )
+)]
+pub struct ApiDoc;
+
+#[cfg(feature = "test-tools")]
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "Exchange API",
+        version = "0.1.0",
+        description = "API for the Exchange"
+    ),
+    paths(
+        health::health_check,
+        info::info,
+        user::user,
+        trade::trade,
+        candles::candles,
+        session::open_session,
+        session::close_session,
+        drip::drip,
+        admin::admin_handler,
+    ),
+    components(
+        schemas(
+            ApiResponse,
+            crate::errors::ErrorResponse,
+            crate::models::api::InfoRequest,
+            crate::models::api::InfoResponse,
+            crate::models::api::UserRequest,
+            crate::models::api::UserResponse,
+            crate::models::api::TradeRequest,
+            crate::models::api::TradeResponse,
+            crate::models::api::SessionRequest,
+            crate::models::api::SessionResponse,
+            crate::models::api::DripRequest,
+            crate::models::api::DripResponse,
+            crate::models::api::AdminRequest,
+            crate::models::api::AdminResponse,
+            crate::models::api::CandlesRequest,
+            crate::models::api::ApiCandle,
+            crate::models::api::CandlesResponse,
+            crate::models::domain::Token,
+            crate::models::api::ApiMarket,
+            crate::models::api::ApiOrder,
+            crate::models::api::ApiTrade,
+            crate::models::api::ApiBalance,
+            crate::models::domain::Side,
+            crate::models::domain::OrderType,
+            crate::models::domain::OrderStatus,
+        )
+    ),
+    tags(
+        (name = "api", description = "General API endpoints"),
+        (name = "info", description = "Information endpoints"),
+        (name = "user", description = "User data endpoints"),
+        (name = "trade", description = "Trading endpoints"),
+        (name = "drip", description = "Test faucet"),
+        (name = "admin", description = "Test administration"),
         (name = "candles", description = "OHLCV candle data")
     )
 )]
 pub struct ApiDoc;
 
 pub fn create_rest() -> Router<crate::AppState> {
-    Router::new()
+    let router = Router::new()
         .route("/api/health", get(health::health_check))
         .route("/api/info", post(info::info))
         .route("/api/user", post(user::user))
         .route("/api/trade", post(trade::trade))
         .route("/api/candles", post(candles::candles))
+        .route("/api/session", post(session::open_session).delete(session::close_session))
+        .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", ApiDoc::openapi()));
+    #[cfg(feature = "test-tools")]
+    let router = router
         .route("/api/drip", post(drip::drip))
-        .route("/api/admin", post(admin::admin_handler))
-        .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", ApiDoc::openapi()))
+        .route("/api/admin", post(admin::admin_handler));
+    router
 }

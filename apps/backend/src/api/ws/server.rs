@@ -101,8 +101,18 @@ fn engine_event_to_messages(
             let trade_data = crate::models::api::TradeData {
                 id: trade.id.to_string(),
                 market_id: trade.market_id.clone(),
-                buyer_address: trade.buyer_address.clone(),
-                seller_address: trade.seller_address.clone(),
+                buyer_order_id: trade.buyer_order_id.to_string(),
+                seller_order_id: trade.seller_order_id.to_string(),
+                price: trade.price.to_string(),
+                size: trade.size.to_string(),
+                side: trade.side,
+                timestamp: trade.timestamp.timestamp(),
+            };
+            let private_trade = crate::models::api::PrivateTradeData {
+                id: trade.id.to_string(),
+                market_id: trade.market_id.clone(),
+                buyer_account_id: trade.buyer_account_id.to_string(),
+                seller_account_id: trade.seller_account_id.to_string(),
                 buyer_order_id: trade.buyer_order_id.to_string(),
                 seller_order_id: trade.seller_order_id.to_string(),
                 price: trade.price.to_string(),
@@ -122,18 +132,18 @@ fn engine_event_to_messages(
 
             // Send UserFill message if subscribed to user fills (buyer or seller)
             if subscriptions.has_subscription(&Subscription::UserFills {
-                user_address: trade.buyer_address.clone(),
+                account_id: trade.buyer_account_id,
             }) || subscriptions.has_subscription(&Subscription::UserFills {
-                user_address: trade.seller_address.clone(),
+                account_id: trade.seller_account_id,
             }) {
-                messages.push(ServerMessage::UserFill { trade: trade_data });
+                messages.push(ServerMessage::UserFill { trade: private_trade });
             }
         }
         EngineEvent::OrderPlaced { order } => {
             if subscriptions.wants_event(event) {
                 messages.push(ServerMessage::UserOrder {
                     order_id: order.id.to_string(),
-                    status: format!("{:?}", order.status).to_lowercase(),
+                    status: order.status.to_string(),
                     filled_size: order.filled_size.to_string(),
                 });
             }
@@ -150,13 +160,10 @@ fn engine_event_to_messages(
         EngineEvent::BalanceUpdated { balance } => {
             if subscriptions.wants_event(event) {
                 messages.push(ServerMessage::UserBalance {
-                    user_address: balance.user_address.clone(),
+                    account_id: balance.account_id.to_string(),
                     token_ticker: balance.token_ticker.clone(),
-                    available: balance
-                        .amount
-                        .saturating_sub(balance.open_interest)
-                        .to_string(),
-                    locked: balance.open_interest.to_string(),
+                    available: balance.available.to_string(),
+                    locked: balance.locked.to_string(),
                     updated_at: balance.updated_at.timestamp(),
                 });
             }

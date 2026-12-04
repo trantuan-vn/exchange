@@ -16,13 +16,15 @@ fn create_test_market() -> Market {
         min_size: 1000000,
         maker_fee_bps: 10,
         taker_fee_bps: 20,
+        max_slippage_bps: 500,
     }
 }
 
 fn create_order(user: &str, market_id: &str, side: Side, price: u128, size: u128) -> Order {
     Order {
         id: Uuid::new_v4(),
-        user_address: user.to_string(),
+        account_id: Uuid::new_v4(),
+        command_id: Uuid::new_v4(),
         market_id: market_id.to_string(),
         price,
         size,
@@ -32,6 +34,8 @@ fn create_order(user: &str, market_id: &str, side: Side, price: u128, size: u128
         filled_size: 0,
         created_at: Utc::now(),
         updated_at: Utc::now(),
+        quote_locked: 0,
+        lock_price: price,
     }
 }
 
@@ -44,7 +48,7 @@ fn bench_match_single_order_empty_book(c: &mut Criterion) {
             let orderbook = Orderbook::new("BTC/USDC".to_string());
             let order = create_order("buyer", "BTC/USDC", Side::Buy, 50_000_000_000, 1_000_000);
 
-            let matches = Matcher::match_order(black_box(&order), &orderbook);
+            let matches = Matcher::match_order(black_box(&order), &orderbook, order.price);
             black_box(matches);
         });
     });
@@ -85,7 +89,7 @@ fn bench_match_order_against_book_sizes(c: &mut Criterion) {
                         (size as u128) * 1_000_000,
                     );
 
-                    let matches = Matcher::match_order(black_box(&buy_order), &orderbook);
+                    let matches = Matcher::match_order(black_box(&buy_order), &orderbook, buy_order.price);
                     black_box(matches);
                 });
             },
@@ -117,7 +121,7 @@ fn bench_partial_fill_matching(c: &mut Criterion) {
             // Match with smaller buy order (only fills 3)
             let buy_order = create_order("buyer", "BTC/USDC", Side::Buy, 50_050_000_000, 3_000_000);
 
-            let matches = Matcher::match_order(black_box(&buy_order), &orderbook);
+            let matches = Matcher::match_order(black_box(&buy_order), &orderbook, buy_order.price);
             black_box(matches);
         });
     });
@@ -146,9 +150,10 @@ fn bench_market_order_execution(c: &mut Criterion) {
             // Execute market order
             let market_order = Order {
                 id: Uuid::new_v4(),
-                user_address: "buyer".to_string(),
+                account_id: Uuid::new_v4(),
+                command_id: Uuid::new_v4(),
                 market_id: "BTC/USDC".to_string(),
-                price: 0,
+                price: 100_000_000_000_000,
                 size: 10_000_000,
                 side: Side::Buy,
                 order_type: OrderType::Market,
@@ -156,9 +161,11 @@ fn bench_market_order_execution(c: &mut Criterion) {
                 filled_size: 0,
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
+                quote_locked: 0,
+                lock_price: 100_000_000_000_000,
             };
 
-            let matches = Matcher::match_order(black_box(&market_order), &orderbook);
+            let matches = Matcher::match_order(black_box(&market_order), &orderbook, market_order.price);
             black_box(matches);
         });
     });
@@ -190,7 +197,7 @@ fn bench_price_time_priority(c: &mut Criterion) {
             // Match buy order
             let buy_order = create_order("buyer", "BTC/USDC", Side::Buy, price, 10_000_000);
 
-            let matches = Matcher::match_order(black_box(&buy_order), &orderbook);
+            let matches = Matcher::match_order(black_box(&buy_order), &orderbook, buy_order.price);
             black_box(matches);
         });
     });

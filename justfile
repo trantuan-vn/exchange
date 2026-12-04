@@ -1,10 +1,10 @@
-export DATABASE_URL := "postgresql://postgres:password@localhost:5432/exchange"
+export DATABASE_URL := "postgresql://postgres:password@localhost:5433/exchange"
 
 default:
   just --list
 
 backend:
-  cd apps/backend && cargo run
+  cd apps/backend && cargo run --features test-tools
 
 frontend:
   just types
@@ -127,6 +127,11 @@ types-python:
 fmt:
   bun run format
   cargo fmt --all
+
+# Dump a quiet server, restore into an empty database, and fail if the ledger drifted.
+drill-restore dump_path:
+  ./scripts/postgres/backup.sh {{dump_path}}
+  ./scripts/postgres/restore_drill.sh {{dump_path}}
 
 lint:
   bun run lint

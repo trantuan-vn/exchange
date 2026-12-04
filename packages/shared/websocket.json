@@ -33,6 +33,28 @@
         {
           "type": "object",
           "properties": {
+            "token": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "auth"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "account_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "channel": {
               "$ref": "#/$defs/SubscriptionChannel"
             },
@@ -61,6 +83,12 @@
         {
           "type": "object",
           "properties": {
+            "account_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "channel": {
               "$ref": "#/$defs/SubscriptionChannel"
             },
@@ -140,11 +168,82 @@
         "size"
       ]
     },
+    "PrivateTradeData": {
+      "description": "Private fill payload. The subscriber is one side of the trade.",
+      "type": "object",
+      "properties": {
+        "buyer_account_id": {
+          "type": "string"
+        },
+        "buyer_order_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "market_id": {
+          "type": "string"
+        },
+        "price": {
+          "type": "string"
+        },
+        "seller_account_id": {
+          "type": "string"
+        },
+        "seller_order_id": {
+          "type": "string"
+        },
+        "side": {
+          "$ref": "#/$defs/Side"
+        },
+        "size": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "market_id",
+        "buyer_account_id",
+        "seller_account_id",
+        "buyer_order_id",
+        "seller_order_id",
+        "price",
+        "size",
+        "side",
+        "timestamp"
+      ]
+    },
     "ServerMessage": {
       "oneOf": [
         {
           "type": "object",
           "properties": {
+            "account_id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "authed"
+            }
+          },
+          "required": [
+            "type",
+            "account_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "account_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "channel": {
               "$ref": "#/$defs/SubscriptionChannel"
             },
@@ -157,12 +256,6 @@
             "type": {
               "type": "string",
               "const": "subscribed"
-            },
-            "user_address": {
-              "type": [
-                "string",
-                "null"
-              ]
             }
           },
           "required": [
@@ -173,6 +266,12 @@
         {
           "type": "object",
           "properties": {
+            "account_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "channel": {
               "$ref": "#/$defs/SubscriptionChannel"
             },
@@ -185,12 +284,6 @@
             "type": {
               "type": "string",
               "const": "unsubscribed"
-            },
-            "user_address": {
-              "type": [
-                "string",
-                "null"
-              ]
             }
           },
           "required": [
@@ -275,7 +368,7 @@
           "type": "object",
           "properties": {
             "trade": {
-              "$ref": "#/$defs/TradeData"
+              "$ref": "#/$defs/PrivateTradeData"
             },
             "type": {
               "type": "string",
@@ -314,6 +407,9 @@
         {
           "type": "object",
           "properties": {
+            "account_id": {
+              "type": "string"
+            },
             "available": {
               "type": "string"
             },
@@ -330,14 +426,11 @@
             "updated_at": {
               "type": "integer",
               "format": "int64"
-            },
-            "user_address": {
-              "type": "string"
             }
           },
           "required": [
             "type",
-            "user_address",
+            "account_id",
             "token_ticker",
             "available",
             "locked",
@@ -347,6 +440,9 @@
         {
           "type": "object",
           "properties": {
+            "code": {
+              "type": "string"
+            },
             "message": {
               "type": "string"
             },
@@ -357,7 +453,8 @@
           },
           "required": [
             "type",
-            "message"
+            "message",
+            "code"
           ]
         },
         {
@@ -396,9 +493,6 @@
       "description": "Trade data for WebSocket messages (API layer with String fields)",
       "type": "object",
       "properties": {
-        "buyer_address": {
-          "type": "string"
-        },
         "buyer_order_id": {
           "type": "string"
         },
@@ -409,9 +503,6 @@
           "type": "string"
         },
         "price": {
-          "type": "string"
-        },
-        "seller_address": {
           "type": "string"
         },
         "seller_order_id": {
@@ -431,8 +522,6 @@
       "required": [
         "id",
         "market_id",
-        "buyer_address",
-        "seller_address",
         "buyer_order_id",
         "seller_order_id",
         "price",

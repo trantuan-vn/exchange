@@ -1,11 +1,31 @@
 // Full end-to-end integration tests using only HTTP API and WebSocket
 // Tests the complete flow: REST API → Engine → Matcher → Executor → Database → WebSocket events
 
+#![cfg(feature = "test-tools")]
+
 use backend::models::domain::{OrderType, Side};
 use exchange_test_utils::{helpers, TestServer};
 use futures::{SinkExt, StreamExt};
 use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
+
+async fn session_token(server_url: &str, signing_address: &str) -> String {
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{server_url}/api/admin"))
+        .json(&json!({
+            "type": "issue_session",
+            "signing_address": signing_address
+        }))
+        .send()
+        .await
+        .expect("Failed to issue session");
+    let status = response.status();
+    let body = response.text().await.expect("Failed to read session");
+    assert!(status.is_success(), "issue_session failed {status}: {body}");
+    let value: serde_json::Value = serde_json::from_str(&body).expect("session json");
+    value["token"].as_str().expect("token").to_string()
+}
 
 /// Helper to place an order via REST API
 async fn place_order_via_api(
@@ -18,17 +38,18 @@ async fn place_order_via_api(
     size: &str,
 ) -> serde_json::Value {
     let client = reqwest::Client::new();
+    let token = session_token(server_url, user_address).await;
     let response = client
         .post(format!("{}/api/trade", server_url))
+        .bearer_auth(token)
         .json(&json!({
             "type": "place_order",
-            "user_address": user_address,
+            "command_id": uuid::Uuid::new_v4(),
             "market_id": market_id,
             "side": side,
             "order_type": order_type,
             "price": price,
-            "size": size,
-            "signature": "test_signature"
+            "size": size
         }))
         .send()
         .await
@@ -51,13 +72,14 @@ async fn cancel_order_via_api(
     order_id: &str,
 ) -> serde_json::Value {
     let client = reqwest::Client::new();
+    let token = session_token(server_url, user_address).await;
     let response = client
         .post(format!("{}/api/trade", server_url))
+        .bearer_auth(token)
         .json(&json!({
             "type": "cancel_order",
-            "user_address": user_address,
-            "order_id": order_id,
-            "signature": "test_signature"
+            "command_id": uuid::Uuid::new_v4(),
+            "order_id": order_id
         }))
         .send()
         .await
@@ -78,13 +100,12 @@ async fn drip_tokens_via_api(
 ) -> serde_json::Value {
     let client = reqwest::Client::new();
     let response = client
-        .post(format!("{}/api/drip", server_url))
+        .post(format!("{}/api/admin", server_url))
         .json(&json!({
             "type": "faucet",
-            "user_address": user_address,
+            "signing_address": user_address,
             "token_ticker": token_ticker,
-            "amount": amount,
-            "signature": "test_signature"
+            "amount": amount
         }))
         .send()
         .await
@@ -185,8 +206,8 @@ async fn test_full_e2e_order_matching_via_api() {
 
     // Verify trade details
     let trade = &buy_response["trades"][0];
-    assert_eq!(trade["buyer_address"], "buyer");
-    assert_eq!(trade["seller_address"], "seller");
+    assert_eq!(trade["buyer_account_id"], backend::db::account_id_for("buyer").to_string());
+    assert_eq!(trade["seller_account_id"], backend::db::account_id_for("seller").to_string());
     assert_eq!(trade["price"], "50000000000");
     assert_eq!(trade["size"], "1000000");
 
@@ -210,8 +231,10 @@ async fn test_full_e2e_order_matching_via_api() {
     };
 
     assert_eq!(trade_event["type"], "trade");
-    assert_eq!(trade_event["trade"]["buyer_address"], "buyer");
-    assert_eq!(trade_event["trade"]["seller_address"], "seller");
+    assert!(trade_event["trade"].get("buyer_account_id").is_none());
+    assert!(trade_event["trade"].get("seller_account_id").is_none());
+    assert!(trade_event["trade"].get("buyer_address").is_none());
+    assert_eq!(trade_event["trade"]["size"], "1000000");
     assert_eq!(trade_event["trade"]["price"], "50000000000");
     assert_eq!(trade_event["trade"]["size"], "1000000");
 }
@@ -339,8 +362,8 @@ async fn test_e2e_market_order_via_api() {
         &market.id,
         Side::Buy,
         OrderType::Market,
-        "0",       // Price doesn't matter
-        "8000000", // 8 AVAX
+        "21000000", // Protection price at the slippage cap
+        "8000000",  // 8 AVAX
     )
     .await;
 
@@ -498,12 +521,18 @@ async fn test_e2e_price_time_priority_via_api() {
     assert_eq!(buy_response["trades"].as_array().unwrap().len(), 2);
     assert_eq!(buy_response["trades"][0]["price"], "6500000");
     assert_eq!(buy_response["trades"][0]["size"], "3000000");
-    assert_eq!(buy_response["trades"][0]["seller_address"], "seller2");
+    assert_eq!(
+        buy_response["trades"][0]["seller_account_id"],
+        backend::db::account_id_for("seller2").to_string()
+    );
 
     // Then match worse price (seller1 at $7.00)
     assert_eq!(buy_response["trades"][1]["price"], "7000000");
     assert_eq!(buy_response["trades"][1]["size"], "5000000");
-    assert_eq!(buy_response["trades"][1]["seller_address"], "seller1");
+    assert_eq!(
+        buy_response["trades"][1]["seller_account_id"],
+        backend::db::account_id_for("seller1").to_string()
+    );
 }
 
 #[tokio::test]
@@ -519,20 +548,21 @@ async fn test_e2e_validation_errors_via_api() {
         .expect("Failed to create trader");
 
     let client = reqwest::Client::new();
+    let token = session_token(&server.address, "trader").await;
 
     // Test invalid tick size (price not multiple of tick_size)
     // market.tick_size is 1000, so 50500 should fail
     let response = client
         .post(format!("{}/api/trade", server.address))
+        .bearer_auth(&token)
         .json(&json!({
             "type": "place_order",
-            "user_address": "trader",
+            "command_id": uuid::Uuid::new_v4(),
             "market_id": market.id,
             "side": "sell",
             "order_type": "limit",
-            "price": "500500", // Not a multiple of 1000
-            "size": "1000000",
-            "signature": "test_signature"
+            "price": "500500",
+            "size": "1000000"
         }))
         .send()
         .await
@@ -540,20 +570,20 @@ async fn test_e2e_validation_errors_via_api() {
 
     assert_eq!(response.status(), 400);
     let error: serde_json::Value = response.json().await.expect("Failed to parse error");
-    assert!(error["error"].as_str().unwrap().contains("tick size"));
+    assert!(error["error"].as_str().unwrap().contains("tick"));
 
     // Test invalid lot size
     let response = client
         .post(format!("{}/api/trade", server.address))
+        .bearer_auth(&token)
         .json(&json!({
             "type": "place_order",
-            "user_address": "trader",
+            "command_id": uuid::Uuid::new_v4(),
             "market_id": market.id,
             "side": "sell",
             "order_type": "limit",
             "price": "5000000",
-            "size": "500", // Not a multiple of lot_size (1000000)
-            "signature": "test_signature"
+            "size": "500"
         }))
         .send()
         .await
@@ -561,21 +591,19 @@ async fn test_e2e_validation_errors_via_api() {
 
     assert_eq!(response.status(), 400);
     let error: serde_json::Value = response.json().await.expect("Failed to parse error");
-    assert!(error["error"].as_str().unwrap().contains("lot size"));
+    assert!(error["error"].as_str().unwrap().contains("lot"));
 
-    // Test below minimum size
-    // Note: size 500000 is not a multiple of lot_size (1000000), so it will fail lot size validation
     let response = client
         .post(format!("{}/api/trade", server.address))
+        .bearer_auth(&token)
         .json(&json!({
             "type": "place_order",
-            "user_address": "trader",
+            "command_id": uuid::Uuid::new_v4(),
             "market_id": market.id,
             "side": "sell",
             "order_type": "limit",
             "price": "5000000",
-            "size": "500000", // Not a multiple of lot_size (1000000)
-            "signature": "test_signature"
+            "size": "500000"
         }))
         .send()
         .await
@@ -583,5 +611,5 @@ async fn test_e2e_validation_errors_via_api() {
 
     assert_eq!(response.status(), 400);
     let error: serde_json::Value = response.json().await.expect("Failed to parse error");
-    assert!(error["error"].as_str().unwrap().contains("lot size"));
+    assert!(error["error"].as_str().unwrap().contains("lot"));
 }

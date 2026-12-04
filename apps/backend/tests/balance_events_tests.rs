@@ -15,6 +15,14 @@ async fn send_json<T: serde::Serialize>(ws: &mut WsStream, msg: &T) -> anyhow::R
     Ok(())
 }
 
+async fn authenticate(ws: &mut WsStream, token: &str) {
+    send_json(ws, &ClientMessage::Auth { token: token.to_string() })
+        .await
+        .expect("Failed to send auth");
+    let msg = receive_message(ws).await.expect("Failed to receive authed");
+    assert!(matches!(msg, ServerMessage::Authed { .. }), "expected authed, got {msg:?}");
+}
+
 /// Helper to receive and parse the next WebSocket message
 async fn receive_message(ws: &mut WsStream) -> anyhow::Result<ServerMessage> {
     loop {
@@ -59,19 +67,12 @@ async fn test_balance_events_on_limit_order_placement() {
         .expect("Failed to create market");
 
     let user = "test_user_1".to_string();
-    server
-        .test_db
-        .db
-        .create_user(user.clone())
-        .await
-        .expect("Failed to create user");
-
-    server
-        .test_db
-        .db
-        .add_balance(&user, "USDC", 100_000_000_000)
+    helpers::credit(&server.test_db.db, &user, "USDC", 100_000_000_000)
         .await
         .expect("Failed to add balance");
+    let session = helpers::open_session(&server.test_db.db, &user)
+        .await
+        .expect("Failed to open session");
 
     // Connect WebSocket and subscribe to user events
     let ws_url = server.ws_url.clone();
@@ -79,12 +80,14 @@ async fn test_balance_events_on_limit_order_placement() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    authenticate(&mut ws, &session.token).await;
     send_json(
         &mut ws,
         &ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(user.clone()),
+            account_id: None,
         },
     )
     .await
@@ -121,13 +124,13 @@ async fn test_balance_events_on_limit_order_placement() {
 
     match msg {
         ServerMessage::UserBalance {
-            user_address,
+            account_id,
             token_ticker,
             available: _,
             locked,
             updated_at,
         } => {
-            assert_eq!(user_address, user);
+            assert_eq!(account_id, backend::db::account_id_for(&user).to_string());
             assert_eq!(token_ticker, "USDC");
             // Should have locked 50,000_000_000 USDC (price * size)
             let locked_amount = locked.parse::<u128>().unwrap();
@@ -155,32 +158,15 @@ async fn test_balance_events_on_limit_order_fill() {
     let maker = "maker_user".to_string();
     let taker = "taker_user".to_string();
 
-    server
-        .test_db
-        .db
-        .create_user(maker.clone())
-        .await
-        .expect("Failed to create maker");
-    server
-        .test_db
-        .db
-        .create_user(taker.clone())
-        .await
-        .expect("Failed to create taker");
-
-    // Give balances
-    server
-        .test_db
-        .db
-        .add_balance(&maker, "BTC", 10_000_000)
+    helpers::credit(&server.test_db.db, &maker, "BTC", 10_000_000)
         .await
         .expect("Failed to add BTC to maker");
-    server
-        .test_db
-        .db
-        .add_balance(&taker, "USDC", 100_000_000_000)
+    helpers::credit(&server.test_db.db, &taker, "USDC", 100_000_000_000)
         .await
         .expect("Failed to add USDC to taker");
+    let session = helpers::open_session(&server.test_db.db, &taker)
+        .await
+        .expect("Failed to open session");
 
     // Connect WebSocket for taker
     let ws_url = server.ws_url.clone();
@@ -188,12 +174,14 @@ async fn test_balance_events_on_limit_order_fill() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    authenticate(&mut ws, &session.token).await;
     send_json(
         &mut ws,
         &ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -237,13 +225,13 @@ async fn test_balance_events_on_limit_order_fill() {
     for _ in 0..10 {
         match timeout(Duration::from_secs(2), receive_message(&mut ws)).await {
             Ok(Ok(ServerMessage::UserBalance {
-                user_address,
+                account_id,
                 token_ticker,
                 available,
                 locked,
                 updated_at,
             })) => {
-                assert_eq!(user_address, taker);
+                assert_eq!(account_id, backend::db::account_id_for(&taker).to_string());
                 assert!(updated_at > 0);
 
                 if token_ticker == "BTC" {
@@ -308,19 +296,12 @@ async fn test_balance_events_on_limit_order_cancellation() {
         .expect("Failed to create market");
 
     let user = "test_user_cancel".to_string();
-    server
-        .test_db
-        .db
-        .create_user(user.clone())
-        .await
-        .expect("Failed to create user");
-
-    server
-        .test_db
-        .db
-        .add_balance(&user, "USDC", 100_000_000_000)
+    helpers::credit(&server.test_db.db, &user, "USDC", 100_000_000_000)
         .await
         .expect("Failed to add balance");
+    let session = helpers::open_session(&server.test_db.db, &user)
+        .await
+        .expect("Failed to open session");
 
     // Connect WebSocket
     let ws_url = server.ws_url.clone();
@@ -328,12 +309,14 @@ async fn test_balance_events_on_limit_order_cancellation() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    authenticate(&mut ws, &session.token).await;
     send_json(
         &mut ws,
         &ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(user.clone()),
+            account_id: None,
         },
     )
     .await
@@ -375,14 +358,14 @@ async fn test_balance_events_on_limit_order_cancellation() {
     for _ in 0..5 {
         match timeout(Duration::from_secs(2), receive_message(&mut ws)).await {
             Ok(Ok(ServerMessage::UserBalance {
-                user_address,
+                account_id,
                 token_ticker,
                 available: _,
                 locked,
                 updated_at,
             })) => {
                 if token_ticker == "USDC" {
-                    assert_eq!(user_address, user);
+                    assert_eq!(account_id, backend::db::account_id_for(&user).to_string());
                     assert!(updated_at > 0);
                     // Track the most recent locked amount
                     final_locked_amount = Some(locked.clone());
@@ -442,32 +425,15 @@ async fn test_balance_events_on_market_order_partial_fill() {
     let maker = "maker_partial".to_string();
     let taker = "taker_partial".to_string();
 
-    server
-        .test_db
-        .db
-        .create_user(maker.clone())
-        .await
-        .expect("Failed to create maker");
-    server
-        .test_db
-        .db
-        .create_user(taker.clone())
-        .await
-        .expect("Failed to create taker");
-
-    // Give balances
-    server
-        .test_db
-        .db
-        .add_balance(&maker, "BTC", 1_000_000) // Only 1 BTC available
+    helpers::credit(&server.test_db.db, &maker, "BTC", 1_000_000)
         .await
         .expect("Failed to add BTC to maker");
-    server
-        .test_db
-        .db
-        .add_balance(&taker, "USDC", 200_000_000_000)
+    helpers::credit(&server.test_db.db, &taker, "USDC", 200_000_000_000)
         .await
         .expect("Failed to add USDC to taker");
+    let session = helpers::open_session(&server.test_db.db, &taker)
+        .await
+        .expect("Failed to open session");
 
     // Maker places sell order for 1 BTC
     let maker_order = TestEngine::create_order(
@@ -490,12 +456,14 @@ async fn test_balance_events_on_market_order_partial_fill() {
         .await
         .expect("Failed to connect to WebSocket");
 
+    authenticate(&mut ws, &session.token).await;
     send_json(
         &mut ws,
         &ClientMessage::Subscribe {
             channel: SubscriptionChannel::UserBalances,
             market_id: None,
             user_address: Some(taker.clone()),
+            account_id: None,
         },
     )
     .await
@@ -524,13 +492,13 @@ async fn test_balance_events_on_market_order_partial_fill() {
     for _ in 0..10 {
         match timeout(Duration::from_secs(2), receive_message(&mut ws)).await {
             Ok(Ok(ServerMessage::UserBalance {
-                user_address,
+                account_id,
                 token_ticker,
                 available,
                 locked,
                 ..
             })) => {
-                assert_eq!(user_address, taker);
+                assert_eq!(account_id, backend::db::account_id_for(&taker).to_string());
 
                 if token_ticker == "BTC" {
                     // Should have received some BTC (after taker fee)

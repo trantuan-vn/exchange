@@ -1,8 +1,11 @@
 pub mod api;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod engine;
 pub mod errors;
+pub mod fault;
+pub mod metrics;
 pub mod models;
 pub mod utils;
 

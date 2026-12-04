@@ -16,8 +16,8 @@ use crate::{cache::CacheService, format::*, SdkError, SdkResult};
 pub struct EnhancedTrade {
     pub id: String,
     pub market_id: String,
-    pub buyer_address: String,
-    pub seller_address: String,
+    pub buyer_account_id: String,
+    pub seller_account_id: String,
     pub buyer_order_id: String,
     pub seller_order_id: String,
     pub price: u128,
@@ -35,7 +35,7 @@ pub struct EnhancedTrade {
 #[derive(Debug, Clone)]
 pub struct EnhancedOrder {
     pub id: String,
-    pub user_address: String,
+    pub account_id: String,
     pub market_id: String,
     pub side: String,
     pub order_type: String,
@@ -57,10 +57,10 @@ pub struct EnhancedOrder {
 /// Enhanced balance with display values
 #[derive(Debug, Clone)]
 pub struct EnhancedBalance {
-    pub user_address: String,
+    pub account_id: String,
     pub token_ticker: String,
-    pub amount: u128,
-    pub open_interest: u128,
+    pub available: u128,
+    pub locked: u128,
     pub updated_at: DateTime<Utc>,
     // Enhanced fields
     pub amount_display: String,
@@ -130,8 +130,8 @@ impl EnhancementService {
         Ok(EnhancedTrade {
             id: trade.id,
             market_id: trade.market_id,
-            buyer_address: trade.buyer_address,
-            seller_address: trade.seller_address,
+            buyer_account_id: trade.buyer_account_id,
+            seller_account_id: trade.seller_account_id,
             buyer_order_id: trade.buyer_order_id,
             seller_order_id: trade.seller_order_id,
             price,
@@ -186,7 +186,7 @@ impl EnhancementService {
 
         Ok(EnhancedOrder {
             id: order.id,
-            user_address: order.user_address,
+            account_id: order.account_id,
             market_id: order.market_id,
             side: order.side.to_string(),
             order_type: order.order_type.to_string(),
@@ -215,26 +215,26 @@ impl EnhancementService {
         })?;
 
         // Parse values
-        let amount = balance
-            .amount
+        let available = balance
+            .available
             .parse::<u128>()
-            .map_err(|e| SdkError::Enhancement(format!("Failed to parse amount: {}", e)))?;
+            .map_err(|e| SdkError::Enhancement(format!("Failed to parse available: {}", e)))?;
 
-        let open_interest = balance
-            .open_interest
+        let locked = balance
+            .locked
             .parse::<u128>()
-            .map_err(|e| SdkError::Enhancement(format!("Failed to parse open_interest: {}", e)))?;
+            .map_err(|e| SdkError::Enhancement(format!("Failed to parse locked: {}", e)))?;
 
         Ok(EnhancedBalance {
-            user_address: balance.user_address,
+            account_id: balance.account_id,
             token_ticker: balance.token_ticker,
-            amount,
-            open_interest,
+            available,
+            locked,
             updated_at: balance.updated_at,
-            amount_display: format_size(amount, token.decimals),
-            locked_display: format_size(open_interest, token.decimals),
-            amount_value: to_display_value(amount, token.decimals),
-            locked_value: to_display_value(open_interest, token.decimals),
+            amount_display: format_size(available, token.decimals),
+            locked_display: format_size(locked, token.decimals),
+            amount_value: to_display_value(available, token.decimals),
+            locked_value: to_display_value(locked, token.decimals),
         })
     }
 
@@ -309,6 +309,7 @@ mod tests {
             min_size: "1000000".to_string(),
             maker_fee_bps: 10,
             taker_fee_bps: 20,
+            max_slippage_bps: 500,
         }]);
 
         cache.mark_initialized();
@@ -323,8 +324,11 @@ mod tests {
         let trade = ApiTrade {
             id: "trade1".to_string(),
             market_id: "BTC/USDC".to_string(),
-            buyer_address: "buyer".to_string(),
-            seller_address: "seller".to_string(),
+            buyer_account_id: "buyer".to_string(),
+            seller_account_id: "seller".to_string(),
+            quote_amount: "0".to_string(),
+            buyer_fee: "0".to_string(),
+            seller_fee: "0".to_string(),
             buyer_order_id: "order1".to_string(),
             seller_order_id: "order2".to_string(),
             price: "50000000000".to_string(), // 50000 USDC (6 decimals)
@@ -346,10 +350,10 @@ mod tests {
         let enhancer = EnhancementService::new(cache);
 
         let balance = ApiBalance {
-            user_address: "user1".to_string(),
+            account_id: "user1".to_string(),
             token_ticker: "BTC".to_string(),
-            amount: "100000000".to_string(),       // 1 BTC
-            open_interest: "50000000".to_string(), // 0.5 BTC locked
+            available: "100000000".to_string(), // 1 BTC
+            locked: "50000000".to_string(),     // 0.5 BTC locked
             updated_at: Utc::now(),
         };
 

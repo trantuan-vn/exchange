@@ -54,8 +54,8 @@ export interface EnhancedOrderbookLevel {
 export interface WsTradeData {
   id: string;
   market_id: string;
-  buyer_address: string;
-  seller_address: string;
+  buyer_account_id?: string;
+  seller_account_id?: string;
   buyer_order_id: string;
   seller_order_id: string;
   price: string;
@@ -124,12 +124,15 @@ export class EnhancementService {
     const restTrade: Trade = {
       id: trade.id,
       market_id: trade.market_id,
-      buyer_address: trade.buyer_address,
-      seller_address: trade.seller_address,
+      buyer_account_id: trade.buyer_account_id ?? "",
+      seller_account_id: trade.seller_account_id ?? "",
       buyer_order_id: trade.buyer_order_id,
       seller_order_id: trade.seller_order_id,
       price: trade.price,
       size: trade.size,
+      quote_amount: "0",
+      buyer_fee: "0",
+      seller_fee: "0",
       side: trade.side,
       timestamp: new Date(trade.timestamp * 1000).toISOString(),
     };
@@ -178,10 +181,10 @@ export class EnhancementService {
     return {
       ...balance,
       updated_at: new Date(balance.updated_at),
-      amountDisplay: formatSize(balance.amount, token.decimals),
-      lockedDisplay: formatSize(balance.open_interest, token.decimals),
-      amountValue: toDisplayValue(balance.amount, token.decimals),
-      lockedValue: toDisplayValue(balance.open_interest, token.decimals),
+      amountDisplay: formatSize(balance.available, token.decimals),
+      lockedDisplay: formatSize(balance.locked, token.decimals),
+      amountValue: toDisplayValue(balance.available, token.decimals),
+      lockedValue: toDisplayValue(balance.locked, token.decimals),
     };
   }
 

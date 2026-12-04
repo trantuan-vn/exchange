@@ -1,7 +1,7 @@
 """REST API client for the exchange."""
 
 from typing import Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 import httpx
 
 from .exceptions import APIError, ConnectionError, TimeoutError
@@ -33,7 +33,40 @@ class ExchangeClient:
         """
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
+        self.session_token: Optional[str] = None
         self._client = httpx.AsyncClient(timeout=timeout)
+
+    def set_session_token(self, token: Optional[str]) -> None:
+        """Store the bearer token sent on private requests."""
+        self.session_token = token
+
+    def _headers(self) -> dict[str, str]:
+        if not self.session_token:
+            return {}
+        return {"Authorization": f"Bearer {self.session_token}"}
+
+    async def open_session(self, signing_address: str, nonce: str, issued_at: int, signature: str) -> dict:
+        """Open a wallet-signed session and keep the bearer token."""
+        response = await self._client.post(
+            f"{self.base_url}/api/session",
+            json={
+                "signing_address": signing_address.lower(),
+                "nonce": nonce,
+                "issued_at": issued_at,
+                "signature": signature,
+            },
+        )
+        if response.status_code != 200:
+            error = response.json()
+            raise APIError(response.status_code, error.get("error", "Unknown error"))
+        session = response.json()
+        self.session_token = session["token"]
+        return session
+
+    async def close_session(self) -> None:
+        """Revoke the current bearer token."""
+        await self._client.request("DELETE", f"{self.base_url}/api/session", headers=self._headers())
+        self.session_token = None
 
     async def close(self):
         """Close the HTTP client."""
@@ -78,27 +111,23 @@ class ExchangeClient:
 
     # ===== User Endpoints =====
 
-    async def get_orders(
-        self, user_address: str, market_id: Optional[str] = None
-    ) -> list[Order]:
-        """Get user orders."""
-        request = {"type": "orders", "user_address": user_address}
+    async def get_orders(self, market_id: Optional[str] = None) -> list[Order]:
+        """Get the signed-in account's orders."""
+        request: dict = {"type": "orders"}
         if market_id:
             request["market_id"] = market_id
 
         response = await self._post_user(request)
         return [Order(**o) for o in response["orders"]]
 
-    async def get_balances(self, user_address: str) -> list[Balance]:
-        """Get user balances."""
-        response = await self._post_user({"type": "balances", "user_address": user_address})
+    async def get_balances(self) -> list[Balance]:
+        """Get the signed-in account's balances."""
+        response = await self._post_user({"type": "balances"})
         return [Balance(**b) for b in response["balances"]]
 
-    async def get_trades(
-        self, user_address: str, market_id: Optional[str] = None
-    ) -> list[Trade]:
-        """Get user trades."""
-        request = {"type": "trades", "user_address": user_address}
+    async def get_trades(self, market_id: Optional[str] = None) -> list[Trade]:
+        """Get the signed-in account's trades."""
+        request: dict = {"type": "trades"}
         if market_id:
             request["market_id"] = market_id
 
@@ -109,35 +138,21 @@ class ExchangeClient:
 
     async def place_order(
         self,
-        user_address: str,
         market_id: str,
         side: Side,
         order_type: OrderType,
         price: str,
         size: str,
-        signature: str,
     ) -> OrderPlaced:
-        """
-        Place an order.
-
-        Args:
-            user_address: User wallet address
-            market_id: Market ID
-            side: Order side (buy/sell)
-            order_type: Order type (limit/market)
-            price: Price as string (e.g., "67000000000000000000000")
-            size: Size as string (e.g., "1000000000000000000")
-            signature: Cryptographic signature
-        """
+        """Place an order for the signed-in account."""
         request = {
             "type": "place_order",
-            "user_address": user_address,
+            "command_id": str(uuid4()),
             "market_id": market_id,
             "side": side.value,
             "order_type": order_type.value,
             "price": price,
             "size": size,
-            "signature": signature,
         }
 
         response = await self._post_trade(request)
@@ -145,42 +160,22 @@ class ExchangeClient:
             order=Order(**response["order"]), trades=[Trade(**t) for t in response["trades"]]
         )
 
-    async def cancel_order(
-        self, user_address: str, order_id: UUID, signature: str
-    ) -> OrderCancelled:
-        """
-        Cancel an order.
-
-        Args:
-            user_address: User wallet address
-            order_id: Order ID to cancel
-            signature: Cryptographic signature
-        """
+    async def cancel_order(self, order_id: UUID) -> OrderCancelled:
+        """Cancel an order owned by the signed-in account."""
         request = {
             "type": "cancel_order",
-            "user_address": user_address,
+            "command_id": str(uuid4()),
             "order_id": str(order_id),
-            "signature": signature,
         }
 
         response = await self._post_trade(request)
         return OrderCancelled(**response)
 
-    async def cancel_all_orders(
-        self, user_address: str, signature: str, market_id: Optional[str] = None
-    ) -> OrdersCancelled:
-        """
-        Cancel all orders for a user, optionally filtered by market.
-
-        Args:
-            user_address: User wallet address
-            signature: Cryptographic signature
-            market_id: Optional market ID to filter cancellations
-        """
-        request = {
+    async def cancel_all_orders(self, market_id: Optional[str] = None) -> OrdersCancelled:
+        """Cancel the signed-in account's orders, optionally filtered by market."""
+        request: dict = {
             "type": "cancel_all_orders",
-            "user_address": user_address,
-            "signature": signature,
+            "command_id": str(uuid4()),
         }
         if market_id:
             request["market_id"] = market_id
@@ -208,26 +203,13 @@ class ExchangeClient:
 
     async def place_order_with_rounding(
         self,
-        user_address: str,
         market_id: str,
         side: Side,
         order_type: OrderType,
         price: str,
         size: str,
-        signature: str,
     ) -> OrderPlaced:
-        """
-        Place an order with automatic size rounding to lot_size.
-
-        Args:
-            user_address: User wallet address
-            market_id: Market ID
-            side: Order side (buy/sell)
-            order_type: Order type (limit/market)
-            price: Price as string (e.g., "67000000000000000000000")
-            size: Size as string (e.g., "1000000000000000000")
-            signature: Cryptographic signature
-        """
+        """Place an order with automatic size rounding to lot_size."""
         # Get market details to find lot_size
         market = await self.get_market(market_id)
 
@@ -247,38 +229,22 @@ class ExchangeClient:
 
         # Place order with rounded size
         return await self.place_order(
-            user_address=user_address,
             market_id=market_id,
             side=side,
             order_type=order_type,
             price=price,
             size=str(rounded_size),
-            signature=signature,
         )
 
     async def place_order_decimal(
         self,
-        user_address: str,
         market_id: str,
         side: Side,
         order_type: OrderType,
         price_decimal: str,
         size_decimal: str,
-        signature: str,
     ) -> OrderPlaced:
-        """
-        Place an order with human-readable decimal values (e.g., "0.5" BTC, "110000" USDC).
-        Automatically converts to atoms using token decimals from market config.
-
-        Args:
-            user_address: User wallet address
-            market_id: Market ID
-            side: Order side (buy/sell)
-            order_type: Order type (limit/market)
-            price_decimal: Human-readable price (e.g., "110000.50")
-            size_decimal: Human-readable size (e.g., "0.5")
-            signature: Cryptographic signature
-        """
+        """Place an order from human-readable decimal price and size."""
         from decimal import Decimal
 
         # Get market and token details
@@ -310,38 +276,12 @@ class ExchangeClient:
 
         # Place order with converted values
         return await self.place_order(
-            user_address=user_address,
             market_id=market_id,
             side=side,
             order_type=order_type,
             price=str(price_atoms),
             size=str(rounded_size),
-            signature=signature,
         )
-
-    # ===== Drip/Faucet Endpoint =====
-
-    async def faucet(
-        self, user_address: str, token_ticker: str, amount: str, signature: str
-    ) -> dict:
-        """
-        Request testnet tokens from faucet.
-
-        Args:
-            user_address: User wallet address
-            token_ticker: Token to request
-            amount: Amount as string
-            signature: Cryptographic signature
-        """
-        request = {
-            "type": "faucet",
-            "user_address": user_address,
-            "token_ticker": token_ticker,
-            "amount": amount,
-            "signature": signature,
-        }
-
-        return await self._post_drip(request)
 
     # ===== Candles Endpoints =====
 
@@ -375,89 +315,6 @@ class ExchangeClient:
         response = await self._post_candles(request)
         return [Candle(**c) for c in response["candles"]]
 
-    # ===== Admin Endpoints (Test/Dev Only) =====
-
-    async def admin_create_token(
-        self, ticker: str, decimals: int, name: str
-    ) -> Token:
-        """
-        Create a token (admin only).
-
-        Args:
-            ticker: Token ticker symbol
-            decimals: Number of decimals
-            name: Token name
-        """
-        request = {
-            "type": "create_token",
-            "ticker": ticker,
-            "decimals": decimals,
-            "name": name,
-        }
-        response = await self._post_admin(request)
-        return Token(**response["token"])
-
-    async def admin_create_market(
-        self,
-        base_ticker: str,
-        quote_ticker: str,
-        tick_size: str,
-        lot_size: str,
-        min_size: str,
-        maker_fee_bps: int,
-        taker_fee_bps: int,
-    ) -> Market:
-        """
-        Create a market (admin only).
-
-        Args:
-            base_ticker: Base token ticker
-            quote_ticker: Quote token ticker
-            tick_size: Minimum price increment
-            lot_size: Minimum size increment
-            min_size: Minimum order size
-            maker_fee_bps: Maker fee in basis points
-            taker_fee_bps: Taker fee in basis points
-        """
-        request = {
-            "type": "create_market",
-            "base_ticker": base_ticker,
-            "quote_ticker": quote_ticker,
-            "tick_size": tick_size,
-            "lot_size": lot_size,
-            "min_size": min_size,
-            "maker_fee_bps": maker_fee_bps,
-            "taker_fee_bps": taker_fee_bps,
-        }
-        response = await self._post_admin(request)
-        return Market(**response["market"])
-
-    async def admin_faucet(
-        self, user_address: str, token_ticker: str, amount: str
-    ) -> dict:
-        """
-        Request testnet tokens via admin endpoint (admin only).
-
-        Args:
-            user_address: User wallet address
-            token_ticker: Token to request
-            amount: Amount as string
-        """
-        request = {
-            "type": "faucet",
-            "user_address": user_address,
-            "token_ticker": token_ticker,
-            "amount": amount,
-            "signature": "admin",
-        }
-        response = await self._post_admin(request)
-        return {
-            "user_address": response["user_address"],
-            "token_ticker": response["token_ticker"],
-            "amount": response["amount"],
-            "new_balance": response["new_balance"],
-        }
-
     # ===== Internal Helper Methods =====
 
     async def _post_info(self, request: dict) -> dict:
@@ -476,7 +333,9 @@ class ExchangeClient:
     async def _post_user(self, request: dict) -> dict:
         """Make request to /api/user endpoint."""
         try:
-            response = await self._client.post(f"{self.base_url}/api/user", json=request)
+            response = await self._client.post(
+                f"{self.base_url}/api/user", json=request, headers=self._headers()
+            )
             if response.status_code == 200:
                 return response.json()
             error = response.json()
@@ -489,20 +348,9 @@ class ExchangeClient:
     async def _post_trade(self, request: dict) -> dict:
         """Make request to /api/trade endpoint."""
         try:
-            response = await self._client.post(f"{self.base_url}/api/trade", json=request)
-            if response.status_code == 200:
-                return response.json()
-            error = response.json()
-            raise APIError(int(error.get("code", response.status_code)), error.get("error", "Unknown error"))
-        except httpx.TimeoutException:
-            raise TimeoutError("Request timed out")
-        except httpx.ConnectError as e:
-            raise ConnectionError(f"Connection failed: {e}")
-
-    async def _post_drip(self, request: dict) -> dict:
-        """Make request to /api/drip endpoint."""
-        try:
-            response = await self._client.post(f"{self.base_url}/api/drip", json=request)
+            response = await self._client.post(
+                f"{self.base_url}/api/trade", json=request, headers=self._headers()
+            )
             if response.status_code == 200:
                 return response.json()
             error = response.json()
@@ -516,19 +364,6 @@ class ExchangeClient:
         """Make request to /api/candles endpoint."""
         try:
             response = await self._client.post(f"{self.base_url}/api/candles", json=request)
-            if response.status_code == 200:
-                return response.json()
-            error = response.json()
-            raise APIError(int(error.get("code", response.status_code)), error.get("error", "Unknown error"))
-        except httpx.TimeoutException:
-            raise TimeoutError("Request timed out")
-        except httpx.ConnectError as e:
-            raise ConnectionError(f"Connection failed: {e}")
-
-    async def _post_admin(self, request: dict) -> dict:
-        """Make request to /api/admin endpoint."""
-        try:
-            response = await self._client.post(f"{self.base_url}/api/admin", json=request)
             if response.status_code == 200:
                 return response.json()
             error = response.json()

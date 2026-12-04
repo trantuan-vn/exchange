@@ -1,75 +1,71 @@
-use axum::{extract::State, response::Json};
+use axum::extract::State;
+use axum::http::HeaderMap;
+use axum::Json;
+use serde_json::Value;
 
-use crate::errors::{ErrorResponse, Result};
+use crate::auth;
+use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::{UserRequest, UserResponse};
+use crate::models::domain::OrderStatus;
 
-/// Get user-specific data (orders, balances, trades)
 #[utoipa::path(
     post,
     path = "/api/user",
     request_body = UserRequest,
     responses(
         (status = 200, description = "Success", body = UserResponse),
-        (status = 400, description = "Invalid request", body = ErrorResponse),
-        (status = 404, description = "User or resource not found", body = ErrorResponse),
-        (status = 500, description = "Internal server error", body = ErrorResponse)
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
     ),
     tag = "user"
 )]
 pub async fn user(
     State(state): State<crate::AppState>,
-    Json(request): Json<UserRequest>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
 ) -> Result<Json<UserResponse>> {
-    match request {
-        UserRequest::Orders {
-            user_address,
-            market_id,
-            status,
-            limit,
-        } => {
-            // Parse status string to OrderStatus enum if provided
-            use crate::models::domain::OrderStatus;
-            let status_enum = status.as_ref().and_then(|s| match s.as_str() {
-                "pending" => Some(OrderStatus::Pending),
-                "partially_filled" => Some(OrderStatus::PartiallyFilled),
-                "filled" => Some(OrderStatus::Filled),
-                "cancelled" => Some(OrderStatus::Cancelled),
-                _ => None,
-            });
+    let request: UserRequest = serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
+        message: "unrecognized user query".to_string(),
+    })?;
+    let account = if body.get("signature").is_some() {
+        auth::authenticate_command(&state.db, &headers, &body, request.account_id()).await?
+    } else {
+        let account = auth::account_from_bearer(&state.db, &headers).await?;
+        if request.account_id().is_some_and(|claimed| claimed != account.id) {
+            return Err(ExchangeError::Forbidden);
+        }
+        account
+    };
 
+    match request {
+        UserRequest::Orders { market_id, status, limit, .. } => {
+            let status = match status.as_deref() {
+                Some(value) => Some(value.parse::<OrderStatus>().map_err(|_| ExchangeError::InvalidParameter {
+                    message: format!("invalid status {value}"),
+                })?),
+                None => None,
+            };
             let orders = state
                 .db
-                .get_user_orders(
-                    &user_address,
-                    market_id.as_deref(),
-                    status_enum,
-                    limit.unwrap_or(100),
-                )
+                .list_orders_for_account(account.id, market_id.as_deref(), status, limit.unwrap_or(100))
                 .await?;
-
             Ok(Json(UserResponse::Orders {
-                orders: orders.into_iter().map(|o| o.into()).collect(),
+                orders: orders.into_iter().map(Into::into).collect(),
             }))
         }
-        UserRequest::Balances { user_address } => {
-            let balances = state.db.list_balances_by_user(&user_address).await?;
-
+        UserRequest::Balances { .. } => {
+            let balances = state.db.list_balances(account.id).await?;
             Ok(Json(UserResponse::Balances {
-                balances: balances.into_iter().map(|b| b.into()).collect(),
+                balances: balances.into_iter().map(Into::into).collect(),
             }))
         }
-        UserRequest::Trades {
-            user_address,
-            market_id,
-            limit,
-        } => {
+        UserRequest::Trades { market_id, limit, .. } => {
             let trades = state
                 .db
-                .get_user_trades(&user_address, market_id.as_deref(), limit.unwrap_or(100))
+                .list_trades_for_account(account.id, market_id.as_deref(), limit.unwrap_or(100))
                 .await?;
-
             Ok(Json(UserResponse::Trades {
-                trades: trades.into_iter().map(|t| t.into()).collect(),
+                trades: trades.into_iter().map(Into::into).collect(),
             }))
         }
     }

@@ -148,19 +148,18 @@ async fn test_database_accessible_from_api() {
     // Setup: Create a user directly via database
     server
         .db()
-        .create_user("test_user_address".to_string())
+        .get_or_create_account("test_user_address")
         .await
-        .expect("Failed to create test user");
+        .expect("Failed to create test account");
 
-    // Verify we can query the database that the API is using
     let users = server
         .db()
-        .list_users()
+        .list_accounts()
         .await
-        .expect("Failed to list users");
+        .expect("Failed to list accounts");
 
-    assert_eq!(users.len(), 2); // includes default system user for fees
-    assert_eq!(users[0].address, "test_user_address");
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].signing_address, "test_user_address");
 
     // This demonstrates that:
     // 1. The API server has database connectivity

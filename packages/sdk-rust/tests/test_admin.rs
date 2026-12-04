@@ -1,57 +1,61 @@
-/// Quick test of admin endpoint
-use exchange_sdk::ExchangeClient;
+/// Admin routes are test-tools only and are not part of the public SDK.
 use exchange_test_utils::TestServer;
+
+async fn post_admin(base_url: &str, body: serde_json::Value) -> reqwest::Response {
+    reqwest::Client::new()
+        .post(format!("{base_url}/api/admin"))
+        .json(&body)
+        .send()
+        .await
+        .expect("admin request")
+}
 
 #[tokio::test]
 async fn test_admin_create_token() {
     let server = TestServer::start().await.expect("Failed to start server");
-    let client = ExchangeClient::new(&server.base_url);
-
-    let result = client
-        .admin_create_token("BTC".to_string(), 18, "Bitcoin".to_string())
-        .await;
-
-    match &result {
-        Ok(token) => println!("✅ Created token: {:?}", token),
-        Err(e) => println!("❌ Error: {:?}", e),
-    }
-
-    assert!(result.is_ok(), "Should create token successfully");
+    let response = post_admin(
+        &server.base_url,
+        serde_json::json!({
+            "type": "create_token",
+            "ticker": "BTC",
+            "decimals": 18,
+            "name": "Bitcoin"
+        }),
+    )
+    .await;
+    assert!(response.status().is_success(), "{}", response.text().await.unwrap());
 }
 
 #[tokio::test]
 async fn test_admin_create_market() {
     let server = TestServer::start().await.expect("Failed to start server");
-    let client = ExchangeClient::new(&server.base_url);
-
-    // First create tokens
-    client
-        .admin_create_token("BTC".to_string(), 18, "Bitcoin".to_string())
-        .await
-        .expect("Failed to create BTC");
-
-    client
-        .admin_create_token("USDC".to_string(), 18, "USD Coin".to_string())
-        .await
-        .expect("Failed to create USDC");
-
-    // Then create market
-    let result = client
-        .admin_create_market(
-            "BTC".to_string(),
-            "USDC".to_string(),
-            1000,
-            1000000,
-            1000000,
-            10,
-            20,
+    for (ticker, name) in [("BTC", "Bitcoin"), ("USDC", "USD Coin")] {
+        let response = post_admin(
+            &server.base_url,
+            serde_json::json!({
+                "type": "create_token",
+                "ticker": ticker,
+                "decimals": 18,
+                "name": name
+            }),
         )
         .await;
-
-    match &result {
-        Ok(market) => println!("✅ Created market: {:?}", market),
-        Err(e) => println!("❌ Error: {:?}", e),
+        assert!(response.status().is_success(), "{}", response.text().await.unwrap());
     }
 
-    assert!(result.is_ok(), "Should create market successfully");
+    let response = post_admin(
+        &server.base_url,
+        serde_json::json!({
+            "type": "create_market",
+            "base_ticker": "BTC",
+            "quote_ticker": "USDC",
+            "tick_size": "1000",
+            "lot_size": "1000000",
+            "min_size": "1000000",
+            "maker_fee_bps": 10,
+            "taker_fee_bps": 20
+        }),
+    )
+    .await;
+    assert!(response.status().is_success(), "{}", response.text().await.unwrap());
 }

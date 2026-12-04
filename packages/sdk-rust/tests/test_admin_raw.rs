@@ -44,9 +44,9 @@ async fn test_admin_raw_http() {
         "type": "create_market",
         "base_ticker": "BTC",
         "quote_ticker": "USDC",
-        "tick_size": 1000u128,
-        "lot_size": 1000000u128,
-        "min_size": 1000000u128,
+        "tick_size": "1000",
+        "lot_size": "1000000",
+        "min_size": "1000000",
         "maker_fee_bps": 10i32,
         "taker_fee_bps": 20i32,
     });

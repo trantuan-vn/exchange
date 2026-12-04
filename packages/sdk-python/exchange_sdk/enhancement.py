@@ -13,8 +13,8 @@ class EnhancedTrade(TypedDict):
     # Original fields
     id: str
     market_id: str
-    buyer_address: str
-    seller_address: str
+    buyer_account_id: str
+    seller_account_id: str
     buyer_order_id: str
     seller_order_id: str
     price: str
@@ -33,7 +33,7 @@ class EnhancedOrder(TypedDict):
 
     # Original fields
     id: str
-    user_address: str
+    account_id: str
     market_id: str
     side: str
     order_type: str
@@ -41,7 +41,6 @@ class EnhancedOrder(TypedDict):
     size: str
     filled_size: str
     status: str
-    signature: str
     created_at: datetime
     updated_at: datetime
     # Enhanced fields
@@ -57,10 +56,10 @@ class EnhancedBalance(TypedDict):
     """Balance with enhanced display values."""
 
     # Original fields
-    user_address: str
+    account_id: str
     token_ticker: str
-    amount: str
-    open_interest: str
+    available: str
+    locked: str
     updated_at: datetime
     # Enhanced fields
     amount_display: str
@@ -80,13 +79,13 @@ class EnhancedOrderbookLevel(TypedDict):
     size_value: float
 
 
-class WsTradeData(TypedDict):
+class WsTradeData(TypedDict, total=False):
     """WebSocket trade data (uses Unix timestamp instead of ISO string)."""
 
     id: str
     market_id: str
-    buyer_address: str
-    seller_address: str
+    buyer_account_id: str
+    seller_account_id: str
     buyer_order_id: str
     seller_order_id: str
     price: str
@@ -141,14 +140,14 @@ class EnhancementService:
         return EnhancedTrade(
             id=trade.id,
             market_id=trade.market_id,
-            buyer_address=trade.buyer_address,
-            seller_address=trade.seller_address,
+            buyer_account_id=str(trade.buyer_account_id),
+            seller_account_id=str(trade.seller_account_id),
             buyer_order_id=trade.buyer_order_id,
             seller_order_id=trade.seller_order_id,
             price=trade.price,
             size=trade.size,
             side=trade.side.value,
-            timestamp=datetime.fromisoformat(trade.timestamp.replace("Z", "+00:00")),
+            timestamp=trade.timestamp if isinstance(trade.timestamp, datetime) else datetime.fromisoformat(str(trade.timestamp).replace("Z", "+00:00")),
             price_display=format_price(trade.price, quote_token.decimals),
             size_display=format_size(trade.size, base_token.decimals),
             price_value=to_display_value(trade.price, quote_token.decimals),
@@ -173,14 +172,17 @@ class EnhancementService:
         rest_trade = Trade(
             id=trade["id"],
             market_id=trade["market_id"],
-            buyer_address=trade["buyer_address"],
-            seller_address=trade["seller_address"],
+            buyer_account_id=trade.get("buyer_account_id") or "00000000-0000-0000-0000-000000000000",
+            seller_account_id=trade.get("seller_account_id") or "00000000-0000-0000-0000-000000000000",
+            quote_amount="0",
+            buyer_fee="0",
+            seller_fee="0",
             buyer_order_id=trade["buyer_order_id"],
             seller_order_id=trade["seller_order_id"],
             price=trade["price"],
             size=trade["size"],
             side=Side(trade["side"]),
-            timestamp=datetime.fromtimestamp(trade["timestamp"]).isoformat(),
+            timestamp=datetime.fromtimestamp(trade["timestamp"]),
         )
 
         return self.enhance_trade(rest_trade)
@@ -210,7 +212,7 @@ class EnhancementService:
 
         return EnhancedOrder(
             id=order.id,
-            user_address=order.user_address,
+            account_id=str(order.account_id),
             market_id=order.market_id,
             side=order.side.value,
             order_type=order.order_type.value,
@@ -218,9 +220,8 @@ class EnhancementService:
             size=order.size,
             filled_size=order.filled_size,
             status=order.status.value,
-            signature=order.signature,
-            created_at=datetime.fromisoformat(order.created_at.replace("Z", "+00:00")),
-            updated_at=datetime.fromisoformat(order.updated_at.replace("Z", "+00:00")),
+            created_at=order.created_at if isinstance(order.created_at, datetime) else datetime.fromisoformat(str(order.created_at).replace("Z", "+00:00")),
+            updated_at=order.updated_at if isinstance(order.updated_at, datetime) else datetime.fromisoformat(str(order.updated_at).replace("Z", "+00:00")),
             price_display=format_price(order.price, quote_token.decimals),
             size_display=format_size(order.size, base_token.decimals),
             filled_display=format_size(order.filled_size, base_token.decimals),
@@ -246,15 +247,15 @@ class EnhancementService:
             )
 
         return EnhancedBalance(
-            user_address=balance.user_address,
+            account_id=str(balance.account_id),
             token_ticker=balance.token_ticker,
-            amount=balance.amount,
-            open_interest=balance.open_interest,
-            updated_at=datetime.fromisoformat(balance.updated_at.replace("Z", "+00:00")),
-            amount_display=format_size(balance.amount, token.decimals),
-            locked_display=format_size(balance.open_interest, token.decimals),
-            amount_value=to_display_value(balance.amount, token.decimals),
-            locked_value=to_display_value(balance.open_interest, token.decimals),
+            available=balance.available,
+            locked=balance.locked,
+            updated_at=balance.updated_at if isinstance(balance.updated_at, datetime) else datetime.fromisoformat(str(balance.updated_at).replace("Z", "+00:00")),
+            amount_display=format_size(balance.available, token.decimals),
+            locked_display=format_size(balance.locked, token.decimals),
+            amount_value=to_display_value(balance.available, token.decimals),
+            locked_value=to_display_value(balance.locked, token.decimals),
         )
 
     def enhance_orderbook_level(

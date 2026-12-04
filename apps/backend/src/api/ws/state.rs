@@ -15,6 +15,8 @@ pub(crate) struct SocketState {
     pub(crate) subscriptions: SubscriptionSet,
     pub(crate) last_pong: Instant,
     pub(crate) last_subscription_change: Instant,
+    pub(crate) account_id: Option<uuid::Uuid>,
+    pub(crate) signing_address: Option<String>,
 }
 
 impl SocketState {
@@ -23,6 +25,8 @@ impl SocketState {
             subscriptions: SubscriptionSet::new(),
             last_pong: Instant::now(),
             last_subscription_change: Instant::now(),
+            account_id: None,
+            signing_address: None,
         }
     }
 }
@@ -65,24 +69,23 @@ impl SubscriptionSet {
                 })
                 // OR send to buyer's user fills subscription
                 || self.subs.contains(&Subscription::UserFills {
-                    user_address: trade.buyer_address.clone(),
+                    account_id: trade.buyer_account_id,
                 })
-                // OR send to seller's user fills subscription
                 || self.subs.contains(&Subscription::UserFills {
-                    user_address: trade.seller_address.clone(),
+                    account_id: trade.seller_account_id,
                 })
             }
             EngineEvent::OrderPlaced { order } => self.subs.contains(&Subscription::UserOrders {
-                user_address: order.user_address.clone(),
+                account_id: order.account_id,
             }),
-            EngineEvent::OrderCancelled { user_address, .. } => {
+            EngineEvent::OrderCancelled { account_id, .. } => {
                 self.subs.contains(&Subscription::UserOrders {
-                    user_address: user_address.clone(),
+                    account_id: *account_id,
                 })
             }
             EngineEvent::BalanceUpdated { balance } => {
                 self.subs.contains(&Subscription::UserBalances {
-                    user_address: balance.user_address.clone(),
+                    account_id: balance.account_id,
                 })
             }
             EngineEvent::OrderbookSnapshot { orderbook } => {

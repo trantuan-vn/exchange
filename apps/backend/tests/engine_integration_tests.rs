@@ -51,8 +51,8 @@ async fn test_basic_limit_order_matching() {
 
     // Verify trade details
     let trade = &placed.trades[0];
-    assert_eq!(trade.buyer_address, "buyer");
-    assert_eq!(trade.seller_address, "seller");
+    assert_eq!(trade.buyer_account_id, backend::db::account_id_for("buyer").to_string());
+    assert_eq!(trade.seller_account_id, backend::db::account_id_for("seller").to_string());
     assert_eq!(trade.price, "50000000000"); // Match at maker's price
     assert_eq!(trade.size, "1000000");
 }
@@ -218,7 +218,10 @@ async fn test_fifo_time_priority_at_same_price() {
 
     // Should only match with first order (FIFO)
     assert_eq!(placed.trades.len(), 1);
-    assert_eq!(placed.trades[0].seller_address, "seller1"); // First in, first matched
+    assert_eq!(
+        placed.trades[0].seller_account_id,
+        backend::db::account_id_for("seller1").to_string()
+    );
     assert_eq!(placed.trades[0].size, "2000000");
 }
 
@@ -246,7 +249,7 @@ async fn test_market_order_execution() {
         &market.id,
         Side::Sell,
         OrderType::Limit,
-        1_100_000, // $1.10
+        1_040_000, // $1.04, inside the 500 bps market cap
         10_000_000,
     );
 
@@ -265,7 +268,7 @@ async fn test_market_order_execution() {
         &market.id,
         Side::Buy,
         OrderType::Market,
-        0, // Price doesn't matter for market orders
+        1_040_000, // Protection price. The second level is inside the cap.
         15_000_000,
     );
 
@@ -277,7 +280,7 @@ async fn test_market_order_execution() {
     assert_eq!(placed.trades.len(), 2);
     assert_eq!(placed.trades[0].price, "1000000"); // Best price first
     assert_eq!(placed.trades[0].size, "10000000");
-    assert_eq!(placed.trades[1].price, "1100000"); // Then worse price
+    assert_eq!(placed.trades[1].price, "1040000");
     assert_eq!(placed.trades[1].size, "5000000");
 
     // Buyer should be fully filled

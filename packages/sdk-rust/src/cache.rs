@@ -155,6 +155,7 @@ mod tests {
             min_size: "1000000".to_string(),
             maker_fee_bps: 10,
             taker_fee_bps: 20,
+            max_slippage_bps: 500,
         }
     }
 

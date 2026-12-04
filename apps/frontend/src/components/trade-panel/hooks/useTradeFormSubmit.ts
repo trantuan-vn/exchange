@@ -16,6 +16,7 @@ interface UseTradeFormSubmitParams {
   quoteToken: Token | undefined;
   availableBase: number;
   availableQuote: number;
+  bestBid: number | null;
   bestAsk: number | null;
   lastTradePrice: number | null;
   onSuccess?: () => void;
@@ -27,6 +28,7 @@ export function useTradeFormSubmit({
   quoteToken,
   availableBase,
   availableQuote,
+  bestBid,
   bestAsk,
   lastTradePrice,
   onSuccess,
@@ -86,21 +88,23 @@ export function useTradeFormSubmit({
       setLoading(true);
 
       try {
-        const finalPrice = data.orderType === "limit" ? parseFloat(data.price) : 0;
+        const protection =
+          data.orderType === "limit"
+            ? parseFloat(data.price)
+            : (data.side === "buy" ? bestAsk : bestBid) || lastTradePrice || parseFloat(data.price);
+        if (!Number.isFinite(protection) || protection <= 0) {
+          setError("Enter a protection price before sending a market order");
+          setLoading(false);
+          return;
+        }
         const finalSize = parseFloat(data.size);
 
-        // For demo purposes, using a simple signature
-        const signature = `${userAddress}:${Date.now()}`;
-
-        // Use SDK's placeOrderDecimal - handles conversion and rounding
         const result = await client.rest.placeOrderDecimal({
-          userAddress,
           marketId: selectedMarket.id,
           side: data.side,
           orderType: data.orderType,
-          priceDecimal: finalPrice.toString(),
+          priceDecimal: protection.toString(),
           sizeDecimal: finalSize.toString(),
-          signature,
         });
 
         const successMessage = `Order placed! ${
@@ -126,6 +130,7 @@ export function useTradeFormSubmit({
       quoteToken,
       availableBase,
       availableQuote,
+      bestBid,
       bestAsk,
       lastTradePrice,
       isAuthenticated,

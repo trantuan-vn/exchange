@@ -37,12 +37,29 @@ impl Orderbooks {
 
     /// Cancel an order across all markets
     /// Returns the cancelled order if found and ownership is verified
-    pub fn cancel_order(&mut self, order_id: Uuid, user_address: &str) -> Result<Order> {
+    pub fn get(&self, market_id: &str) -> Option<&Orderbook> {
+        self.orderbooks.get(market_id)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Orderbook)> {
+        self.orderbooks.iter()
+    }
+
+    pub fn find(&self, order_id: Uuid) -> Option<Order> {
+        for orderbook in self.orderbooks.values() {
+            if let Some(order) = orderbook.find(order_id) {
+                return Some(order);
+            }
+        }
+        None
+    }
+
+    pub fn cancel_order(&mut self, order_id: Uuid, account_id: Uuid) -> Result<Order> {
         // Search all markets for the order
         for orderbook in self.orderbooks.values_mut() {
             if let Some(order) = orderbook.remove_order(order_id) {
                 // Verify ownership
-                if order.user_address != user_address {
+                if order.account_id != account_id {
                     // Put the order back since ownership check failed
                     orderbook.add_order(order);
                     return Err(ExchangeError::OrderNotFound); // Return not found for security
@@ -56,18 +73,18 @@ impl Orderbooks {
 
     /// Cancel all orders for a user, optionally filtered by market
     /// Returns a vector of all cancelled orders
-    pub fn cancel_all_orders(&mut self, user_address: &str, market_id: Option<&str>) -> Vec<Order> {
+    pub fn cancel_all_orders(&mut self, account_id: Uuid, market_id: Option<&str>) -> Vec<Order> {
         let mut cancelled_orders = Vec::new();
 
         // If market_id is specified, only cancel orders in that market
         if let Some(market) = market_id {
             if let Some(orderbook) = self.orderbooks.get_mut(market) {
-                cancelled_orders.extend(orderbook.remove_all_user_orders(user_address));
+                cancelled_orders.extend(orderbook.remove_all_user_orders(account_id));
             }
         } else {
             // Cancel orders across all markets
             for orderbook in self.orderbooks.values_mut() {
-                cancelled_orders.extend(orderbook.remove_all_user_orders(user_address));
+                cancelled_orders.extend(orderbook.remove_all_user_orders(account_id));
             }
         }
 
@@ -190,14 +207,68 @@ impl Orderbook {
 
     /// Remove all orders for a specific user from this orderbook
     /// Returns a vector of all removed orders
-    pub fn remove_all_user_orders(&mut self, user_address: &str) -> Vec<Order> {
+    pub fn find(&self, order_id: Uuid) -> Option<Order> {
+        for orders in self.bids.values().chain(self.asks.values()) {
+            if let Some(order) = orders.iter().find(|order| order.id == order_id) {
+                return Some(order.clone());
+            }
+        }
+        None
+    }
+
+    pub fn best_bid(&self) -> Option<u128> {
+        self.bids.keys().next_back().copied()
+    }
+
+    pub fn best_ask(&self) -> Option<u128> {
+        self.asks.keys().next().copied()
+    }
+
+    pub fn sizes_best_first(&self, side: Side) -> Vec<u128> {
+        match side {
+            Side::Buy => self
+                .bids
+                .iter()
+                .rev()
+                .map(|(_, orders)| orders.iter().map(|order| order.size - order.filled_size).sum())
+                .filter(|size: &u128| *size > 0)
+                .collect(),
+            Side::Sell => self
+                .asks
+                .iter()
+                .map(|(_, orders)| orders.iter().map(|order| order.size - order.filled_size).sum())
+                .filter(|size: &u128| *size > 0)
+                .collect(),
+        }
+    }
+
+    /// Update a resting maker after a committed fill. Removes it when fully filled.
+    pub fn apply_maker_fill(&mut self, order_id: Uuid, fill_size: u128, quote_locked: u128) {
+        for orders in self.bids.values_mut().chain(self.asks.values_mut()) {
+            if let Some(pos) = orders.iter().position(|order| order.id == order_id) {
+                let order = &mut orders[pos];
+                order.filled_size += fill_size;
+                order.quote_locked = quote_locked;
+                order.updated_at = Utc::now();
+                if order.filled_size >= order.size {
+                    order.status = OrderStatus::Filled;
+                    orders.remove(pos);
+                } else {
+                    order.status = OrderStatus::PartiallyFilled;
+                }
+                return;
+            }
+        }
+    }
+
+    pub fn remove_all_user_orders(&mut self, account_id: Uuid) -> Vec<Order> {
         let mut removed_orders = Vec::new();
 
         // Remove from bids
         for (_, orders) in self.bids.iter_mut() {
             let mut i = 0;
             while i < orders.len() {
-                if orders[i].user_address == user_address {
+                if orders[i].account_id == account_id {
                     if let Some(order) = orders.remove(i) {
                         removed_orders.push(order);
                     }
@@ -211,7 +282,7 @@ impl Orderbook {
         for (_, orders) in self.asks.iter_mut() {
             let mut i = 0;
             while i < orders.len() {
-                if orders[i].user_address == user_address {
+                if orders[i].account_id == account_id {
                     if let Some(order) = orders.remove(i) {
                         removed_orders.push(order);
                     }

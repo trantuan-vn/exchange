@@ -9,58 +9,6 @@
     "version": "0.1.0"
   },
   "paths": {
-    "/api/admin": {
-      "post": {
-        "tags": [
-          "admin"
-        ],
-        "summary": "Admin endpoint for test/dev operations",
-        "description": "POST /api/admin\n\nHandles administrative operations like creating tokens, markets, and funding accounts.\nIn production, this endpoint should be protected or disabled.",
-        "operationId": "admin_handler",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Admin operation successful",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/candles": {
       "post": {
         "tags": [
@@ -95,77 +43,6 @@
           },
           "500": {
             "description": "Internal server error"
-          }
-        }
-      }
-    },
-    "/api/drip": {
-      "post": {
-        "tags": [
-          "drip"
-        ],
-        "summary": "Drip tokens to users (testing/development faucet)",
-        "operationId": "drip",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DripRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Tokens dripped successfully",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DripResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request parameters",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Invalid signature",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Token not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           }
         }
       }
@@ -251,12 +128,72 @@
         }
       }
     },
+    "/api/session": {
+      "post": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "open_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "close_session",
+        "responses": {
+          "200": {
+            "description": "Session revoked"
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/trade": {
       "post": {
         "tags": [
           "trade"
         ],
-        "summary": "Execute trades (place/cancel orders)",
         "operationId": "trade",
         "requestBody": {
           "content": {
@@ -280,7 +217,7 @@
             }
           },
           "400": {
-            "description": "Invalid request parameters",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -290,7 +227,17 @@
             }
           },
           "401": {
-            "description": "Invalid signature",
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -309,8 +256,8 @@
               }
             }
           },
-          "500": {
-            "description": "Internal server error",
+          "409": {
+            "description": "Command conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -327,7 +274,6 @@
         "tags": [
           "user"
         ],
-        "summary": "Get user-specific data (orders, balances, trades)",
         "operationId": "user",
         "requestBody": {
           "content": {
@@ -350,8 +296,8 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid request",
+          "401": {
+            "description": "Unauthenticated",
             "content": {
               "application/json": {
                 "schema": {
@@ -360,18 +306,8 @@
               }
             }
           },
-          "404": {
-            "description": "User or resource not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal server error",
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -386,199 +322,24 @@
   },
   "components": {
     "schemas": {
-      "AdminRequest": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "ticker",
-              "decimals",
-              "name",
-              "type"
-            ],
-            "properties": {
-              "decimals": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
-              },
-              "name": {
-                "type": "string"
-              },
-              "ticker": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "create_token"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "base_ticker",
-              "quote_ticker",
-              "tick_size",
-              "lot_size",
-              "min_size",
-              "maker_fee_bps",
-              "taker_fee_bps",
-              "type"
-            ],
-            "properties": {
-              "base_ticker": {
-                "type": "string"
-              },
-              "lot_size": {
-                "type": "string"
-              },
-              "maker_fee_bps": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "min_size": {
-                "type": "string"
-              },
-              "quote_ticker": {
-                "type": "string"
-              },
-              "taker_fee_bps": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "tick_size": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "create_market"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user_address",
-              "token_ticker",
-              "amount",
-              "signature",
-              "type"
-            ],
-            "properties": {
-              "amount": {
-                "type": "string"
-              },
-              "signature": {
-                "type": "string"
-              },
-              "token_ticker": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "faucet"
-                ]
-              },
-              "user_address": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Admin request with type discriminator"
-      },
-      "AdminResponse": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "token",
-              "type"
-            ],
-            "properties": {
-              "token": {
-                "$ref": "#/components/schemas/Token"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "create_token"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "market",
-              "type"
-            ],
-            "properties": {
-              "market": {
-                "$ref": "#/components/schemas/ApiMarket"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "create_market"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "user_address",
-              "token_ticker",
-              "amount",
-              "new_balance",
-              "type"
-            ],
-            "properties": {
-              "amount": {
-                "type": "string"
-              },
-              "new_balance": {
-                "type": "string"
-              },
-              "token_ticker": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "faucet"
-                ]
-              },
-              "user_address": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Admin response with type discriminator"
-      },
       "ApiBalance": {
         "type": "object",
         "description": "API representation of Balance with String fields for JSON compatibility",
         "required": [
-          "user_address",
+          "account_id",
           "token_ticker",
-          "amount",
-          "open_interest",
+          "available",
+          "locked",
           "updated_at"
         ],
         "properties": {
-          "amount": {
+          "account_id": {
             "type": "string"
           },
-          "open_interest": {
+          "available": {
+            "type": "string"
+          },
+          "locked": {
             "type": "string"
           },
           "token_ticker": {
@@ -587,9 +348,6 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "user_address": {
-            "type": "string"
           }
         }
       },
@@ -643,7 +401,8 @@
           "lot_size",
           "min_size",
           "maker_fee_bps",
-          "taker_fee_bps"
+          "taker_fee_bps",
+          "max_slippage_bps"
         ],
         "properties": {
           "base_ticker": {
@@ -656,6 +415,10 @@
             "type": "string"
           },
           "maker_fee_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_slippage_bps": {
             "type": "integer",
             "format": "int32"
           },
@@ -679,7 +442,7 @@
         "description": "API representation of Order with String fields for JSON compatibility",
         "required": [
           "id",
-          "user_address",
+          "account_id",
           "market_id",
           "price",
           "size",
@@ -691,6 +454,9 @@
           "updated_at"
         ],
         "properties": {
+          "account_id": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -722,9 +488,6 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "user_address": {
-            "type": "string"
           }
         }
       },
@@ -751,17 +514,23 @@
         "required": [
           "id",
           "market_id",
-          "buyer_address",
-          "seller_address",
+          "buyer_account_id",
+          "seller_account_id",
           "buyer_order_id",
           "seller_order_id",
           "price",
           "size",
+          "quote_amount",
+          "buyer_fee",
+          "seller_fee",
           "side",
           "timestamp"
         ],
         "properties": {
-          "buyer_address": {
+          "buyer_account_id": {
+            "type": "string"
+          },
+          "buyer_fee": {
             "type": "string"
           },
           "buyer_order_id": {
@@ -776,7 +545,13 @@
           "price": {
             "type": "string"
           },
-          "seller_address": {
+          "quote_amount": {
+            "type": "string"
+          },
+          "seller_account_id": {
+            "type": "string"
+          },
+          "seller_fee": {
             "type": "string"
           },
           "seller_order_id": {
@@ -841,76 +616,6 @@
             }
           }
         }
-      },
-      "DripRequest": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "user_address",
-              "token_ticker",
-              "amount",
-              "signature",
-              "type"
-            ],
-            "properties": {
-              "amount": {
-                "type": "string"
-              },
-              "signature": {
-                "type": "string"
-              },
-              "token_ticker": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "faucet"
-                ]
-              },
-              "user_address": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Drip request with type discriminator"
-      },
-      "DripResponse": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "user_address",
-              "token_ticker",
-              "amount",
-              "new_balance",
-              "type"
-            ],
-            "properties": {
-              "amount": {
-                "type": "string"
-              },
-              "new_balance": {
-                "type": "string"
-              },
-              "token_ticker": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "faucet"
-                ]
-              },
-              "user_address": {
-                "type": "string"
-              }
-            }
-          }
-        ],
-        "description": "Drip response with type discriminator"
       },
       "ErrorResponse": {
         "type": "object",
@@ -1095,6 +800,51 @@
           "market"
         ]
       },
+      "SessionRequest": {
+        "type": "object",
+        "required": [
+          "signing_address",
+          "nonce",
+          "issued_at",
+          "signature"
+        ],
+        "properties": {
+          "issued_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signing_address": {
+            "type": "string"
+          }
+        }
+      },
+      "SessionResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "account_id",
+          "expires_at"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "Side": {
         "type": "string",
         "enum": [
@@ -1128,18 +878,41 @@
           {
             "type": "object",
             "required": [
-              "user_address",
+              "command_id",
               "market_id",
               "side",
               "order_type",
               "price",
               "size",
-              "signature",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "command_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "issued_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
               "market_id": {
                 "type": "string"
+              },
+              "nonce": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "order_type": {
                 "$ref": "#/components/schemas/OrderType"
@@ -1151,7 +924,16 @@
                 "$ref": "#/components/schemas/Side"
               },
               "signature": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signing_address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "size": {
                 "type": "string"
@@ -1161,63 +943,118 @@
                 "enum": [
                   "place_order"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           },
           {
             "type": "object",
             "required": [
-              "user_address",
+              "command_id",
               "order_id",
-              "signature",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "command_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "issued_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "nonce": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "order_id": {
                 "type": "string"
               },
               "signature": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signing_address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "type": {
                 "type": "string",
                 "enum": [
                   "cancel_order"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           },
           {
             "type": "object",
             "required": [
-              "user_address",
-              "signature",
+              "command_id",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "command_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "issued_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
               "market_id": {
                 "type": [
                   "string",
                   "null"
                 ]
               },
+              "nonce": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "signature": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "signing_address": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "type": {
                 "type": "string",
                 "enum": [
                   "cancel_all_orders"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           }
@@ -1303,10 +1140,16 @@
           {
             "type": "object",
             "required": [
-              "user_address",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "limit": {
                 "type": [
                   "integer",
@@ -1332,37 +1175,43 @@
                 "enum": [
                   "orders"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           },
           {
             "type": "object",
             "required": [
-              "user_address",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "type": {
                 "type": "string",
                 "enum": [
                   "balances"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           },
           {
             "type": "object",
             "required": [
-              "user_address",
               "type"
             ],
             "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
               "limit": {
                 "type": [
                   "integer",
@@ -1382,14 +1231,11 @@
                 "enum": [
                   "trades"
                 ]
-              },
-              "user_address": {
-                "type": "string"
               }
             }
           }
         ],
-        "description": "User request with type discriminator"
+        "description": "User request with type discriminator. The owner is the authenticated account."
       },
       "UserResponse": {
         "oneOf": [
@@ -1477,14 +1323,6 @@
     {
       "name": "trade",
       "description": "Trading endpoints"
-    },
-    {
-      "name": "drip",
-      "description": "Get free money"
-    },
-    {
-      "name": "admin",
-      "description": "Admin operations (test/dev only)"
     },
     {
       "name": "candles",

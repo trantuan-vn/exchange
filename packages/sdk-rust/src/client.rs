@@ -4,12 +4,18 @@ use reqwest::Client;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use std::str::FromStr;
+use std::sync::{Arc, RwLock};
+use uuid::Uuid;
 
-/// REST API client for the exchange
+/// REST API client for the exchange.
+///
+/// Reads and writes that belong to an account send `Authorization: Bearer`.
+/// The public client does not call `/api/drip` or `/api/admin`.
 #[derive(Clone)]
 pub struct ExchangeClient {
     base_url: String,
     client: Client,
+    bearer: Arc<RwLock<Option<String>>>,
 }
 
 impl ExchangeClient {
@@ -18,7 +24,25 @@ impl ExchangeClient {
         Self {
             base_url: base_url.into(),
             client: Client::new(),
+            bearer: Arc::new(RwLock::new(None)),
         }
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// Remember a session token returned by `POST /api/session`.
+    pub fn set_session_token(&self, token: impl Into<String>) {
+        *self.bearer.write().expect("session lock") = Some(token.into());
+    }
+
+    pub fn clear_session(&self) {
+        *self.bearer.write().expect("session lock") = None;
+    }
+
+    pub fn session_token(&self) -> Option<String> {
+        self.bearer.read().expect("session lock").clone()
     }
 
     /// Health check
@@ -98,14 +122,10 @@ impl ExchangeClient {
 
     // ===== User Endpoints =====
 
-    /// Get user orders
-    pub async fn get_orders(
-        &self,
-        user_address: &str,
-        market_id: Option<String>,
-    ) -> SdkResult<Vec<Order>> {
+    /// Get the authenticated account's orders
+    pub async fn get_orders(&self, market_id: Option<String>) -> SdkResult<Vec<Order>> {
         let request = UserRequest::Orders {
-            user_address: user_address.to_string(),
+            account_id: None,
             market_id,
             status: None,
             limit: None,
@@ -122,11 +142,9 @@ impl ExchangeClient {
         }
     }
 
-    /// Get user balances
-    pub async fn get_balances(&self, user_address: &str) -> SdkResult<Vec<Balance>> {
-        let request = UserRequest::Balances {
-            user_address: user_address.to_string(),
-        };
+    /// Get the authenticated account's balances
+    pub async fn get_balances(&self) -> SdkResult<Vec<Balance>> {
+        let request = UserRequest::Balances { account_id: None };
         let response = self.post_user(request).await?;
 
         match response {
@@ -139,14 +157,10 @@ impl ExchangeClient {
         }
     }
 
-    /// Get user trades
-    pub async fn get_trades(
-        &self,
-        user_address: &str,
-        market_id: Option<String>,
-    ) -> SdkResult<Vec<Trade>> {
+    /// Get the authenticated account's trades
+    pub async fn get_trades(&self, market_id: Option<String>) -> SdkResult<Vec<Trade>> {
         let request = UserRequest::Trades {
-            user_address: user_address.to_string(),
+            account_id: None,
             market_id,
             limit: None,
         };
@@ -185,26 +199,27 @@ impl ExchangeClient {
         Ok(rounded.to_string())
     }
 
-    /// Place an order
-    #[allow(clippy::too_many_arguments)]
+    /// Place an order for the authenticated account. `command_id` is generated here.
     pub async fn place_order(
         &self,
-        user_address: String,
         market_id: String,
         side: Side,
         order_type: OrderType,
         price: String,
         size: String,
-        signature: String,
     ) -> SdkResult<crate::OrderPlaced> {
         let request = TradeRequest::PlaceOrder {
-            user_address,
+            command_id: Uuid::new_v4(),
             market_id,
             side,
             order_type,
             price,
             size,
-            signature,
+            account_id: None,
+            signing_address: None,
+            nonce: None,
+            issued_at: None,
+            signature: None,
         };
         let response = self.post_trade(request).await?;
 
@@ -226,16 +241,13 @@ impl ExchangeClient {
     }
 
     /// Place an order with automatic size rounding to lot_size
-    #[allow(clippy::too_many_arguments)]
     pub async fn place_order_with_rounding(
         &self,
-        user_address: String,
         market_id: String,
         side: Side,
         order_type: OrderType,
         price: String,
         size: String,
-        signature: String,
     ) -> SdkResult<crate::OrderPlaced> {
         // Get market details to find lot_size
         let market = self.get_market(&market_id).await?;
@@ -258,29 +270,24 @@ impl ExchangeClient {
 
         // Place order with rounded size
         self.place_order(
-            user_address,
             market_id,
             side,
             order_type,
             price,
             rounded_size.to_string(),
-            signature,
         )
         .await
     }
 
     /// Place an order with human-readable decimal values (e.g., "0.5" BTC, "110000" USDC)
     /// Automatically converts to atoms using token decimals from market config
-    #[allow(clippy::too_many_arguments)]
     pub async fn place_order_decimal(
         &self,
-        user_address: String,
         market_id: String,
         side: Side,
         order_type: OrderType,
         price_decimal: String, // Human-readable price (e.g., "110000.50")
         size_decimal: String,  // Human-readable size (e.g., "0.5")
-        signature: String,
     ) -> SdkResult<crate::OrderPlaced> {
         // Get market and token details
         let market = self.get_market(&market_id).await?;
@@ -318,28 +325,67 @@ impl ExchangeClient {
 
         // Place order with converted values
         self.place_order(
-            user_address,
             market_id,
             side,
             order_type,
             price_u128.to_string(),
             rounded_size.to_string(),
-            signature,
         )
         .await
     }
 
-    /// Cancel an order
-    pub async fn cancel_order(
+    /// Open a session with a personal_sign of the session message.
+    pub async fn open_session(
         &self,
-        user_address: String,
-        order_id: String,
+        signing_address: String,
+        nonce: String,
+        issued_at: i64,
         signature: String,
-    ) -> SdkResult<OrderCancelled> {
+    ) -> SdkResult<SessionResponse> {
+        let url = format!("{}/api/session", self.base_url);
+        let response = self
+            .client
+            .post(&url)
+            .json(&SessionRequest {
+                signing_address,
+                nonce,
+                issued_at,
+                signature,
+            })
+            .send()
+            .await?;
+        let status = response.status();
+        if status.is_success() {
+            let session: SessionResponse = response.json().await?;
+            self.set_session_token(session.token.clone());
+            Ok(session)
+        } else {
+            Err(error_from_response(response).await)
+        }
+    }
+
+    /// Revoke the bearer currently stored on this client.
+    pub async fn close_session(&self) -> SdkResult<()> {
+        let url = format!("{}/api/session", self.base_url);
+        let response = self.authed(self.client.delete(&url)).send().await?;
+        if response.status().is_success() {
+            self.clear_session();
+            Ok(())
+        } else {
+            Err(error_from_response(response).await)
+        }
+    }
+
+    /// Cancel an order owned by the authenticated account
+    pub async fn cancel_order(&self, order_id: String) -> SdkResult<OrderCancelled> {
         let request = TradeRequest::CancelOrder {
-            user_address,
+            command_id: Uuid::new_v4(),
             order_id,
-            signature,
+            account_id: None,
+            signing_address: None,
+            nonce: None,
+            issued_at: None,
+            signature: None,
         };
         let response = self.post_trade(request).await?;
 
@@ -351,17 +397,19 @@ impl ExchangeClient {
         }
     }
 
-    /// Cancel all orders for a user, optionally filtered by market
+    /// Cancel all orders for the authenticated account, optionally filtered by market
     pub async fn cancel_all_orders(
         &self,
-        user_address: String,
         market_id: Option<String>,
-        signature: String,
     ) -> SdkResult<OrdersCancelled> {
         let request = TradeRequest::CancelAllOrders {
-            user_address,
+            command_id: Uuid::new_v4(),
             market_id,
-            signature,
+            account_id: None,
+            signing_address: None,
+            nonce: None,
+            issued_at: None,
+            signature: None,
         };
         let response = self.post_trade(request).await?;
 
@@ -376,34 +424,6 @@ impl ExchangeClient {
             _ => Err(SdkError::InvalidResponse(
                 "Expected CancelAllOrders".to_string(),
             )),
-        }
-    }
-
-    // ===== Drip/Faucet Endpoint =====
-
-    /// Request testnet tokens from faucet
-    pub async fn faucet(
-        &self,
-        user_address: String,
-        token_ticker: String,
-        amount: String,
-        signature: String,
-    ) -> SdkResult<(String, String, String, String)> {
-        let request = DripRequest::Faucet {
-            user_address,
-            token_ticker,
-            amount,
-            signature,
-        };
-        let response = self.post_drip(request).await?;
-
-        match response {
-            DripResponse::Faucet {
-                user_address,
-                token_ticker,
-                amount,
-                new_balance,
-            } => Ok((user_address, token_ticker, amount, new_balance)),
         }
     }
 
@@ -431,230 +451,79 @@ impl ExchangeClient {
         Ok(response.candles)
     }
 
-    // ===== Admin Endpoints (Test/Dev Only) =====
-
-    /// Create a token (admin)
-    pub async fn admin_create_token(
-        &self,
-        ticker: String,
-        decimals: u8,
-        name: String,
-    ) -> SdkResult<Token> {
-        let request = backend::models::api::AdminRequest::CreateToken {
-            ticker,
-            decimals,
-            name,
-        };
-        let response = self.post_admin(request).await?;
-
-        match response {
-            backend::models::api::AdminResponse::CreateToken { token } => Ok(token),
-            _ => Err(SdkError::InvalidResponse(
-                "Expected CreateToken".to_string(),
-            )),
-        }
-    }
-
-    /// Create a market (admin)
-    #[allow(clippy::too_many_arguments)]
-    pub async fn admin_create_market(
-        &self,
-        base_ticker: String,
-        quote_ticker: String,
-        tick_size: u128,
-        lot_size: u128,
-        min_size: u128,
-        maker_fee_bps: i32,
-        taker_fee_bps: i32,
-    ) -> SdkResult<Market> {
-        let request = backend::models::api::AdminRequest::CreateMarket {
-            base_ticker,
-            quote_ticker,
-            tick_size: tick_size.to_string(),
-            lot_size: lot_size.to_string(),
-            min_size: min_size.to_string(),
-            maker_fee_bps,
-            taker_fee_bps,
-        };
-        let response = self.post_admin(request).await?;
-
-        match response {
-            backend::models::api::AdminResponse::CreateMarket { market } => market
-                .try_into()
-                .map_err(|e| SdkError::InvalidResponse(format!("Failed to parse market: {}", e))),
-            _ => Err(SdkError::InvalidResponse(
-                "Expected CreateMarket".to_string(),
-            )),
-        }
-    }
-
-    /// Faucet via admin endpoint
-    pub async fn admin_faucet(
-        &self,
-        user_address: String,
-        token_ticker: String,
-        amount: String,
-    ) -> SdkResult<String> {
-        let request = backend::models::api::AdminRequest::Faucet {
-            user_address,
-            token_ticker,
-            amount,
-            signature: "admin".to_string(),
-        };
-        let response = self.post_admin(request).await?;
-
-        match response {
-            backend::models::api::AdminResponse::Faucet { new_balance, .. } => Ok(new_balance),
-            _ => Err(SdkError::InvalidResponse("Expected Faucet".to_string())),
-        }
-    }
-
     // ===== Internal Helper Methods =====
+
+    fn authed(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match self.bearer.read().expect("session lock").clone() {
+            Some(token) => builder.header(
+                reqwest::header::AUTHORIZATION,
+                format!("Bearer {token}"),
+            ),
+            None => builder,
+        }
+    }
 
     async fn post_info(&self, request: InfoRequest) -> SdkResult<InfoResponse> {
         let url = format!("{}/api/info", self.base_url);
         let response = self.client.post(&url).json(&request).send().await?;
-
         if response.status().is_success() {
             Ok(response.json().await?)
         } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
+            Err(error_from_response(response).await)
         }
     }
 
     async fn post_user(&self, request: UserRequest) -> SdkResult<UserResponse> {
         let url = format!("{}/api/user", self.base_url);
-        let response = self.client.post(&url).json(&request).send().await?;
-
+        let response = self
+            .authed(self.client.post(&url))
+            .json(&request)
+            .send()
+            .await?;
         if response.status().is_success() {
             Ok(response.json().await?)
         } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
+            Err(error_from_response(response).await)
         }
     }
 
     async fn post_trade(&self, request: TradeRequest) -> SdkResult<TradeResponse> {
         let url = format!("{}/api/trade", self.base_url);
-        let response = self.client.post(&url).json(&request).send().await?;
-
+        let response = self
+            .authed(self.client.post(&url))
+            .json(&request)
+            .send()
+            .await?;
         if response.status().is_success() {
             Ok(response.json().await?)
         } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
-        }
-    }
-
-    async fn post_drip(&self, request: DripRequest) -> SdkResult<DripResponse> {
-        let url = format!("{}/api/drip", self.base_url);
-        let response = self.client.post(&url).json(&request).send().await?;
-
-        if response.status().is_success() {
-            Ok(response.json().await?)
-        } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
-        }
-    }
-
-    async fn post_admin(
-        &self,
-        request: backend::models::api::AdminRequest,
-    ) -> SdkResult<backend::models::api::AdminResponse> {
-        let url = format!("{}/api/admin", self.base_url);
-        let response = self.client.post(&url).json(&request).send().await?;
-
-        if response.status().is_success() {
-            Ok(response.json().await?)
-        } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
+            Err(error_from_response(response).await)
         }
     }
 
     async fn post_candles(&self, request: CandlesRequest) -> SdkResult<CandlesResponse> {
         let url = format!("{}/api/candles", self.base_url);
         let response = self.client.post(&url).json(&request).send().await?;
-
         if response.status().is_success() {
             Ok(response.json().await?)
         } else {
-            let error: serde_json::Value = response.json().await?;
-            Err(SdkError::ApiError {
-                status: error
-                    .get("code")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("500")
-                    .parse()
-                    .unwrap_or(500),
-                message: error
-                    .get("error")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("Unknown error")
-                    .to_string(),
-            })
+            Err(error_from_response(response).await)
         }
     }
+}
+
+async fn error_from_response(response: reqwest::Response) -> SdkError {
+    let status = response.status().as_u16();
+    let body = response.text().await.unwrap_or_default();
+    let message = serde_json::from_str::<serde_json::Value>(&body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .and_then(|item| item.as_str())
+                .map(str::to_string)
+        })
+        .filter(|message| !message.is_empty())
+        .unwrap_or(body);
+    SdkError::ApiError { status, message }
 }

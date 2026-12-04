@@ -18,13 +18,15 @@ fn create_test_market() -> Market {
         min_size: 1000000,
         maker_fee_bps: 10,
         taker_fee_bps: 20,
+        max_slippage_bps: 500,
     }
 }
 
 fn create_order(user: &str, market_id: &str, side: Side, price: u128, size: u128) -> Order {
     Order {
         id: Uuid::new_v4(),
-        user_address: user.to_string(),
+        account_id: Uuid::new_v4(),
+        command_id: Uuid::new_v4(),
         market_id: market_id.to_string(),
         price,
         size,
@@ -34,6 +36,8 @@ fn create_order(user: &str, market_id: &str, side: Side, price: u128, size: u128
         filled_size: 0,
         created_at: Utc::now(),
         updated_at: Utc::now(),
+        quote_locked: 0,
+        lock_price: price,
     }
 }
 
@@ -59,7 +63,7 @@ fn bench_order_matching_latency(c: &mut Criterion) {
     group.bench_function("match_taker_buy", |b| {
         b.iter(|| {
             let buy_order = create_order("buyer", "BTC/USDC", Side::Buy, 50_010_000_000, 5_000_000);
-            let matches = Matcher::match_order(black_box(&buy_order), &orderbook);
+            let matches = Matcher::match_order(black_box(&buy_order), &orderbook, buy_order.price);
             black_box(matches);
         });
     });
@@ -84,7 +88,7 @@ fn bench_critical_path_latency(c: &mut Criterion) {
             // Place taker order that matches
             let taker = create_order("buyer", "BTC/USDC", Side::Buy, 50_000_000_000, 10_000_000);
 
-            let matches = Matcher::match_order(black_box(&taker), &orderbook);
+            let matches = Matcher::match_order(black_box(&taker), &orderbook, taker.price);
             black_box(matches);
         });
     });
@@ -241,9 +245,10 @@ fn bench_worst_case_latency(c: &mut Criterion) {
                 // Large market order sweeping through 500 levels
                 let market_order = Order {
                     id: Uuid::new_v4(),
-                    user_address: "buyer".to_string(),
+                    account_id: Uuid::new_v4(),
+                    command_id: Uuid::new_v4(),
                     market_id: "BTC/USDC".to_string(),
-                    price: 0,
+                    price: 100_000_000_000_000,
                     size: 500_000_000, // 500 BTC
                     side: Side::Buy,
                     order_type: OrderType::Market,
@@ -251,9 +256,11 @@ fn bench_worst_case_latency(c: &mut Criterion) {
                     filled_size: 0,
                     created_at: Utc::now(),
                     updated_at: Utc::now(),
+                    quote_locked: 0,
+                    lock_price: 100_000_000_000_000,
                 };
 
-                let matches = Matcher::match_order(black_box(&market_order), &orderbook);
+                let matches = Matcher::match_order(black_box(&market_order), &orderbook, market_order.price);
                 black_box(matches);
             },
             criterion::BatchSize::SmallInput,
@@ -280,7 +287,7 @@ fn bench_best_case_latency(c: &mut Criterion) {
             |orderbook| {
                 let buy_order =
                     create_order("buyer", "BTC/USDC", Side::Buy, 50_000_000_000, 5_000_000);
-                let matches = Matcher::match_order(black_box(&buy_order), &orderbook);
+                let matches = Matcher::match_order(black_box(&buy_order), &orderbook, buy_order.price);
                 black_box(matches);
             },
             criterion::BatchSize::SmallInput,

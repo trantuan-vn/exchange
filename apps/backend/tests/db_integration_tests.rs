@@ -8,43 +8,38 @@ async fn test_user_crud_operations() {
         .await
         .expect("Failed to setup test database");
 
-    // Test creating a user
     let user_address = "0x1234567890abcdef";
     let user = helpers::create_user(&test_db, user_address)
         .await
-        .expect("Failed to create user");
+        .expect("Failed to create account");
 
-    assert_eq!(user.address, user_address);
-    // Allow small time difference due to timing precision
+    assert_eq!(user.signing_address, user_address);
     let time_diff = (Utc::now() - user.created_at).num_seconds().abs();
     assert!(
         time_diff < 2,
         "created_at should be within 2 seconds of now"
     );
 
-    // Test getting a user
     let retrieved_user = test_db
         .db
-        .get_user(user_address)
+        .get_account_by_address(user_address)
         .await
-        .expect("Failed to get user");
+        .expect("Failed to get account");
 
-    assert_eq!(retrieved_user.address, user.address);
-    assert_eq!(retrieved_user.created_at, user.created_at);
+    assert_eq!(retrieved_user.signing_address, user.signing_address);
+    assert_eq!(retrieved_user.id, user.id);
 
-    // Test listing users
-    let users = test_db.db.list_users().await.expect("Failed to list users");
-    assert_eq!(users.len(), 2); // includes default system user for fees
-    assert_eq!(users[0].address, user_address);
+    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].signing_address, user_address);
 
-    // Test creating another user
     let user2_address = "0xabcdef1234567890";
     let _user2 = helpers::create_user(&test_db, user2_address)
         .await
-        .expect("Failed to create second user");
+        .expect("Failed to create second account");
 
-    let users = test_db.db.list_users().await.expect("Failed to list users");
-    assert_eq!(users.len(), 3); // includes default system user for fees
+    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    assert_eq!(users.len(), 2);
 }
 
 #[tokio::test]
@@ -213,8 +208,8 @@ async fn test_database_isolation() {
         .expect("Failed to setup test database");
 
     // Each test gets a fresh database - verify it starts empty
-    let users = test_db.db.list_users().await.expect("Failed to list users");
-    assert_eq!(users.len(), 1, "Database should have 1 user"); // system user for fees
+    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    assert_eq!(users.len(), 0, "Database should start with no accounts");
 
     let tokens = test_db
         .db
@@ -233,8 +228,8 @@ async fn test_database_isolation() {
         .expect("Failed to create market");
 
     // Verify data exists
-    let users = test_db.db.list_users().await.expect("Failed to list users");
-    assert_eq!(users.len(), 2);
+    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    assert_eq!(users.len(), 1);
 
     let retrieved_market = test_db
         .db
@@ -269,6 +264,7 @@ async fn test_market_creation_with_missing_tokens() {
             1000000, // min_size
             10,      // maker_fee_bps
             20,      // taker_fee_bps
+            500,
         )
         .await;
 
@@ -290,6 +286,7 @@ async fn test_market_creation_with_missing_tokens() {
             1000000, // min_size
             10,      // maker_fee_bps
             20,      // taker_fee_bps
+            500,
         )
         .await;
 

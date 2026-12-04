@@ -45,6 +45,7 @@ export class WebSocketClient {
   private cache: CacheService;
   private enhancer: EnhancementService;
   private logger: Logger;
+  private sessionToken: string | null = null;
 
   constructor(config: WebSocketClientConfig) {
     this.url = config.url;
@@ -70,6 +71,10 @@ export class WebSocketClient {
         this.isConnected = true;
         this.reconnectAttempt = 0;
         this.lastPongTime = Date.now();
+
+        if (this.sessionToken) {
+          this.send({ type: "auth", token: this.sessionToken });
+        }
 
         // Re-subscribe to all active subscriptions after reconnect
         this.resubscribeAll();
@@ -130,7 +135,12 @@ export class WebSocketClient {
   /**
    * Subscribe to a channel (with reference counting to prevent duplicates)
    */
-  subscribe(channel: SubscriptionChannel, params?: { marketId?: string; userAddress?: string }): void {
+  authenticate(token: string): void {
+    this.sessionToken = token;
+    this.send({ type: "auth", token });
+  }
+
+  subscribe(channel: SubscriptionChannel, params?: { marketId?: string }): void {
     const key = this.getSubscriptionKey(channel, params);
     const currentCount = this.activeSubscriptions.get(key) || 0;
 
@@ -141,7 +151,6 @@ export class WebSocketClient {
         type: "subscribe",
         channel,
         ...(params?.marketId && { market_id: params.marketId }),
-        ...(params?.userAddress && { user_address: params.userAddress }),
       };
       this.send(message);
     } else {
@@ -155,7 +164,7 @@ export class WebSocketClient {
   /**
    * Unsubscribe from a channel (with reference counting)
    */
-  unsubscribe(channel: SubscriptionChannel, params?: { marketId?: string; userAddress?: string }): void {
+  unsubscribe(channel: SubscriptionChannel, params?: { marketId?: string }): void {
     const key = this.getSubscriptionKey(channel, params);
     const currentCount = this.activeSubscriptions.get(key) || 0;
 
@@ -173,7 +182,6 @@ export class WebSocketClient {
         type: "unsubscribe",
         channel,
         ...(params?.marketId && { market_id: params.marketId }),
-        ...(params?.userAddress && { user_address: params.userAddress }),
       };
       this.send(message);
       this.activeSubscriptions.delete(key);
@@ -332,9 +340,7 @@ export class WebSocketClient {
         channel,
         // Determine if it's a market or user subscription - only include the relevant field
         ...(channel === "trades" || channel === "orderbook" ? { market_id: identifier } : {}),
-        ...(channel === "user_fills" || channel === "user_orders" || channel === "user_balances"
-          ? { user_address: identifier }
-          : {}),
+        ...(channel === "user_fills" || channel === "user_orders" || channel === "user_balances" ? {} : {}),
       };
 
       this.send(message);
@@ -365,8 +371,6 @@ export class WebSocketClient {
         const wsTrade: WsTradeData = {
           id: msg.trade.id,
           market_id: msg.trade.market_id,
-          buyer_address: msg.trade.buyer_address,
-          seller_address: msg.trade.seller_address,
           buyer_order_id: msg.trade.buyer_order_id,
           seller_order_id: msg.trade.seller_order_id,
           price: msg.trade.price,
@@ -432,11 +436,8 @@ export class WebSocketClient {
    * Stream order updates for a user
    * @returns Unsubscribe function
    */
-  onUserOrders(
-    userAddress: string,
-    handler: (order: { order_id: string; status: string; filled_size: string }) => void
-  ): () => void {
-    this.logger.debug(`Setting up user orders subscription for ${userAddress}`);
+  onUserOrders(handler: (order: { order_id: string; status: string; filled_size: string }) => void): () => void {
+    this.logger.debug("Setting up user orders subscription");
 
     const removeHandler = this.on("user_order", (msg) => {
       if (msg.type === "user_order") {
@@ -444,12 +445,12 @@ export class WebSocketClient {
       }
     });
 
-    this.subscribe("user_orders", { userAddress });
+    this.subscribe("user_orders");
 
     return () => {
-      this.logger.debug(`Cleaning up user orders subscription for ${userAddress}`);
+      this.logger.debug("Cleaning up user orders subscription");
       removeHandler();
-      this.unsubscribe("user_orders", { userAddress });
+      this.unsubscribe("user_orders");
     };
   }
 
@@ -457,8 +458,8 @@ export class WebSocketClient {
    * Stream trade updates for a user (enhanced with display values)
    * @returns Unsubscribe function
    */
-  onUserFills(userAddress: string, handler: (trade: EnhancedTrade) => void): () => void {
-    this.logger.debug(`Setting up user fills subscription for ${userAddress}`);
+  onUserFills(handler: (trade: EnhancedTrade) => void): () => void {
+    this.logger.debug("Setting up user fills subscription");
 
     const removeHandler = this.on("user_fill", (msg) => {
       if (msg.type !== "user_fill") return;
@@ -472,8 +473,8 @@ export class WebSocketClient {
         const wsTrade: WsTradeData = {
           id: msg.trade.id,
           market_id: msg.trade.market_id,
-          buyer_address: msg.trade.buyer_address,
-          seller_address: msg.trade.seller_address,
+          buyer_account_id: msg.trade.buyer_account_id,
+          seller_account_id: msg.trade.seller_account_id,
           buyer_order_id: msg.trade.buyer_order_id,
           seller_order_id: msg.trade.seller_order_id,
           price: msg.trade.price,
@@ -489,12 +490,12 @@ export class WebSocketClient {
       }
     });
 
-    this.subscribe("user_fills", { userAddress });
+    this.subscribe("user_fills");
 
     return () => {
-      this.logger.debug(`Cleaning up user fills subscription for ${userAddress}`);
+      this.logger.debug("Cleaning up user fills subscription");
       removeHandler();
-      this.unsubscribe("user_fills", { userAddress });
+      this.unsubscribe("user_fills");
     };
   }
 
@@ -502,11 +503,8 @@ export class WebSocketClient {
    * Stream balance updates for a user
    * @returns Unsubscribe function
    */
-  onUserBalances(
-    userAddress: string,
-    handler: (balance: { token_ticker: string; available: string; locked: string }) => void
-  ): () => void {
-    this.logger.debug(`Setting up user balances subscription for ${userAddress}`);
+  onUserBalances(handler: (balance: { token_ticker: string; available: string; locked: string }) => void): () => void {
+    this.logger.debug("Setting up user balances subscription");
 
     const removeHandler = this.on("user_balance", (msg) => {
       if (msg.type === "user_balance") {
@@ -514,12 +512,12 @@ export class WebSocketClient {
       }
     });
 
-    this.subscribe("user_balances", { userAddress });
+    this.subscribe("user_balances");
 
     return () => {
-      this.logger.debug(`Cleaning up user balances subscription for ${userAddress}`);
+      this.logger.debug("Cleaning up user balances subscription");
       removeHandler();
-      this.unsubscribe("user_balances", { userAddress });
+      this.unsubscribe("user_balances");
     };
   }
 }

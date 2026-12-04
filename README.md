@@ -99,7 +99,7 @@ Access the app at:
 - Frontend: http://localhost:3000
 - Backend: http://localhost:8888
 - Swagger UI: http://localhost:8888/api/docs
-- PostgreSQL: postgresql://localhost:5432
+- PostgreSQL: postgresql://localhost:5433
 - ClickHouse: http://localhost:8123
 
 ## 🏗️ Architecture

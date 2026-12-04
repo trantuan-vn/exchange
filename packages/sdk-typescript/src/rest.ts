@@ -24,11 +24,9 @@ type UserRequest = components["schemas"]["UserRequest"];
 type UserResponse = components["schemas"]["UserResponse"];
 type TradeRequest = components["schemas"]["TradeRequest"];
 type TradeResponse = components["schemas"]["TradeResponse"];
-type DripRequest = components["schemas"]["DripRequest"];
-type DripResponse = components["schemas"]["DripResponse"];
-type AdminRequest = components["schemas"]["AdminRequest"];
-type AdminResponse = components["schemas"]["AdminResponse"];
 type CandlesRequest = components["schemas"]["CandlesRequest"];
+type SessionRequest = components["schemas"]["SessionRequest"];
+type SessionResponse = components["schemas"]["SessionResponse"];
 
 // Re-export domain types for convenience
 export type { Market, Token };
@@ -54,6 +52,7 @@ export class RestClient {
   private cache: CacheService;
   private enhancer: EnhancementService;
   private logger: Logger;
+  private sessionToken: string | null = null;
 
   constructor(config: RestClientConfig) {
     if (!config.baseUrl) {
@@ -64,6 +63,25 @@ export class RestClient {
     this.cache = config.cache;
     this.enhancer = config.enhancer;
     this.logger = config.logger;
+  }
+
+  setSessionToken(token: string | null): void {
+    this.sessionToken = token;
+  }
+
+  getSessionToken(): string | null {
+    return this.sessionToken;
+  }
+
+  async openSession(request: SessionRequest): Promise<SessionResponse> {
+    const session = await this.post<SessionResponse>("/api/session", request);
+    this.sessionToken = session.token;
+    return session;
+  }
+
+  async closeSession(): Promise<void> {
+    await this.post<unknown>("/api/session", undefined, "DELETE");
+    this.sessionToken = null;
   }
 
   // ===== Info Endpoints =====
@@ -120,14 +138,12 @@ export class RestClient {
   // ===== User Endpoints =====
 
   async getOrders(params: {
-    userAddress: string;
     marketId?: string;
     status?: OrderStatus;
     limit?: number;
-  }): Promise<EnhancedOrder[]> {
+  } = {}): Promise<EnhancedOrder[]> {
     const request: UserRequest = {
       type: "orders",
-      user_address: params.userAddress,
       market_id: params.marketId,
       status: params.status,
       limit: params.limit,
@@ -141,10 +157,9 @@ export class RestClient {
     return response.orders.map((order) => this.enhancer.enhanceOrder(order, order.market_id));
   }
 
-  async getBalances(userAddress: string): Promise<EnhancedBalance[]> {
+  async getBalances(): Promise<EnhancedBalance[]> {
     const request: UserRequest = {
       type: "balances",
-      user_address: userAddress,
     };
     const response = await this.post<UserResponse>("/api/user", request);
     if (response.type !== "balances") {
@@ -155,10 +170,9 @@ export class RestClient {
     return response.balances.map((balance) => this.enhancer.enhanceBalance(balance));
   }
 
-  async getTrades(params: { userAddress: string; marketId?: string; limit?: number }): Promise<EnhancedTrade[]> {
+  async getTrades(params: { marketId?: string; limit?: number } = {}): Promise<EnhancedTrade[]> {
     const request: UserRequest = {
       type: "trades",
-      user_address: params.userAddress,
       market_id: params.marketId,
       limit: params.limit,
     };
@@ -194,23 +208,20 @@ export class RestClient {
   }
 
   async placeOrder(params: {
-    userAddress: string;
     marketId: string;
     side: Side;
     orderType: OrderType;
     price: string;
     size: string;
-    signature: string;
   }): Promise<{ order: EnhancedOrder; trades: EnhancedTrade[] }> {
     const request: TradeRequest = {
       type: "place_order",
-      user_address: params.userAddress,
+      command_id: crypto.randomUUID(),
       market_id: params.marketId,
       side: params.side,
       order_type: params.orderType,
       price: params.price,
       size: params.size,
-      signature: params.signature,
     };
     const response = await this.post<TradeResponse>("/api/trade", request);
     if (response.type !== "place_order") {
@@ -228,13 +239,11 @@ export class RestClient {
    * Place an order with automatic size rounding to lot_size
    */
   async placeOrderWithRounding(params: {
-    userAddress: string;
     marketId: string;
     side: Side;
     orderType: OrderType;
     price: string;
     size: string;
-    signature: string;
   }): Promise<{ order: EnhancedOrder; trades: EnhancedTrade[] }> {
     // Get market details to find lot_size
     const market = await this.getMarket(params.marketId);
@@ -263,13 +272,11 @@ export class RestClient {
    * Automatically converts to atoms using token decimals from market config
    */
   async placeOrderDecimal(params: {
-    userAddress: string;
     marketId: string;
     side: Side;
     orderType: OrderType;
     priceDecimal: string; // Human-readable price (e.g., "110000.50")
     sizeDecimal: string; // Human-readable size (e.g., "0.5")
-    signature: string;
   }): Promise<{ order: EnhancedOrder; trades: EnhancedTrade[] }> {
     // Get market and token details
     const market = await this.getMarket(params.marketId);
@@ -301,22 +308,19 @@ export class RestClient {
 
     // Place order with converted values
     return this.placeOrder({
-      userAddress: params.userAddress,
       marketId: params.marketId,
       side: params.side,
       orderType: params.orderType,
       price: priceAtoms.toString(),
       size: roundedSize.toString(),
-      signature: params.signature,
     });
   }
 
-  async cancelOrder(params: { userAddress: string; orderId: string; signature: string }): Promise<{ orderId: string }> {
+  async cancelOrder(params: { orderId: string }): Promise<{ orderId: string }> {
     const request: TradeRequest = {
       type: "cancel_order",
-      user_address: params.userAddress,
+      command_id: crypto.randomUUID(),
       order_id: params.orderId,
-      signature: params.signature,
     };
     const response = await this.post<TradeResponse>("/api/trade", request);
     if (response.type !== "cancel_order") {
@@ -326,15 +330,12 @@ export class RestClient {
   }
 
   async cancelAllOrders(params: {
-    userAddress: string;
     marketId?: string;
-    signature: string;
-  }): Promise<{ cancelledOrderIds: string[]; count: number }> {
+  } = {}): Promise<{ cancelledOrderIds: string[]; count: number }> {
     const request: TradeRequest = {
       type: "cancel_all_orders",
-      user_address: params.userAddress,
+      command_id: crypto.randomUUID(),
       market_id: params.marketId,
-      signature: params.signature,
     };
     const response = await this.post<TradeResponse>("/api/trade", request);
     if (response.type !== "cancel_all_orders") {
@@ -344,124 +345,6 @@ export class RestClient {
       cancelledOrderIds: response.cancelled_order_ids,
       count: response.count,
     };
-  }
-
-  // ===== Drip/Faucet =====
-
-  async faucet(params: { userAddress: string; tokenTicker: string; amount: string; signature: string }): Promise<{
-    userAddress: string;
-    tokenTicker: string;
-    amount: string;
-    newBalance: string;
-  }> {
-    const request: DripRequest = {
-      type: "faucet",
-      user_address: params.userAddress,
-      token_ticker: params.tokenTicker,
-      amount: params.amount,
-      signature: params.signature,
-    };
-    const response = await this.post<DripResponse>("/api/drip", request);
-    return {
-      userAddress: response.user_address,
-      tokenTicker: response.token_ticker,
-      amount: response.amount,
-      newBalance: response.new_balance,
-    };
-  }
-
-  /**
-   * Request tokens from faucet with human-readable decimal values
-   * Automatically converts to atoms using token decimals
-   */
-  async faucetDecimal(params: {
-    userAddress: string;
-    tokenTicker: string;
-    amountDecimal: string | number;
-    signature: string;
-  }): Promise<{
-    userAddress: string;
-    tokenTicker: string;
-    amount: string;
-    newBalance: string;
-  }> {
-    // Get token details to find decimals
-    const token = await this.getToken(params.tokenTicker);
-
-    // Convert amount from decimal to atoms
-    const amountDecimal =
-      typeof params.amountDecimal === "string" ? parseFloat(params.amountDecimal) : params.amountDecimal;
-    const amountMultiplier = Math.pow(10, token.decimals);
-    const amountAtoms = BigInt(Math.floor(amountDecimal * amountMultiplier));
-
-    // Call the regular faucet with converted values
-    return this.faucet({
-      userAddress: params.userAddress,
-      tokenTicker: params.tokenTicker,
-      amount: amountAtoms.toString(),
-      signature: params.signature,
-    });
-  }
-
-  // ===== Admin Endpoints =====
-
-  async adminCreateToken(params: { ticker: string; decimals: number; name: string }): Promise<Token> {
-    const request: AdminRequest = {
-      type: "create_token",
-      ticker: params.ticker,
-      decimals: params.decimals as any, // OpenAPI types u8 as number
-      name: params.name,
-    };
-    const response = await this.post<AdminResponse>("/api/admin", request);
-    if (response.type !== "create_token") {
-      throw new ApiError("Invalid response type", 500);
-    }
-    return response.token;
-  }
-
-  async adminCreateMarket(params: {
-    baseTicker: string;
-    quoteTicker: string;
-    tickSize: string;
-    lotSize: string;
-    minSize: string;
-    makerFeeBps: number;
-    takerFeeBps: number;
-  }): Promise<Market> {
-    const request: AdminRequest = {
-      type: "create_market",
-      base_ticker: params.baseTicker,
-      quote_ticker: params.quoteTicker,
-      tick_size: params.tickSize as any, // Backend expects string (u128)
-      lot_size: params.lotSize as any,
-      min_size: params.minSize as any,
-      maker_fee_bps: params.makerFeeBps as any, // OpenAPI types i32 as number
-      taker_fee_bps: params.takerFeeBps as any,
-    };
-    const response = await this.post<AdminResponse>("/api/admin", request);
-    if (response.type !== "create_market") {
-      throw new ApiError("Invalid response type", 500);
-    }
-    return response.market;
-  }
-
-  async adminFaucet(params: {
-    userAddress: string;
-    tokenTicker: string;
-    amount: string;
-  }): Promise<{ newBalance: string }> {
-    const request: AdminRequest = {
-      type: "faucet",
-      user_address: params.userAddress,
-      token_ticker: params.tokenTicker,
-      amount: params.amount,
-      signature: "admin",
-    };
-    const response = await this.post<AdminResponse>("/api/admin", request);
-    if (response.type !== "faucet") {
-      throw new ApiError("Invalid response type", 500);
-    }
-    return { newBalance: response.new_balance };
   }
 
   // ===== Candles Endpoints =====
@@ -486,17 +369,19 @@ export class RestClient {
 
   // ===== HTTP Helpers =====
 
-  private async post<T>(path: string, body: unknown): Promise<T> {
+  private async post<T>(path: string, body: unknown, method: "POST" | "DELETE" = "POST"): Promise<T> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (this.sessionToken) {
+      headers.Authorization = `Bearer ${this.sessionToken}`;
+    }
 
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
 

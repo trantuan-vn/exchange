@@ -2,7 +2,9 @@ use crate::db::TestDb;
 use crate::helpers;
 use backend::db::Db;
 use backend::engine::MatchingEngine;
-use backend::models::domain::{EngineEvent, EngineRequest, Order, OrderStatus, OrderType, Side};
+use backend::models::domain::{
+    CommandBody, EngineEvent, EngineRequest, Order, OrderStatus, OrderType, PlaceCommand, Side,
+};
 use chrono::Utc;
 use tokio::sync::{broadcast, mpsc, oneshot};
 use uuid::Uuid;
@@ -84,8 +86,7 @@ impl TestEngine {
                             .await;
                     }
 
-                    // Add balance to user
-                    let _ = test_db.db.add_balance(user, ticker, *amount).await;
+                    let _ = helpers::credit(&test_db.db, user, ticker, *amount).await;
                 }
             }
         }
@@ -120,8 +121,27 @@ impl TestEngine {
     ) -> Result<backend::models::api::OrderPlaced, String> {
         let (response_tx, response_rx) = oneshot::channel();
 
+        let request = CommandBody::Place {
+            market_id: order.market_id.clone(),
+            side: order.side,
+            order_type: order.order_type,
+            price: order.price.to_string(),
+            size: order.size.to_string(),
+        };
         self.engine_tx
-            .send(EngineRequest::PlaceOrder { order, response_tx })
+            .send(EngineRequest::Place(PlaceCommand {
+                command_id: order.command_id,
+                account_id: order.account_id,
+                order_id: order.id,
+                market_id: order.market_id.clone(),
+                side: order.side,
+                order_type: order.order_type,
+                price: order.price,
+                size: order.size,
+                request,
+                ip: None,
+                response_tx: Some(response_tx),
+            }))
             .await
             .map_err(|e| format!("Failed to send order: {}", e))?;
 
@@ -138,13 +158,20 @@ impl TestEngine {
         user_address: String,
     ) -> Result<backend::models::api::OrderCancelled, String> {
         let (response_tx, response_rx) = oneshot::channel();
+        let account_id = backend::db::account_id_for(&user_address);
+        let command_id = Uuid::new_v4();
 
         self.engine_tx
-            .send(EngineRequest::CancelOrder {
+            .send(EngineRequest::Cancel(backend::models::domain::CancelCommand {
+                command_id,
+                account_id,
                 order_id,
-                user_address,
-                response_tx,
-            })
+                request: CommandBody::Cancel {
+                    order_id: order_id.to_string(),
+                },
+                ip: None,
+                response_tx: Some(response_tx),
+            }))
             .await
             .map_err(|e| format!("Failed to send cancel request: {}", e))?;
 
@@ -165,7 +192,8 @@ impl TestEngine {
     ) -> Order {
         Order {
             id: Uuid::new_v4(),
-            user_address: user_address.to_string(),
+            account_id: backend::db::account_id_for(user_address),
+            command_id: Uuid::new_v4(),
             market_id: market_id.to_string(),
             price,
             size,
@@ -175,6 +203,8 @@ impl TestEngine {
             filled_size: 0,
             created_at: Utc::now(),
             updated_at: Utc::now(),
+            quote_locked: 0,
+            lock_price: price,
         }
     }
 }

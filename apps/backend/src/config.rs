@@ -17,6 +17,12 @@ pub struct MarketConfig {
     pub min_size: String,
     pub maker_fee_bps: i32,
     pub taker_fee_bps: i32,
+    #[serde(default = "default_max_slippage_bps")]
+    pub max_slippage_bps: i32,
+}
+
+fn default_max_slippage_bps() -> i32 {
+    500
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

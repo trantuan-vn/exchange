@@ -124,8 +124,10 @@ impl FromStr for OrderStatus {
 // ============================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct User {
-    pub address: String,
+pub struct Account {
+    pub id: Uuid,
+    pub venue_id: String,
+    pub signing_address: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -144,15 +146,17 @@ pub struct Market {
     pub tick_size: u128,    // Minimum price increment in quote atoms
     pub lot_size: u128,     // Minimum size increment in base atoms
     pub min_size: u128,     // Minimum order size in base atoms
-    pub maker_fee_bps: i32, // Maker fee in basis points (0-10000)
-    pub taker_fee_bps: i32, // Taker fee in basis points (0-10000)
+    pub maker_fee_bps: i32,    // Maker fee in basis points (0-10000)
+    pub taker_fee_bps: i32,    // Taker fee in basis points (0-10000)
+    pub max_slippage_bps: i32, // Market-order price band
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Order {
     pub id: Uuid,
-    pub user_address: String,
-    pub market_id: String, // Generated as "base_ticker/quote_ticker"
+    pub account_id: Uuid,
+    pub command_id: Uuid,
+    pub market_id: String,
     pub price: u128,
     pub size: u128,
     pub side: Side,
@@ -161,28 +165,39 @@ pub struct Order {
     pub filled_size: u128,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Quote atoms still locked for a buy. Not stored in PostgreSQL.
+    #[serde(default)]
+    pub quote_locked: u128,
+    /// Price used to compute the buy lock. Equals `price` for limit orders.
+    #[serde(default)]
+    pub lock_price: u128,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Trade {
     pub id: Uuid,
     pub market_id: String,
-    pub buyer_address: String,
-    pub seller_address: String,
+    pub buyer_account_id: Uuid,
+    pub seller_account_id: Uuid,
     pub buyer_order_id: Uuid,
     pub seller_order_id: Uuid,
     pub price: u128,
     pub size: u128,
+    pub quote_amount: u128,
+    pub buyer_fee: u128,
+    pub seller_fee: u128,
+    pub maker_fee_bps_applied: i32,
+    pub taker_fee_bps_applied: i32,
     pub side: Side, // Taker's side (determines if trade is "buy" or "sell" on tape)
     pub timestamp: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Balance {
-    pub user_address: String,
+    pub account_id: Uuid,
     pub token_ticker: String,
-    pub amount: u128,
-    pub open_interest: u128,
+    pub available: u128,
+    pub locked: u128,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -233,23 +248,86 @@ pub struct OrderbookSnapshot {
 // ENGINE REQUEST/RESPONSE TYPES
 // ============================================================================
 
-/// Requests sent from REST API to matching engine
-/// Each request includes a oneshot channel for synchronous response
-pub enum EngineRequest {
-    PlaceOrder {
-        order: Order,
-        response_tx: oneshot::Sender<Result<OrderPlaced, ExchangeError>>,
+pub type EngineReply<T> = oneshot::Sender<Result<T, ExchangeError>>;
+
+/// Business fields of a command, compared for idempotency. Not raw JSON bytes.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum CommandBody {
+    Place {
+        market_id: String,
+        side: Side,
+        order_type: OrderType,
+        price: String,
+        size: String,
     },
-    CancelOrder {
-        order_id: Uuid,
-        user_address: String,
-        response_tx: oneshot::Sender<Result<OrderCancelled, ExchangeError>>,
+    Cancel {
+        order_id: String,
     },
-    CancelAllOrders {
-        user_address: String,
+    CancelAll {
         market_id: Option<String>,
-        response_tx: oneshot::Sender<Result<OrdersCancelled, ExchangeError>>,
     },
+}
+
+pub struct PlaceCommand {
+    pub command_id: Uuid,
+    pub account_id: Uuid,
+    pub order_id: Uuid,
+    pub market_id: String,
+    pub side: Side,
+    pub order_type: OrderType,
+    pub price: u128,
+    pub size: u128,
+    pub request: CommandBody,
+    pub ip: Option<String>,
+    pub response_tx: Option<EngineReply<OrderPlaced>>,
+}
+
+pub struct CancelCommand {
+    pub command_id: Uuid,
+    pub account_id: Uuid,
+    pub order_id: Uuid,
+    pub request: CommandBody,
+    pub ip: Option<String>,
+    pub response_tx: Option<EngineReply<OrderCancelled>>,
+}
+
+pub struct CancelAllCommand {
+    pub command_id: Uuid,
+    pub account_id: Uuid,
+    pub market_id: Option<String>,
+    pub request: CommandBody,
+    pub ip: Option<String>,
+    pub response_tx: Option<EngineReply<OrdersCancelled>>,
+}
+
+/// Requests sent from REST API to matching engine.
+pub enum EngineRequest {
+    Place(PlaceCommand),
+    Cancel(CancelCommand),
+    CancelAll(CancelAllCommand),
+}
+
+impl EngineRequest {
+    pub fn account_id(&self) -> Uuid {
+        match self {
+            EngineRequest::Place(command) => command.account_id,
+            EngineRequest::Cancel(command) => command.account_id,
+            EngineRequest::CancelAll(command) => command.account_id,
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            EngineRequest::Place(_) => "place",
+            EngineRequest::Cancel(_) => "cancel",
+            EngineRequest::CancelAll(_) => "cancel_all",
+        }
+    }
+
+    pub fn is_cancel(&self) -> bool {
+        !matches!(self, EngineRequest::Place(_))
+    }
 }
 
 /// Events broadcast from matching engine to WebSocket clients
@@ -264,7 +342,7 @@ pub enum EngineEvent {
     },
     OrderCancelled {
         order_id: Uuid,
-        user_address: String,
+        account_id: Uuid,
     },
     BalanceUpdated {
         balance: Balance,
@@ -284,54 +362,33 @@ pub enum Subscription {
     Trades { market_id: String },
     Orderbook { market_id: String },
     Candles { market_id: String },
-    UserFills { user_address: String },
-    UserOrders { user_address: String },
-    UserBalances { user_address: String },
+    UserFills { account_id: Uuid },
+    UserOrders { account_id: Uuid },
+    UserBalances { account_id: Uuid },
 }
 
 impl Subscription {
-    /// Convert a client message to a domain subscription
-    pub fn from_message(msg: &crate::models::api::ClientMessage) -> Option<Self> {
-        use crate::models::api::{ClientMessage, SubscriptionChannel};
-
-        match msg {
-            ClientMessage::Subscribe {
-                channel,
-                market_id,
-                user_address,
+    /// Public channels come from the message. Private channels bind to the authenticated account.
+    pub fn from_channel(
+        channel: crate::models::api::SubscriptionChannel,
+        market_id: Option<&str>,
+        account_id: Option<Uuid>,
+    ) -> Option<Self> {
+        use crate::models::api::SubscriptionChannel;
+        match channel {
+            SubscriptionChannel::Trades => {
+                market_id.map(|id| Subscription::Trades { market_id: id.to_string() })
             }
-            | ClientMessage::Unsubscribe {
-                channel,
-                market_id,
-                user_address,
-            } => match channel {
-                SubscriptionChannel::Trades => market_id.as_ref().map(|id| Subscription::Trades {
-                    market_id: id.clone(),
-                }),
-                SubscriptionChannel::Orderbook => {
-                    market_id.as_ref().map(|id| Subscription::Orderbook {
-                        market_id: id.clone(),
-                    })
-                }
-                SubscriptionChannel::UserFills => {
-                    user_address.as_ref().map(|addr| Subscription::UserFills {
-                        user_address: addr.clone(),
-                    })
-                }
-                SubscriptionChannel::UserOrders => {
-                    user_address.as_ref().map(|addr| Subscription::UserOrders {
-                        user_address: addr.clone(),
-                    })
-                }
-                SubscriptionChannel::UserBalances => {
-                    user_address
-                        .as_ref()
-                        .map(|addr| Subscription::UserBalances {
-                            user_address: addr.clone(),
-                        })
-                }
-            },
-            ClientMessage::Ping => None,
+            SubscriptionChannel::Orderbook => {
+                market_id.map(|id| Subscription::Orderbook { market_id: id.to_string() })
+            }
+            SubscriptionChannel::UserFills => account_id.map(|account_id| Subscription::UserFills { account_id }),
+            SubscriptionChannel::UserOrders => {
+                account_id.map(|account_id| Subscription::UserOrders { account_id })
+            }
+            SubscriptionChannel::UserBalances => {
+                account_id.map(|account_id| Subscription::UserBalances { account_id })
+            }
         }
     }
 }

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useExchangeStore } from "@/lib/store";
-import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,13 +28,14 @@ interface FaucetDialogProps {
   trigger?: React.ReactNode;
 }
 
+const testToolsEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
+
 export function FaucetDialog({
   controlled = false,
   open: externalOpen,
   onOpenChange: externalOnOpenChange,
   trigger,
 }: FaucetDialogProps) {
-  const client = useExchangeClient();
   const { handleLogin } = useTurnkey();
   const tokensRecord = useExchangeStore((state) => state.tokens);
   const userAddress = useExchangeStore((state) => state.userAddress);
@@ -71,13 +71,28 @@ export function FaucetDialog({
     setLoading(true);
 
     try {
-      // Use SDK's faucetDecimal - it handles conversion to atoms
-      await client.rest.faucetDecimal({
-        userAddress,
-        tokenTicker: selectedToken,
-        amountDecimal: 1000,
-        signature: `${userAddress}:${Date.now()}`,
+      const token = tokens.find((item) => item.ticker === selectedToken);
+      const decimals = token?.decimals ?? 0;
+      const amount = BigInt(Math.floor(1000 * 10 ** decimals)).toString();
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888";
+      const response = await fetch(`${apiUrl}/api/admin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "faucet",
+          signing_address: userAddress.toLowerCase(),
+          token_ticker: selectedToken,
+          amount,
+        }),
       });
+      if (response.status === 404) {
+        toast.error("This server has no faucet");
+        return;
+      }
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || "Faucet request failed");
+      }
 
       toast.success(`Successfully received 1000 ${selectedToken}!`, {
         description: "Your balance has been updated",
@@ -106,6 +121,8 @@ export function FaucetDialog({
       Faucet
     </Button>
   );
+
+  if (!testToolsEnabled) return null;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

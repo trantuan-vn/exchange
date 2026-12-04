@@ -4,29 +4,6 @@
  */
 
 export interface paths {
-    "/api/admin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Admin endpoint for test/dev operations
-         * @description POST /api/admin
-         *
-         *     Handles administrative operations like creating tokens, markets, and funding accounts.
-         *     In production, this endpoint should be protected or disabled.
-         */
-        post: operations["admin_handler"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/candles": {
         parameters: {
             query?: never;
@@ -41,23 +18,6 @@ export interface paths {
          * @description POST /api/candles
          */
         post: operations["candles"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/drip": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Drip tokens to users (testing/development faucet) */
-        post: operations["drip"];
         delete?: never;
         options?: never;
         head?: never;
@@ -97,6 +57,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["open_session"];
+        delete: operations["close_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trade": {
         parameters: {
             query?: never;
@@ -106,7 +82,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Execute trades (place/cancel orders) */
         post: operations["trade"];
         delete?: never;
         options?: never;
@@ -123,7 +98,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Get user-specific data (orders, balances, trades) */
         post: operations["user"];
         delete?: never;
         options?: never;
@@ -135,59 +109,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description Admin request with type discriminator */
-        AdminRequest: {
-            /** Format: int32 */
-            decimals: number;
-            name: string;
-            ticker: string;
-            /** @enum {string} */
-            type: "create_token";
-        } | {
-            base_ticker: string;
-            lot_size: string;
-            /** Format: int32 */
-            maker_fee_bps: number;
-            min_size: string;
-            quote_ticker: string;
-            /** Format: int32 */
-            taker_fee_bps: number;
-            tick_size: string;
-            /** @enum {string} */
-            type: "create_market";
-        } | {
-            amount: string;
-            signature: string;
-            token_ticker: string;
-            /** @enum {string} */
-            type: "faucet";
-            user_address: string;
-        };
-        /** @description Admin response with type discriminator */
-        AdminResponse: {
-            token: components["schemas"]["Token"];
-            /** @enum {string} */
-            type: "create_token";
-        } | {
-            market: components["schemas"]["ApiMarket"];
-            /** @enum {string} */
-            type: "create_market";
-        } | {
-            amount: string;
-            new_balance: string;
-            token_ticker: string;
-            /** @enum {string} */
-            type: "faucet";
-            user_address: string;
-        };
         /** @description API representation of Balance with String fields for JSON compatibility */
         ApiBalance: {
-            amount: string;
-            open_interest: string;
+            account_id: string;
+            available: string;
+            locked: string;
             token_ticker: string;
             /** Format: date-time */
             updated_at: string;
-            user_address: string;
         };
         /** @description OHLCV candle data */
         ApiCandle: {
@@ -206,6 +135,8 @@ export interface components {
             lot_size: string;
             /** Format: int32 */
             maker_fee_bps: number;
+            /** Format: int32 */
+            max_slippage_bps: number;
             min_size: string;
             quote_ticker: string;
             /** Format: int32 */
@@ -214,6 +145,7 @@ export interface components {
         };
         /** @description API representation of Order with String fields for JSON compatibility */
         ApiOrder: {
+            account_id: string;
             /** Format: date-time */
             created_at: string;
             filled_size: string;
@@ -226,7 +158,6 @@ export interface components {
             status: components["schemas"]["OrderStatus"];
             /** Format: date-time */
             updated_at: string;
-            user_address: string;
         };
         ApiResponse: {
             message: string;
@@ -235,12 +166,15 @@ export interface components {
         };
         /** @description API representation of Trade with String fields for JSON compatibility */
         ApiTrade: {
-            buyer_address: string;
+            buyer_account_id: string;
+            buyer_fee: string;
             buyer_order_id: string;
             id: string;
             market_id: string;
             price: string;
-            seller_address: string;
+            quote_amount: string;
+            seller_account_id: string;
+            seller_fee: string;
             seller_order_id: string;
             side: components["schemas"]["Side"];
             size: string;
@@ -260,24 +194,6 @@ export interface components {
         /** @description Response containing candles */
         CandlesResponse: {
             candles: components["schemas"]["ApiCandle"][];
-        };
-        /** @description Drip request with type discriminator */
-        DripRequest: {
-            amount: string;
-            signature: string;
-            token_ticker: string;
-            /** @enum {string} */
-            type: "faucet";
-            user_address: string;
-        };
-        /** @description Drip response with type discriminator */
-        DripResponse: {
-            amount: string;
-            new_balance: string;
-            token_ticker: string;
-            /** @enum {string} */
-            type: "faucet";
-            user_address: string;
         };
         ErrorResponse: {
             code: string;
@@ -321,6 +237,20 @@ export interface components {
         OrderStatus: "pending" | "filled" | "partially_filled" | "cancelled";
         /** @enum {string} */
         OrderType: "limit" | "market";
+        SessionRequest: {
+            /** Format: int64 */
+            issued_at: number;
+            nonce: string;
+            signature: string;
+            signing_address: string;
+        };
+        SessionResponse: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            token: string;
+        };
         /** @enum {string} */
         Side: "buy" | "sell";
         Token: {
@@ -331,27 +261,48 @@ export interface components {
         };
         /** @description Trade request with type discriminator */
         TradeRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: uuid */
+            command_id: string;
+            /** Format: int64 */
+            issued_at?: number | null;
             market_id: string;
+            nonce?: string | null;
             order_type: components["schemas"]["OrderType"];
             price: string;
             side: components["schemas"]["Side"];
-            signature: string;
+            signature?: string | null;
+            signing_address?: string | null;
             size: string;
             /** @enum {string} */
             type: "place_order";
-            user_address: string;
         } | {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: uuid */
+            command_id: string;
+            /** Format: int64 */
+            issued_at?: number | null;
+            nonce?: string | null;
             order_id: string;
-            signature: string;
+            signature?: string | null;
+            signing_address?: string | null;
             /** @enum {string} */
             type: "cancel_order";
-            user_address: string;
         } | {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: uuid */
+            command_id: string;
+            /** Format: int64 */
+            issued_at?: number | null;
             market_id?: string | null;
-            signature: string;
+            nonce?: string | null;
+            signature?: string | null;
+            signing_address?: string | null;
             /** @enum {string} */
             type: "cancel_all_orders";
-            user_address: string;
         };
         /** @description Trade response with type discriminator */
         TradeResponse: {
@@ -369,26 +320,29 @@ export interface components {
             /** @enum {string} */
             type: "cancel_all_orders";
         };
-        /** @description User request with type discriminator */
+        /** @description User request with type discriminator. The owner is the authenticated account. */
         UserRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
             /** Format: int32 */
             limit?: number | null;
             market_id?: string | null;
             status?: string | null;
             /** @enum {string} */
             type: "orders";
-            user_address: string;
         } | {
+            /** Format: uuid */
+            account_id?: string | null;
             /** @enum {string} */
             type: "balances";
-            user_address: string;
         } | {
+            /** Format: uuid */
+            account_id?: string | null;
             /** Format: int32 */
             limit?: number | null;
             market_id?: string | null;
             /** @enum {string} */
             type: "trades";
-            user_address: string;
         };
         /** @description User response with type discriminator */
         UserResponse: {
@@ -413,48 +367,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    admin_handler: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminRequest"];
-            };
-        };
-        responses: {
-            /** @description Admin operation successful */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminResponse"];
-                };
-            };
-            /** @description Bad request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     candles: {
         parameters: {
             query?: never;
@@ -490,66 +402,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    drip: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DripRequest"];
-            };
-        };
-        responses: {
-            /** @description Tokens dripped successfully */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DripResponse"];
-                };
-            };
-            /** @description Invalid request parameters */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Invalid signature */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal server error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
             };
         };
     };
@@ -624,6 +476,66 @@ export interface operations {
             };
         };
     };
+    open_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Session opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionResponse"];
+                };
+            };
+            /** @description Bad signature */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     trade: {
         parameters: {
             query?: never;
@@ -646,7 +558,7 @@ export interface operations {
                     "application/json": components["schemas"]["TradeResponse"];
                 };
             };
-            /** @description Invalid request parameters */
+            /** @description Invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -655,8 +567,17 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Invalid signature */
+            /** @description Unauthenticated */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -673,8 +594,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Internal server error */
-            500: {
+            /** @description Command conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -706,8 +627,8 @@ export interface operations {
                     "application/json": components["schemas"]["UserResponse"];
                 };
             };
-            /** @description Invalid request */
-            400: {
+            /** @description Unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -715,17 +636,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description User or resource not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Internal server error */
-            500: {
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

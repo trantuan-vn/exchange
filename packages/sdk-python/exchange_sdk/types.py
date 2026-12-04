@@ -70,13 +70,14 @@ class Market(BaseModel):
     min_size: str
     maker_fee_bps: int
     taker_fee_bps: int
+    max_slippage_bps: int = 500
 
 
 class Order(BaseModel):
     """Order information."""
 
     id: UUID
-    user_address: str
+    account_id: UUID
     market_id: str
     price: str
     size: str
@@ -93,22 +94,26 @@ class Trade(BaseModel):
 
     id: UUID
     market_id: str
-    buyer_address: str
-    seller_address: str
+    buyer_account_id: UUID
+    seller_account_id: UUID
     buyer_order_id: UUID
     seller_order_id: UUID
     price: str
     size: str
+    quote_amount: str
+    buyer_fee: str
+    seller_fee: str
+    side: Side
     timestamp: datetime
 
 
 class Balance(BaseModel):
     """Balance information."""
 
-    user_address: str
+    account_id: UUID
     token_ticker: str
-    amount: str
-    open_interest: str
+    available: str
+    locked: str
     updated_at: datetime
 
 

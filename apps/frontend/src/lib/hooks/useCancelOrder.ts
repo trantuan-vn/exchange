@@ -11,17 +11,10 @@ export function useCancelOrder() {
   const [cancellingAll, setCancellingAll] = useState(false);
 
   const cancelOrder = useCallback(
-    async (userAddress: string, orderId: string) => {
-      if (!userAddress) return;
-
+    async (orderId: string) => {
       setCancellingOrders((prev) => new Set(prev).add(orderId));
       try {
-        // TODO: Get signature from wallet
-        await client.cancelOrder({
-          userAddress,
-          orderId,
-          signature: "0x", // Placeholder - need wallet integration
-        });
+        await client.cancelOrder({ orderId });
       } catch (err) {
         console.error("Failed to cancel order:", err);
         throw err;
@@ -37,17 +30,10 @@ export function useCancelOrder() {
   );
 
   const cancelAllOrders = useCallback(
-    async (userAddress: string, marketId?: string) => {
-      if (!userAddress) return;
-
+    async (marketId?: string) => {
       setCancellingAll(true);
       try {
-        // TODO: Get signature from wallet
-        await client.cancelAllOrders({
-          userAddress,
-          marketId: marketId || undefined,
-          signature: "0x", // Placeholder - need wallet integration
-        });
+        await client.cancelAllOrders({ marketId });
       } catch (err) {
         console.error("Failed to cancel all orders:", err);
         throw err;

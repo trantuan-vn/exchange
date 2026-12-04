@@ -8,12 +8,18 @@ export type WebSocketMessages =
 
 export type ClientMessage =
   | {
+      token: string;
+      type: "auth";
+    }
+  | {
+      account_id?: string | null;
       channel: SubscriptionChannel;
       market_id?: string | null;
       type: "subscribe";
       user_address?: string | null;
     }
   | {
+      account_id?: string | null;
       channel: SubscriptionChannel;
       market_id?: string | null;
       type: "unsubscribe";
@@ -30,16 +36,20 @@ export type SubscriptionChannel = "trades" | "orderbook" | "user_fills" | "user_
 
 export type ServerMessage =
   | {
+      account_id: string;
+      type: "authed";
+    }
+  | {
+      account_id?: string | null;
       channel: SubscriptionChannel;
       market_id?: string | null;
       type: "subscribed";
-      user_address?: string | null;
     }
   | {
+      account_id?: string | null;
       channel: SubscriptionChannel;
       market_id?: string | null;
       type: "unsubscribed";
-      user_address?: string | null;
     }
   | {
       trade: TradeData;
@@ -60,7 +70,7 @@ export type ServerMessage =
       volume: string;
     }
   | {
-      trade: TradeData;
+      trade: PrivateTradeData;
       type: "user_fill";
     }
   | {
@@ -70,14 +80,15 @@ export type ServerMessage =
       type: "user_order";
     }
   | {
+      account_id: string;
       available: string;
       locked: string;
       token_ticker: string;
       type: "user_balance";
       updated_at: number;
-      user_address: string;
     }
   | {
+      code: string;
       message: string;
       type: "error";
     }
@@ -92,12 +103,10 @@ export type Side = "buy" | "sell";
  */
 
 export interface TradeData {
-  buyer_address: string;
   buyer_order_id: string;
   id: string;
   market_id: string;
   price: string;
-  seller_address: string;
   seller_order_id: string;
   side: Side;
   size: string;
@@ -113,4 +122,20 @@ export interface OrderbookData {
 export interface PriceLevel {
   price: string;
   size: string;
+}
+/**
+ * Private fill payload. The subscriber is one side of the trade.
+ */
+
+export interface PrivateTradeData {
+  buyer_account_id: string;
+  buyer_order_id: string;
+  id: string;
+  market_id: string;
+  price: string;
+  seller_account_id: string;
+  seller_order_id: string;
+  side: Side;
+  size: string;
+  timestamp: number;
 }

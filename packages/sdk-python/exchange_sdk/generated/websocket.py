@@ -9,7 +9,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 
-class ClientMessage3(BaseModel):
+class ClientMessage1(BaseModel):
+    token: str
+    type: Literal['auth']
+
+
+class ClientMessage4(BaseModel):
     type: Literal['ping']
 
 
@@ -18,7 +23,12 @@ class PriceLevel(BaseModel):
     size: str
 
 
-class ServerMessage5(BaseModel):
+class ServerMessage1(BaseModel):
+    account_id: str
+    type: Literal['authed']
+
+
+class ServerMessage6(BaseModel):
     close: str
     high: str
     low: str
@@ -29,28 +39,29 @@ class ServerMessage5(BaseModel):
     volume: str
 
 
-class ServerMessage7(BaseModel):
+class ServerMessage8(BaseModel):
     filled_size: str
     order_id: str
     status: str
     type: Literal['user_order']
 
 
-class ServerMessage8(BaseModel):
+class ServerMessage9(BaseModel):
+    account_id: str
     available: str
     locked: str
     token_ticker: str
     type: Literal['user_balance']
     updated_at: int
-    user_address: str
 
 
-class ServerMessage9(BaseModel):
+class ServerMessage10(BaseModel):
+    code: str
     message: str
     type: Literal['error']
 
 
-class ServerMessage10(BaseModel):
+class ServerMessage11(BaseModel):
     type: Literal['pong']
 
 
@@ -68,34 +79,34 @@ class SubscriptionChannel(Enum):
 
 
 class TradeData(BaseModel):
-    buyer_address: str
     buyer_order_id: str
     id: str
     market_id: str
     price: str
-    seller_address: str
     seller_order_id: str
     side: Side
     size: str
     timestamp: int
 
 
-class ClientMessage1(BaseModel):
+class ClientMessage2(BaseModel):
+    account_id: str | None = None
     channel: SubscriptionChannel
     market_id: str | None = None
     type: Literal['subscribe']
     user_address: str | None = None
 
 
-class ClientMessage2(BaseModel):
+class ClientMessage3(BaseModel):
+    account_id: str | None = None
     channel: SubscriptionChannel
     market_id: str | None = None
     type: Literal['unsubscribe']
     user_address: str | None = None
 
 
-class ClientMessage(RootModel[ClientMessage1 | ClientMessage2 | ClientMessage3]):
-    root: ClientMessage1 | ClientMessage2 | ClientMessage3
+class ClientMessage(RootModel[ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4]):
+    root: ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4
 
 
 class OrderbookData(BaseModel):
@@ -104,32 +115,45 @@ class OrderbookData(BaseModel):
     market_id: str
 
 
-class ServerMessage1(BaseModel):
-    channel: SubscriptionChannel
-    market_id: str | None = None
-    type: Literal['subscribed']
-    user_address: str | None = None
+class PrivateTradeData(BaseModel):
+    buyer_account_id: str
+    buyer_order_id: str
+    id: str
+    market_id: str
+    price: str
+    seller_account_id: str
+    seller_order_id: str
+    side: Side
+    size: str
+    timestamp: int
 
 
 class ServerMessage2(BaseModel):
+    account_id: str | None = None
     channel: SubscriptionChannel
     market_id: str | None = None
-    type: Literal['unsubscribed']
-    user_address: str | None = None
+    type: Literal['subscribed']
 
 
 class ServerMessage3(BaseModel):
+    account_id: str | None = None
+    channel: SubscriptionChannel
+    market_id: str | None = None
+    type: Literal['unsubscribed']
+
+
+class ServerMessage4(BaseModel):
     trade: TradeData
     type: Literal['trade']
 
 
-class ServerMessage4(BaseModel):
+class ServerMessage5(BaseModel):
     orderbook: OrderbookData
     type: Literal['orderbook']
 
 
-class ServerMessage6(BaseModel):
-    trade: TradeData
+class ServerMessage7(BaseModel):
+    trade: PrivateTradeData
     type: Literal['user_fill']
 
 
@@ -145,6 +169,7 @@ class ServerMessage(
         | ServerMessage8
         | ServerMessage9
         | ServerMessage10
+        | ServerMessage11
     ]
 ):
     root: (
@@ -158,6 +183,7 @@ class ServerMessage(
         | ServerMessage8
         | ServerMessage9
         | ServerMessage10
+        | ServerMessage11
     )
 
 

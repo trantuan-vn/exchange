@@ -1,7 +1,7 @@
 // matches orders using price-time priority
 
 use crate::engine::orderbook::Orderbook;
-use crate::models::domain::{Match, Order, OrderType, Side};
+use crate::models::domain::{Match, Order, Side};
 
 pub struct Matcher;
 
@@ -9,7 +9,7 @@ impl Matcher {
     /// Match a taker order against the orderbook
     /// Returns a vector of matches (maker orders matched with taker order)
     /// Does NOT modify the orderbook - just reads it
-    pub fn match_order(taker_order: &Order, orderbook: &Orderbook) -> Vec<Match> {
+    pub fn match_order(taker_order: &Order, orderbook: &Orderbook, limit: u128) -> Vec<Match> {
         let mut matches = Vec::new();
         let mut remaining_size = taker_order.size - taker_order.filled_size;
 
@@ -27,8 +27,8 @@ impl Matcher {
             }
 
             // Check if this price level can match
-            if !Self::can_match_price(taker_order, *price) {
-                break; // No more matches possible at this or worse prices
+            if !Self::price_allowed(taker_order.side, *price, limit) {
+                break;
             }
 
             // Match against orders at this level (FIFO - time priority)
@@ -38,7 +38,7 @@ impl Matcher {
                 }
 
                 // Skip self-trading: don't match orders from the same user
-                if maker_order.user_address == taker_order.user_address {
+                if maker_order.account_id == taker_order.account_id {
                     continue;
                 }
 
@@ -59,19 +59,10 @@ impl Matcher {
         matches
     }
 
-    /// Check if a taker order can match at the given maker price
-    fn can_match_price(taker: &Order, maker_price: u128) -> bool {
-        match (taker.side, taker.order_type) {
-            // Buy limit: can match if willing to pay >= maker's asking price
-            // considered a taker order if above lowest ask
-            (Side::Buy, OrderType::Limit) => taker.price >= maker_price,
-            // Buy market: match at any price
-            (Side::Buy, OrderType::Market) => true,
-            // Sell limit: can match if willing to accept <= maker's bid price
-            // considered a taker order if below highest bid
-            (Side::Sell, OrderType::Limit) => taker.price <= maker_price,
-            // Sell market: match at any price
-            (Side::Sell, OrderType::Market) => true,
+    fn price_allowed(side: Side, maker_price: u128, limit: u128) -> bool {
+        match side {
+            Side::Buy => maker_price <= limit,
+            Side::Sell => maker_price >= limit,
         }
     }
 }

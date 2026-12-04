@@ -109,13 +109,11 @@ impl SyntheticTraderBot {
         let result = self
             .exchange_client
             .place_order_decimal(
-                self.config.user_address.clone(),
                 "BP/USDC".to_string(),
                 side,
                 OrderType::Limit, // Changed from Market to Limit
                 limit_price.to_string(),
                 format!("{:.6}", size),
-                "synthetic_trader".to_string(),
             )
             .await?;
 

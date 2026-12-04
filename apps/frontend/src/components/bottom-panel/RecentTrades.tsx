@@ -15,6 +15,7 @@ export function RecentTrades() {
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const selectedMarket = useExchangeStore(selectSelectedMarket);
   const userAddress = useExchangeStore((state) => state.userAddress);
+  const accountId = useExchangeStore((state) => state.accountId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const userTrades = useUserTrades();
 
@@ -23,9 +24,9 @@ export function RecentTrades() {
     () =>
       userTrades.map((trade) => ({
         ...trade,
-        side: trade.buyer_address === userAddress ? "buy" : "sell",
+        side: trade.buyer_account_id === accountId ? "buy" : "sell",
       })),
-    [userTrades, userAddress]
+    [userTrades, accountId]
   );
 
   const columns = useMemo<ColumnDef<EnhancedTrade>[]>(

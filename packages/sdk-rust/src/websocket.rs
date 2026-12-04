@@ -143,18 +143,27 @@ pub struct WebSocketHandle {
 }
 
 impl WebSocketHandle {
-    /// Subscribe to a channel
+    /// Authenticate this socket with a session token before private channels.
+    pub fn authenticate(&self, token: &str) -> SdkResult<()> {
+        self.tx
+            .send(ClientMessage::Auth {
+                token: token.to_string(),
+            })
+            .map_err(|e| SdkError::WebSocketError(e.to_string()))
+    }
+
+    /// Subscribe to a channel. Private channels use the authenticated session.
     pub fn subscribe(
         &self,
         channel: SubscriptionChannel,
         market_id: Option<String>,
-        user_address: Option<String>,
     ) -> SdkResult<()> {
         self.tx
             .send(ClientMessage::Subscribe {
                 channel,
                 market_id,
-                user_address,
+                user_address: None,
+                account_id: None,
             })
             .map_err(|e| SdkError::WebSocketError(e.to_string()))
     }
@@ -164,13 +173,13 @@ impl WebSocketHandle {
         &self,
         channel: SubscriptionChannel,
         market_id: Option<String>,
-        user_address: Option<String>,
     ) -> SdkResult<()> {
         self.tx
             .send(ClientMessage::Unsubscribe {
                 channel,
                 market_id,
-                user_address,
+                user_address: None,
+                account_id: None,
             })
             .map_err(|e| SdkError::WebSocketError(e.to_string()))
     }

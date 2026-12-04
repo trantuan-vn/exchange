@@ -1,5 +1,11 @@
-use exchange_sdk::ExchangeClient;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use backend::models::domain::{Order, OrderType, Side, Trade};
+use backend::models::api::OrderCancelled;
+use exchange_sdk::{ExchangeClient, OrderPlaced, WebSocketHandle};
 use exchange_test_utils::TestServer;
+use uuid::Uuid;
 
 /// High-level test fixture for SDK testing
 ///
@@ -13,6 +19,7 @@ pub struct TestExchange {
     pub quote_ticker: String,
     pub base_decimals: u32,
     pub quote_decimals: u32,
+    sessions: Mutex<HashMap<String, (String, Uuid)>>,
 }
 
 impl TestExchange {
@@ -69,44 +76,166 @@ impl TestExchange {
         let server = TestServer::start().await?;
         let client = ExchangeClient::new(&server.base_url);
 
-        // Setup tokens via admin API
-        client
-            .admin_create_token(
-                base.to_string(),
-                base_decimals as u8,
-                format!("{} Token", base),
-            )
-            .await?;
-        client
-            .admin_create_token(
-                quote.to_string(),
-                quote_decimals as u8,
-                format!("{} Token", quote),
-            )
-            .await?;
-
-        // Setup market via admin API
-        let market = client
-            .admin_create_market(
-                base.to_string(),
-                quote.to_string(),
-                1000,    // tick_size
-                1000000, // lot_size
-                1000000, // min_size
-                10,      // maker_fee_bps (0.1%)
-                20,      // taker_fee_bps (0.2%)
-            )
-            .await?;
+        // Tokens and markets are test-tools admin routes, called with raw HTTP.
+        post_admin(
+            &server.base_url,
+            serde_json::json!({
+                "type": "create_token",
+                "ticker": base,
+                "decimals": base_decimals,
+                "name": format!("{base} Token"),
+            }),
+        )
+        .await?;
+        post_admin(
+            &server.base_url,
+            serde_json::json!({
+                "type": "create_token",
+                "ticker": quote,
+                "decimals": quote_decimals,
+                "name": format!("{quote} Token"),
+            }),
+        )
+        .await?;
+        let market = post_admin(
+            &server.base_url,
+            serde_json::json!({
+                "type": "create_market",
+                "base_ticker": base,
+                "quote_ticker": quote,
+                "tick_size": "1000",
+                "lot_size": "1000000",
+                "min_size": "1000000",
+                "maker_fee_bps": 10,
+                "taker_fee_bps": 20,
+                "max_slippage_bps": 500,
+            }),
+        )
+        .await?;
+        let market_id = market["market"]["id"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("create_market missing id"))?
+            .to_string();
 
         Ok(Self {
             server,
             client,
-            market_id: market.id,
+            market_id,
             base_ticker: base.to_string(),
             quote_ticker: quote.to_string(),
             base_decimals,
             quote_decimals,
+            sessions: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Issue a test-tools session and make later SDK calls act as this account.
+    pub async fn login(&self, address: &str) -> anyhow::Result<Uuid> {
+        if let Some((token, account_id)) = self
+            .sessions
+            .lock()
+            .expect("sessions")
+            .get(address)
+            .cloned()
+        {
+            self.client.set_session_token(token);
+            return Ok(account_id);
+        }
+
+        let issued = post_admin(
+            &self.server.base_url,
+            serde_json::json!({
+                "type": "issue_session",
+                "signing_address": address,
+            }),
+        )
+        .await?;
+        let token = issued["token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("issue_session missing token"))?
+            .to_string();
+        let account_id = Uuid::parse_str(
+            issued["account_id"]
+                .as_str()
+                .ok_or_else(|| anyhow::anyhow!("issue_session missing account_id"))?,
+        )?;
+        self.sessions
+            .lock()
+            .expect("sessions")
+            .insert(address.to_string(), (token.clone(), account_id));
+        self.client.set_session_token(token);
+        Ok(account_id)
+    }
+
+    pub async fn place(
+        &self,
+        address: &str,
+        market_id: String,
+        side: Side,
+        order_type: OrderType,
+        price: String,
+        size: String,
+    ) -> anyhow::Result<OrderPlaced> {
+        self.login(address).await?;
+        Ok(self
+            .client
+            .place_order(market_id, side, order_type, price, size)
+            .await?)
+    }
+
+    pub async fn orders(
+        &self,
+        address: &str,
+        market_id: Option<String>,
+    ) -> anyhow::Result<Vec<Order>> {
+        self.login(address).await?;
+        Ok(self.client.get_orders(market_id).await?)
+    }
+
+    pub async fn balances(&self, address: &str) -> anyhow::Result<Vec<backend::models::domain::Balance>> {
+        self.login(address).await?;
+        Ok(self.client.get_balances().await?)
+    }
+
+    pub async fn trades(
+        &self,
+        address: &str,
+        market_id: Option<String>,
+    ) -> anyhow::Result<Vec<Trade>> {
+        self.login(address).await?;
+        Ok(self.client.get_trades(market_id).await?)
+    }
+
+    pub async fn cancel(&self, address: &str, order_id: String) -> anyhow::Result<OrderCancelled> {
+        self.login(address).await?;
+        Ok(self.client.cancel_order(order_id).await?)
+    }
+
+    /// Authenticate a socket as `address` and wait until the server accepts it.
+    pub async fn authenticate_ws(
+        &self,
+        handle: &mut WebSocketHandle,
+        address: &str,
+    ) -> anyhow::Result<Uuid> {
+        let account_id = self.login(address).await?;
+        let token = self
+            .client
+            .session_token()
+            .ok_or_else(|| anyhow::anyhow!("missing session"))?;
+        handle.authenticate(&token)?;
+        for _ in 0..20 {
+            if let Some(msg) =
+                tokio::time::timeout(std::time::Duration::from_millis(500), handle.recv())
+                    .await
+                    .ok()
+                    .flatten()
+            {
+                if msg["type"] == "authed" {
+                    return Ok(account_id);
+                }
+            }
+        }
+        anyhow::bail!("websocket auth was not acknowledged")
     }
 
     /// Create a user with starting balance (in atoms)
@@ -120,22 +249,28 @@ impl TestExchange {
     ) -> anyhow::Result<()> {
         // Use admin faucet to give tokens (this also creates user if needed)
         if base_amount > 0 {
-            self.client
-                .admin_faucet(
-                    address.to_string(),
-                    self.base_ticker.clone(),
-                    base_amount.to_string(),
-                )
-                .await?;
+            post_admin(
+                &self.server.base_url,
+                serde_json::json!({
+                    "type": "faucet",
+                    "signing_address": address,
+                    "token_ticker": self.base_ticker,
+                    "amount": base_amount.to_string(),
+                }),
+            )
+            .await?;
         }
         if quote_amount > 0 {
-            self.client
-                .admin_faucet(
-                    address.to_string(),
-                    self.quote_ticker.clone(),
-                    quote_amount.to_string(),
-                )
-                .await?;
+            post_admin(
+                &self.server.base_url,
+                serde_json::json!({
+                    "type": "faucet",
+                    "signing_address": address,
+                    "token_ticker": self.quote_ticker,
+                    "amount": quote_amount.to_string(),
+                }),
+            )
+            .await?;
         }
 
         Ok(())
@@ -187,4 +322,18 @@ impl TestExchange {
     pub fn price_to_atoms(&self, price: f64) -> u128 {
         (price * 10f64.powi(self.quote_decimals as i32)) as u128
     }
+}
+
+async fn post_admin(base_url: &str, body: serde_json::Value) -> anyhow::Result<serde_json::Value> {
+    let response = reqwest::Client::new()
+        .post(format!("{base_url}/api/admin"))
+        .json(&body)
+        .send()
+        .await?;
+    let status = response.status();
+    let text = response.text().await?;
+    if !status.is_success() {
+        anyhow::bail!("admin {status}: {text}");
+    }
+    Ok(serde_json::from_str(&text)?)
 }

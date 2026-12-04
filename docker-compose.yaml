@@ -48,6 +48,8 @@ services:
     build:
       context: .
       dockerfile: apps/backend/Dockerfile
+      args:
+        CARGO_FEATURES: --features test-tools
     container_name: exchange-backend
     environment:
       HOST: 0.0.0.0
@@ -63,6 +65,12 @@ services:
         required: false
     ports:
       - "8888:8888"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8888/api/health"]
+      start_period: 180s
+      interval: 10s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
@@ -106,6 +114,7 @@ services:
         NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID: ${NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL: ${NEXT_PUBLIC_WALLETCONNECT_PROJECT_URL:-http://localhost:3000}
+        NEXT_PUBLIC_TEST_TOOLS: "1"
     container_name: exchange-frontend
     env_file:
       - path: ./apps/frontend/.env

@@ -196,17 +196,23 @@ class ExchangeClient:
         return token
 
     # Delegate other REST methods to rest client
-    async def get_balances(self, user_address: str):
-        """Get user balances."""
-        return await self.rest.get_balances(user_address)
+    def set_session_token(self, token: Optional[str]) -> None:
+        """Store the bearer token used for private requests and the socket."""
+        self.rest.set_session_token(token)
+        if self.ws and token:
+            self.ws.authenticate(token)
 
-    async def get_orders(self, user_address: str, market_id: Optional[str] = None):
-        """Get user orders."""
-        return await self.rest.get_orders(user_address, market_id)
+    async def get_balances(self):
+        """Get the signed-in account's balances."""
+        return await self.rest.get_balances()
 
-    async def get_trades(self, user_address: str, market_id: Optional[str] = None):
-        """Get user trades."""
-        return await self.rest.get_trades(user_address, market_id)
+    async def get_orders(self, market_id: Optional[str] = None):
+        """Get the signed-in account's orders."""
+        return await self.rest.get_orders(market_id)
+
+    async def get_trades(self, market_id: Optional[str] = None):
+        """Get the signed-in account's trades."""
+        return await self.rest.get_trades(market_id)
 
     async def get_candles(
         self,
@@ -223,32 +229,28 @@ class ExchangeClient:
 
     async def place_order(
         self,
-        user_address: str,
         market_id: str,
         side: str,
         order_type: str,
         price: str,
         size: str,
-        signature: str,
     ):
-        """Place an order."""
+        """Place an order for the signed-in account."""
         from .types import Side, OrderType
 
         return await self.rest.place_order(
-            user_address, market_id, Side(side), OrderType(order_type), price, size, signature
+            market_id, Side(side), OrderType(order_type), price, size
         )
 
-    async def cancel_order(self, user_address: str, order_id: str, signature: str):
-        """Cancel an order."""
+    async def cancel_order(self, order_id: str):
+        """Cancel an order owned by the signed-in account."""
         from uuid import UUID
 
-        return await self.rest.cancel_order(user_address, UUID(order_id), signature)
+        return await self.rest.cancel_order(UUID(order_id))
 
-    async def cancel_all_orders(
-        self, user_address: str, signature: str, market_id: Optional[str] = None
-    ):
-        """Cancel all orders for a user, optionally filtered by market."""
-        return await self.rest.cancel_all_orders(user_address, signature, market_id)
+    async def cancel_all_orders(self, market_id: Optional[str] = None):
+        """Cancel the signed-in account's orders, optionally filtered by market."""
+        return await self.rest.cancel_all_orders(market_id)
 
     # ========================================================================
     # Convenience Methods - WebSocket (delegate to ws)
@@ -282,44 +284,23 @@ class ExchangeClient:
             raise ValueError("WebSocket client not initialized")
         return self.ws.on_orderbook(market_id, handler)
 
-    def on_user_orders(
-        self, user_address: str, handler: Callable[[dict[str, Any]], None]
-    ) -> Callable[[], None]:
-        """
-        Stream order updates for a user.
-
-        Returns:
-            Unsubscribe function
-        """
+    def on_user_orders(self, handler: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
+        """Stream order updates for the signed-in account."""
         if not self.ws:
             raise ValueError("WebSocket client not initialized")
-        return self.ws.on_user_orders(user_address, handler)
+        return self.ws.on_user_orders(handler)
 
-    def on_user_trades(
-        self, user_address: str, handler: Callable[[EnhancedTrade], None]
-    ) -> Callable[[], None]:
-        """
-        Stream trade updates for a user.
-
-        Returns:
-            Unsubscribe function
-        """
+    def on_user_trades(self, handler: Callable[[EnhancedTrade], None]) -> Callable[[], None]:
+        """Stream fill updates for the signed-in account."""
         if not self.ws:
             raise ValueError("WebSocket client not initialized")
-        return self.ws.on_user_trades(user_address, handler)
+        return self.ws.on_user_trades(handler)
 
-    def on_user_balances(
-        self, user_address: str, handler: Callable[[dict[str, Any]], None]
-    ) -> Callable[[], None]:
-        """
-        Stream balance updates for a user.
-
-        Returns:
-            Unsubscribe function
-        """
+    def on_user_balances(self, handler: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
+        """Stream balance updates for the signed-in account."""
         if not self.ws:
             raise ValueError("WebSocket client not initialized")
-        return self.ws.on_user_balances(user_address, handler)
+        return self.ws.on_user_balances(handler)
 
     def disconnect(self) -> None:
         """Disconnect WebSocket connection."""

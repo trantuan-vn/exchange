@@ -64,24 +64,37 @@ pub enum InfoResponse {
 // USER API TYPES
 // ============================================================================
 
-/// User request with type discriminator
+/// User request with type discriminator. The owner is the authenticated account.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum UserRequest {
     Orders {
-        user_address: String,
+        #[serde(default)]
+        account_id: Option<Uuid>,
         market_id: Option<String>,
         status: Option<String>,
         limit: Option<u32>,
     },
     Balances {
-        user_address: String,
+        #[serde(default)]
+        account_id: Option<Uuid>,
     },
     Trades {
-        user_address: String,
+        #[serde(default)]
+        account_id: Option<Uuid>,
         market_id: Option<String>,
         limit: Option<u32>,
     },
+}
+
+impl UserRequest {
+    pub fn account_id(&self) -> Option<Uuid> {
+        match self {
+            UserRequest::Orders { account_id, .. }
+            | UserRequest::Balances { account_id }
+            | UserRequest::Trades { account_id, .. } => *account_id,
+        }
+    }
 }
 
 /// User response with type discriminator
@@ -102,24 +115,100 @@ pub enum UserResponse {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TradeRequest {
     PlaceOrder {
-        user_address: String,
+        command_id: Uuid,
         market_id: String,
         side: Side,
         order_type: OrderType,
-        price: String,     // u128 as string
-        size: String,      // u128 as string
-        signature: String, // Cryptographic signature for authentication
+        price: String,
+        size: String,
+        #[serde(default)]
+        account_id: Option<Uuid>,
+        #[serde(default)]
+        signing_address: Option<String>,
+        #[serde(default)]
+        nonce: Option<String>,
+        #[serde(default)]
+        issued_at: Option<i64>,
+        #[serde(default)]
+        signature: Option<String>,
     },
     CancelOrder {
-        user_address: String,
-        order_id: String,  // UUID as string
-        signature: String, // Cryptographic signature for authentication
+        command_id: Uuid,
+        order_id: String,
+        #[serde(default)]
+        account_id: Option<Uuid>,
+        #[serde(default)]
+        signing_address: Option<String>,
+        #[serde(default)]
+        nonce: Option<String>,
+        #[serde(default)]
+        issued_at: Option<i64>,
+        #[serde(default)]
+        signature: Option<String>,
     },
     CancelAllOrders {
-        user_address: String,
-        market_id: Option<String>, // Optional: cancel only for specific market
-        signature: String,         // Cryptographic signature for authentication
+        command_id: Uuid,
+        market_id: Option<String>,
+        #[serde(default)]
+        account_id: Option<Uuid>,
+        #[serde(default)]
+        signing_address: Option<String>,
+        #[serde(default)]
+        nonce: Option<String>,
+        #[serde(default)]
+        issued_at: Option<i64>,
+        #[serde(default)]
+        signature: Option<String>,
     },
+}
+
+impl TradeRequest {
+    pub fn command_id(&self) -> Uuid {
+        match self {
+            TradeRequest::PlaceOrder { command_id, .. }
+            | TradeRequest::CancelOrder { command_id, .. }
+            | TradeRequest::CancelAllOrders { command_id, .. } => *command_id,
+        }
+    }
+
+    pub fn account_id(&self) -> Option<Uuid> {
+        match self {
+            TradeRequest::PlaceOrder { account_id, .. }
+            | TradeRequest::CancelOrder { account_id, .. }
+            | TradeRequest::CancelAllOrders { account_id, .. } => *account_id,
+        }
+    }
+
+    pub fn signature_parts(&self) -> (Option<&str>, Option<&str>, Option<i64>, Option<&str>) {
+        match self {
+            TradeRequest::PlaceOrder {
+                signing_address,
+                nonce,
+                issued_at,
+                signature,
+                ..
+            }
+            | TradeRequest::CancelOrder {
+                signing_address,
+                nonce,
+                issued_at,
+                signature,
+                ..
+            }
+            | TradeRequest::CancelAllOrders {
+                signing_address,
+                nonce,
+                issued_at,
+                signature,
+                ..
+            } => (
+                signing_address.as_deref(),
+                nonce.as_deref(),
+                *issued_at,
+                signature.as_deref(),
+            ),
+        }
+    }
 }
 
 /// Trade response with type discriminator
@@ -148,10 +237,8 @@ pub enum TradeResponse {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DripRequest {
     Faucet {
-        user_address: String,
         token_ticker: String,
-        amount: String,    // u128 as string
-        signature: String, // Cryptographic signature for authentication
+        amount: String,
     },
 }
 
@@ -160,10 +247,11 @@ pub enum DripRequest {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DripResponse {
     Faucet {
-        user_address: String,
+        account_id: Uuid,
         token_ticker: String,
         amount: String,
-        new_balance: String,
+        available: String,
+        locked: String,
     },
 }
 
@@ -188,13 +276,21 @@ pub enum AdminRequest {
         min_size: String,  // u128 as string
         maker_fee_bps: i32,
         taker_fee_bps: i32,
+        #[serde(default = "default_slippage")]
+        max_slippage_bps: i32,
     },
     Faucet {
-        user_address: String,
+        signing_address: String,
         token_ticker: String,
         amount: String,
-        signature: String,
     },
+    IssueSession {
+        signing_address: String,
+    },
+}
+
+fn default_slippage() -> i32 {
+    500
 }
 
 /// Admin response with type discriminator
@@ -208,11 +304,31 @@ pub enum AdminResponse {
         market: ApiMarket,
     },
     Faucet {
-        user_address: String,
+        account_id: Uuid,
         token_ticker: String,
         amount: String,
-        new_balance: String,
+        available: String,
     },
+    IssueSession {
+        token: String,
+        account_id: Uuid,
+        expires_at: DateTime<Utc>,
+    },
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SessionRequest {
+    pub signing_address: String,
+    pub nonce: String,
+    pub issued_at: i64,
+    pub signature: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SessionResponse {
+    pub token: String,
+    pub account_id: Uuid,
+    pub expires_at: DateTime<Utc>,
 }
 
 // ============================================================================
@@ -255,12 +371,17 @@ pub struct CandlesResponse {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {
+    Auth {
+        token: String,
+    },
     Subscribe {
         channel: SubscriptionChannel,
         #[serde(skip_serializing_if = "Option::is_none")]
         market_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         user_address: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_id: Option<String>,
     },
     Unsubscribe {
         channel: SubscriptionChannel,
@@ -268,6 +389,8 @@ pub enum ClientMessage {
         market_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         user_address: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        account_id: Option<String>,
     },
     Ping,
 }
@@ -290,23 +413,26 @@ pub enum SubscriptionChannel {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
+    Authed {
+        account_id: String,
+    },
     // Subscription acknowledgments
     Subscribed {
         channel: SubscriptionChannel,
         #[serde(skip_serializing_if = "Option::is_none")]
         market_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        user_address: Option<String>,
+        account_id: Option<String>,
     },
     Unsubscribed {
         channel: SubscriptionChannel,
         #[serde(skip_serializing_if = "Option::is_none")]
         market_id: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        user_address: Option<String>,
+        account_id: Option<String>,
     },
 
-    // Market-wide real-time data updates
+    // Market-wide real-time data updates. No account identifiers.
     Trade {
         trade: TradeData,
     },
@@ -325,7 +451,7 @@ pub enum ServerMessage {
 
     // User-specific real-time data updates
     UserFill {
-        trade: TradeData,
+        trade: PrivateTradeData,
     },
     UserOrder {
         order_id: String,
@@ -333,16 +459,17 @@ pub enum ServerMessage {
         filled_size: String,
     },
     UserBalance {
-        user_address: String,
+        account_id: String,
         token_ticker: String,
         available: String,
         locked: String,
-        updated_at: i64, // Unix timestamp
+        updated_at: i64,
     },
 
     // Connection management
     Error {
         message: String,
+        code: String,
     },
     Pong,
 }
@@ -363,16 +490,29 @@ pub struct OrderbookData {
 /// Trade data for WebSocket messages (API layer with String fields)
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct TradeData {
-    pub id: String, // UUID as string
+    pub id: String,
     pub market_id: String,
-    pub buyer_address: String,
-    pub seller_address: String,
-    pub buyer_order_id: String,  // UUID as string
-    pub seller_order_id: String, // UUID as string
-    pub price: String,           // u128 as string
-    pub size: String,            // u128 as string
-    pub side: Side,              // Taker's side (determines if trade is "buy" or "sell" on tape)
-    pub timestamp: i64,          // Unix timestamp for WebSocket compatibility
+    pub buyer_order_id: String,
+    pub seller_order_id: String,
+    pub price: String,
+    pub size: String,
+    pub side: Side,
+    pub timestamp: i64,
+}
+
+/// Private fill payload. The subscriber is one side of the trade.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct PrivateTradeData {
+    pub id: String,
+    pub market_id: String,
+    pub buyer_account_id: String,
+    pub seller_account_id: String,
+    pub buyer_order_id: String,
+    pub seller_order_id: String,
+    pub price: String,
+    pub size: String,
+    pub side: Side,
+    pub timestamp: i64,
 }
 
 // ============================================================================
@@ -390,13 +530,14 @@ pub struct ApiMarket {
     pub min_size: String,  // u128 as string
     pub maker_fee_bps: i32,
     pub taker_fee_bps: i32,
+    pub max_slippage_bps: i32,
 }
 
 /// API representation of Order with String fields for JSON compatibility
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ApiOrder {
     pub id: String, // UUID as string
-    pub user_address: String,
+    pub account_id: String,
     pub market_id: String,
     pub price: String, // u128 as string
     pub size: String,  // u128 as string
@@ -411,25 +552,28 @@ pub struct ApiOrder {
 /// API representation of Trade with String fields for JSON compatibility
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ApiTrade {
-    pub id: String, // UUID as string
+    pub id: String,
     pub market_id: String,
-    pub buyer_address: String,
-    pub seller_address: String,
-    pub buyer_order_id: String,    // UUID as string
-    pub seller_order_id: String,   // UUID as string
-    pub price: String,             // u128 as string
-    pub size: String,              // u128 as string
-    pub side: super::domain::Side, // Taker's side (determines if trade is "buy" or "sell" on tape)
+    pub buyer_account_id: String,
+    pub seller_account_id: String,
+    pub buyer_order_id: String,
+    pub seller_order_id: String,
+    pub price: String,
+    pub size: String,
+    pub quote_amount: String,
+    pub buyer_fee: String,
+    pub seller_fee: String,
+    pub side: super::domain::Side,
     pub timestamp: DateTime<Utc>,
 }
 
 /// API representation of Balance with String fields for JSON compatibility
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ApiBalance {
-    pub user_address: String,
+    pub account_id: String,
     pub token_ticker: String,
-    pub amount: String,        // u128 as string
-    pub open_interest: String, // u128 as string
+    pub available: String,
+    pub locked: String,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -445,6 +589,7 @@ impl From<super::domain::Market> for ApiMarket {
             min_size: m.min_size.to_string(),
             maker_fee_bps: m.maker_fee_bps,
             taker_fee_bps: m.taker_fee_bps,
+            max_slippage_bps: m.max_slippage_bps,
         }
     }
 }
@@ -453,7 +598,7 @@ impl From<super::domain::Order> for ApiOrder {
     fn from(o: super::domain::Order) -> Self {
         Self {
             id: o.id.to_string(),
-            user_address: o.user_address,
+            account_id: o.account_id.to_string(),
             market_id: o.market_id,
             price: o.price.to_string(),
             size: o.size.to_string(),
@@ -472,12 +617,15 @@ impl From<super::domain::Trade> for ApiTrade {
         Self {
             id: t.id.to_string(),
             market_id: t.market_id,
-            buyer_address: t.buyer_address,
-            seller_address: t.seller_address,
+            buyer_account_id: t.buyer_account_id.to_string(),
+            seller_account_id: t.seller_account_id.to_string(),
             buyer_order_id: t.buyer_order_id.to_string(),
             seller_order_id: t.seller_order_id.to_string(),
             price: t.price.to_string(),
             size: t.size.to_string(),
+            quote_amount: t.quote_amount.to_string(),
+            buyer_fee: t.buyer_fee.to_string(),
+            seller_fee: t.seller_fee.to_string(),
             side: t.side,
             timestamp: t.timestamp,
         }
@@ -487,10 +635,10 @@ impl From<super::domain::Trade> for ApiTrade {
 impl From<super::domain::Balance> for ApiBalance {
     fn from(b: super::domain::Balance) -> Self {
         Self {
-            user_address: b.user_address,
+            account_id: b.account_id.to_string(),
             token_ticker: b.token_ticker,
-            amount: b.amount.to_string(),
-            open_interest: b.open_interest.to_string(),
+            available: b.available.to_string(),
+            locked: b.locked.to_string(),
             updated_at: b.updated_at,
         }
     }
@@ -510,6 +658,7 @@ impl TryFrom<ApiMarket> for super::domain::Market {
             min_size: m.min_size.parse()?,
             maker_fee_bps: m.maker_fee_bps,
             taker_fee_bps: m.taker_fee_bps,
+            max_slippage_bps: m.max_slippage_bps,
         })
     }
 }
@@ -518,11 +667,13 @@ impl TryFrom<ApiOrder> for super::domain::Order {
     type Error = Box<dyn std::error::Error>;
 
     fn try_from(o: ApiOrder) -> Result<Self, Self::Error> {
+        let price = o.price.parse()?;
         Ok(Self {
             id: Uuid::parse_str(&o.id)?,
-            user_address: o.user_address,
+            account_id: Uuid::parse_str(&o.account_id)?,
+            command_id: Uuid::nil(),
             market_id: o.market_id,
-            price: o.price.parse()?,
+            price,
             size: o.size.parse()?,
             side: o.side,
             order_type: o.order_type,
@@ -530,6 +681,8 @@ impl TryFrom<ApiOrder> for super::domain::Order {
             filled_size: o.filled_size.parse()?,
             created_at: o.created_at,
             updated_at: o.updated_at,
+            quote_locked: 0,
+            lock_price: price,
         })
     }
 }
@@ -541,12 +694,17 @@ impl TryFrom<ApiTrade> for super::domain::Trade {
         Ok(Self {
             id: Uuid::parse_str(&t.id)?,
             market_id: t.market_id,
-            buyer_address: t.buyer_address,
-            seller_address: t.seller_address,
+            buyer_account_id: Uuid::parse_str(&t.buyer_account_id)?,
+            seller_account_id: Uuid::parse_str(&t.seller_account_id)?,
             buyer_order_id: Uuid::parse_str(&t.buyer_order_id)?,
             seller_order_id: Uuid::parse_str(&t.seller_order_id)?,
             price: t.price.parse()?,
             size: t.size.parse()?,
+            quote_amount: t.quote_amount.parse()?,
+            buyer_fee: t.buyer_fee.parse()?,
+            seller_fee: t.seller_fee.parse()?,
+            maker_fee_bps_applied: 0,
+            taker_fee_bps_applied: 0,
             side: t.side,
             timestamp: t.timestamp,
         })
@@ -554,14 +712,14 @@ impl TryFrom<ApiTrade> for super::domain::Trade {
 }
 
 impl TryFrom<ApiBalance> for super::domain::Balance {
-    type Error = std::num::ParseIntError;
+    type Error = Box<dyn std::error::Error>;
 
     fn try_from(b: ApiBalance) -> Result<Self, Self::Error> {
         Ok(Self {
-            user_address: b.user_address,
+            account_id: Uuid::parse_str(&b.account_id)?,
             token_ticker: b.token_ticker,
-            amount: b.amount.parse()?,
-            open_interest: b.open_interest.parse()?,
+            available: b.available.parse()?,
+            locked: b.locked.parse()?,
             updated_at: b.updated_at,
         })
     }

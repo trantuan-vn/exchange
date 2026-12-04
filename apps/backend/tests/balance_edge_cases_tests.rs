@@ -1,10 +1,27 @@
+#![cfg(feature = "test-tools")]
+
 // Edge case tests for balance validation, locking, and fee calculation
 
 use backend::models::domain::{OrderType, Side};
 use exchange_test_utils::{helpers, TestServer};
 use serde_json::json;
 
-/// Helper to drip tokens to a user via REST API
+async fn session_token(server_url: &str, signing_address: &str) -> String {
+    let client = reqwest::Client::new();
+    let response = client
+        .post(format!("{server_url}/api/admin"))
+        .json(&json!({
+            "type": "issue_session",
+            "signing_address": signing_address
+        }))
+        .send()
+        .await
+        .expect("Failed to issue session");
+    let body: serde_json::Value = response.json().await.expect("session json");
+    body["token"].as_str().expect("token").to_string()
+}
+
+/// Helper to drip tokens to a user via the test-tools admin faucet
 async fn drip_tokens(
     server_url: &str,
     user_address: &str,
@@ -13,13 +30,12 @@ async fn drip_tokens(
 ) -> serde_json::Value {
     let client = reqwest::Client::new();
     let response = client
-        .post(format!("{}/api/drip", server_url))
+        .post(format!("{}/api/admin", server_url))
         .json(&json!({
             "type": "faucet",
-            "user_address": user_address,
+            "signing_address": user_address,
             "token_ticker": token_ticker,
-            "amount": amount,
-            "signature": "test"
+            "amount": amount
         }))
         .send()
         .await
@@ -39,17 +55,18 @@ async fn place_order(
     size: &str,
 ) -> Result<serde_json::Value, String> {
     let client = reqwest::Client::new();
+    let token = session_token(server_url, user_address).await;
     let response = client
         .post(format!("{}/api/trade", server_url))
+        .bearer_auth(token)
         .json(&json!({
             "type": "place_order",
-            "user_address": user_address,
+            "command_id": uuid::Uuid::new_v4(),
             "market_id": market_id,
             "side": side,
             "order_type": order_type,
             "price": price,
-            "size": size,
-            "signature": "test"
+            "size": size
         }))
         .send()
         .await
@@ -264,13 +281,14 @@ async fn test_cancel_order_unlocks_balance() {
 
     // Cancel first order
     let client = reqwest::Client::new();
+    let token = session_token(&server.address, "buyer").await;
     client
         .post(format!("{}/api/trade", server.address))
+        .bearer_auth(token)
         .json(&json!({
             "type": "cancel_order",
-            "user_address": "buyer",
-            "order_id": order1_id,
-            "signature": "test"
+            "command_id": uuid::Uuid::new_v4(),
+            "order_id": order1_id
         }))
         .send()
         .await

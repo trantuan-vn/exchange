@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AuthState, ClientState, useTurnkey, type Wallet as TurnkeyWallet } from "@turnkey/react-wallet-kit";
 import { useExchangeStore } from "@/lib/store";
+import { getExchangeClient } from "@/lib/api";
+import { openWalletSession } from "@/lib/session";
 import { Button } from "@/components/ui/button";
 import { Copy, CheckCircle2, LogOut, Wallet } from "lucide-react";
 import { toast } from "sonner";
@@ -23,11 +25,12 @@ function ethereumAddress(wallets: TurnkeyWallet[]): string | undefined {
 }
 
 export function AuthButton() {
-  const { handleLogin, wallets, authState, clientState, logout, createWallet, createWalletAccounts, refreshWallets } =
+  const { handleLogin, wallets, authState, clientState, logout, createWallet, createWalletAccounts, refreshWallets, httpClient } =
     useTurnkey();
   const userAddress = useExchangeStore((state) => state.userAddress);
+  const accountId = useExchangeStore((state) => state.accountId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
-  const setUser = useExchangeStore((state) => state.setUser);
+  const setSession = useExchangeStore((state) => state.setSession);
   const clearUser = useExchangeStore((state) => state.clearUser);
   const [copied, setCopied] = useState(false);
   const [provisionError, setProvisionError] = useState<string | null>(null);
@@ -39,17 +42,31 @@ export function AuthButton() {
   useEffect(() => {
     if (authState === AuthState.Authenticated) {
       const address = ethereumAddress(wallets);
-      if (address && address !== userAddress) {
-        setUser(address);
-        if (!isAuthenticated) toast.success("Wallet connected successfully");
-      }
-      return;
+      if (!address || !httpClient || (address === userAddress && accountId)) return;
+
+      let cancelled = false;
+      void (async () => {
+        try {
+          const session = await openWalletSession(httpClient, address);
+          if (cancelled) return;
+          setSession(address, session.account_id);
+          toast.success("Wallet connected successfully");
+        } catch (err) {
+          if (!cancelled) {
+            toast.error(err instanceof Error ? err.message : "Could not open a trading session");
+          }
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (authState === AuthState.Unauthenticated && isAuthenticated) {
+      getExchangeClient().setSessionToken(null);
       clearUser();
     }
-  }, [authState, wallets, userAddress, isAuthenticated, setUser, clearUser]);
+  }, [authState, wallets, userAddress, accountId, isAuthenticated, httpClient, setSession, clearUser]);
 
   useEffect(() => {
     if (authState !== AuthState.Authenticated || clientState !== ClientState.Ready) {
@@ -96,7 +113,9 @@ export function AuthButton() {
   ]);
 
   const handleLogout = () => {
-    // Call Turnkey logout and clear local state
+    const client = getExchangeClient();
+    void client.rest.closeSession().catch(() => undefined);
+    client.setSessionToken(null);
     logout();
     clearUser();
     toast.success("Wallet disconnected");

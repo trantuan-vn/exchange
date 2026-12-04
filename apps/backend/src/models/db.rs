@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::models::domain::{Balance, Market, Order, Side, Token, Trade, User};
+use crate::models::domain::{Account, Balance, Market, Order, Side, Token, Trade};
 use crate::utils::BigDecimalExt;
 
 // ============================================================================
@@ -13,8 +13,10 @@ use crate::utils::BigDecimalExt;
 // ============================================================================
 
 #[derive(Debug, Clone, FromRow)]
-pub struct UserRow {
-    pub address: String,
+pub struct AccountRow {
+    pub id: Uuid,
+    pub venue_id: String,
+    pub signing_address: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -35,12 +37,14 @@ pub struct MarketRow {
     pub min_size: BigDecimal,
     pub maker_fee_bps: i32,
     pub taker_fee_bps: i32,
+    pub max_slippage_bps: i32,
 }
 
 #[derive(Debug, Clone, FromRow)]
 pub struct OrderRow {
     pub id: Uuid,
-    pub user_address: String,
+    pub account_id: Uuid,
+    pub command_id: Uuid,
     pub market_id: String,
     pub price: BigDecimal,
     pub size: BigDecimal,
@@ -57,22 +61,27 @@ pub struct OrderRow {
 pub struct TradeRow {
     pub id: Uuid,
     pub market_id: String,
-    pub buyer_address: String,
-    pub seller_address: String,
+    pub buyer_account_id: Uuid,
+    pub seller_account_id: Uuid,
     pub buyer_order_id: Uuid,
     pub seller_order_id: Uuid,
     pub price: BigDecimal,
     pub size: BigDecimal,
-    pub side: String, // "buy" or "sell"
+    pub quote_amount: BigDecimal,
+    pub buyer_fee: BigDecimal,
+    pub seller_fee: BigDecimal,
+    pub maker_fee_bps_applied: i32,
+    pub taker_fee_bps_applied: i32,
+    pub side: String,
     pub timestamp: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, FromRow)]
 pub struct BalanceRow {
-    pub user_address: String,
+    pub account_id: Uuid,
     pub token_ticker: String,
-    pub amount: BigDecimal,
-    pub open_interest: BigDecimal,
+    pub available: BigDecimal,
+    pub locked: BigDecimal,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -108,10 +117,12 @@ pub struct CandleRow {
 // ROW TO DOMAIN TYPE CONVERSIONS
 // ============================================================================
 
-impl From<UserRow> for User {
-    fn from(row: UserRow) -> Self {
+impl From<AccountRow> for Account {
+    fn from(row: AccountRow) -> Self {
         Self {
-            address: row.address,
+            id: row.id,
+            venue_id: row.venue_id,
+            signing_address: row.signing_address,
             created_at: row.created_at,
         }
     }
@@ -138,17 +149,20 @@ impl From<MarketRow> for Market {
             min_size: row.min_size.to_u128(),
             maker_fee_bps: row.maker_fee_bps,
             taker_fee_bps: row.taker_fee_bps,
+            max_slippage_bps: row.max_slippage_bps,
         }
     }
 }
 
 impl From<OrderRow> for Order {
     fn from(row: OrderRow) -> Self {
+        let price = row.price.to_u128();
         Self {
             id: row.id,
-            user_address: row.user_address,
+            account_id: row.account_id,
+            command_id: row.command_id,
             market_id: row.market_id,
-            price: row.price.to_u128(),
+            price,
             size: row.size.to_u128(),
             side: row.side.parse().unwrap_or(crate::models::domain::Side::Buy),
             order_type: row
@@ -162,6 +176,8 @@ impl From<OrderRow> for Order {
             filled_size: row.filled_size.to_u128(),
             created_at: row.created_at,
             updated_at: row.updated_at,
+            quote_locked: 0,
+            lock_price: price,
         }
     }
 }
@@ -171,12 +187,17 @@ impl From<TradeRow> for Trade {
         Self {
             id: row.id,
             market_id: row.market_id,
-            buyer_address: row.buyer_address,
-            seller_address: row.seller_address,
+            buyer_account_id: row.buyer_account_id,
+            seller_account_id: row.seller_account_id,
             buyer_order_id: row.buyer_order_id,
             seller_order_id: row.seller_order_id,
             price: row.price.to_u128(),
             size: row.size.to_u128(),
+            quote_amount: row.quote_amount.to_u128(),
+            buyer_fee: row.buyer_fee.to_u128(),
+            seller_fee: row.seller_fee.to_u128(),
+            maker_fee_bps_applied: row.maker_fee_bps_applied,
+            taker_fee_bps_applied: row.taker_fee_bps_applied,
             side: if row.side == "buy" {
                 Side::Buy
             } else {
@@ -190,10 +211,10 @@ impl From<TradeRow> for Trade {
 impl From<BalanceRow> for Balance {
     fn from(row: BalanceRow) -> Self {
         Self {
-            user_address: row.user_address,
+            account_id: row.account_id,
             token_ticker: row.token_ticker,
-            amount: row.amount.to_u128(),
-            open_interest: row.open_interest.to_u128(),
+            available: row.available.to_u128(),
+            locked: row.locked.to_u128(),
             updated_at: row.updated_at,
         }
     }

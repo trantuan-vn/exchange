@@ -24,15 +24,13 @@ async fn test_order_insufficient_balance() {
 
     // Try to place order without balance
     let result = fixture
-        .client
-        .place_order(
-            "poor_user".to_string(),
+        .place(
+            "poor_user",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await;
 
@@ -56,11 +54,9 @@ async fn test_cancel_nonexistent_order() {
 
     // Try to cancel an order that doesn't exist
     let result = fixture
-        .client
-        .cancel_order(
-            "user".to_string(),
+        .cancel(
+            "user",
             "00000000-0000-0000-0000-000000000000".to_string(),
-            "test_sig".to_string(),
         )
         .await;
 
@@ -85,26 +81,22 @@ async fn test_cancel_other_users_order() {
 
     // Alice places an order
     let order = fixture
-        .client
-        .place_order(
-            "alice".to_string(),
+        .place(
+            "alice",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Failed to place order");
 
     // Bob tries to cancel Alice's order
     let result = fixture
-        .client
-        .cancel_order(
-            "bob".to_string(),
+        .cancel(
+            "bob",
             order.order.id.to_string(),
-            "test_sig".to_string(),
         )
         .await;
 
@@ -116,8 +108,7 @@ async fn test_cancel_other_users_order() {
 
     // Alice can still see her order
     let orders = fixture
-        .client
-        .get_orders("alice", Some(fixture.market_id.clone()))
+        .orders("alice", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get orders");
     assert_eq!(orders.len(), 1);
@@ -155,8 +146,7 @@ async fn test_orders_for_nonexistent_user() {
 
     // Get orders for user that doesn't exist
     let orders = fixture
-        .client
-        .get_orders("nonexistent_user", None)
+        .orders("nonexistent_user", None)
         .await
         .expect("Should return empty list for nonexistent user");
 
@@ -171,8 +161,7 @@ async fn test_balances_for_nonexistent_user() {
 
     // Get balances for user that doesn't exist
     let balances = fixture
-        .client
-        .get_balances("nonexistent_user")
+        .balances("nonexistent_user")
         .await
         .expect("Should return empty list for nonexistent user");
 
@@ -187,8 +176,7 @@ async fn test_trades_for_nonexistent_user() {
 
     // Get trades for user that doesn't exist
     let trades = fixture
-        .client
-        .get_trades("nonexistent_user", None)
+        .trades("nonexistent_user", None)
         .await
         .expect("Should return empty list for nonexistent user");
 
@@ -212,15 +200,13 @@ async fn test_zero_size_order() {
 
     // Try to place order with zero size
     let result = fixture
-        .client
-        .place_order(
-            "user".to_string(),
+        .place(
+            "user",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "0".to_string(), // Zero size
-            "test_sig".to_string(),
         )
         .await;
 
@@ -242,15 +228,13 @@ async fn test_negative_price_order() {
     // Try to place order with negative price (if the API accepts strings)
     // This might be caught at parsing level
     let result = fixture
-        .client
-        .place_order(
-            "user".to_string(),
+        .place(
+            "user",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "-1".to_string(), // Negative price
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await;
 
@@ -271,15 +255,13 @@ async fn test_very_large_order() {
 
     // Try to place a very large order
     let result = fixture
-        .client
-        .place_order(
-            "whale".to_string(),
+        .place(
+            "whale",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             format!("{}", u128::MAX), // Maximum possible size
-            "test_sig".to_string(),
         )
         .await;
 
@@ -300,30 +282,26 @@ async fn test_duplicate_order_placement() {
 
     // Place first order
     let order1 = fixture
-        .client
-        .place_order(
-            "user".to_string(),
+        .place(
+            "user",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("First order should succeed");
 
     // Place identical second order
     let order2 = fixture
-        .client
-        .place_order(
-            "user".to_string(),
+        .place(
+            "user",
             fixture.market_id.clone(),
             Side::Sell,
             OrderType::Limit,
             "50000000000".to_string(),
             "1000000".to_string(),
-            "test_sig".to_string(),
         )
         .await
         .expect("Second identical order should also succeed");
@@ -336,8 +314,7 @@ async fn test_duplicate_order_placement() {
 
     // User should have two orders
     let orders = fixture
-        .client
-        .get_orders("user", Some(fixture.market_id.clone()))
+        .orders("user", Some(fixture.market_id.clone()))
         .await
         .expect("Failed to get orders");
     assert!(orders.len() >= 2, "User should have at least 2 orders");
@@ -370,10 +347,11 @@ async fn test_concurrent_balance_queries() {
         .expect("Failed to create user");
 
     // Query balance many times concurrently
+    fixture.login("user").await.expect("user session");
     let mut handles = vec![];
     for _ in 0..10 {
         let client = fixture.client.clone();
-        let handle = tokio::spawn(async move { client.get_balances("user").await });
+        let handle = tokio::spawn(async move { client.get_balances().await });
         handles.push(handle);
     }
 

@@ -1,0 +1,154 @@
+use std::sync::OnceLock;
+
+use prometheus::{
+    Gauge, GaugeVec, HistogramOpts, HistogramVec, IntCounter, Opts, Registry, TextEncoder,
+};
+
+use crate::engine::orderbook::Orderbooks;
+use crate::models::domain::Side;
+
+struct Instruments {
+    match_duration: HistogramVec,
+    queue_depth: Gauge,
+    best_size: GaugeVec,
+    level_count: GaugeVec,
+    cum_size: GaugeVec,
+    replayed: IntCounter,
+}
+
+fn instruments() -> &'static Instruments {
+    static INSTRUMENTS: OnceLock<Instruments> = OnceLock::new();
+    INSTRUMENTS.get_or_init(|| {
+        let registry = prometheus::default_registry();
+        let match_duration = HistogramVec::new(
+            HistogramOpts::new(
+                "engine_match_duration_seconds",
+                "Time from taking an authenticated command until the ledger commit or rejection",
+            )
+            .buckets(vec![
+                0.0001, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1.0,
+            ]),
+            &["command", "result"],
+        )
+        .expect("match duration histogram");
+        let queue_depth = Gauge::with_opts(Opts::new(
+            "engine_queue_depth",
+            "Authenticated commands accepted into the scheduler and not yet running",
+        ))
+        .expect("queue depth gauge");
+        let best_size = GaugeVec::new(
+            Opts::new(
+                "orderbook_best_size",
+                "Base size resting at the best price",
+            ),
+            &["market", "side"],
+        )
+        .expect("best size gauge");
+        let level_count = GaugeVec::new(
+            Opts::new("orderbook_level_count", "Number of price levels"),
+            &["market", "side"],
+        )
+        .expect("level count gauge");
+        let cum_size = GaugeVec::new(
+            Opts::new(
+                "orderbook_cum_size",
+                "Cumulative base size of the best N price levels",
+            ),
+            &["market", "side", "levels"],
+        )
+        .expect("cumulative size gauge");
+        let replayed = IntCounter::with_opts(Opts::new(
+            "engine_commands_replayed_total",
+            "Commands replayed from a dangling received event",
+        ))
+        .expect("replay counter");
+
+        register(registry, Box::new(match_duration.clone()));
+        register(registry, Box::new(queue_depth.clone()));
+        register(registry, Box::new(best_size.clone()));
+        register(registry, Box::new(level_count.clone()));
+        register(registry, Box::new(cum_size.clone()));
+        register(registry, Box::new(replayed.clone()));
+
+        Instruments {
+            match_duration,
+            queue_depth,
+            best_size,
+            level_count,
+            cum_size,
+            replayed,
+        }
+    })
+}
+
+fn register(registry: &Registry, collector: Box<dyn prometheus::core::Collector>) {
+    if let Err(error) = registry.register(collector) {
+        log::debug!("metrics already registered: {error}");
+    }
+}
+
+pub fn install() {
+    let _ = instruments();
+}
+
+pub fn observe_command(command: &str, result: &str, seconds: f64) {
+    instruments()
+        .match_duration
+        .with_label_values(&[command, result])
+        .observe(seconds);
+}
+
+pub fn set_queue_depth(depth: usize) {
+    instruments().queue_depth.set(depth as f64);
+}
+
+pub fn inc_replayed() {
+    instruments().replayed.inc();
+}
+
+pub fn record_orderbooks(books: &Orderbooks) {
+    let metrics = instruments();
+    for (market_id, book) in books.iter() {
+        record_side(metrics, market_id, "buy", &book.sizes_best_first(Side::Buy));
+        record_side(metrics, market_id, "sell", &book.sizes_best_first(Side::Sell));
+    }
+}
+
+fn record_side(metrics: &Instruments, market: &str, side: &str, sizes: &[u128]) {
+    let best = sizes.first().copied().unwrap_or(0);
+    metrics
+        .best_size
+        .with_label_values(&[market, side])
+        .set(best as f64);
+    metrics
+        .level_count
+        .with_label_values(&[market, side])
+        .set(sizes.len() as f64);
+    for (label, n) in [("1", 1usize), ("5", 5), ("10", 10)] {
+        let cum: u128 = sizes.iter().take(n).sum();
+        metrics
+            .cum_size
+            .with_label_values(&[market, side, label])
+            .set(cum as f64);
+    }
+}
+
+pub fn encode() -> String {
+    let _ = instruments();
+    let metric_families = prometheus::gather();
+    let mut buffer = String::new();
+    TextEncoder::new()
+        .encode_utf8(&metric_families, &mut buffer)
+        .expect("prometheus text encoding");
+    buffer
+}
+
+pub async fn serve(addr: &str) -> anyhow::Result<()> {
+    use axum::{routing::get, Router};
+    install();
+    let app = Router::new().route("/metrics", get(|| async { encode() }));
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    log::info!("metrics listening on {addr}");
+    axum::serve(listener, app).await?;
+    Ok(())
+}

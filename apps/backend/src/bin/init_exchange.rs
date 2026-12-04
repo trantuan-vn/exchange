@@ -79,6 +79,7 @@ async fn main() -> Result<()> {
                 min_size,
                 market_config.maker_fee_bps,
                 market_config.taker_fee_bps,
+                market_config.max_slippage_bps,
             )
             .await
         {

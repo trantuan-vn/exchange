@@ -30,7 +30,7 @@ export function useUserBalances() {
     // Fetch initial balances via REST (returns enhanced balances from SDK)
     const fetchInitialBalances = async () => {
       try {
-        const result = await client.getBalances(userAddress);
+        const result = await client.getBalances();
         setBalances(result);
       } catch (err) {
         console.error("Failed to fetch initial balances:", err);
@@ -41,7 +41,7 @@ export function useUserBalances() {
     fetchInitialBalances();
 
     // Subscribe to WebSocket balance updates
-    const unsubscribe = client.onUserBalances(userAddress, (balanceUpdate) => {
+    const unsubscribe = client.onUserBalances((balanceUpdate) => {
       updateBalance(balanceUpdate.token_ticker, balanceUpdate.available, balanceUpdate.locked);
     });
 
