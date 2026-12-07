@@ -352,6 +352,7 @@ export class RestClient {
   async getFees(marketId?: string): Promise<{
     current: {
       id: string | null;
+      market_id: string | null;
       maker_fee_bps: string;
       taker_fee_bps: string;
       vat_bps: string;
@@ -360,15 +361,43 @@ export class RestClient {
     } | null;
     upcoming: Array<{
       id: string | null;
+      market_id: string | null;
       maker_fee_bps: string;
       taker_fee_bps: string;
       vat_bps: string;
       announced_at: string | null;
-      effective_at: string;
+      effective_at: string | null;
     }>;
   }> {
     const query = marketId ? `?market_id=${encodeURIComponent(marketId)}` : "";
     return this.get(`/api/fees${query}`);
+  }
+
+  async preview(params: {
+    marketId: string;
+    side: Side;
+    orderType: OrderType;
+    price: string;
+    size: string;
+  }): Promise<{
+    quote_amount: string;
+    fee_amount: string;
+    fee_token: string;
+    vat_amount: string;
+    tax_amount: string;
+    net_quote: string | null;
+    fee_schedule_id: string | null;
+    tax_treatment: "withholding" | "cost_basis" | "none";
+    basis: "limit" | "protection";
+    as_of: string;
+  }> {
+    return this.post("/api/preview", {
+      market_id: params.marketId,
+      side: params.side,
+      order_type: params.orderType,
+      price: params.price,
+      size: params.size,
+    });
   }
 
   async previewDecimal(params: {
@@ -406,8 +435,35 @@ export class RestClient {
   async getKycApplication(): Promise<{
     status: string;
     party_kind: string | null;
+    application_id: string | null;
+    submitted_at: string | null;
+    decision: string | null;
+    decision_reason: string | null;
     fields: Record<string, string>;
-    documents: Array<{ id: string; kind: string; plaintext_sha256: string }>;
+    beneficial_owners: Array<{
+      full_name: string;
+      id_kind: "national_id" | "passport";
+      id_number: string;
+      nationality?: string | null;
+    }>;
+    documents: Array<{
+      document_id: string;
+      kind: string;
+      content_type: string;
+      plaintext_sha256: string;
+      byte_length: number;
+      created_at: string;
+    }>;
+    uploaded_documents: Array<{
+      document_id: string;
+      kind: string;
+      content_type: string;
+      plaintext_sha256: string;
+      byte_length: number;
+      created_at: string;
+    }>;
+    close_only?: boolean;
+    close_position?: boolean;
   }> {
     return this.get("/api/kyc/application");
   }

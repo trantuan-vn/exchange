@@ -13,22 +13,17 @@ interface OrderbookRowProps {
 export function OrderbookRow({ price, priceValue, size, cumulative, maxCumulative, type, onClick }: OrderbookRowProps) {
   const depthPercentage = (cumulative / maxCumulative) * 100;
   const isBid = type === "bid";
-  const colorClass = isBid ? "text-green-500" : "text-red-500";
-  const bgClass = isBid ? "bg-green-500/10" : "bg-red-500/10";
-  const hoverClass = isBid ? "hover:bg-green-500/20" : "hover:bg-red-500/20";
+  const colorClass = isBid ? "text-up" : "text-down";
+  const bgClass = isBid ? "bg-up/10" : "bg-down/10";
 
   return (
     <div
       onClick={() => onClick(priceValue)}
-      className={`relative flex justify-between text-[11px] leading-tight ${hoverClass} px-3 py-0.5 cursor-pointer font-mono tabular-nums`}
+      className="relative grid h-[22px] cursor-pointer grid-cols-2 items-center px-3 font-mono text-[12px] tabular-nums hover:bg-surface-2"
     >
-      {/* Depth background */}
-      <div
-        className={`absolute left-0 top-0 bottom-0 ${bgClass} transition-all duration-300 ease-out`}
-        style={{ width: `${depthPercentage}%` }}
-      />
-      <span className={`relative z-10 ${colorClass} font-semibold whitespace-nowrap`}>{price}</span>
-      <span className="relative z-10 text-muted-foreground text-right whitespace-nowrap">{size}</span>
+      <div className={`absolute top-0 bottom-0 left-0 ${bgClass}`} style={{ width: `${depthPercentage}%` }} />
+      <span className={`num relative z-10 text-[13px] ${colorClass}`}>{price}</span>
+      <span className="num relative z-10 text-[13px] text-text">{size}</span>
     </div>
   );
 }

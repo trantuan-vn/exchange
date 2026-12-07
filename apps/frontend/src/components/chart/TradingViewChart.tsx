@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useExchangeStore } from "@/lib/store";
 import { ExchangeDatafeed } from "@/components/chart/tradingview-datafeed";
-import { Card, CardContent } from "@/components/ui/card";
 import { useOrderLines } from "./useOrderLines";
 import { getChartConfig } from "./chartConfig";
 
@@ -31,58 +30,54 @@ export function TradingViewChart() {
   useOrderLines(widgetRef, isChartReady);
 
   useEffect(() => {
-    if (!containerRef.current || !selectedMarketId) {
-      return;
-    }
+    const container = containerRef.current;
+    if (!container || !selectedMarketId) return;
+    if (typeof window === "undefined" || !window.TradingView) return;
 
-    if (typeof window === "undefined" || !window.TradingView) {
-      console.error("[TradingView] Library not loaded");
-      return;
-    }
+    if (!datafeedRef.current) datafeedRef.current = new ExchangeDatafeed();
+    let cancelled = false;
 
-    const TradingView = window.TradingView;
+    const start = () => {
+      if (cancelled || widgetRef.current || container.clientWidth === 0 || !window.TradingView) return;
+      try {
+        const widget = new window.TradingView.widget(
+          getChartConfig(selectedMarketId, datafeedRef.current!, container)
+        );
+        widgetRef.current = widget;
+        widget.onChartReady(() => {
+          if (cancelled) return;
+          widget.activeChart().setChartType(1);
+          setIsChartReady(true);
+        });
+      } catch (error) {
+        console.error("[TradingView] Failed to create widget:", error);
+      }
+    };
 
-    // Create datafeed once and reuse
-    if (!datafeedRef.current) {
-      datafeedRef.current = new ExchangeDatafeed();
-    }
-
-    const widgetOptions = getChartConfig(selectedMarketId, datafeedRef.current, containerRef.current);
-
-    try {
-      const widget = new TradingView.widget(widgetOptions);
-      widgetRef.current = widget;
-
-      widget.onChartReady(() => {
-        widget.activeChart().setChartType(1); // Force candlestick
-        setIsChartReady(true);
-      });
-    } catch (error) {
-      console.error("[TradingView] Failed to create widget:", error);
-    }
+    const observer = new ResizeObserver(start);
+    observer.observe(container);
+    start();
 
     return () => {
-      if (widgetRef.current) {
-        widgetRef.current.remove();
-        widgetRef.current = null;
-      }
+      cancelled = true;
+      observer.disconnect();
+      widgetRef.current?.remove();
+      widgetRef.current = null;
       setIsChartReady(false);
     };
   }, [selectedMarketId]);
 
   if (!selectedMarketId) {
     return (
-      <Card className="flex items-center justify-center h-full min-h-[400px]">
-        <CardContent className="p-6">
-          <p className="text-gray-500 text-sm">Select a market to view chart</p>
-        </CardContent>
-      </Card>
+      <div className="flex h-full items-center justify-center">
+        <p className="text-sm text-text-dim">Chọn một cặp để xem đồ thị</p>
+      </div>
     );
   }
 
   return (
-    <Card className="overflow-hidden h-full p-0 border border-gray-800/40 shadow-lg shadow-primary/5">
+    <div className="h-full w-full bg-canvas">
       <div ref={containerRef} className="h-full w-full" />
-    </Card>
+    </div>
   );
 }

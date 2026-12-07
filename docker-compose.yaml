@@ -58,11 +58,16 @@ services:
       CH_URL: http://clickhouse:8123
       CH_USER: default
       CH_PASSWORD: password
+      KYC_STORE: /data/kyc
     env_file:
       - path: ./apps/backend/.env.defaults
         required: false
       - path: .env
         required: false
+    volumes:
+      - ./data/kyc:/data/kyc
+      # Local vn venue uses VND markets; leave the baked-in USDC config for internal builds.
+      - ./apps/backend/config.vn.toml:/app/apps/backend/config.toml:ro
     ports:
       - "8888:8888"
     healthcheck:

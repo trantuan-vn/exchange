@@ -1,0 +1,349 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
+import { useExchangeStore } from "@/lib/store";
+import { getExchangeClient } from "@/lib/api";
+import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { formatWhenTime, maskId, shortenName } from "@/lib/money";
+import { PARTY_KINDS, accountSentence, documentLabel, partyKindLabel, type PartyKind } from "@/lib/labels";
+import { toast } from "sonner";
+
+type Doc = {
+  document_id: string;
+  kind: string;
+  plaintext_sha256: string;
+  created_at: string;
+};
+
+type Owner = {
+  full_name: string;
+  id_kind: "national_id" | "passport";
+  id_number: string;
+  nationality: string;
+};
+
+type Application = {
+  status: string;
+  party_kind: string | null;
+  submitted_at: string | null;
+  fields: Record<string, string>;
+  beneficial_owners: Owner[];
+  documents: Doc[];
+};
+
+const DOC_KINDS: Record<PartyKind, string[]> = {
+  vn_individual: ["id_front", "id_back", "face"],
+  foreign_individual: ["passport"],
+  vn_organization: ["registration", "resolution"],
+  foreign_organization: ["registration", "resolution"],
+};
+
+const SENSITIVE = new Set(["national_id", "passport_number", "representative_id"]);
+
+const FIELD_LABELS: Record<string, string> = {
+  full_name: "Họ tên",
+  date_of_birth: "Ngày sinh",
+  nationality: "Quốc tịch",
+  address: "Địa chỉ",
+  national_id: "Số định danh",
+  phone: "Điện thoại",
+  passport_number: "Số hộ chiếu",
+  tax_residency: "Nơi cư trú thuế",
+  dedicated_account_ref: "Tài khoản chuyên dùng",
+  legal_name: "Tên pháp lý",
+  registration_number: "Số đăng ký",
+  representative_name: "Người đại diện",
+  representative_id: "Giấy tờ người đại diện",
+};
+
+export function AccountView() {
+  const client = useExchangeClient();
+  const { logout } = useTurnkey();
+  const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
+  const setAccountProfile = useExchangeStore((state) => state.setAccountProfile);
+  const [app, setApp] = useState<Application | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [kind, setKind] = useState<PartyKind>("vn_individual");
+  const [fields, setFields] = useState<Record<string, string>>({ nationality: "VN" });
+  const [docs, setDocs] = useState<Record<string, string>>({});
+  const [owners, setOwners] = useState<Owner[]>([
+    { full_name: "", id_kind: "national_id", id_number: "", nationality: "VN" },
+  ]);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const next = await client.rest.getKycApplication();
+    const name = next.fields.full_name || next.fields.legal_name || null;
+    const closeOnly =
+      typeof next.close_only === "boolean"
+        ? next.close_only
+        : typeof next.close_position === "boolean"
+          ? next.close_position
+          : null;
+    setAccountProfile({
+      status: next.status,
+      partyKind: next.party_kind,
+      displayName: name ? shortenName(name) : null,
+      kycGate: "ready",
+      closeOnly,
+    });
+    setApp({
+      status: next.status,
+      party_kind: next.party_kind,
+      submitted_at: next.submitted_at,
+      fields: next.fields,
+      beneficial_owners: next.beneficial_owners.map((owner) => ({
+        full_name: owner.full_name,
+        id_kind: owner.id_kind,
+        id_number: owner.id_number,
+        nationality: owner.nationality ?? "",
+      })),
+      documents: next.documents,
+    });
+  };
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    void load().catch((err: unknown) => {
+      if (!cancelled) setError(err instanceof Error ? "Không đọc được hồ sơ." : "Không đọc được hồ sơ.");
+    });
+    return () => {
+      cancelled = true;
+    };
+    // load closes over the client; re-run when the session changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, isAuthenticated]);
+
+  const signOut = () => {
+    const api = getExchangeClient();
+    void api.rest.closeSession().catch(() => undefined);
+    api.setSessionToken(null);
+    logout();
+    useExchangeStore.getState().clearUser();
+    toast.success("Đã thoát");
+  };
+
+  if (!isAuthenticated) {
+    return <p className="text-sm text-text">Đăng nhập để mở hồ sơ.</p>;
+  }
+
+  if (!app) {
+    return <p className="text-sm text-text-dim">{error ?? "Đang đọc hồ sơ."}</p>;
+  }
+
+  const readOnly = app.status !== "draft";
+  const when = formatWhenTime(app.submitted_at);
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-lg border border-line bg-surface p-4">
+        <h2 className="text-sm text-text-dim">Trạng thái</h2>
+        <p className="mt-2 text-sm text-text">
+          {accountSentence(app.status)} <span className="text-text-dim">{app.status}</span>
+        </p>
+        {when && <p className="mt-1 text-sm text-text-dim">Nộp lúc {when}</p>}
+        <button type="button" className="mt-3 text-sm text-brand" onClick={signOut}>
+          Thoát
+        </button>
+      </section>
+
+      <section className="rounded-lg border border-line bg-surface p-4">
+        <h2 className="text-sm text-text-dim">Hồ sơ</h2>
+        {readOnly ? (
+          <ReadOnlyProfile app={app} />
+        ) : (
+          <form
+            className="mt-3 space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <label className="block text-xs text-text-dim">
+              Loại chủ thể
+              <select
+                className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                value={kind}
+                onChange={(event) => {
+                  setKind(event.target.value as PartyKind);
+                  setDocs({});
+                }}
+              >
+                {PARTY_KINDS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {fieldsFor(kind).map((key) => (
+              <label key={key} className="block text-xs text-text-dim">
+                {FIELD_LABELS[key]}
+                <input
+                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                  value={fields[key] ?? ""}
+                  onChange={(event) => setFields((prev) => ({ ...prev, [key]: event.target.value }))}
+                />
+              </label>
+            ))}
+            {(kind === "vn_organization" || kind === "foreign_organization") && (
+              <OwnerFields owners={owners} onChange={setOwners} foreign={kind === "foreign_organization"} />
+            )}
+            <div className="space-y-2">
+              {DOC_KINDS[kind].map((docKind) => (
+                <label key={docKind} className="block text-xs text-text-dim">
+                  {documentLabel(docKind)}
+                  {docs[docKind] ? " · đã tải lên" : ""}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,application/pdf"
+                    className="mt-1 block w-full text-sm"
+                    onChange={(event) => void upload(docKind, event.target.files?.[0] ?? null)}
+                  />
+                </label>
+              ))}
+            </div>
+            {error && <p className="text-sm text-danger">{error}</p>}
+            <button type="submit" disabled={busy} className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50">
+              {busy ? "Đang gửi" : "Nộp hồ sơ"}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <section className="rounded-lg border border-line bg-surface p-4">
+        <h2 className="text-sm text-text-dim">Thiết bị</h2>
+        <p className="mt-2 text-sm text-text">Máy chủ chưa trả danh sách thiết bị.</p>
+      </section>
+    </div>
+  );
+
+  async function upload(docKind: string, file: File | null) {
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const uploaded = await client.rest.uploadKycDocument(docKind, file);
+      setDocs((prev) => ({ ...prev, [docKind]: uploaded.document_id }));
+    } catch {
+      setError("Tệp không được nhận. Chỉ JPEG, PNG hoặc PDF.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit() {
+    setError(null);
+    setBusy(true);
+    try {
+      const document_ids = DOC_KINDS[kind].map((item) => docs[item]).filter(Boolean);
+      const organization = kind === "vn_organization" || kind === "foreign_organization";
+      await client.rest.submitKycApplication({
+        party_kind: kind,
+        ...fields,
+        document_ids,
+        beneficial_owners: organization
+          ? owners.map((owner) => ({
+              ...owner,
+              id_kind: kind === "foreign_organization" ? "passport" : owner.id_kind,
+            }))
+          : [],
+      });
+      await load();
+      toast.success("Đã nộp hồ sơ");
+    } catch {
+      setError("Hồ sơ chưa đủ hoặc không đúng mẫu.");
+    } finally {
+      setBusy(false);
+    }
+  }
+}
+
+function fieldsFor(kind: PartyKind): string[] {
+  switch (kind) {
+    case "vn_individual":
+      return ["full_name", "date_of_birth", "nationality", "address", "national_id", "phone"];
+    case "foreign_individual":
+      return ["full_name", "date_of_birth", "nationality", "address", "passport_number", "tax_residency", "dedicated_account_ref"];
+    case "vn_organization":
+      return ["legal_name", "registration_number", "address", "representative_name", "representative_id"];
+    case "foreign_organization":
+      return ["legal_name", "registration_number", "address", "tax_residency", "representative_name", "representative_id"];
+  }
+}
+
+function ReadOnlyProfile({ app }: { app: Application }) {
+  const entries = Object.entries(app.fields);
+  return (
+    <div className="mt-3 space-y-3 text-sm">
+      <p className="text-text">{partyKindLabel(app.party_kind)}</p>
+      {entries.map(([key, value]) => (
+        <p key={key} className="text-text">
+          <span className="text-text-dim">{FIELD_LABELS[key] ?? key}. </span>
+          {SENSITIVE.has(key) ? maskId(value) : value}
+        </p>
+      ))}
+      {app.beneficial_owners.map((owner, index) => (
+        <p key={index} className="text-text">
+          <span className="text-text-dim">Chủ sở hữu hưởng lợi. </span>
+          {owner.full_name} · {maskId(owner.id_number)}
+        </p>
+      ))}
+      {app.documents.map((doc) => (
+        <div key={doc.document_id} className="rounded-md bg-surface-2 p-3">
+          <p className="text-text">{documentLabel(doc.kind)}</p>
+          <p className="mt-1 text-text-dim">{maskId(doc.plaintext_sha256)}</p>
+          <div className="mt-2 h-8 rounded bg-line" aria-hidden />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OwnerFields({
+  owners,
+  onChange,
+  foreign,
+}: {
+  owners: Owner[];
+  onChange: (owners: Owner[]) => void;
+  foreign: boolean;
+}) {
+  const owner = owners[0] ?? { full_name: "", id_kind: "national_id" as const, id_number: "", nationality: "VN" };
+  const set = (patch: Partial<Owner>) => onChange([{ ...owner, ...patch }]);
+  return (
+    <div className="space-y-2 rounded-md border border-line p-3">
+      <p className="text-xs text-text-dim">Chủ sở hữu hưởng lợi</p>
+      <input
+        className="h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
+        placeholder="Họ tên"
+        value={owner.full_name}
+        onChange={(event) => set({ full_name: event.target.value })}
+      />
+      <select
+        className="h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
+        value={foreign ? "passport" : owner.id_kind}
+        onChange={(event) => set({ id_kind: event.target.value as Owner["id_kind"] })}
+      >
+        {!foreign && <option value="national_id">Căn cước</option>}
+        <option value="passport">Hộ chiếu</option>
+      </select>
+      <input
+        className="h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
+        placeholder="Số giấy tờ"
+        value={owner.id_number}
+        onChange={(event) => set({ id_number: event.target.value })}
+      />
+      {(foreign || owner.id_kind === "passport") && (
+        <input
+          className="h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm"
+          placeholder="Quốc tịch (mã 2 chữ)"
+          value={owner.nationality}
+          onChange={(event) => set({ nationality: event.target.value })}
+        />
+      )}
+    </div>
+  );
+}

@@ -9,6 +9,8 @@ Bộ này là bản đọc theo vai trò để xây sàn giao dịch tập trung
 - [Spec giai đoạn D](../spec/04-giai-doan-d.md)
 - [Spec giai đoạn E](../spec/05-giai-doan-e.md)
 - [Spec giai đoạn F](../spec/06-giai-doan-f.md)
+- [Spec giao diện khách và cổng vận hành](../spec/07-giao-dien.md)
+- [Spec lệnh lập trình](../spec/08-lenh-lap-trinh.md)
 
 Khi tài liệu cốt lõi và spec giai đoạn lệch nhau ở việc đang làm, spec giai đoạn thắng cho đến khi giai đoạn đó đóng. Sau khi đóng, cập nhật tài liệu cốt lõi cho khớp.
 

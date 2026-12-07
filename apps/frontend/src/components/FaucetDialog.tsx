@@ -86,24 +86,22 @@ export function FaucetDialog({
         }),
       });
       if (response.status === 404) {
-        toast.error("This server has no faucet");
+        toast.error("Máy chủ này không cấp số thử");
         return;
       }
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error || "Faucet request failed");
+        throw new Error(body?.error || "Không cấp được số thử");
       }
 
-      toast.success(`Successfully received 1000 ${selectedToken}!`, {
-        description: "Your balance has been updated",
-      });
+      toast.success(`Đã nhận 1000 ${selectedToken}`);
 
       // Reset selection after success
       setSelectedToken("");
     } catch (err) {
-      console.error("Faucet error:", err);
-      toast.error("Failed to get tokens", {
-        description: err instanceof Error ? err.message : "Please try again later",
+      console.error("Test credit error:", err);
+      toast.error("Không cấp được số thử", {
+        description: err instanceof Error ? err.message : "Thử lại sau",
       });
     } finally {
       setLoading(false);
@@ -118,7 +116,7 @@ export function FaucetDialog({
       className="gap-2 transition-all duration-200 hover:scale-[1.02] hover:shadow-md hover:bg-primary/5 hover:border-primary/50 active:scale-[0.98]"
     >
       <Droplet className="h-4 w-4" />
-      Faucet
+      Cấp số thử
     </Button>
   );
 
@@ -127,29 +125,19 @@ export function FaucetDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {!controlled && <DialogTrigger asChild>{trigger ?? defaultTrigger}</DialogTrigger>}
-      <DialogContent
-        className="sm:max-w-md bg-card/95 backdrop-blur-xl border-border/50"
-        style={{
-          backgroundImage: `
-            url("data:image/svg+xml,%3Csvg width='4' height='4' viewBox='0 0 4 4' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z' fill='%23000000' fill-opacity='0.1'/%3E%3Cpath d='M1 0h1v1H1zM3 2h1v1H3zM0 2h1v1H0zM2 0h1v1H2zM1 2h1v1H1zM3 0h1v1H3z' fill='%23ffffff' fill-opacity='0.05'/%3E%3C/svg%3E"),
-            repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.03) 0px, rgba(0, 0, 0, 0.03) 1px, transparent 1px, transparent 2px)
-          `,
-          backgroundBlendMode: "overlay, normal",
-        }}
-      >
+      <DialogContent className="border-line bg-surface sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl text-foreground">Token Faucet</DialogTitle>
-          <DialogDescription className="text-muted-foreground">
-            {isAuthenticated
-              ? "Choose a token and get 1000 tokens for testing"
-              : "Connect your wallet to use the faucet"}
+          <DialogTitle className="text-xl text-text">Cấp số thử</DialogTitle>
+          <DialogDescription className="text-text-dim">
+            Không có trên bản vận hành.
+            {isAuthenticated ? " Chọn một tài sản để nhận 1000 đơn vị thử." : " Đăng nhập trước khi nhận số thử."}
           </DialogDescription>
         </DialogHeader>
 
         {!isAuthenticated ? (
           <div className="flex flex-col items-center gap-4 py-6">
             <p className="text-sm text-muted-foreground text-center">
-              You need to connect your wallet before you can use the faucet
+              Đăng nhập trước khi nhận số thử.
             </p>
             <Button
               onClick={() => {
@@ -159,21 +147,21 @@ export function FaucetDialog({
               }}
               className="bg-primary/90 hover:bg-primary border border-primary/30 shadow-lg transition-all"
             >
-              Connect Wallet
+              Đăng nhập
             </Button>
           </div>
         ) : (
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="token-select" className="text-sm font-medium">
-                Select Token
+                Tài sản
               </Label>
               <Select value={selectedToken} onValueChange={setSelectedToken}>
                 <SelectTrigger
                   id="token-select"
                   className="w-full bg-background/60 border-border/40 hover:bg-background/80 hover:border-border/60 transition-colors"
                 >
-                  <SelectValue placeholder="Choose a token..." />
+                  <SelectValue placeholder="Chọn tài sản" />
                 </SelectTrigger>
                 <SelectContent className="bg-muted/95 backdrop-blur-xl border-border/50">
                   {tokens.map((token) => (
@@ -195,7 +183,7 @@ export function FaucetDialog({
               size="lg"
             >
               <Droplet className="h-4 w-4" />
-              {loading ? "Getting Tokens..." : "Get 1000 Tokens"}
+              {loading ? "Đang cấp" : "Nhận 1000"}
             </Button>
           </div>
         )}

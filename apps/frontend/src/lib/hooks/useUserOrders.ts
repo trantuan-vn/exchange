@@ -84,10 +84,10 @@ export function useUserOrders() {
         const order = currentOrders[orderUpdate.order_id];
 
         if (order) {
-          const side = order.side === "buy" ? "BUY" : "SELL";
+          const side = order.side === "buy" ? "Mua" : "Bán";
           const market = order.market_id.split("/")[0];
           toast.success(`${side} ${order.sizeDisplay} ${market} @ ${order.priceDisplay}`, {
-            description: order.order_type === "limit" ? "Limit order placed" : "Market order placed",
+            description: "Đã vào sổ",
             duration: 3000,
           });
         }
@@ -99,14 +99,13 @@ export function useUserOrders() {
         const order = currentOrders[orderUpdate.order_id];
 
         if (order) {
-          const side = order.side === "buy" ? "BUY" : "SELL";
+          const side = order.side === "buy" ? "Mua" : "Bán";
           const market = order.market_id.split("/")[0];
-          toast.info(`Cancelled ${side} ${order.sizeDisplay} ${market}`, {
-            description: order.priceDisplay ? `@ ${order.priceDisplay}` : "Market order",
+          toast.info(`Đã hủy ${side} ${order.sizeDisplay} ${market}`, {
             duration: 2500,
           });
         } else {
-          toast.info("Order cancelled");
+          toast.info("Đã hủy lệnh");
         }
       }
     });

@@ -2,94 +2,71 @@
 
 import { useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
+import Link from "next/link";
 import { useExchangeStore } from "@/lib/store";
 import { useUserBalances } from "@/lib/hooks";
 import { DataTable } from "@/components/ui/data-table";
+import { formatAtoms } from "@/lib/money";
 import type { Balance } from "@/lib/types/exchange";
 
 export function Balances() {
-  const userAddress = useExchangeStore((state) => state.userAddress);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
+  const tokens = useExchangeStore((state) => state.tokens);
   const balances = useUserBalances();
-  const latestPrices = useExchangeStore((state) => state.latestPrices);
+  const rows = [...balances].sort((a, b) => {
+    if (a.token_ticker === "VND") return -1;
+    if (b.token_ticker === "VND") return 1;
+    return a.token_ticker.localeCompare(b.token_ticker);
+  });
 
   const columns = useMemo<ColumnDef<Balance>[]>(
     () => [
-      {
-        accessorKey: "token_ticker",
-        header: "Asset",
-        cell: ({ row }) => <div className="font-medium text-foreground/90">{row.getValue("token_ticker")}</div>,
-        size: 100,
-      },
-      {
-        accessorKey: "amountDisplay",
-        header: () => <div className="text-right">Total Balance</div>,
-        cell: ({ row }) => {
-          const balance = row.original;
-          return (
-            <div className="text-right font-medium text-foreground/90">
-              {(balance.amountValue + balance.lockedValue).toFixed(2)}
-            </div>
-          );
-        },
-        size: 150,
-      },
+      { accessorKey: "token_ticker", header: "Tài sản" },
       {
         id: "available",
-        accessorFn: (row) => row.amountValue,
-        header: () => <div className="text-right">Available Balance</div>,
-        cell: ({ row }) => {
-          const balance = row.original;
-          return <div className="text-right text-muted-foreground/80">{balance.amountValue.toFixed(2)}</div>;
-        },
-        size: 150,
-        enableSorting: true,
+        header: () => <div className="text-right">Khả dụng</div>,
+        cell: ({ row }) => (
+          <div className="num text-[13px]">
+            {formatAtoms(row.original.available, tokens[row.original.token_ticker]?.decimals ?? 0)}
+          </div>
+        ),
       },
       {
-        id: "usdValue",
-        accessorFn: (row) => {
-          const price = latestPrices[row.token_ticker] ?? 0;
-          return (row.amountValue + row.lockedValue) * price;
-        },
-        header: () => <div className="text-right">USD Value</div>,
+        id: "locked",
+        header: () => <div className="text-right">Đang khóa</div>,
+        cell: ({ row }) => (
+          <div className="num text-[13px]">
+            {formatAtoms(row.original.locked, tokens[row.original.token_ticker]?.decimals ?? 0)}
+          </div>
+        ),
+      },
+      {
+        id: "total",
+        header: () => <div className="text-right">Tổng</div>,
         cell: ({ row }) => {
-          const balance = row.original;
-          const price = latestPrices[balance.token_ticker] ?? 0;
-          const usdValue = (balance.amountValue + balance.lockedValue) * price;
-          return (
-            <div className="text-right font-medium text-foreground/90">
-              ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          );
+          const decimals = tokens[row.original.token_ticker]?.decimals ?? 0;
+          const total = (BigInt(row.original.available) + BigInt(row.original.locked)).toString();
+          return <div className="num text-[13px]">{formatAtoms(total, decimals)}</div>;
         },
-        size: 150,
-        enableSorting: true,
       },
     ],
-    [latestPrices]
+    [tokens]
   );
 
-  if (!isAuthenticated || !userAddress) {
+  if (!isAuthenticated) return <p className="p-4 text-sm text-text-dim">Đăng nhập để xem số dư.</p>;
+  if (rows.length === 0) {
     return (
-      <div className="h-full flex pt-20 justify-center">
-        <p className="text-muted-foreground text-sm">Connect your wallet to view balances</p>
+      <div className="p-4">
+        <p className="text-sm text-text">Chưa có số dư.</p>
+        <Link href="/markets" className="mt-2 inline-block text-sm text-brand">
+          Xem các cặp
+        </Link>
       </div>
     );
   }
-
-  if (balances.length === 0) {
-    return (
-      <div className="h-full flex pt-20 justify-center">
-        <p className="text-muted-foreground text-sm">
-          No balances yet.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="h-full">
-      <DataTable columns={columns} data={balances} emptyMessage="No balances found" />
+      <DataTable columns={columns} data={rows} emptyMessage="Chưa có số dư" />
     </div>
   );
 }

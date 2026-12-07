@@ -21,7 +21,7 @@ export function getChartConfig(
     interval: "1" as ResolutionString,
     container,
     library_path: "/vendor/trading-view/",
-    locale: "en",
+    locale: "vi",
     disabled_features: [
       "use_localstorage_for_settings",
       "volume_force_overlay",
@@ -33,8 +33,8 @@ export function getChartConfig(
     autosize: true,
     theme: "dark",
     loading_screen: {
-      backgroundColor: "#1a1a1a",
-      foregroundColor: "#d4d4d4",
+      backgroundColor: "#101412",
+      foregroundColor: "#e8eee9",
     },
     custom_themes: {
       light: colors,
@@ -42,16 +42,16 @@ export function getChartConfig(
     },
     overrides: {
       // Candle colors - Standard
-      "mainSeriesProperties.candleStyle.upColor": "#16a34a",
-      "mainSeriesProperties.candleStyle.downColor": "#dc2626",
-      "mainSeriesProperties.candleStyle.wickUpColor": "#16a34a",
-      "mainSeriesProperties.candleStyle.wickDownColor": "#dc2626",
-      "mainSeriesProperties.candleStyle.borderUpColor": "#22c55e",
-      "mainSeriesProperties.candleStyle.borderDownColor": "#ef4444",
+      "mainSeriesProperties.candleStyle.upColor": "#3DDC97",
+      "mainSeriesProperties.candleStyle.downColor": "#E36A62",
+      "mainSeriesProperties.candleStyle.wickUpColor": "#3DDC97",
+      "mainSeriesProperties.candleStyle.wickDownColor": "#E36A62",
+      "mainSeriesProperties.candleStyle.borderUpColor": "#3DDC97",
+      "mainSeriesProperties.candleStyle.borderDownColor": "#E36A62",
     },
     studies_overrides: {
-      "volume.volume.color.0": "#ef4444",
-      "volume.volume.color.1": "#22c55e",
+      "volume.volume.color.0": "#E36A62",
+      "volume.volume.color.1": "#3DDC97",
       "volume.volume.transparency": 60,
     },
     time_frames: [

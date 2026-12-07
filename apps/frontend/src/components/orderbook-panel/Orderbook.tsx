@@ -23,7 +23,7 @@ export function Orderbook() {
     return (
       <Card className="h-full min-h-[400px]">
         <CardContent className="flex items-center justify-center h-full">
-          <p className="text-muted-foreground text-sm">Select a market to view orderbook</p>
+          <p className="text-text-dim text-sm">Chọn một cặp để xem sổ lệnh</p>
         </CardContent>
       </Card>
     );
@@ -33,19 +33,17 @@ export function Orderbook() {
       <Tabs defaultValue="orderbook" className="flex-1 flex flex-col gap-0 min-h-0 min-w-0">
         <TabsList className="w-full justify-start rounded-none border-b border-border h-auto p-0 bg-card/50 backdrop-blur-sm shrink-0 z-10">
           <TabsTrigger value="orderbook" className="flex-1 rounded-none">
-            Orderbook
+            Sổ
           </TabsTrigger>
           <TabsTrigger value="trades" className="flex-1 rounded-none">
-            Trades
+            Khớp
           </TabsTrigger>
         </TabsList>
         <TabsContent
           value="orderbook"
           className="overflow-hidden flex flex-col mt-0 flex-1 min-h-0 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-bottom-1 data-[state=active]:duration-200"
         >
-          <OrderbookHeader
-            columns={[`Price (${selectedMarket.quote_ticker})`, `Size (${selectedMarket.base_ticker})`]}
-          />
+          <OrderbookHeader columns={[`Giá (${selectedMarket.quote_ticker})`, `Khối lượng (${selectedMarket.base_ticker})`]} />
 
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {/* Asks (Sell orders - Red) - Takes up top half, aligned to bottom */}
@@ -92,12 +90,12 @@ export function Orderbook() {
           value="trades"
           className="flex-1 overflow-hidden flex flex-col mt-0 min-h-0 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-bottom-1 data-[state=active]:duration-200"
         >
-          <OrderbookHeader columns={["Price", "Size", "Time"]} />
+          <OrderbookHeader columns={["Giá", "Khối lượng", "Giờ"]} />
 
           <div className="flex-1 overflow-y-auto min-h-0">
             {trades.length === 0 ? (
               <div className="flex items-center justify-center h-32">
-                <p className="text-muted-foreground text-xs">No recent trades</p>
+                <p className="text-text-dim text-xs">Chưa có khớp</p>
               </div>
             ) : (
               <div>
@@ -139,20 +137,15 @@ function OrderbookHeader({ columns }: { columns: string[] }) {
   return (
     <div
       className={
-        `${isThree ? "grid grid-cols-[1fr_0.8fr_1.2fr]" : "flex justify-between"} ` +
+        `${isThree ? "grid grid-cols-[1fr_0.8fr_1.2fr]" : "grid grid-cols-2"} ` +
         "font-medium text-[10px] text-muted-foreground/70 px-3 pt-1.5 pb-1 uppercase tracking-wider shrink-0 border-b border-border/50 bg-muted/20"
       }
     >
-      {columns.map((col, i) => {
-        const isLast = i === columns.length - 1;
-        const isSecond = i === 1;
-        const rightAlign = columns.length === 3 ? isSecond || isLast : isLast;
-        return (
-          <span key={i} className={`${rightAlign ? "text-right" : ""} whitespace-nowrap truncate`}>
-            {col}
-          </span>
-        );
-      })}
+      {columns.map((col, i) => (
+        <span key={i} className="truncate text-right whitespace-nowrap">
+          {col}
+        </span>
+      ))}
     </div>
   );
 }

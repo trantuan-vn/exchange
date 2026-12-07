@@ -25,7 +25,7 @@ export function PriceInput({ value, onChange, market, quoteToken }: PriceInputPr
 
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-muted-foreground">Price ({quoteToken.ticker})</Label>
+      <Label className="text-xs text-text-dim">Giá ({quoteToken.ticker})</Label>
       <Input
         type="number"
         value={value}

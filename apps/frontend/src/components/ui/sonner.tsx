@@ -21,7 +21,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       toastOptions={{
         classNames: {
-          toast: "bg-zinc-900/95 backdrop-blur-xl border-zinc-700/50 shadow-2xl dither",
+          toast: "bg-surface border-line",
           title: "text-foreground",
           description: "text-muted-foreground",
           success: "bg-zinc-900/95 backdrop-blur-xl border-zinc-700/50 text-foreground",

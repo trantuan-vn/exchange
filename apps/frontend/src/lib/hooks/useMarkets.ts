@@ -2,7 +2,7 @@
  * Hook for fetching and managing market data
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useExchangeStore } from "../store";
 import { useExchangeClient } from "./useExchangeClient";
 
@@ -12,6 +12,7 @@ export function useMarkets() {
   const setTokens = useExchangeStore((state) => state.setTokens);
   const marketsRecord = useExchangeStore((state) => state.markets);
   const tokensRecord = useExchangeStore((state) => state.tokens);
+  const [loaded, setLoaded] = useState(Object.keys(useExchangeStore.getState().markets).length > 0);
 
   // Convert Records to arrays with useMemo to avoid recreating on every render
   const markets = useMemo(() => Object.values(marketsRecord), [marketsRecord]);
@@ -43,6 +44,8 @@ export function useMarkets() {
         }
       } catch (error) {
         console.error("Failed to fetch markets:", error);
+      } finally {
+        if (mounted) setLoaded(true);
       }
     }
 
@@ -57,6 +60,6 @@ export function useMarkets() {
   return {
     markets,
     tokens,
-    isLoading: markets.length === 0,
+    isLoading: !loaded,
   };
 }

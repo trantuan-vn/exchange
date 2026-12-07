@@ -1,0 +1,36 @@
+# Local Vietnam venue markets (quote must be VND with 0 decimals)
+
+[[tokens]]
+ticker = "BTC"
+decimals = 8
+name = "Bitcoin"
+
+[[tokens]]
+ticker = "BP"
+decimals = 6
+name = "Binary Prediction"
+
+[[tokens]]
+ticker = "VND"
+decimals = 0
+name = "Vietnamese Dong"
+
+[[markets]]
+base_ticker = "BTC"
+quote_ticker = "VND"
+tick_size = "1"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+investor_scope = "any_verified"
+
+[[markets]]
+base_ticker = "BP"
+quote_ticker = "VND"
+tick_size = "1"
+lot_size = "1000000"
+min_size = "1000000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+investor_scope = "any_verified"

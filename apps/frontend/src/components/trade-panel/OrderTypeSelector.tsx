@@ -1,23 +1,18 @@
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-
 type OrderType = "limit" | "market";
 
-interface OrderTypeSelectorProps {
-  value: OrderType;
-  onChange: (value: OrderType) => void;
-}
-
-export function OrderTypeSelector({ value, onChange }: OrderTypeSelectorProps) {
+export function OrderTypeSelector({ value, onChange }: { value: OrderType; onChange: (value: OrderType) => void }) {
   return (
-    <Tabs value={value} onValueChange={(v) => onChange(v as OrderType)} className="w-full">
-      <TabsList className="w-full justify-start rounded-none border-b border-border/40 h-auto p-0 bg-transparent">
-        <TabsTrigger value="limit" className="flex-1 rounded-none text-sm">
-          Limit
-        </TabsTrigger>
-        <TabsTrigger value="market" className="flex-1 rounded-none text-sm">
-          Market
-        </TabsTrigger>
-      </TabsList>
-    </Tabs>
+    <div className="grid grid-cols-2 border-b border-line">
+      {(["limit", "market"] as const).map((item) => (
+        <button
+          key={item}
+          type="button"
+          onClick={() => onChange(item)}
+          className={`h-9 text-sm ${value === item ? "text-text" : "text-text-dim"}`}
+        >
+          {item === "limit" ? "Limit" : "Market"}
+        </button>
+      ))}
+    </div>
   );
 }

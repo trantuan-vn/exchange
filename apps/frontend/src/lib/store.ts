@@ -27,6 +27,12 @@ interface ExchangeState {
   userAddress: string | null;
   accountId: string | null;
   isAuthenticated: boolean;
+  accountStatus: string | null;
+  partyKind: string | null;
+  displayName: string | null;
+  /** `disabled` means this venue has no KYC route. `null` closeOnly means the API did not return the flag. */
+  kycGate: "loading" | "ready" | "disabled";
+  closeOnly: boolean | null;
   userBalances: Record<string, Balance>; // Keyed by token_ticker
   userOrders: Record<string, Order>; // Keyed by order id
   userTrades: Trade[]; // Keep as array for chronological ordering
@@ -44,6 +50,13 @@ interface ExchangeState {
   // Actions - User Data
   setUser: (address: string) => void;
   setSession: (address: string, accountId: string) => void;
+  setAccountProfile: (profile: {
+    status: string | null;
+    partyKind: string | null;
+    displayName: string | null;
+    kycGate: "loading" | "ready" | "disabled";
+    closeOnly: boolean | null;
+  }) => void;
   clearUser: () => void;
   setBalances: (balances: Balance[]) => void;
   updateBalance: (tokenTicker: string, available: string, locked: string) => void;
@@ -76,6 +89,11 @@ const initialState = {
   userAddress: null,
   accountId: null,
   isAuthenticated: false,
+  accountStatus: null,
+  partyKind: null,
+  displayName: null,
+  kycGate: "loading" as const,
+  closeOnly: null,
   userBalances: {} as Record<string, Balance>,
   userOrders: {} as Record<string, Order>,
   userTrades: [],
@@ -177,6 +195,16 @@ export const useExchangeStore = create<ExchangeState>()(
           state.userAddress = address;
           state.accountId = accountId;
           state.isAuthenticated = true;
+          state.kycGate = "loading";
+        }),
+
+      setAccountProfile: (profile) =>
+        set((state) => {
+          state.accountStatus = profile.status;
+          state.partyKind = profile.partyKind;
+          state.displayName = profile.displayName;
+          state.kycGate = profile.kycGate;
+          state.closeOnly = profile.closeOnly;
         }),
 
       clearUser: () =>
@@ -184,6 +212,11 @@ export const useExchangeStore = create<ExchangeState>()(
           state.userAddress = null;
           state.accountId = null;
           state.isAuthenticated = false;
+          state.accountStatus = null;
+          state.partyKind = null;
+          state.displayName = null;
+          state.kycGate = "loading";
+          state.closeOnly = null;
           state.userBalances = {};
           state.userOrders = {};
           state.userTrades = [];

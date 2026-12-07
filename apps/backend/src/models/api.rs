@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use std::collections::BTreeMap;
 
-use super::domain::{AccountStatus, InvestorScope, OrderStatus, OrderType, PartyKind, Side, Token};
+use super::domain::{AccountStatus, InvestorScope, MarketStatus, OrderStatus, OrderType, PartyKind, Side, Token};
 
 // ============================================================================
 // REST API TYPES
@@ -757,6 +757,8 @@ pub struct ApiMarket {
     pub maker_fee_bps: i32,
     pub taker_fee_bps: i32,
     pub max_slippage_bps: i32,
+    pub investor_scope: InvestorScope,
+    pub status: MarketStatus,
 }
 
 /// API representation of Order with String fields for JSON compatibility
@@ -816,6 +818,8 @@ impl From<super::domain::Market> for ApiMarket {
             maker_fee_bps: m.maker_fee_bps,
             taker_fee_bps: m.taker_fee_bps,
             max_slippage_bps: m.max_slippage_bps,
+            investor_scope: m.investor_scope,
+            status: m.status,
         }
     }
 }
@@ -885,10 +889,9 @@ impl TryFrom<ApiMarket> for super::domain::Market {
             maker_fee_bps: m.maker_fee_bps,
             taker_fee_bps: m.taker_fee_bps,
             max_slippage_bps: m.max_slippage_bps,
-            // `ApiMarket` does not carry venue fields; assume the process venue.
             venue_id: crate::venue::id().to_string(),
-            investor_scope: Default::default(),
-            status: Default::default(),
+            investor_scope: m.investor_scope,
+            status: m.status,
             listing_notice_id: None,
         })
     }

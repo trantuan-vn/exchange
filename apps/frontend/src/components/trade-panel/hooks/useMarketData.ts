@@ -22,11 +22,15 @@ export function useMarketData() {
   // Calculate available balances
   const availableBase = baseBalance?.amountValue ?? 0;
   const availableQuote = quoteBalance?.amountValue ?? 0;
+  const availableBaseAtoms = baseBalance?.available ?? "0";
+  const availableQuoteAtoms = quoteBalance?.available ?? "0";
 
-  // Get price helpers
   const lastTradePrice = recentTrades.length > 0 && recentTrades[0] ? recentTrades[0].priceValue : null;
+  const lastTradeAtoms = recentTrades[0]?.price ?? null;
   const bestBid = bids.length > 0 && bids[0] ? bids[0].priceValue : null;
   const bestAsk = asks.length > 0 && asks[0] ? asks[0].priceValue : null;
+  const bestBidAtoms = bids[0]?.price ?? null;
+  const bestAskAtoms = asks[0]?.price ?? null;
 
   // Calculate decimal places
   const priceDecimals = useMemo(
@@ -40,9 +44,14 @@ export function useMarketData() {
     quoteToken,
     availableBase,
     availableQuote,
+    availableBaseAtoms,
+    availableQuoteAtoms,
     lastTradePrice,
+    lastTradeAtoms,
     bestBid,
     bestAsk,
+    bestBidAtoms,
+    bestAskAtoms,
     priceDecimals,
   };
 }

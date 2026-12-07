@@ -45,7 +45,7 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 | Ứng dụng di động riêng | Ngoài khung đến hết giai đoạn này. Web hiện tại là kênh khách |
 | Nối sổ Hyperliquid hoặc sàn khác thành lệnh trên sổ Việt Nam | Không làm. Bot phản chiếu chỉ sống ở sổ `internal` hoặc, sau này, ở sổ nước ngoài nếu giấy phép sở tại cho phép |
 | Tự gửi email cho Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an | Không có route. Phần mềm chỉ ghi mã văn bản pháp chế đã gửi |
-| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 12 của khung |
+| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 11 của khung |
 
 `DAY-1` không gọi `pilot_arm`. Tiền của ngày giả lập giai đoạn D vẫn vào bằng `sim_observe` và sao kê giả, trên sổ chưa `pilot_open`.
 

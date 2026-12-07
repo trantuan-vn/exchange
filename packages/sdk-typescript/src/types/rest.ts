@@ -142,6 +142,8 @@ export interface components {
             /** Format: int32 */
             taker_fee_bps: number;
             tick_size: string;
+            investor_scope: "any_verified" | "foreign_only";
+            status: "pending_notice" | "trading" | "post_only" | "halt" | "withdraw_only" | "delisted";
         };
         /** @description API representation of Order with String fields for JSON compatibility */
         ApiOrder: {

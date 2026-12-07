@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
+import { alignNearest, decimalToAtoms } from "@/lib/money";
 import type { Market, Token } from "@/lib/types/exchange";
 
 interface OrderEstimateParams {
@@ -13,9 +14,8 @@ interface OrderEstimateParams {
   market: Market | undefined;
   baseToken: Token | undefined;
   quoteToken: Token | undefined;
-  bestBid: number | null;
-  bestAsk: number | null;
-  lastTradePrice: number | null;
+  bestBidAtoms: string | null;
+  bestAskAtoms: string | null;
 }
 
 export interface OrderEstimate {
@@ -27,11 +27,19 @@ export interface OrderEstimate {
   netQuote: string | null;
   taxTreatment: "withholding" | "cost_basis" | "none";
   basis: "limit" | "protection";
+  priceAtoms: string;
+  sizeAtoms: string;
 }
 
+export type EstimateState =
+  | { status: "idle"; estimate: null }
+  | { status: "pending"; estimate: null }
+  | { status: "ready"; estimate: OrderEstimate }
+  | { status: "error"; estimate: null };
+
 /**
- * Server-side estimate via POST /api/preview. While waiting, returns null so the summary stays blank
- * instead of showing a float multiply.
+ * Server estimate from POST /api/preview. Amounts stay integer atoms. While the request is in
+ * flight the state is `pending` and no local product is shown.
  */
 export function useOrderEstimate({
   price,
@@ -41,51 +49,68 @@ export function useOrderEstimate({
   market,
   baseToken,
   quoteToken,
-  bestBid,
-  bestAsk,
-  lastTradePrice,
-}: OrderEstimateParams): OrderEstimate | null {
+  bestBidAtoms,
+  bestAskAtoms,
+}: OrderEstimateParams): EstimateState {
   const client = useExchangeClient();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
-  const [estimate, setEstimate] = useState<OrderEstimate | null>(null);
+  const [state, setState] = useState<EstimateState>({ status: "idle", estimate: null });
 
   useEffect(() => {
     if (!isAuthenticated || !market || !baseToken || !quoteToken) {
-      setEstimate(null);
+      setState({ status: "idle", estimate: null });
       return;
     }
-
-    const priceNum = orderType === "limit" ? parseFloat(price) : (side === "buy" ? bestAsk : bestBid) || lastTradePrice || parseFloat(price);
-    const sizeNum = parseFloat(size);
-    if (!Number.isFinite(priceNum) || priceNum <= 0 || !Number.isFinite(sizeNum) || sizeNum <= 0) {
-      setEstimate(null);
+    const sizeAtoms = decimalToAtoms(size, baseToken.decimals);
+    const priceAtoms =
+      orderType === "limit"
+        ? decimalToAtoms(price, quoteToken.decimals)
+        : side === "buy"
+          ? bestAskAtoms
+          : bestBidAtoms;
+    if (!sizeAtoms || !priceAtoms) {
+      setState({ status: "idle", estimate: null });
+      return;
+    }
+    const alignedPrice = orderType === "limit" ? alignNearest(priceAtoms, market.tick_size) : priceAtoms;
+    const alignedSize = alignNearest(sizeAtoms, market.lot_size);
+    if (alignedPrice === "0" || alignedSize === "0") {
+      setState({ status: "idle", estimate: null });
       return;
     }
 
     let cancelled = false;
-    const handle = window.setTimeout(async () => {
-      try {
-        const preview = await client.rest.previewDecimal({
+    setState({ status: "pending", estimate: null });
+    const handle = window.setTimeout(() => {
+      void client.rest
+        .preview({
           marketId: market.id,
           side,
           orderType,
-          priceDecimal: priceNum.toString(),
-          sizeDecimal: sizeNum.toString(),
+          price: alignedPrice,
+          size: alignedSize,
+        })
+        .then((preview) => {
+          if (cancelled) return;
+          setState({
+            status: "ready",
+            estimate: {
+              quoteAmount: preview.quote_amount,
+              feeAmount: preview.fee_amount,
+              feeToken: preview.fee_token,
+              vatAmount: preview.vat_amount,
+              taxAmount: preview.tax_amount,
+              netQuote: preview.net_quote,
+              taxTreatment: preview.tax_treatment,
+              basis: preview.basis,
+              priceAtoms: alignedPrice,
+              sizeAtoms: alignedSize,
+            },
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setState({ status: "error", estimate: null });
         });
-        if (cancelled) return;
-        setEstimate({
-          quoteAmount: preview.quote_amount,
-          feeAmount: preview.fee_amount,
-          feeToken: preview.fee_token,
-          vatAmount: preview.vat_amount,
-          taxAmount: preview.tax_amount,
-          netQuote: preview.net_quote,
-          taxTreatment: preview.tax_treatment,
-          basis: preview.basis,
-        });
-      } catch {
-        if (!cancelled) setEstimate(null);
-      }
     }, 150);
 
     return () => {
@@ -101,11 +126,10 @@ export function useOrderEstimate({
     size,
     side,
     orderType,
-    bestBid,
-    bestAsk,
-    lastTradePrice,
+    bestBidAtoms,
+    bestAskAtoms,
     client,
   ]);
 
-  return estimate;
+  return state;
 }

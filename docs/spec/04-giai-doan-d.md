@@ -49,7 +49,7 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 | `ioc`, `fok`, `post_only` theo nghĩa loại lệnh, lệnh dừng | Sau A, trước E |
 | Khóa API tách quyền đọc, giao dịch, rút | Sau khi phiên khách đã ổn. Cổng nhân sự không dùng chung token với khách |
 | Gọi hãng KYC, danh sách cấm vận tự động | Sau giai đoạn này. Sàng lọc vẫn là dòng nhân sự chèn |
-| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 12 của khung |
+| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 11 của khung |
 
 Faucet của bản `test-tools` vẫn là cách các test giai đoạn A, B và C cấp số dư. `DAY-1` không gọi faucet. Tiền của ngày giả lập chỉ vào bằng `sim_observe` và sao kê giả.
 
@@ -801,6 +801,8 @@ Thiếu vai trò: HTTP 403, mã `ROLE_FORBIDDEN`, không ghi nghiệp vụ. Đ�
 `GET /metrics` thêm gauge `surveillance_open` theo nhãn `rule`, và gauge `incident_disclosure_due_seconds` theo nhãn `incident_id` chỉ với sự cố đang mở, `customer_impact = true`, chưa có công bố và chưa có `below_threshold`. Không nhãn tài khoản, không nhãn IP.
 
 ## 19. Frontend
+
+Bố cục, token màu, route và cách hai người duyệt hiện trên màn hình nằm ở [spec giao diện](07-giao-dien.md). Thư mục cổng nhân sự trong spec đó là `apps/frontend_admin`. Đây là cùng ứng dụng mà mục này gọi là `apps/ops`. Hợp đồng HTTP vẫn là cổng `/ops`.
 
 Kênh khách, trong `apps/frontend`, thêm các trang đọc đúng route mục 18.1:
 

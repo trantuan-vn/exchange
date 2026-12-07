@@ -269,48 +269,21 @@ Giữ `tokens`, `markets`, `orders`, `trades`, đơn vị `NUMERIC(39,0)`, và C
 
 `trades` bổ sung `quote_amount`, `maker_fee`, `taker_fee`, `tax_amount`, `fee_schedule_id`. Ràng buộc người mua khác người bán giữ nguyên, và mở rộng ở tầng ứng dụng: hai tài khoản cùng `beneficial_owner` không được khớp với nhau.
 
-## 9. Bề mặt sản phẩm
+## 9. Thứ tự lập trình
 
-Ứng dụng khách, trên nền trang giao dịch hiện có:
+Mỗi giai đoạn xong khi tiêu chí đầu ra đạt, không theo lịch cố định. Làm lần lượt A, B, C, D, E, rồi F. Trong một giai đoạn, làm việc backend trước. Đợt giao diện của giai đoạn đó làm sau, khi route ghi ở đợt đã phục vụ. Bố cục màn hình nằm ở [spec giao diện](07-giao-dien.md).
 
-- Mở tài khoản, nộp hồ sơ, trạng thái duyệt, một tài khoản duy nhất.
-- Nạp và rút VND, nạp và rút tài sản mã hóa, lịch sử trạng thái từng yêu cầu.
-- Giao dịch: sổ lệnh, đồ thị, sổ lệnh của tôi, lịch sử khớp, số dư khả dụng và đang khóa.
-- Phí ước tính và thuế ước tính trước khi gửi lệnh bán.
-- Biểu phí, thông báo đổi phí, sao kê, báo cáo thuế cá nhân.
-- Khiếu nại và trung tâm kiến thức.
-- Khóa API với quyền tách: đọc, giao dịch, rút. Rút qua API tắt mặc định.
+Đợt 1 là ngoại lệ về thời điểm: vỏ kênh khách làm song song với giai đoạn A và B, trên API giao dịch đang chạy. Đợt này không chờ C hay D, không đổi sổ cái, không tạo `apps/frontend_admin`. Nếu giai đoạn A đang đổi phiên, đợt 1 giữ luồng đăng nhập của spec giai đoạn A.
 
-Cổng vận hành: hàng duyệt KYC, hàng rút, đối soát, ngắt thị trường, niêm yết, hồ sơ giám sát, gói báo cáo tháng, công bố.
-
-SDK công khai giữ kiểu sinh từ OpenAPI. Route faucet không nằm trong spec công khai của bản vận hành.
-
-## 10. Phi chức năng
-
-| Hạng mục | Mức khung |
-| --- | --- |
-| Đúng số dư | Bút toán cân; đối soát ví và ngân hàng tự động; lệch là ngắt rút |
-| Độ bền lệnh | WAL trước khi xác nhận đã vào sổ; khôi phục được lệnh mở sau khi tiến trình chết |
-| Độ trễ khớp | Đo từ lúc nhận lệnh đã hợp lệ đến lúc ghi nhận khớp. Mục tiêu nội bộ đặt ở giai đoạn làm cứng engine, không cam kết với khách khi chưa có số đo |
-| Cấp độ 4 | Phân vùng mạng, quản lý khóa, nhật ký tập trung, kiểm thử xâm nhập, quy trình thay đổi, phương án ứng phó sự cố, thẩm định của Bộ Công an trước khi khai thác |
-| Lưu trú | Mọi dữ liệu sổ Việt Nam, gồm sao lưu và hàng đợi, nằm trên máy chủ tại Việt Nam. Bản sao phục hồi cũng trong lãnh thổ |
-| Lưu giữ | 10 năm với các nhóm Điều 15 khoản 2 điểm l. Dữ liệu cá nhân khác chỉ giữ đúng mục đích, trừ khi luật buộc giữ lâu hơn |
-| Riêng tư | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với Turnkey và các bên còn lại |
-| Tiếp tục kinh doanh | Sao lưu kiểm tra phục hồi định kỳ; tắt được từng tài sản; diễn tập mất ví nóng |
-| Quan sát | Chỉ số độ sâu sổ lệnh, độ trễ khớp, hàng rút, lệch đối soát, tỷ lệ cảnh báo, lỗi ngân hàng và chain. Cảnh báo có người trực |
-| Bí mật | Không đưa `.env`, khóa ví, sao kê và hồ sơ KYC vào git hoặc ảnh container |
-
-Yêu cầu hiệu năng trong README (độ trễ, khớp nhiều thị trường, ưu tiên hủy) là việc của giai đoạn làm cứng, trước khi mở nạp tiền thật. Chúng không thay điều kiện đúng số dư và phục hồi.
-
-## 11. Lộ trình
-
-Mỗi giai đoạn xong khi tiêu chí đầu ra đạt, không theo lịch cố định.
+Khóa API với quyền tách đọc, giao dịch, rút làm khi route khóa API có. Rút qua API tắt mặc định. Bảng khóa chưa có trong schema hiện tại. Không gắn việc này vào giai đoạn B cho đủ trang. SDK công khai giữ kiểu sinh từ OpenAPI. Route faucet không nằm trong spec công khai của bản vận hành.
 
 ### Giai đoạn A. Sổ lệnh đủ tin để giữ tiền nội bộ
 
 Chi tiết API, migration và vận hành: [01-giai-doan-a.md](01-giai-doan-a.md).
 
 Việc: write-ahead log và phục hồi; bút toán kép thay khóa số dư trực tiếp; `account_id`; chữ ký hoặc phiên trên cả API đọc lẫn API ghi; tắt route faucet khỏi cấu hình sản xuất; trần lệnh market; ưu tiên hủy; chỉ số độ trễ và độ sâu; sao lưu PostgreSQL đã thử phục hồi.
+
+Giao diện đợt 1, song song, trên `apps/frontend`: trang chủ, màn giao dịch, lệnh của tôi, số dư khả dụng và đang khóa. Trang ví chỉ hiện số dư. Đợt này không phải cổng ra của giai đoạn A.
 
 Xong khi: kiểm thử hiện có vẫn xanh, cộng thêm kịch bản giết tiến trình giữa lúc khớp và sau phục hồi số dư cùng sổ lệnh không lệch; hai khách không đọc được dữ liệu của nhau.
 
@@ -320,6 +293,8 @@ Chi tiết API, migration và vận hành: [02-giai-doan-b.md](02-giai-doan-b.md
 
 Việc: hồ sơ tài khoản và trạng thái duyệt; thị trường `*/VND`; `investor_scope`; biểu phí có ngày hiệu lực và thông báo 30 ngày; khấu trừ 0,1% trên lệnh bán của cá nhân và tổ chức nước ngoài; sổ giá vốn cho tổ chức Việt Nam; nhật ký thiết bị và IP; dữ liệu nhạy cảm mã hóa.
 
+Giao diện đợt 2, sau `GET /api/kyc/application`, `GET /api/fees` và `POST /api/preview`: trạng thái hồ sơ, phí và thuế trên phiếu bán, trang biểu phí.
+
 Xong khi: một cá nhân chưa duyệt không đặt được lệnh; một cặp không phải VND không tạo được trên sổ Việt Nam; tài sản `foreign_only` từ chối khách trong nước; mỗi lệnh bán ra đúng một bút toán thuế và một dòng trên sao kê.
 
 ### Giai đoạn C. Nạp rút và lưu ký
@@ -328,6 +303,8 @@ Chi tiết API, migration và vận hành: [03-giai-doan-c.md](03-giai-doan-c.md
 
 Việc: ví nóng, ấm, lạnh; nạp chain qua `suspense`; rút có phê duyệt và hạn mức; cổng ngân hàng và tài khoản chuyên dùng; đối soát; ngắt rút khi lệch; biểu mẫu người thụ hưởng.
 
+Giao diện đợt 3, sau route nạp rút: form nạp và rút VND, nạp và rút tài sản mã hóa, liên kết ngân hàng, lịch sử từng yêu cầu. Thay câu giữ chỗ ở trang ví. Chưa tạo cổng nhân sự.
+
 Xong khi: diễn tập nạp, rút, nạp sai nội dung, rút khi đối soát lệch. Tổng sổ cái bằng tổng ví và bằng số dư ngân hàng khách trong biên độ đã đặt.
 
 ### Giai đoạn D. Giám sát, vận hành, hồ sơ cấp phép
@@ -335,6 +312,10 @@ Xong khi: diễn tập nạp, rút, nạp sai nội dung, rút khi đối soát 
 Chi tiết API, migration và vận hành: [04-giai-doan-d.md](04-giai-doan-d.md).
 
 Việc: cổng vận hành hai người duyệt; cảnh báo giám sát tối thiểu; quy trình Điều 8 khoản 6 viết thành tài liệu vận hành và thành trạng thái trong hệ thống; gói báo cáo tháng; trang công bố; phương án cấp độ 4 và gói thẩm định Bộ Công an; tắt toàn bộ công cụ mint số dư.
+
+Giao diện đợt 4, sau route công khai của từng trang: công bố, quy trình được đăng, kiến thức, khiếu nại.
+
+Giao diện đợt 5, sau khi giai đoạn C đã đóng và `POST /ops/session` nhận phiên nhân sự: `apps/frontend_admin`. Từng màn làm sau route `/ops` của màn đó, theo thứ tự trong spec giao diện: phiên, hồ sơ và biểu phí, thị trường, hàng rút và đối soát, cảnh báo, khiếu nại và công bố, nhân sự và báo cáo. Hai đợt này không kéo về giai đoạn B hay C.
 
 Xong khi: chạy được một ngày giao dịch giả lập từ mở tài khoản đến rút, rồi xuất được gói báo cáo tháng và nhật ký 10 nhóm dữ liệu phải lưu. Đây là mốc có thể đưa vào hồ sơ kỹ thuật của giấy phép, chưa phải mốc nhận khách thật.
 
@@ -356,7 +337,24 @@ Xong khi: một khách không thể dùng số dư, khóa API hay phiên của s
 
 Phát hành tài sản mã hóa mới và các loại lệnh dừng chỉ được xếp sau giai đoạn E, thành dự án riêng, vì mỗi cái kéo theo cáo bạch hoặc thành phần giá mới.
 
-## 12. Ngoài phạm vi khung này
+## 10. Phi chức năng
+
+| Hạng mục | Mức khung |
+| --- | --- |
+| Đúng số dư | Bút toán cân; đối soát ví và ngân hàng tự động; lệch là ngắt rút |
+| Độ bền lệnh | WAL trước khi xác nhận đã vào sổ; khôi phục được lệnh mở sau khi tiến trình chết |
+| Độ trễ khớp | Đo từ lúc nhận lệnh đã hợp lệ đến lúc ghi nhận khớp. Mục tiêu nội bộ đặt ở giai đoạn làm cứng engine, không cam kết với khách khi chưa có số đo |
+| Cấp độ 4 | Phân vùng mạng, quản lý khóa, nhật ký tập trung, kiểm thử xâm nhập, quy trình thay đổi, phương án ứng phó sự cố, thẩm định của Bộ Công an trước khi khai thác |
+| Lưu trú | Mọi dữ liệu sổ Việt Nam, gồm sao lưu và hàng đợi, nằm trên máy chủ tại Việt Nam. Bản sao phục hồi cũng trong lãnh thổ |
+| Lưu giữ | 10 năm với các nhóm Điều 15 khoản 2 điểm l. Dữ liệu cá nhân khác chỉ giữ đúng mục đích, trừ khi luật buộc giữ lâu hơn |
+| Riêng tư | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với Turnkey và các bên còn lại |
+| Tiếp tục kinh doanh | Sao lưu kiểm tra phục hồi định kỳ; tắt được từng tài sản; diễn tập mất ví nóng |
+| Quan sát | Chỉ số độ sâu sổ lệnh, độ trễ khớp, hàng rút, lệch đối soát, tỷ lệ cảnh báo, lỗi ngân hàng và chain. Cảnh báo có người trực |
+| Bí mật | Không đưa `.env`, khóa ví, sao kê và hồ sơ KYC vào git hoặc ảnh container |
+
+Yêu cầu hiệu năng trong README (độ trễ, khớp nhiều thị trường, ưu tiên hủy) là việc của giai đoạn làm cứng, trước khi mở nạp tiền thật. Chúng không thay điều kiện đúng số dư và phục hồi.
+
+## 11. Ngoài phạm vi khung này
 
 - Gọi vốn đủ 10.000 tỷ đồng, cơ cấu cổ đông và tuyển đủ nhân sự Điều 8. Spec chỉ ghi đó là cổng pháp lý.
 - Mẫu tờ khai thuế chi tiết và tỷ giá quy đổi USD sang VND để áp ngưỡng 1.000 USD. Pháp chế chốt, hệ thống nhận tham số.
@@ -364,7 +362,7 @@ Phát hành tài sản mã hóa mới và các loại lệnh dừng chỉ đư�
 - Ứng dụng di động riêng. Web hiện tại là kênh khách cho đến hết giai đoạn E.
 - Nối thanh khoản với sàn khác. Bot phản chiếu Hyperliquid chỉ được dùng ở môi trường thử hoặc ở sổ nước ngoài nếu giấy phép sở tại cho phép. Sổ Việt Nam không đưa giá và độ sâu của sàn nước ngoài thành lệnh khách hàng mà không có quyết định niêm yết và vốn tự doanh thật.
 
-## 13. Quyết định cần chốt trước giai đoạn B
+## 12. Quyết định cần chốt trước giai đoạn B
 
 1. Pháp chế xác nhận khấu trừ tại lệnh bán là cách thu 0,1%, và cách làm tròn đồng.
 2. Phí giao dịch của sàn có chịu VAT hay nằm trọn trong “kinh doanh tài sản mã hóa” không chịu VAT. Engine để thuế suất VAT trên phí là tham số, mặc định theo kết luận này.
@@ -374,6 +372,6 @@ Phát hành tài sản mã hóa mới và các loại lệnh dừng chỉ đư�
 6. HSM hoặc cụm đa chữ ký nào giữ ví lạnh, và ai giữ mảnh khóa.
 7. Có dùng nhà cung cấp KYC hay tự xây đối chiếu căn cước. Dù chọn cách nào, dữ liệu gốc vẫn lưu tại Việt Nam và sàn vẫn chịu trách nhiệm.
 
-## 14. Cách dùng spec này
+## 13. Cách dùng spec này
 
-Khi thêm một tính năng, ghi rõ nó thuộc giai đoạn nào và sổ nào. Tính năng đụng số dư mà không có bút toán, hoặc đụng sổ Việt Nam mà thanh toán không phải VND, là lệch khung. Chi tiết API, schema migration và quy trình vận hành viết thành spec con theo từng giai đoạn, bắt đầu từ giai đoạn A.
+Khi thêm một tính năng, ghi rõ nó thuộc giai đoạn nào và sổ nào. Tính năng đụng số dư mà không có bút toán, hoặc đụng sổ Việt Nam mà thanh toán không phải VND, là lệch khung. Chi tiết API, schema migration và quy trình vận hành viết thành spec con theo từng giai đoạn, bắt đầu từ giai đoạn A. Giao diện làm theo đợt ghi trong mục 9 của giai đoạn đó. Đợt 1 làm song song từ đầu. Không dồn toàn bộ kênh khách vào giai đoạn D. Ra lệnh lập trình theo [spec lệnh](08-lenh-lap-trinh.md): `Làm giai đoạn 1`, rồi `Làm giai đoạn 2`, và tiếp tục.

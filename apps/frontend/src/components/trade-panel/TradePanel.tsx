@@ -1,20 +1,19 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useExchangeStore } from "@/lib/store";
-import { Card, CardContent } from "@/components/ui/card";
+import { compareAtoms } from "@/lib/money";
+import { placeAction } from "@/lib/place-action";
 import { OrderTypeSelector } from "./OrderTypeSelector";
 import { SideSelector } from "./SideSelector";
 import { PriceInput } from "./PriceInput";
 import { SizeInput } from "./SizeInput";
 import { OrderSummary } from "./OrderSummary";
 import { SubmitButton } from "./SubmitButton";
-import { KycForm } from "./KycForm";
-import { FaucetDialog } from "@/components/FaucetDialog";
 import { AvailableBalance } from "./AvailableBalance";
-import { MessageDisplay } from "./MessageDisplay";
 import { useMarketData, useOrderEstimate, useTradeFormSubmit, usePriceSelection } from "./hooks";
+import { bindTradeKeys } from "./trade-keys";
 
 type OrderSide = "buy" | "sell";
 type OrderType = "limit" | "market";
@@ -29,40 +28,33 @@ interface TradeFormData {
 export function TradePanel() {
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
-  const [faucetOpen, setFaucetOpen] = useState(false);
-  const [accountStatus, setAccountStatus] = useState<string | null>(null);
-  const onKycStatus = useCallback((status: string) => setAccountStatus(status), []);
+  const accountStatus = useExchangeStore((state) => state.accountStatus);
+  const partyKind = useExchangeStore((state) => state.partyKind);
+  const kycGate = useExchangeStore((state) => state.kycGate);
+  const closeOnly = useExchangeStore((state) => state.closeOnly);
 
-  // React Hook Form
-  const {
-    watch,
-    setValue,
-    handleSubmit: rhfHandleSubmit,
-  } = useForm<TradeFormData>({
-    defaultValues: {
-      side: "buy",
-      orderType: "limit",
-      price: "",
-      size: "",
-    },
+  const { watch, setValue, handleSubmit: rhfHandleSubmit } = useForm<TradeFormData>({
+    defaultValues: { side: "buy", orderType: "limit", price: "", size: "" },
   });
-
   const formData = watch();
 
-  // Custom hooks for data and logic
   const {
     selectedMarket,
     baseToken,
     quoteToken,
     availableBase,
     availableQuote,
-    lastTradePrice,
+    availableBaseAtoms,
+    availableQuoteAtoms,
     bestBid,
     bestAsk,
+    bestBidAtoms,
+    bestAskAtoms,
+    lastTradePrice,
     priceDecimals,
   } = useMarketData();
 
-  const estimate = useOrderEstimate({
+  const estimateState = useOrderEstimate({
     price: formData.price,
     size: formData.size,
     side: formData.side,
@@ -70,27 +62,16 @@ export function TradePanel() {
     market: selectedMarket,
     baseToken,
     quoteToken,
-    bestBid,
-    bestAsk,
-    lastTradePrice,
+    bestBidAtoms,
+    bestAskAtoms,
   });
 
-  const { submitOrder, loading, success, error } = useTradeFormSubmit({
+  const { submitOrder, loading, success, error, clearError } = useTradeFormSubmit({
     selectedMarket,
-    baseToken,
-    quoteToken,
-    availableBase,
-    availableQuote,
-    bestBid,
-    bestAsk,
-    lastTradePrice,
-    onSuccess: () => {
-      setValue("price", "");
-      setValue("size", "");
-    },
+    onSuccess: () => setValue("size", ""),
   });
+  const [balanceError, setBalanceError] = useState<{ sentence: string; code?: string } | null>(null);
 
-  // Handle price selection from orderbook
   usePriceSelection({
     orderType: formData.orderType,
     priceDecimals,
@@ -100,71 +81,83 @@ export function TradePanel() {
     setValue,
   });
 
-  // Calculate current price for size calculations
-  const currentPrice =
-    formData.orderType === "limit"
-      ? parseFloat(formData.price) || null
-      : (formData.side === "buy" ? bestAsk : bestBid) || lastTradePrice;
+  useEffect(() => {
+    return bindTradeKeys({
+      setSide: (side) => setValue("side", side),
+      setOrderType: (orderType) => setValue("orderType", orderType),
+    });
+  }, [setValue]);
 
-  // Form submission handler
-  const onSubmit = (data: TradeFormData) => {
-    submitOrder(data);
+  const currentPrice =
+    formData.orderType === "limit" ? parseFloat(formData.price) || null : (formData.side === "buy" ? bestAsk : bestBid) || lastTradePrice;
+
+  if (!selectedMarketId || !selectedMarket || !baseToken || !quoteToken) {
+    return (
+      <div className="flex h-full items-center justify-center p-4">
+        <p className="text-sm text-text-dim">Chọn một cặp để đặt lệnh</p>
+      </div>
+    );
+  }
+
+  const action = placeAction({
+    isAuthenticated,
+    kycGate,
+    accountStatus,
+    partyKind,
+    closeOnly,
+    marketStatus: selectedMarket.status,
+    investorScope: selectedMarket.investor_scope,
+    side: formData.side,
+    baseTicker: baseToken.ticker,
+  });
+  const awaitingPreview = action.kind === "submit" && estimateState.status !== "ready";
+
+  const onSubmit = () => {
+    clearError();
+    setBalanceError(null);
+    if (action.kind !== "submit" || estimateState.status !== "ready") return;
+    const estimate = estimateState.estimate;
+    const short =
+      (formData.side === "buy" && compareAtoms(estimate.quoteAmount, availableQuoteAtoms) > 0) ||
+      (formData.side === "sell" && compareAtoms(estimate.sizeAtoms, availableBaseAtoms) > 0);
+    if (short) {
+      setBalanceError({ sentence: "Không đủ số dư.", code: "INSUFFICIENT_BALANCE" });
+      return;
+    }
+    void submitOrder({
+      side: formData.side,
+      orderType: formData.orderType,
+      priceAtoms: estimate.priceAtoms,
+      sizeAtoms: estimate.sizeAtoms,
+    });
   };
 
-  // Early returns for loading states
-  if (!selectedMarketId || !selectedMarket) {
-    return (
-      <Card className="h-full min-h-[400px]">
-        <CardContent className="flex items-center justify-center h-full">
-          <p className="text-muted-foreground text-sm">Select a market to trade</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (!baseToken || !quoteToken) {
-    return (
-      <Card className="h-full min-h-[400px]">
-        <CardContent className="flex items-center justify-center h-full">
-          <p className="text-muted-foreground text-sm">Loading token information...</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="h-full flex flex-col gap-0 py-0 overflow-hidden border-border/40 bg-card min-w-0">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
       <OrderTypeSelector value={formData.orderType} onChange={(value) => setValue("orderType", value)} />
-
-      <form onSubmit={rhfHandleSubmit(onSubmit)} className="flex-1 flex flex-col min-h-0">
-        <CardContent className="p-3 space-y-3 flex-1 overflow-y-auto">
-          {isAuthenticated && <KycForm status={accountStatus} onStatus={onKycStatus} />}
-
-          {/* Buy/Sell Buttons */}
+      <form onSubmit={rhfHandleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <SideSelector value={formData.side} onChange={(value) => setValue("side", value)} />
-
-          {/* Available Balance */}
           <AvailableBalance
             side={formData.side}
-            availableBase={availableBase}
-            availableQuote={availableQuote}
-            baseToken={baseToken}
-            quoteToken={quoteToken}
+            availableBaseAtoms={availableBaseAtoms}
+            availableQuoteAtoms={availableQuoteAtoms}
+            baseTicker={baseToken.ticker}
+            quoteTicker={quoteToken.ticker}
+            baseDecimals={baseToken.decimals}
+            quoteDecimals={quoteToken.decimals}
             isAuthenticated={isAuthenticated}
-            onFaucetClick={() => setFaucetOpen(true)}
           />
-
-          {/* Price - Only for limit orders */}
-          {formData.orderType === "limit" && (
+          {formData.orderType === "limit" ? (
             <PriceInput
               value={formData.price}
               onChange={(value) => setValue("price", value)}
               market={selectedMarket}
               quoteToken={quoteToken}
             />
+          ) : (
+            <p className="text-xs text-text-dim">Khớp với giá đang có trên sổ, trong trần lệch.</p>
           )}
-
-          {/* Size */}
           <SizeInput
             value={formData.size}
             onChange={(value) => setValue("size", value)}
@@ -177,35 +170,18 @@ export function TradePanel() {
             currentPrice={currentPrice}
             isAuthenticated={isAuthenticated}
           />
-
-          {/* Error/Success Messages */}
-          <MessageDisplay error={error} success={success} />
-        </CardContent>
-
-        {/* Bottom section with summary and button */}
-        <div className="p-3 space-y-3 mt-auto">
-          {/* Estimated total and fees */}
-          <OrderSummary
-            estimate={estimate}
-            side={formData.side}
-            quoteToken={quoteToken}
-            baseToken={baseToken}
-            priceDecimals={priceDecimals}
-          />
-
-          {/* Submit Button */}
+        </div>
+        <div className="shrink-0 space-y-3 border-t border-line p-4">
+          <OrderSummary state={estimateState} side={formData.side} quoteToken={quoteToken} baseToken={baseToken} />
           <SubmitButton
-            side={formData.side}
-            baseToken={baseToken}
-            isAuthenticated={isAuthenticated}
+            action={action}
             loading={loading}
-            accountStatus={accountStatus}
+            awaitingPreview={awaitingPreview}
+            error={balanceError ?? error}
+            success={success}
           />
         </div>
       </form>
-
-      {/* Faucet Dialog - controlled by available balance click */}
-      <FaucetDialog controlled open={faucetOpen} onOpenChange={setFaucetOpen} />
-    </Card>
+    </div>
   );
 }

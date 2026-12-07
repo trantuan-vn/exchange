@@ -61,7 +61,7 @@ export function SizeInput({
 
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-muted-foreground">Size ({baseToken.ticker})</Label>
+      <Label className="text-xs text-text-dim">Khối lượng ({baseToken.ticker})</Label>
       <Input
         type="number"
         value={value}

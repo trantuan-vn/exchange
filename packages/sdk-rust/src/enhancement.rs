@@ -310,6 +310,8 @@ mod tests {
             maker_fee_bps: 10,
             taker_fee_bps: 20,
             max_slippage_bps: 500,
+            investor_scope: Default::default(),
+            status: Default::default(),
         }]);
 
         cache.mark_initialized();
