@@ -265,6 +265,7 @@ async fn test_market_creation_with_missing_tokens() {
             10,      // maker_fee_bps
             20,      // taker_fee_bps
             500,
+            None,
         )
         .await;
 
@@ -287,6 +288,7 @@ async fn test_market_creation_with_missing_tokens() {
             10,      // maker_fee_bps
             20,      // taker_fee_bps
             500,
+            None,
         )
         .await;
 

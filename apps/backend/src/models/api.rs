@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::domain::{OrderStatus, OrderType, Side, Token};
+use std::collections::BTreeMap;
+
+use super::domain::{AccountStatus, InvestorScope, OrderStatus, OrderType, PartyKind, Side, Token};
 
 // ============================================================================
 // REST API TYPES
@@ -85,6 +87,11 @@ pub enum UserRequest {
         market_id: Option<String>,
         limit: Option<u32>,
     },
+    Statement {
+        #[serde(default)]
+        account_id: Option<Uuid>,
+        limit: Option<u32>,
+    },
 }
 
 impl UserRequest {
@@ -92,9 +99,23 @@ impl UserRequest {
         match self {
             UserRequest::Orders { account_id, .. }
             | UserRequest::Balances { account_id }
-            | UserRequest::Trades { account_id, .. } => *account_id,
+            | UserRequest::Trades { account_id, .. }
+            | UserRequest::Statement { account_id, .. } => *account_id,
         }
     }
+}
+
+/// One statement line of the authenticated account.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiStatementLine {
+    pub trade_id: String,
+    pub role: String,
+    pub quote_amount: String,
+    pub fee_amount: String,
+    pub vat_amount: String,
+    pub tax_amount: String,
+    pub fee_schedule_id: Option<String>,
+    pub created_at: DateTime<Utc>,
 }
 
 /// User response with type discriminator
@@ -104,6 +125,7 @@ pub enum UserResponse {
     Orders { orders: Vec<ApiOrder> },
     Balances { balances: Vec<ApiBalance> },
     Trades { trades: Vec<ApiTrade> },
+    Statement { lines: Vec<ApiStatementLine> },
 }
 
 // ============================================================================
@@ -278,6 +300,9 @@ pub enum AdminRequest {
         taker_fee_bps: i32,
         #[serde(default = "default_slippage")]
         max_slippage_bps: i32,
+        /// Required on venue `vn`. Defaults to `any_verified` on `internal`.
+        #[serde(default)]
+        investor_scope: Option<InvestorScope>,
     },
     Faucet {
         signing_address: String,
@@ -329,6 +354,207 @@ pub struct SessionResponse {
     pub token: String,
     pub account_id: Uuid,
     pub expires_at: DateTime<Utc>,
+}
+
+// ============================================================================
+// KYC API TYPES
+// ============================================================================
+
+/// Multipart body of `POST /api/kyc/documents`: one `kind` text part and one `file` part.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct KycDocumentUpload {
+    /// `id_front`, `id_back`, `face`, `passport`, `registration` or `resolution`
+    pub kind: String,
+    /// JPEG, PNG or PDF, at most 8 MiB
+    #[schema(value_type = String)]
+    pub file: Vec<u8>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct KycDocumentUploaded {
+    pub document_id: Uuid,
+    /// SHA-256 of the uploaded bytes, hex
+    pub plaintext_sha256: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KycIdKind {
+    NationalId,
+    Passport,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct KycBeneficialOwner {
+    pub full_name: String,
+    pub id_kind: KycIdKind,
+    pub id_number: String,
+    /// Alpha-2. Required for `passport`; `national_id` implies `VN`.
+    #[serde(default)]
+    pub nationality: Option<String>,
+}
+
+/// Fields required per `party_kind` are listed in spec section 6.1. Fields that do not belong to
+/// the declared kind are ignored and never stored.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct KycApplicationRequest {
+    pub party_kind: PartyKind,
+    #[serde(default)]
+    pub full_name: Option<String>,
+    /// `YYYY-MM-DD`
+    #[serde(default)]
+    pub date_of_birth: Option<String>,
+    /// Alpha-2
+    #[serde(default)]
+    pub nationality: Option<String>,
+    #[serde(default)]
+    pub address: Option<String>,
+    #[serde(default)]
+    pub national_id: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub passport_number: Option<String>,
+    /// Alpha-2
+    #[serde(default)]
+    pub tax_residency: Option<String>,
+    #[serde(default)]
+    pub dedicated_account_ref: Option<String>,
+    #[serde(default)]
+    pub legal_name: Option<String>,
+    #[serde(default)]
+    pub registration_number: Option<String>,
+    #[serde(default)]
+    pub representative_name: Option<String>,
+    #[serde(default)]
+    pub representative_id: Option<String>,
+    pub document_ids: Vec<Uuid>,
+    /// Required, non-empty, for organizations. Must be empty for individuals.
+    #[serde(default)]
+    pub beneficial_owners: Vec<KycBeneficialOwner>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct KycApplicationSubmitted {
+    pub application_id: Uuid,
+    pub status: AccountStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiKycDocument {
+    pub document_id: Uuid,
+    pub kind: String,
+    pub content_type: String,
+    pub plaintext_sha256: String,
+    pub byte_length: i32,
+    pub created_at: DateTime<Utc>,
+}
+
+/// The caller's own record. Never contains document bytes.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct KycApplicationResponse {
+    pub status: AccountStatus,
+    pub party_kind: Option<PartyKind>,
+    pub application_id: Option<Uuid>,
+    pub submitted_at: Option<DateTime<Utc>>,
+    /// `approved` or `rejected`; null while pending
+    pub decision: Option<String>,
+    pub decision_reason: Option<String>,
+    /// Decrypted fields of the latest application
+    pub fields: BTreeMap<String, String>,
+    pub beneficial_owners: Vec<KycBeneficialOwner>,
+    /// Documents attached to the latest application
+    pub documents: Vec<ApiKycDocument>,
+    /// Uploaded documents not yet attached to an application
+    pub uploaded_documents: Vec<ApiKycDocument>,
+}
+
+// ============================================================================
+// FEE AND PREVIEW API TYPES
+// ============================================================================
+
+#[derive(Debug, Default, Deserialize)]
+pub struct FeesQuery {
+    #[serde(default)]
+    pub market_id: Option<String>,
+}
+
+/// A published fee schedule. Rates are integer basis points as strings.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiFeeSchedule {
+    /// Null when an `internal` market has no schedule and charges its own columns.
+    pub id: Option<String>,
+    /// Null for a venue-wide schedule.
+    pub market_id: Option<String>,
+    pub maker_fee_bps: String,
+    pub taker_fee_bps: String,
+    pub vat_bps: String,
+    pub announced_at: Option<DateTime<Utc>>,
+    pub effective_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct FeesResponse {
+    /// Schedule in force now. Null on `vn` when none is in force.
+    pub current: Option<ApiFeeSchedule>,
+    /// Announced schedules whose `effective_at` is still ahead.
+    pub upcoming: Vec<ApiFeeSchedule>,
+}
+
+/// Same body as `place_order` without `command_id`. A signature covers the literal `preview`
+/// in place of the command id.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PreviewRequest {
+    pub market_id: String,
+    pub side: Side,
+    pub order_type: OrderType,
+    pub price: String,
+    pub size: String,
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+    #[serde(default)]
+    pub signing_address: Option<String>,
+    #[serde(default)]
+    pub nonce: Option<String>,
+    #[serde(default)]
+    pub issued_at: Option<i64>,
+    #[serde(default)]
+    pub signature: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApiTaxTreatment {
+    Withholding,
+    CostBasis,
+    None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PreviewBasis {
+    /// `pay` at the limit price.
+    Limit,
+    /// `pay` at the market order's protection bound.
+    Protection,
+}
+
+/// Estimate from the integer functions the matcher uses. The amount charged is fixed at match time.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PreviewResponse {
+    pub quote_amount: String,
+    pub fee_amount: String,
+    /// Base token for a buy, quote token for a sell.
+    pub fee_token: String,
+    pub vat_amount: String,
+    pub tax_amount: String,
+    /// Seller's quote after fee, VAT and tax. Sell only.
+    pub net_quote: Option<String>,
+    pub fee_schedule_id: Option<String>,
+    pub tax_treatment: ApiTaxTreatment,
+    pub basis: PreviewBasis,
+    /// Time of the book snapshot the fee side was chosen from.
+    pub as_of: DateTime<Utc>,
 }
 
 // ============================================================================
@@ -659,6 +885,11 @@ impl TryFrom<ApiMarket> for super::domain::Market {
             maker_fee_bps: m.maker_fee_bps,
             taker_fee_bps: m.taker_fee_bps,
             max_slippage_bps: m.max_slippage_bps,
+            // `ApiMarket` does not carry venue fields; assume the process venue.
+            venue_id: crate::venue::id().to_string(),
+            investor_scope: Default::default(),
+            status: Default::default(),
+            listing_notice_id: None,
         })
     }
 }
@@ -683,6 +914,7 @@ impl TryFrom<ApiOrder> for super::domain::Order {
             updated_at: o.updated_at,
             quote_locked: 0,
             lock_price: price,
+            match_keys: Vec::new(),
         })
     }
 }
@@ -707,6 +939,11 @@ impl TryFrom<ApiTrade> for super::domain::Trade {
             taker_fee_bps_applied: 0,
             side: t.side,
             timestamp: t.timestamp,
+            fee_schedule_id: None,
+            buyer_vat: 0,
+            seller_vat: 0,
+            tax_amount: 0,
+            tax_parameter_id: None,
         })
     }
 }

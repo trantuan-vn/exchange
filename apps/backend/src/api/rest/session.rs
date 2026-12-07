@@ -2,9 +2,10 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::Json;
 
-use crate::auth::{self, client_ip};
+use crate::auth::{self, PeerIp};
 use crate::errors::{ErrorResponse, Result};
 use crate::models::api::{SessionRequest, SessionResponse};
+use crate::venue;
 
 #[utoipa::path(
     post,
@@ -18,6 +19,7 @@ use crate::models::api::{SessionRequest, SessionResponse};
 )]
 pub async fn open_session(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
     headers: HeaderMap,
     Json(request): Json<SessionRequest>,
 ) -> Result<Json<SessionResponse>> {
@@ -25,13 +27,14 @@ pub async fn open_session(
         .get(axum::http::header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
-    let session = auth::open_session(
-        &state.db,
-        &request,
-        client_ip(&headers).as_deref(),
-        user_agent.as_deref(),
-    )
-    .await?;
+    let ip = auth::resolve_client_ip(&headers, peer);
+    let session = auth::open_session(&state.db, &request, ip.as_deref(), user_agent.as_deref()).await?;
+    if venue::is_vn() {
+        state
+            .db
+            .upsert_device(session.account_id, auth::user_agent(&headers), ip.as_deref())
+            .await?;
+    }
     Ok(Json(session))
 }
 

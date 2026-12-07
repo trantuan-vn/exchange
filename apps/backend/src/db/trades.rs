@@ -23,6 +23,11 @@ fn trade_from_row(row: &sqlx::postgres::PgRow) -> Trade {
         taker_fee_bps_applied: row.get("taker_fee_bps_applied"),
         side: if side_str == "buy" { Side::Buy } else { Side::Sell },
         timestamp: row.get("timestamp"),
+        fee_schedule_id: row.get("fee_schedule_id"),
+        buyer_vat: row.get::<String, _>("buyer_vat").parse().unwrap_or(0),
+        seller_vat: row.get::<String, _>("seller_vat").parse().unwrap_or(0),
+        tax_amount: row.get::<String, _>("tax_amount").parse().unwrap_or(0),
+        tax_parameter_id: row.get("tax_parameter_id"),
     }
 }
 
@@ -30,7 +35,9 @@ const TRADE_SELECT: &str = r#"
     id, market_id, buyer_account_id, seller_account_id, buyer_order_id, seller_order_id,
     price::TEXT as price, size::TEXT as size, quote_amount::TEXT as quote_amount,
     buyer_fee::TEXT as buyer_fee, seller_fee::TEXT as seller_fee,
-    maker_fee_bps_applied, taker_fee_bps_applied, side::TEXT as side, timestamp
+    maker_fee_bps_applied, taker_fee_bps_applied, side::TEXT as side, timestamp,
+    fee_schedule_id, buyer_vat::TEXT as buyer_vat, seller_vat::TEXT as seller_vat,
+    tax_amount::TEXT as tax_amount, tax_parameter_id
 "#;
 
 impl Db {
@@ -40,11 +47,13 @@ impl Db {
             INSERT INTO trades (
                 id, market_id, buyer_account_id, seller_account_id, buyer_order_id, seller_order_id,
                 price, size, side, timestamp, quote_amount, buyer_fee, seller_fee,
-                maker_fee_bps_applied, taker_fee_bps_applied
+                maker_fee_bps_applied, taker_fee_bps_applied,
+                fee_schedule_id, buyer_vat, seller_vat, tax_amount, tax_parameter_id
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7::numeric, $8::numeric, $9::side, $10,
-                $11::numeric, $12::numeric, $13::numeric, $14, $15
+                $11::numeric, $12::numeric, $13::numeric, $14, $15,
+                $16, $17::numeric, $18::numeric, $19::numeric, $20
             )
             "#,
         )
@@ -63,6 +72,11 @@ impl Db {
         .bind(trade.seller_fee.to_string())
         .bind(trade.maker_fee_bps_applied)
         .bind(trade.taker_fee_bps_applied)
+        .bind(trade.fee_schedule_id)
+        .bind(trade.buyer_vat.to_string())
+        .bind(trade.seller_vat.to_string())
+        .bind(trade.tax_amount.to_string())
+        .bind(trade.tax_parameter_id)
         .execute(&mut **tx)
         .await?;
         Ok(())

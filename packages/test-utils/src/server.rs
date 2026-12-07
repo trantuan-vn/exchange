@@ -41,10 +41,12 @@ impl TestServer {
         // Create REST and WebSocket routes
         let rest = rest::create_rest();
         let ws = ws::create_ws();
+        let event_tx = test_engine.event_tx();
         let state = AppState {
             db: test_engine.db.clone(),
             engine_tx: test_engine.engine_tx.clone(),
-            event_tx: test_engine.event_tx(),
+            books: backend::api::book_cache::BookCache::follow(&event_tx),
+            event_tx,
         };
         let app = Router::new()
             .merge(rest)
@@ -69,7 +71,7 @@ impl TestServer {
 
         // Spawn server in background
         tokio::spawn(async move {
-            axum::serve(listener, app)
+            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
                 .with_graceful_shutdown(async {
                     shutdown_rx.await.ok();
                 })

@@ -1,6 +1,30 @@
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use backend::config::Config;
 use backend::db::Db;
+use backend::venue;
+
+/// On `vn`, every pair must quote in `VND` (0 decimals) and declare its investor scope.
+/// Checked for the whole file before anything is written.
+fn check_vn_config(config: &Config) -> Result<()> {
+    match config.tokens.iter().find(|token| token.ticker == "VND") {
+        Some(token) if token.decimals == 0 => {}
+        Some(token) => bail!("VENUE_ID=vn requires token VND with 0 decimals, found {}", token.decimals),
+        None => bail!("VENUE_ID=vn requires token VND with 0 decimals in config.toml"),
+    }
+    for market in &config.markets {
+        let market_id = format!("{}/{}", market.base_ticker, market.quote_ticker);
+        if market.quote_ticker != "VND" {
+            bail!("VENUE_ID=vn: market {market_id} must quote in VND");
+        }
+        if market.base_ticker == "VND" {
+            bail!("VENUE_ID=vn: market {market_id} cannot use VND as base");
+        }
+        if market.investor_scope.is_none() {
+            bail!("VENUE_ID=vn: market {market_id} must set investor_scope");
+        }
+    }
+    Ok(())
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -14,6 +38,13 @@ async fn main() -> Result<()> {
 
     // Load backend configuration
     let config = Config::load().context("Failed to load config.toml")?;
+
+    println!("🏛️  Venue: {}", venue::id());
+    if venue::is_vn() {
+        check_vn_config(&config)?;
+    } else if !venue::is_internal() {
+        bail!("VENUE_ID must be internal or vn, got {}", venue::id());
+    }
 
     // Connect to database
     let db = Db::connect()
@@ -80,6 +111,7 @@ async fn main() -> Result<()> {
                 market_config.maker_fee_bps,
                 market_config.taker_fee_bps,
                 market_config.max_slippage_bps,
+                market_config.investor_scope,
             )
             .await
         {

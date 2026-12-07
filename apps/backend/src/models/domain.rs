@@ -36,6 +36,132 @@ pub enum OrderStatus {
     Cancelled,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountStatus {
+    Draft,
+    InReview,
+    Approved,
+    Restricted,
+    Suspended,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PartyKind {
+    VnIndividual,
+    ForeignIndividual,
+    VnOrganization,
+    ForeignOrganization,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InvestorClass {
+    Domestic,
+    Foreign,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InvestorScope {
+    #[default]
+    AnyVerified,
+    ForeignOnly,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketStatus {
+    PendingNotice,
+    #[default]
+    Trading,
+    PostOnly,
+    Halt,
+    WithdrawOnly,
+    Delisted,
+}
+
+/// Who sent an order. Assigned by the server, never taken from the request body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrderSource {
+    Ui,
+    Api,
+    HouseBot,
+}
+
+/// `as_str`, `Display`, and `FromStr` matching the PostgreSQL enum labels.
+macro_rules! pg_enum_strings {
+    ($ty:ident { $($variant:ident => $label:literal),+ $(,)? }) => {
+        impl $ty {
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $($ty::$variant => $label,)+
+                }
+            }
+        }
+
+        impl Display for $ty {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+
+        impl FromStr for $ty {
+            type Err = String;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                match s {
+                    $($label => Ok($ty::$variant),)+
+                    _ => Err(format!(concat!("Invalid ", stringify!($ty), ": {}"), s)),
+                }
+            }
+        }
+    };
+}
+
+pg_enum_strings!(AccountStatus {
+    Draft => "draft",
+    InReview => "in_review",
+    Approved => "approved",
+    Restricted => "restricted",
+    Suspended => "suspended",
+    Closed => "closed",
+});
+
+pg_enum_strings!(PartyKind {
+    VnIndividual => "vn_individual",
+    ForeignIndividual => "foreign_individual",
+    VnOrganization => "vn_organization",
+    ForeignOrganization => "foreign_organization",
+});
+
+pg_enum_strings!(InvestorClass {
+    Domestic => "domestic",
+    Foreign => "foreign",
+});
+
+pg_enum_strings!(InvestorScope {
+    AnyVerified => "any_verified",
+    ForeignOnly => "foreign_only",
+});
+
+pg_enum_strings!(OrderSource {
+    Ui => "ui",
+    Api => "api",
+    HouseBot => "house_bot",
+});
+
+pg_enum_strings!(MarketStatus {
+    PendingNotice => "pending_notice",
+    Trading => "trading",
+    PostOnly => "post_only",
+    Halt => "halt",
+    WithdrawOnly => "withdraw_only",
+    Delisted => "delisted",
+});
+
 // ============================================================================
 // ENUM STRING CONVERSIONS
 // ============================================================================
@@ -129,6 +255,9 @@ pub struct Account {
     pub venue_id: String,
     pub signing_address: String,
     pub created_at: DateTime<Utc>,
+    pub status: AccountStatus,
+    pub party_id: Option<Uuid>,
+    pub investor_class: Option<InvestorClass>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -149,6 +278,10 @@ pub struct Market {
     pub maker_fee_bps: i32,    // Maker fee in basis points (0-10000)
     pub taker_fee_bps: i32,    // Taker fee in basis points (0-10000)
     pub max_slippage_bps: i32, // Market-order price band
+    pub venue_id: String,
+    pub investor_scope: InvestorScope,
+    pub status: MarketStatus,
+    pub listing_notice_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -171,6 +304,21 @@ pub struct Order {
     /// Price used to compute the buy lock. Equals `price` for limit orders.
     #[serde(default)]
     pub lock_price: u128,
+    /// `account_match_keys.owner_hmac` of the owner, copied when the order is received.
+    /// Not stored on `orders`.
+    #[serde(skip)]
+    pub match_keys: Vec<Vec<u8>>,
+}
+
+impl Order {
+    /// Same account, or the two accounts share a beneficial owner.
+    pub fn related_to(&self, other: &Order) -> bool {
+        self.account_id == other.account_id
+            || self
+                .match_keys
+                .iter()
+                .any(|key| other.match_keys.iter().any(|theirs| theirs == key))
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -190,6 +338,20 @@ pub struct Trade {
     pub taker_fee_bps_applied: i32,
     pub side: Side, // Taker's side (determines if trade is "buy" or "sell" on tape)
     pub timestamp: DateTime<Utc>,
+    /// Null on `internal` when the rates came from the `markets` columns.
+    #[serde(default)]
+    pub fee_schedule_id: Option<Uuid>,
+    /// Base atoms, VAT on `buyer_fee`.
+    #[serde(default)]
+    pub buyer_vat: u128,
+    /// Quote atoms, VAT on `seller_fee`.
+    #[serde(default)]
+    pub seller_vat: u128,
+    /// Quote atoms withheld from the seller on this slice.
+    #[serde(default)]
+    pub tax_amount: u128,
+    #[serde(default)]
+    pub tax_parameter_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -280,6 +442,8 @@ pub struct PlaceCommand {
     pub size: u128,
     pub request: CommandBody,
     pub ip: Option<String>,
+    pub device_id: Option<Uuid>,
+    pub source: Option<OrderSource>,
     pub response_tx: Option<EngineReply<OrderPlaced>>,
 }
 
@@ -289,6 +453,7 @@ pub struct CancelCommand {
     pub order_id: Uuid,
     pub request: CommandBody,
     pub ip: Option<String>,
+    pub device_id: Option<Uuid>,
     pub response_tx: Option<EngineReply<OrderCancelled>>,
 }
 
@@ -298,7 +463,16 @@ pub struct CancelAllCommand {
     pub market_id: Option<String>,
     pub request: CommandBody,
     pub ip: Option<String>,
+    pub device_id: Option<Uuid>,
     pub response_tx: Option<EngineReply<OrdersCancelled>>,
+}
+
+/// Provenance written to `engine_events` and, for placed orders, to `orders`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandOrigin {
+    pub ip: Option<String>,
+    pub device_id: Option<Uuid>,
+    pub source: Option<OrderSource>,
 }
 
 /// Requests sent from REST API to matching engine.

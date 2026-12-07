@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useExchangeStore } from "@/lib/store";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { PriceInput } from "./PriceInput";
 import { SizeInput } from "./SizeInput";
 import { OrderSummary } from "./OrderSummary";
 import { SubmitButton } from "./SubmitButton";
+import { KycForm } from "./KycForm";
 import { FaucetDialog } from "@/components/FaucetDialog";
 import { AvailableBalance } from "./AvailableBalance";
 import { MessageDisplay } from "./MessageDisplay";
@@ -29,6 +30,8 @@ export function TradePanel() {
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const [faucetOpen, setFaucetOpen] = useState(false);
+  const [accountStatus, setAccountStatus] = useState<string | null>(null);
+  const onKycStatus = useCallback((status: string) => setAccountStatus(status), []);
 
   // React Hook Form
   const {
@@ -64,11 +67,12 @@ export function TradePanel() {
     size: formData.size,
     side: formData.side,
     orderType: formData.orderType,
+    market: selectedMarket,
+    baseToken,
+    quoteToken,
     bestBid,
     bestAsk,
     lastTradePrice,
-    makerFeeBps: selectedMarket?.maker_fee_bps ?? 0,
-    takerFeeBps: selectedMarket?.taker_fee_bps ?? 0,
   });
 
   const { submitOrder, loading, success, error } = useTradeFormSubmit({
@@ -128,15 +132,14 @@ export function TradePanel() {
     );
   }
 
-  // Calculate fee bps based on order type
-  const feeBps = formData.orderType === "market" ? selectedMarket.taker_fee_bps : selectedMarket.maker_fee_bps;
-
   return (
     <Card className="h-full flex flex-col gap-0 py-0 overflow-hidden border-border/40 bg-card min-w-0">
       <OrderTypeSelector value={formData.orderType} onChange={(value) => setValue("orderType", value)} />
 
       <form onSubmit={rhfHandleSubmit(onSubmit)} className="flex-1 flex flex-col min-h-0">
         <CardContent className="p-3 space-y-3 flex-1 overflow-y-auto">
+          {isAuthenticated && <KycForm status={accountStatus} onStatus={onKycStatus} />}
+
           {/* Buy/Sell Buttons */}
           <SideSelector value={formData.side} onChange={(value) => setValue("side", value)} />
 
@@ -186,8 +189,8 @@ export function TradePanel() {
             estimate={estimate}
             side={formData.side}
             quoteToken={quoteToken}
+            baseToken={baseToken}
             priceDecimals={priceDecimals}
-            feeBps={feeBps}
           />
 
           {/* Submit Button */}
@@ -196,6 +199,7 @@ export function TradePanel() {
             baseToken={baseToken}
             isAuthenticated={isAuthenticated}
             loading={loading}
+            accountStatus={accountStatus}
           />
         </div>
       </form>

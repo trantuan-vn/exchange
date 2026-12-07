@@ -5,10 +5,11 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::auth::{self, client_ip};
+use crate::auth::{self, PeerIp};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::{TradeRequest, TradeResponse};
 use crate::models::domain::{CancelAllCommand, CancelCommand, CommandBody, EngineRequest, PlaceCommand, Side};
+use crate::venue;
 
 #[utoipa::path(
     post,
@@ -26,14 +27,29 @@ use crate::models::domain::{CancelAllCommand, CancelCommand, CommandBody, Engine
 )]
 pub async fn trade(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<TradeResponse>> {
     let request: TradeRequest = serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
         message: "unrecognized trade command".to_string(),
     })?;
-    let account = auth::authenticate_command(&state.db, &headers, &body, request.account_id()).await?;
-    let ip = client_ip(&headers);
+    let (account, source) =
+        auth::authenticate_command_with_source(&state.db, &headers, &body, request.account_id()).await?;
+    let ip = auth::resolve_client_ip(&headers, peer);
+    let device_id = if venue::is_vn() {
+        if ip.is_none() {
+            return Err(ExchangeError::ClientIpRequired);
+        }
+        Some(
+            state
+                .db
+                .upsert_device(account.id, auth::user_agent(&headers), ip.as_deref())
+                .await?,
+        )
+    } else {
+        None
+    };
     match request {
         TradeRequest::PlaceOrder {
             command_id,
@@ -67,6 +83,8 @@ pub async fn trade(
                     size: size_value,
                     request: command_body,
                     ip,
+                    device_id,
+                    source: Some(source),
                     response_tx: Some(response_tx),
                 }))
                 .await
@@ -88,6 +106,7 @@ pub async fn trade(
                     order_id: parsed,
                     request: CommandBody::Cancel { order_id },
                     ip,
+                    device_id,
                     response_tx: Some(response_tx),
                 }))
                 .await
@@ -105,6 +124,7 @@ pub async fn trade(
                     market_id: market_id.clone(),
                     request: CommandBody::CancelAll { market_id },
                     ip,
+                    device_id,
                     response_tx: Some(response_tx),
                 }))
                 .await

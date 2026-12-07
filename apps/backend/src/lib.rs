@@ -5,9 +5,12 @@ pub mod db;
 pub mod engine;
 pub mod errors;
 pub mod fault;
+pub mod kyc;
+pub mod ledger;
 pub mod metrics;
 pub mod models;
 pub mod utils;
+pub mod venue;
 
 use tokio::sync::{broadcast, mpsc};
 
@@ -19,4 +22,6 @@ pub struct AppState {
     pub db: db::Db,
     pub engine_tx: mpsc::Sender<EngineRequest>,
     pub event_tx: broadcast::Sender<EngineEvent>,
+    /// Broadcast book snapshots read by `POST /api/preview`.
+    pub books: api::book_cache::BookCache,
 }

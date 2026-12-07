@@ -2,7 +2,7 @@ use crate::db::TestDb;
 use backend::auth;
 use backend::db::accounts::session_expiry;
 use backend::db::Db;
-use backend::models::domain::{Account, Market, Token, Trade};
+use backend::models::domain::{Account, InvestorScope, Market, Token, Trade};
 use chrono::Utc;
 use uuid::Uuid;
 
@@ -95,6 +95,7 @@ pub async fn create_market(
             10,      // maker_fee_bps
             20,      // taker_fee_bps
             500,     // max_slippage_bps
+            Some(InvestorScope::AnyVerified),
         )
         .await
         .map_err(|e| anyhow::anyhow!("Failed to create test market: {}", e))
@@ -171,6 +172,11 @@ pub async fn create_candle(
             side: backend::models::domain::Side::Buy,
             timestamp: chrono::DateTime::from_timestamp(*ts as i64, 0)
                 .unwrap_or(chrono::DateTime::UNIX_EPOCH),
+            fee_schedule_id: None,
+            buyer_vat: 0,
+            seller_vat: 0,
+            tax_amount: 0,
+            tax_parameter_id: None,
         };
 
         test_db

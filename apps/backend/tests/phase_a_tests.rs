@@ -13,6 +13,7 @@ use backend::models::domain::{
 use exchange_test_utils::{helpers, TestDb, TestEngine, TestServer};
 use futures::{SinkExt, StreamExt};
 use serde_json::json;
+use tokio::io::AsyncBufReadExt;
 use tokio::sync::{broadcast, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
@@ -37,6 +38,8 @@ fn place_request(account_id: Uuid, market_id: &str, side: Side, order_type: Orde
         size,
         request,
         ip: None,
+        device_id: None,
+        source: None,
         response_tx: None,
     };
     (command_id, EngineRequest::Place(command))
@@ -68,6 +71,7 @@ fn cancel_priority_does_not_jump_another_account() {
         order_id: Uuid::new_v4(),
         request: CommandBody::Cancel { order_id: "cancelA".to_string() },
         ip: None,
+        device_id: None,
         response_tx: None,
     }));
     let got: Vec<String> = std::iter::from_fn(|| scheduler.pop()).map(|request| tag_of(&request).to_string()).collect();
@@ -109,6 +113,8 @@ async fn cancel_already_queued_frees_balance_before_the_later_place() {
             size: 1_000_000,
             request,
             ip: None,
+            device_id: None,
+            source: None,
             response_tx: Some(place_tx),
         }))
         .expect("queue place");
@@ -120,6 +126,7 @@ async fn cancel_already_queued_frees_balance_before_the_later_place() {
             order_id: resting_id,
             request: CommandBody::Cancel { order_id: resting_id.to_string() },
             ip: None,
+            device_id: None,
             response_tx: Some(cancel_tx),
         }))
         .expect("queue cancel");
@@ -553,6 +560,8 @@ async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
             size: "4000000".to_string(),
         },
         ip: None,
+        device_id: None,
+        source: None,
         response_tx: Some(response_tx),
     }))
     .await
@@ -617,6 +626,8 @@ async fn kill_after_received_replays_once() {
             size: "1000000".to_string(),
         },
         ip: None,
+        device_id: None,
+        source: None,
         response_tx: Some(response_tx),
     }))
     .await

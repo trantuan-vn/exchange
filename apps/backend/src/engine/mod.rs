@@ -1,10 +1,12 @@
 pub mod command;
 pub mod executor;
+pub mod gates;
 pub mod matcher;
 pub mod math;
 pub mod orderbook;
 pub mod scheduler;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,6 +14,7 @@ use tokio::sync::{broadcast, mpsc, RwLock};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
 
+use crate::db::events::DanglingCommand;
 use crate::db::Db;
 use crate::errors::ExchangeError;
 use crate::metrics;
@@ -88,9 +91,17 @@ impl MatchingEngine {
             .map(|order| order.id)
             .collect();
         let fills = self.db.buy_fill_sizes(&buy_ids).await?;
+        let mut match_keys: HashMap<Uuid, Vec<Vec<u8>>> = HashMap::new();
+        for order in &orders {
+            if !match_keys.contains_key(&order.account_id) {
+                let keys = self.db.account_match_keys(order.account_id).await?;
+                match_keys.insert(order.account_id, keys);
+            }
+        }
         let mut books = self.orderbooks.write().await;
         for mut order in orders {
             order.lock_price = order.price;
+            order.match_keys = match_keys.get(&order.account_id).cloned().unwrap_or_default();
             if order.side == Side::Buy {
                 let market = self.db.get_market(&order.market_id).await?;
                 let base = self.db.get_token(&market.base_ticker).await?;
@@ -116,7 +127,15 @@ impl MatchingEngine {
         drop(books);
 
         let dangling = self.db.dangling_received().await?;
-        for (command_id, kind, account_id, market_id, request) in dangling {
+        for command in dangling {
+            let DanglingCommand {
+                command_id,
+                kind,
+                account_id,
+                market_id,
+                request,
+                origin,
+            } = command;
             metrics::inc_replayed();
             let observed = match kind.as_str() {
                 "place" => {
@@ -145,7 +164,9 @@ impl MatchingEngine {
                             price,
                             size,
                             request,
-                            ip: None,
+                            ip: origin.ip,
+                            device_id: origin.device_id,
+                            source: origin.source,
                             response_tx: None,
                         },
                         true,
@@ -165,7 +186,8 @@ impl MatchingEngine {
                             account_id,
                             order_id,
                             request,
-                            ip: None,
+                            ip: origin.ip,
+                            device_id: origin.device_id,
                             response_tx: None,
                         },
                         true,
@@ -183,7 +205,8 @@ impl MatchingEngine {
                             account_id,
                             market_id,
                             request,
-                            ip: None,
+                            ip: origin.ip,
+                            device_id: origin.device_id,
                             response_tx: None,
                         },
                         true,

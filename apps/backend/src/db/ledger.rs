@@ -11,6 +11,7 @@ pub enum LedgerAccount {
     ClientLocked,
     Fee,
     Opening,
+    Tax,
 }
 
 impl LedgerAccount {
@@ -20,6 +21,7 @@ impl LedgerAccount {
             LedgerAccount::ClientLocked => "client_locked",
             LedgerAccount::Fee => "fee",
             LedgerAccount::Opening => "opening",
+            LedgerAccount::Tax => "tax",
         }
     }
 
@@ -35,6 +37,9 @@ pub struct LedgerLine {
     pub token_ticker: String,
     pub debit: u128,
     pub credit: u128,
+    pub trade_id: Option<Uuid>,
+    /// Overrides the command-level code passed to `post_ledger`.
+    pub business_code: Option<&'static str>,
 }
 
 impl LedgerLine {
@@ -50,6 +55,8 @@ impl LedgerLine {
             token_ticker: token.into(),
             debit: amount,
             credit: 0,
+            trade_id: None,
+            business_code: None,
         }
     }
 
@@ -65,7 +72,19 @@ impl LedgerLine {
             token_ticker: token.into(),
             debit: 0,
             credit: amount,
+            trade_id: None,
+            business_code: None,
         }
+    }
+
+    pub fn with_trade(mut self, trade_id: Uuid) -> Self {
+        self.trade_id = Some(trade_id);
+        self
+    }
+
+    pub fn with_code(mut self, business_code: &'static str) -> Self {
+        self.business_code = Some(business_code);
+        self
     }
 }
 
@@ -96,19 +115,21 @@ impl Db {
                 r#"
                 INSERT INTO ledger_entries (
                     venue_id, tx_id, account, owner_account_id, token_ticker,
-                    debit, credit, business_code, command_id
+                    debit, credit, business_code, command_id, trade_id
                 )
-                VALUES ('internal', $1, $2::ledger_account, $3, $4, $5::numeric, $6::numeric, $7, $8)
+                VALUES ($1, $2, $3::ledger_account, $4, $5, $6::numeric, $7::numeric, $8, $9, $10)
                 "#,
             )
+            .bind(crate::venue::id())
             .bind(tx_id)
             .bind(line.account.as_str())
             .bind(line.owner_account_id)
             .bind(&line.token_ticker)
             .bind(line.debit.to_string())
             .bind(line.credit.to_string())
-            .bind(business_code)
+            .bind(line.business_code.unwrap_or(business_code))
             .bind(command_id)
+            .bind(line.trade_id)
             .execute(&mut **tx)
             .await?;
 

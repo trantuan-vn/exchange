@@ -1,6 +1,8 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
+use crate::models::domain::InvestorScope;
+
 /// Backend configuration (from apps/backend/config.toml)
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -19,6 +21,9 @@ pub struct MarketConfig {
     pub taker_fee_bps: i32,
     #[serde(default = "default_max_slippage_bps")]
     pub max_slippage_bps: i32,
+    /// Required on venue `vn`. Defaults to `any_verified` on `internal`.
+    #[serde(default)]
+    pub investor_scope: Option<InvestorScope>,
 }
 
 fn default_max_slippage_bps() -> i32 {

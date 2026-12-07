@@ -68,5 +68,12 @@ pub async fn user(
                 trades: trades.into_iter().map(Into::into).collect(),
             }))
         }
+        UserRequest::Statement { limit, .. } => {
+            let lines = state
+                .db
+                .list_statement_lines(account.id, limit.unwrap_or(100))
+                .await?;
+            Ok(Json(UserResponse::Statement { lines }))
+        }
     }
 }

@@ -37,8 +37,8 @@ impl Matcher {
                     break;
                 }
 
-                // Skip self-trading: don't match orders from the same user
-                if maker_order.account_id == taker_order.account_id {
+                // Skip self-trading: same account, or accounts sharing a beneficial owner
+                if maker_order.related_to(taker_order) {
                     continue;
                 }
 
@@ -64,5 +64,60 @@ impl Matcher {
             Side::Buy => maker_price <= limit,
             Side::Sell => maker_price >= limit,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::domain::{OrderStatus, OrderType};
+    use chrono::Utc;
+    use uuid::Uuid;
+
+    fn order(side: Side, price: u128, size: u128, match_keys: Vec<Vec<u8>>) -> Order {
+        Order {
+            id: Uuid::new_v4(),
+            account_id: Uuid::new_v4(),
+            command_id: Uuid::new_v4(),
+            market_id: "BASE/QUOTE".to_string(),
+            price,
+            size,
+            side,
+            order_type: OrderType::Limit,
+            status: OrderStatus::Pending,
+            filled_size: 0,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+            quote_locked: 0,
+            lock_price: price,
+            match_keys,
+        }
+    }
+
+    #[test]
+    fn related_maker_is_skipped_and_the_next_level_fills() {
+        let mut book = Orderbook::new("BASE/QUOTE".to_string());
+        let related = order(Side::Sell, 100, 10, vec![b"owner-a".to_vec()]);
+        let other = order(Side::Sell, 101, 10, vec![b"owner-b".to_vec()]);
+        book.add_order(related.clone());
+        book.add_order(other.clone());
+        let taker = order(Side::Buy, 101, 10, vec![b"owner-c".to_vec(), b"owner-a".to_vec()]);
+
+        let matches = Matcher::match_order(&taker, &book, 101);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].maker_order.id, other.id);
+        assert_eq!(matches[0].price, 101);
+    }
+
+    #[test]
+    fn unrelated_accounts_without_keys_still_match() {
+        let mut book = Orderbook::new("BASE/QUOTE".to_string());
+        let maker = order(Side::Sell, 100, 10, Vec::new());
+        book.add_order(maker.clone());
+        let taker = order(Side::Buy, 100, 10, Vec::new());
+
+        let matches = Matcher::match_order(&taker, &book, 100);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].maker_order.id, maker.id);
     }
 }

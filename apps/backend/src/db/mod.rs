@@ -5,11 +5,15 @@ pub mod pg;
 pub mod accounts;
 pub mod balances;
 pub mod candles;
+pub mod devices;
 pub mod events;
+pub mod fees;
+pub mod kyc;
 pub mod ledger;
 pub mod markets;
 pub mod orders;
 pub mod sessions;
+pub mod tax;
 pub mod tokens;
 pub mod trades;
 
@@ -51,6 +55,17 @@ impl Db {
         Ok(Self {
             postgres,
             clickhouse,
+        })
+    }
+
+    /// PostgreSQL only, for staff CLIs. The ClickHouse handle is unconnected and must not be used.
+    pub async fn connect_postgres_only(pg_url: Option<String>) -> anyhow::Result<Self> {
+        let postgres = pg::create_pool(pg_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
+        Ok(Self {
+            postgres,
+            clickhouse: Client::default(),
         })
     }
 

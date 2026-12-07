@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::models::domain::{Account, Balance, Market, Order, Side, Token, Trade};
+use crate::models::domain::{
+    Account, AccountStatus, Balance, InvestorScope, Market, MarketStatus, Order, Side, Token, Trade,
+};
 use crate::utils::BigDecimalExt;
 
 // ============================================================================
@@ -18,6 +20,57 @@ pub struct AccountRow {
     pub venue_id: String,
     pub signing_address: String,
     pub created_at: DateTime<Utc>,
+    pub status: String,                 // 'account_status' selected as TEXT
+    pub party_id: Option<Uuid>,
+    pub investor_class: Option<String>, // 'investor_class' selected as TEXT
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct KycDocumentRow {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub application_id: Option<Uuid>,
+    pub kind: String,
+    pub content_type: String,
+    pub plaintext_sha256: Vec<u8>,
+    pub sealed_sha256: Vec<u8>,
+    pub byte_length: i32,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct KycApplicationRow {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub party_id: Uuid,
+    pub party_kind: String, // 'party_kind' selected as TEXT
+    pub submitted_at: DateTime<Utc>,
+    pub decision: Option<String>,
+    pub decision_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct PartyAttributeRow {
+    pub field: String,
+    pub ciphertext: Vec<u8>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct BeneficialOwnerRow {
+    pub name_ciphertext: Vec<u8>,
+    pub id_ciphertext: Vec<u8>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct ScreeningResultRow {
+    pub id: Uuid,
+    pub application_id: Uuid,
+    pub at: DateTime<Utc>,
+    pub list_name: String,
+    pub list_version: String,
+    pub outcome: String, // 'screening_outcome' selected as TEXT
+    pub decided_by: Uuid,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -38,6 +91,10 @@ pub struct MarketRow {
     pub maker_fee_bps: i32,
     pub taker_fee_bps: i32,
     pub max_slippage_bps: i32,
+    pub venue_id: String,
+    pub investor_scope: String, // 'investor_scope' selected as TEXT
+    pub status: String,         // 'market_status' selected as TEXT
+    pub listing_notice_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -74,6 +131,16 @@ pub struct TradeRow {
     pub taker_fee_bps_applied: i32,
     pub side: String,
     pub timestamp: DateTime<Utc>,
+    #[sqlx(default)]
+    pub fee_schedule_id: Option<Uuid>,
+    #[sqlx(default)]
+    pub buyer_vat: BigDecimal,
+    #[sqlx(default)]
+    pub seller_vat: BigDecimal,
+    #[sqlx(default)]
+    pub tax_amount: BigDecimal,
+    #[sqlx(default)]
+    pub tax_parameter_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -124,6 +191,10 @@ impl From<AccountRow> for Account {
             venue_id: row.venue_id,
             signing_address: row.signing_address,
             created_at: row.created_at,
+            // Unknown labels fail closed: a draft account cannot trade.
+            status: row.status.parse().unwrap_or(AccountStatus::Draft),
+            party_id: row.party_id,
+            investor_class: row.investor_class.and_then(|value| value.parse().ok()),
         }
     }
 }
@@ -150,6 +221,10 @@ impl From<MarketRow> for Market {
             maker_fee_bps: row.maker_fee_bps,
             taker_fee_bps: row.taker_fee_bps,
             max_slippage_bps: row.max_slippage_bps,
+            venue_id: row.venue_id,
+            investor_scope: row.investor_scope.parse().unwrap_or(InvestorScope::ForeignOnly),
+            status: row.status.parse().unwrap_or(MarketStatus::Halt),
+            listing_notice_id: row.listing_notice_id,
         }
     }
 }
@@ -178,6 +253,7 @@ impl From<OrderRow> for Order {
             updated_at: row.updated_at,
             quote_locked: 0,
             lock_price: price,
+            match_keys: Vec::new(),
         }
     }
 }
@@ -204,6 +280,11 @@ impl From<TradeRow> for Trade {
                 Side::Sell
             },
             timestamp: row.timestamp,
+            fee_schedule_id: row.fee_schedule_id,
+            buyer_vat: row.buyer_vat.to_u128(),
+            seller_vat: row.seller_vat.to_u128(),
+            tax_amount: row.tax_amount.to_u128(),
+            tax_parameter_id: row.tax_parameter_id,
         }
     }
 }

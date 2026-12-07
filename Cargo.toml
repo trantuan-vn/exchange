@@ -13,8 +13,9 @@ edition = "2021"
 rust-version = "1.90"
 
 [workspace.dependencies]
+aes-gcm = "0.10"
 anyhow = "1.0"
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
 bigdecimal = "0.4.9"
 chrono = { version = "0.4", features = ["serde", "clock"] }
 clickhouse = { version = "0.14", features = ["rustls-tls"] }
@@ -45,6 +46,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 utoipa = { version = "5.0", features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "9.0", features = ["axum"] }
 hex = "0.4"
+hmac = "0.12"
 k256 = { version = "0.13.4", features = ["ecdsa", "arithmetic"] }
 prometheus = "0.13"
 rand = "0.8"

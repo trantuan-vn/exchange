@@ -19,6 +19,10 @@ fn create_test_market() -> Market {
         maker_fee_bps: 10,
         taker_fee_bps: 20,
         max_slippage_bps: 500,
+        venue_id: "internal".to_string(),
+        investor_scope: Default::default(),
+        status: Default::default(),
+        listing_notice_id: None,
     }
 }
 
@@ -38,6 +42,7 @@ fn create_order(user: &str, market_id: &str, side: Side, price: u128, size: u128
         updated_at: Utc::now(),
         quote_locked: 0,
         lock_price: price,
+        match_keys: Vec::new(),
     }
 }
 
@@ -258,6 +263,7 @@ fn bench_worst_case_latency(c: &mut Criterion) {
                     updated_at: Utc::now(),
                     quote_locked: 0,
                     lock_price: 100_000_000_000_000,
+                    match_keys: Vec::new(),
                 };
 
                 let matches = Matcher::match_order(black_box(&market_order), &orderbook, market_order.price);

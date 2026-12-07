@@ -1,3 +1,5 @@
+use std::net::SocketAddr;
+
 use anyhow::Context;
 use axum::Router;
 use backend::api::rest;
@@ -17,6 +19,9 @@ async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::from_path_override(".env");
 
     env_logger::init();
+
+    backend::venue::require_vn_secrets()
+        .map_err(|error| anyhow::anyhow!("VENUE_ID=vn needs PII_KEY, PII_HMAC_KEY and KYC_STORE: {error}"))?;
 
     // ===============================
     // Load configuration
@@ -68,6 +73,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         db,
         engine_tx,
+        books: backend::api::book_cache::BookCache::follow(&event_tx),
         event_tx,
     };
 
@@ -89,7 +95,9 @@ async fn main() -> anyhow::Result<()> {
     println!("📋 OpenAPI spec: http://{}/api/openapi.json", addr);
     println!("\n💡 Tip: Run 'just db-init' to initialize markets and tokens\n");
 
-    axum::serve(listener, app).await.context("Server error")?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .await
+        .context("Server error")?;
 
     Ok(())
 }

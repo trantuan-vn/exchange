@@ -1,4 +1,5 @@
 use axum::{
+    extract::DefaultBodyLimit,
     routing::{get, post},
     Router,
 };
@@ -12,8 +13,11 @@ pub mod admin;
 pub mod candles;
 #[cfg(feature = "test-tools")]
 pub mod drip;
+pub mod fees;
 pub mod health;
 pub mod info;
+pub mod kyc;
+pub mod preview;
 pub mod session;
 pub mod trade;
 pub mod user;
@@ -34,12 +38,35 @@ pub mod user;
         candles::candles,
         session::open_session,
         session::close_session,
+        kyc::upload_document,
+        kyc::submit_application,
+        kyc::get_application,
+        fees::fees,
+        preview::preview,
     ),
     components(
         schemas(
             ApiResponse,
             // Unified error response
             crate::errors::ErrorResponse,
+            // Fee and preview types
+            crate::models::api::ApiFeeSchedule,
+            crate::models::api::FeesResponse,
+            crate::models::api::PreviewRequest,
+            crate::models::api::PreviewResponse,
+            crate::models::api::ApiTaxTreatment,
+            crate::models::api::PreviewBasis,
+            // KYC types
+            crate::models::api::KycDocumentUpload,
+            crate::models::api::KycDocumentUploaded,
+            crate::models::api::KycIdKind,
+            crate::models::api::KycBeneficialOwner,
+            crate::models::api::KycApplicationRequest,
+            crate::models::api::KycApplicationSubmitted,
+            crate::models::api::ApiKycDocument,
+            crate::models::api::KycApplicationResponse,
+            crate::models::domain::AccountStatus,
+            crate::models::domain::PartyKind,
             // Info types
             crate::models::api::InfoRequest,
             crate::models::api::InfoResponse,
@@ -72,6 +99,8 @@ pub mod user;
         (name = "info", description = "Information endpoints"),
         (name = "user", description = "User data endpoints"),
         (name = "trade", description = "Trading endpoints"),
+        (name = "fees", description = "Published fee schedules"),
+        (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "candles", description = "OHLCV candle data")
     )
 )]
@@ -95,11 +124,32 @@ pub struct ApiDoc;
         session::close_session,
         drip::drip,
         admin::admin_handler,
+        kyc::upload_document,
+        kyc::submit_application,
+        kyc::get_application,
+        fees::fees,
+        preview::preview,
     ),
     components(
         schemas(
             ApiResponse,
             crate::errors::ErrorResponse,
+            crate::models::api::ApiFeeSchedule,
+            crate::models::api::FeesResponse,
+            crate::models::api::PreviewRequest,
+            crate::models::api::PreviewResponse,
+            crate::models::api::ApiTaxTreatment,
+            crate::models::api::PreviewBasis,
+            crate::models::api::KycDocumentUpload,
+            crate::models::api::KycDocumentUploaded,
+            crate::models::api::KycIdKind,
+            crate::models::api::KycBeneficialOwner,
+            crate::models::api::KycApplicationRequest,
+            crate::models::api::KycApplicationSubmitted,
+            crate::models::api::ApiKycDocument,
+            crate::models::api::KycApplicationResponse,
+            crate::models::domain::AccountStatus,
+            crate::models::domain::PartyKind,
             crate::models::api::InfoRequest,
             crate::models::api::InfoResponse,
             crate::models::api::UserRequest,
@@ -132,6 +182,8 @@ pub struct ApiDoc;
         (name = "trade", description = "Trading endpoints"),
         (name = "drip", description = "Test faucet"),
         (name = "admin", description = "Test administration"),
+        (name = "fees", description = "Published fee schedules"),
+        (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "candles", description = "OHLCV candle data")
     )
 )]
@@ -144,7 +196,15 @@ pub fn create_rest() -> Router<crate::AppState> {
         .route("/api/user", post(user::user))
         .route("/api/trade", post(trade::trade))
         .route("/api/candles", post(candles::candles))
+        .route("/api/fees", get(fees::fees))
+        .route("/api/preview", post(preview::preview))
         .route("/api/session", post(session::open_session).delete(session::close_session))
+        .route(
+            "/api/kyc/documents",
+            post(kyc::upload_document).layer(DefaultBodyLimit::max(kyc::UPLOAD_BODY_LIMIT)),
+        )
+        .route("/api/kyc/applications", post(kyc::submit_application))
+        .route("/api/kyc/application", get(kyc::get_application))
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", ApiDoc::openapi()));
     #[cfg(feature = "test-tools")]
     let router = router

@@ -140,6 +140,8 @@ impl TestEngine {
                 size: order.size,
                 request,
                 ip: None,
+                device_id: None,
+                source: None,
                 response_tx: Some(response_tx),
             }))
             .await
@@ -170,6 +172,7 @@ impl TestEngine {
                     order_id: order_id.to_string(),
                 },
                 ip: None,
+                device_id: None,
                 response_tx: Some(response_tx),
             }))
             .await
@@ -205,6 +208,7 @@ impl TestEngine {
             updated_at: Utc::now(),
             quote_locked: 0,
             lock_price: price,
+            match_keys: Vec::new(),
         }
     }
 }

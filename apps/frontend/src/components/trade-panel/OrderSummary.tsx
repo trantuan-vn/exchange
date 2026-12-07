@@ -1,34 +1,34 @@
-import { formatNumber } from "@exchange/sdk";
+import { formatNumber, toDisplayValue } from "@exchange/sdk";
 import type { Token } from "@/lib/types/exchange";
+import type { OrderEstimate } from "./hooks/useOrderEstimate";
 
 type OrderSide = "buy" | "sell";
-
-interface OrderEstimate {
-  price: number;
-  size: number;
-  total: number;
-  fee: number;
-  finalAmount: number;
-}
 
 interface OrderSummaryProps {
   estimate: OrderEstimate | null;
   side: OrderSide;
   quoteToken: Token;
+  baseToken: Token;
   priceDecimals: number;
-  feeBps: number;
 }
 
-export function OrderSummary({ estimate, side, quoteToken, priceDecimals, feeBps }: OrderSummaryProps) {
-  if (!estimate || estimate.size <= 0 || estimate.price <= 0) {
+function displayAtoms(atoms: string, decimals: number, maxDecimals: number): string {
+  return formatNumber(toDisplayValue(atoms, decimals), Math.min(decimals, maxDecimals));
+}
+
+export function OrderSummary({ estimate, side, quoteToken, baseToken, priceDecimals }: OrderSummaryProps) {
+  if (!estimate) {
     return null;
   }
 
   const displayDecimals = Math.min(priceDecimals, 4);
+  const feeToken = estimate.feeToken === baseToken.ticker ? baseToken : quoteToken;
+  const feeDecimals = feeToken.decimals;
+  const taxNonZero = estimate.taxAmount !== "0";
+  const showCostBasis = estimate.taxTreatment === "cost_basis" && side === "sell";
 
   return (
-    <div className="relative bg-card border-x border-b border-border/60 rounded-none p-2 pt-3 font-mono text-[10px] leading-tight group cursor-pointer">
-      {/* Wavy torn edge at top */}
+    <div className="relative bg-card border-x border-b border-border/60 rounded-none p-2 pt-3 font-mono text-[10px] leading-tight">
       <svg
         className="absolute top-0 left-0 w-full h-[10px] overflow-hidden"
         preserveAspectRatio="none"
@@ -45,41 +45,52 @@ export function OrderSummary({ estimate, side, quoteToken, priceDecimals, feeBps
         />
       </svg>
 
-      {/* Receipt Header */}
       <div className="text-center text-[8px] uppercase tracking-widest text-muted-foreground/60 mb-1.5 mt-1 font-medium">
-        Order Summary
+        Estimate
       </div>
 
-      {/* Dotted line separator */}
       <div className="border-t border-dashed border-border/50 mb-1.5"></div>
 
-      {/* Order details */}
       <div className="space-y-1">
         <div className="flex justify-between items-center">
-          <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">Subtotal</span>
+          <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">Quote</span>
           <span className="font-medium tabular-nums text-foreground">
-            {formatNumber(estimate.total, displayDecimals)} {quoteToken.ticker}
+            {displayAtoms(estimate.quoteAmount, quoteToken.decimals, displayDecimals)} {quoteToken.ticker}
           </span>
         </div>
 
         <div className="flex justify-between items-center">
-          <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">
-            Fee ({(Math.abs(feeBps) / 100).toFixed(2)}%)
-          </span>
+          <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">Fee</span>
           <span className="font-medium tabular-nums text-foreground">
-            {formatNumber(estimate.fee, displayDecimals)} {quoteToken.ticker}
+            {displayAtoms(estimate.feeAmount, feeDecimals, displayDecimals)} {feeToken.ticker}
           </span>
         </div>
+
+        {taxNonZero && (
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">Tax</span>
+            <span className="font-medium tabular-nums text-foreground">
+              {displayAtoms(estimate.taxAmount, quoteToken.decimals, displayDecimals)} {quoteToken.ticker}
+            </span>
+          </div>
+        )}
+
+        {showCostBasis && (
+          <div className="flex justify-between items-center">
+            <span className="text-muted-foreground/70 uppercase text-[9px] tracking-wide">Cost basis</span>
+            <span className="font-medium tabular-nums text-foreground">Tracked at fill</span>
+          </div>
+        )}
       </div>
 
-      {/* Dotted line separator */}
       <div className="border-t border-dashed border-border/50 my-1.5"></div>
 
-      {/* Total */}
       <div className="flex justify-between items-center">
         <span className="font-bold uppercase text-[9px] tracking-wider">{side === "buy" ? "You Pay" : "You Get"}</span>
         <span className="font-bold text-[11px] tabular-nums">
-          {formatNumber(estimate.finalAmount, displayDecimals)} {quoteToken.ticker}
+          {side === "sell" && estimate.netQuote
+            ? `${displayAtoms(estimate.netQuote, quoteToken.decimals, displayDecimals)} ${quoteToken.ticker}`
+            : `${displayAtoms(estimate.quoteAmount, quoteToken.decimals, displayDecimals)} ${quoteToken.ticker}`}
         </span>
       </div>
     </div>

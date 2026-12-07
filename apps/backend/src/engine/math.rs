@@ -1,27 +1,6 @@
 use crate::errors::ExchangeError;
 
-pub fn quote_amount(price: u128, size: u128, base_decimals: u8) -> Result<u128, ExchangeError> {
-    let divisor = 10u128
-        .checked_pow(u32::from(base_decimals))
-        .ok_or_else(overflow)?;
-    if divisor == 0 {
-        return Err(overflow());
-    }
-    Ok(price.checked_mul(size).ok_or_else(overflow)? / divisor)
-}
-
-pub fn fee_on(amount: u128, bps: i32) -> Result<u128, ExchangeError> {
-    if !(0..=10_000).contains(&bps) {
-        return Err(ExchangeError::InvalidParameter {
-            message: "fee bps out of range".to_string(),
-        });
-    }
-    let fee = amount.checked_mul(bps as u128).ok_or_else(overflow)? / 10_000;
-    if fee > amount {
-        return Err(overflow());
-    }
-    Ok(fee)
-}
+pub use crate::ledger::money::{fee as fee_on, quote_amount};
 
 /// Worst buy price allowed against `best_ask`, snapped down to the tick.
 pub fn buy_cap(best_ask: u128, bps: i32, tick: u128) -> Result<u128, ExchangeError> {

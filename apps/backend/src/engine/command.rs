@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::Utc;
 use serde_json::{json, Value};
@@ -6,16 +6,22 @@ use uuid::Uuid;
 
 use crate::db::events::StoredOutcome;
 use crate::db::ledger::{LedgerAccount, LedgerLine};
+use crate::db::tax::{StatementLine, StatementRole, TaxWithholding};
+use crate::db::{Db, Postgres, Transaction};
 use crate::engine::matcher::Matcher;
-use crate::engine::math::{buy_cap, buy_slice_release, fee_on, quote_amount, sell_cap};
+use crate::engine::math::{buy_cap, buy_slice_release, quote_amount, sell_cap};
 use crate::errors::ExchangeError;
 use crate::fault;
+use crate::ledger::codes;
+use crate::ledger::money::{fill_amounts, FillAmounts, FillRates};
+use crate::ledger::TaxTreatment;
 use crate::models::api::{OrderCancelled, OrderPlaced, OrdersCancelled};
 use crate::models::domain::{
-    CommandBody, EngineEvent, EngineReply, Market, Order, OrderStatus, OrderType, Side, Trade,
+    CommandBody, CommandOrigin, EngineEvent, EngineReply, Market, Order, OrderStatus, OrderType, PartyKind, Side,
+    Trade,
 };
 
-use super::MatchingEngine;
+use super::{gates, MatchingEngine};
 
 #[derive(Clone, Copy)]
 pub(super) enum Observe {
@@ -40,40 +46,62 @@ impl MatchingEngine {
             size,
             request,
             ip,
+            device_id,
+            source,
             response_tx,
         } = command;
+        let origin = CommandOrigin { ip, device_id, source };
 
         if let Some(outcome) = self.known_outcome(command_id, account_id, &request).await {
             return finish_place(response_tx, outcome);
         }
 
-        let market = match self.db.get_market(&market_id).await {
-            Ok(market) => market,
-            Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, ip.as_deref(), response_tx, error).await,
+        // A replay keeps the IP stored on `received`; only a fresh command is held to it.
+        if !already_received {
+            if let Err(error) = gates::client_ip(origin.ip.as_deref()) {
+                return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
+            }
+        }
+        let market = match self.gate_place(account_id, &market_id).await {
+            Ok((_, market)) => market,
+            Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await,
         };
         let base = match self.db.get_token(&market.base_ticker).await {
             Ok(token) => token,
-            Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, ip.as_deref(), response_tx, error).await,
+            Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await,
         };
 
         if let Err(error) = validate_order(order_type, price, size, &market) {
-            return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, ip.as_deref(), response_tx, error).await;
+            return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
         }
         if let Err(error) = self.cap_overflow(order_type, side, &market).await {
-            return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, ip.as_deref(), response_tx, error).await;
+            return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
         }
+        if let Err(error) = self.gate_fee_schedule(&market).await {
+            return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
+        }
+        let match_keys = match self.db.account_match_keys(account_id).await {
+            Ok(keys) => keys,
+            Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await,
+        };
 
         if !already_received {
-            if let Err(error) = self.db.insert_received(command_id, account_id, Some(&market_id), "place", &request, ip.as_deref()).await {
+            if let Err(error) = self.db.insert_received(command_id, account_id, Some(&market_id), "place", &request, &origin).await {
                 reply(response_tx, Err(error));
                 return None;
             }
             fault::check("after_received");
         }
 
-        let plan = match self.plan_place(order_id, command_id, account_id, &market, base.decimals, side, order_type, price, size).await {
+        let plan = match self.plan_place(order_id, command_id, account_id, &market, base.decimals, side, order_type, price, size, match_keys).await {
             Ok(plan) => plan,
-            Err(error) => return self.reject_place(command_id, account_id, &market_id, &request, ip.as_deref(), response_tx, error).await,
+            Err(error) if is_business_rejection(&error) => {
+                return self.reject_place(command_id, account_id, &market_id, &request, &origin, response_tx, error).await;
+            }
+            Err(error) => {
+                reply(response_tx, Err(error));
+                return None;
+            }
         };
 
         let tx_id = Uuid::new_v4();
@@ -85,24 +113,33 @@ impl MatchingEngine {
             }
         };
         let commit = async {
-            self.db.post_ledger(&mut tx, tx_id, command_id, "place", &plan.lines).await?;
-            crate::db::Db::insert_order_tx(&mut tx, &plan.order).await?;
+            // Trades go in before the ledger: fill lines reference `trades.id`.
+            crate::db::Db::insert_order_tx(&mut tx, &plan.order, &origin).await?;
             for fill in &plan.fills {
                 crate::db::Db::update_order_fill_tx(&mut tx, fill.maker_id, fill.maker_filled, fill.maker_status).await?;
                 crate::db::Db::insert_trade_tx(&mut tx, &fill.trade).await?;
+            }
+            self.db.post_ledger(&mut tx, tx_id, command_id, "place", &plan.lines).await?;
+            for fill in &plan.fills {
+                record_fill_tax(&mut tx, &plan.base_ticker, fill).await?;
+            }
+            if let Some(schedule_id) = plan.fee_schedule_id {
+                let mut order_ids = vec![plan.order.id];
+                order_ids.extend(plan.fills.iter().map(|fill| fill.maker_id));
+                crate::db::Db::set_orders_fee_schedule_tx(&mut tx, &order_ids, schedule_id).await?;
             }
             let body = serde_json::to_value(OrderPlaced {
                 order: plan.order.clone().into(),
                 trades: plan.fills.iter().map(|fill| fill.trade.clone().into()).collect(),
             }).unwrap_or(Value::Null);
-            crate::db::Db::insert_terminal(&mut tx, command_id, account_id, Some(&market_id), "place", "committed", &request, 200, &body, ip.as_deref()).await?;
-            tx.commit().await?;
+            crate::db::Db::insert_terminal(&mut tx, command_id, account_id, Some(&market_id), "place", "committed", &request, 200, &body, &origin).await?;
+            tx.commit().await.map_err(ExchangeError::from_raised)?;
             Ok::<_, ExchangeError>(())
         }.await;
 
         if let Err(error) = commit {
             if is_business_rejection(&error) {
-                return self.reject_place(command_id, account_id, &market_id, &request, ip.as_deref(), response_tx, error).await;
+                return self.reject_place(command_id, account_id, &market_id, &request, &origin, response_tx, error).await;
             }
             reply(response_tx, Err(error));
             return None;
@@ -149,13 +186,23 @@ impl MatchingEngine {
             order_id,
             request,
             ip,
+            device_id,
             response_tx,
         } = command;
+        let origin = CommandOrigin { ip, device_id, source: None };
         if let Some(outcome) = self.known_outcome(command_id, account_id, &request).await {
             return finish_cancel(response_tx, outcome);
         }
         if !already_received {
-            if let Err(error) = self.db.insert_received(command_id, account_id, None, "cancel", &request, ip.as_deref()).await {
+            if let Err(error) = gates::client_ip(origin.ip.as_deref()) {
+                return self.pre_journal(already_received, command_id, account_id, None, "cancel", &request, &origin, response_tx, error).await;
+            }
+        }
+        if let Err(error) = self.gate_cancel(account_id).await {
+            return self.pre_journal(already_received, command_id, account_id, None, "cancel", &request, &origin, response_tx, error).await;
+        }
+        if !already_received {
+            if let Err(error) = self.db.insert_received(command_id, account_id, None, "cancel", &request, &origin).await {
                 reply(response_tx, Err(error));
                 return None;
             }
@@ -163,18 +210,18 @@ impl MatchingEngine {
         }
         let order = match self.open_order_for_cancel(order_id, account_id).await {
             Ok(order) => order,
-            Err(error) => return self.reject_cancel(command_id, account_id, None, &request, ip.as_deref(), response_tx, error).await,
+            Err(error) => return self.reject_cancel(command_id, account_id, None, &request, &origin, response_tx, error).await,
         };
         let market = match self.db.get_market(&order.market_id).await {
             Ok(market) => market,
-            Err(error) => return self.reject_cancel(command_id, account_id, Some(&order.market_id), &request, ip.as_deref(), response_tx, error).await,
+            Err(error) => return self.reject_cancel(command_id, account_id, Some(&order.market_id), &request, &origin, response_tx, error).await,
         };
         let (token, amount) = unlock_of(&order, &market);
         let mut lines = Vec::new();
         push_unlock(&mut lines, account_id, &token, amount);
-        if let Err(error) = self.commit_cancel_like(command_id, account_id, Some(&order.market_id), "cancel", &request, ip.as_deref(), &lines, &[(order.id, order.filled_size, OrderStatus::Cancelled)], &[]).await {
+        if let Err(error) = self.commit_cancel_like(command_id, account_id, Some(&order.market_id), "cancel", &request, &origin, &lines, &[(order.id, order.filled_size, OrderStatus::Cancelled)], &[]).await {
             if is_business_rejection(&error) {
-                return self.reject_cancel(command_id, account_id, Some(&order.market_id), &request, ip.as_deref(), response_tx, error).await;
+                return self.reject_cancel(command_id, account_id, Some(&order.market_id), &request, &origin, response_tx, error).await;
             }
             reply(response_tx, Err(error));
             return None;
@@ -202,13 +249,23 @@ impl MatchingEngine {
             market_id,
             request,
             ip,
+            device_id,
             response_tx,
         } = command;
+        let origin = CommandOrigin { ip, device_id, source: None };
         if let Some(outcome) = self.known_outcome(command_id, account_id, &request).await {
             return finish_cancel_all(response_tx, outcome);
         }
         if !already_received {
-            if let Err(error) = self.db.insert_received(command_id, account_id, market_id.as_deref(), "cancel_all", &request, ip.as_deref()).await {
+            if let Err(error) = gates::client_ip(origin.ip.as_deref()) {
+                return self.pre_journal(already_received, command_id, account_id, market_id.as_deref(), "cancel_all", &request, &origin, response_tx, error).await;
+            }
+        }
+        if let Err(error) = self.gate_cancel(account_id).await {
+            return self.pre_journal(already_received, command_id, account_id, market_id.as_deref(), "cancel_all", &request, &origin, response_tx, error).await;
+        }
+        if !already_received {
+            if let Err(error) = self.db.insert_received(command_id, account_id, market_id.as_deref(), "cancel_all", &request, &origin).await {
                 reply(response_tx, Err(error));
                 return None;
             }
@@ -263,9 +320,9 @@ impl MatchingEngine {
             updates.push((order.id, order.filled_size, OrderStatus::Cancelled));
             ids.push(order.id.to_string());
         }
-        if let Err(error) = self.commit_cancel_like(command_id, account_id, market_id.as_deref(), "cancel_all", &request, ip.as_deref(), &lines, &updates, &[]).await {
+        if let Err(error) = self.commit_cancel_like(command_id, account_id, market_id.as_deref(), "cancel_all", &request, &origin, &lines, &updates, &[]).await {
             if is_business_rejection(&error) {
-                return self.reject_cancel_all(command_id, account_id, market_id.as_deref(), &request, ip.as_deref(), response_tx, error).await;
+                return self.reject_cancel_all(command_id, account_id, market_id.as_deref(), &request, &origin, response_tx, error).await;
             }
             reply(response_tx, Err(error));
             return None;
@@ -340,6 +397,7 @@ impl MatchingEngine {
         order_type: OrderType,
         price: u128,
         size: u128,
+        match_keys: Vec<Vec<u8>>,
     ) -> Result<PlacePlan, ExchangeError> {
         let books = self.orderbooks.read().await;
         let book = books.get(&market.id);
@@ -382,6 +440,7 @@ impl MatchingEngine {
             updated_at: now,
             quote_locked: 0,
             lock_price,
+            match_keys,
         };
         let (lock_token, lock_amount) = match side {
             Side::Buy => (
@@ -399,6 +458,23 @@ impl MatchingEngine {
         };
         drop(books);
 
+        let match_time = Utc::now();
+        let rates = self.db.fee_rates(market, match_time).await?;
+        let tax_parameter = if matches.is_empty() {
+            None
+        } else {
+            match self.db.effective_tax_parameter(&market.venue_id, match_time).await? {
+                Some(parameter) => Some(parameter),
+                None if market.venue_id == crate::venue::VN => {
+                    return Err(ExchangeError::InvalidParameter {
+                        message: "no tax parameter is in effect".to_string(),
+                    });
+                }
+                None => None,
+            }
+        };
+        let mut party_kinds: HashMap<Uuid, Option<PartyKind>> = HashMap::new();
+
         let mut lines = Vec::new();
         push_lock(&mut lines, account_id, &lock_token, lock_amount);
         let mut fills = Vec::new();
@@ -411,13 +487,28 @@ impl MatchingEngine {
                 Side::Buy => (account_id, maker.account_id, taker.id, maker.id, true),
                 Side::Sell => (maker.account_id, account_id, maker.id, taker.id, false),
             };
-            let pay = quote_amount(matched.price, fill, base_decimals)?;
-            let (buyer_bps, seller_bps) = match side {
-                Side::Buy => (market.taker_fee_bps, market.maker_fee_bps),
-                Side::Sell => (market.maker_fee_bps, market.taker_fee_bps),
+            let (buyer_fee_bps, seller_fee_bps) = match side {
+                Side::Buy => (rates.taker_fee_bps, rates.maker_fee_bps),
+                Side::Sell => (rates.maker_fee_bps, rates.taker_fee_bps),
             };
-            let buyer_fee = fee_on(fill, buyer_bps)?;
-            let seller_fee = fee_on(pay, seller_bps)?;
+            let buyer_treatment = TaxTreatment::of(party_kind(&self.db, &mut party_kinds, buyer_account).await?);
+            let seller_treatment = TaxTreatment::of(party_kind(&self.db, &mut party_kinds, seller_account).await?);
+            let withholding = match (seller_treatment, &tax_parameter) {
+                (TaxTreatment::Withholding, Some(parameter)) => Some(parameter.withholding()),
+                _ => None,
+            };
+            let amounts = fill_amounts(
+                matched.price,
+                fill,
+                base_decimals,
+                FillRates {
+                    buyer_fee_bps,
+                    seller_fee_bps,
+                    vat_bps: rates.vat_bps,
+                    withholding,
+                },
+            )?;
+            let pay = amounts.pay;
             let (buyer_locked, buyer_lock_price, buyer_size, buyer_filled_before) = if buyer_is_taker {
                 (taker.quote_locked, taker.lock_price, taker.size, taker_filled)
             } else {
@@ -440,10 +531,11 @@ impl MatchingEngine {
             } else {
                 OrderStatus::PartiallyFilled
             };
-            push_base_fill(&mut lines, seller_account, buyer_account, &market.base_ticker, fill, buyer_fee);
-            push_quote_fill(&mut lines, buyer_account, seller_account, &market.quote_ticker, release, pay, seller_fee);
+            let trade_id = Uuid::new_v4();
+            push_base_fill(&mut lines, trade_id, seller_account, buyer_account, &market.base_ticker, fill, &amounts);
+            push_quote_fill(&mut lines, trade_id, buyer_account, seller_account, &market.quote_ticker, release, &amounts);
             let trade = Trade {
-                id: Uuid::new_v4(),
+                id: trade_id,
                 market_id: market.id.clone(),
                 buyer_account_id: buyer_account,
                 seller_account_id: seller_account,
@@ -452,12 +544,34 @@ impl MatchingEngine {
                 price: matched.price,
                 size: fill,
                 quote_amount: pay,
-                buyer_fee,
-                seller_fee,
-                maker_fee_bps_applied: market.maker_fee_bps,
-                taker_fee_bps_applied: market.taker_fee_bps,
+                buyer_fee: amounts.buyer_fee,
+                seller_fee: amounts.seller_fee,
+                maker_fee_bps_applied: rates.maker_fee_bps,
+                taker_fee_bps_applied: rates.taker_fee_bps,
                 side,
                 timestamp: Utc::now(),
+                fee_schedule_id: rates.schedule_id,
+                buyer_vat: amounts.buyer_vat,
+                seller_vat: amounts.seller_vat,
+                tax_amount: amounts.tax,
+                tax_parameter_id: tax_parameter.as_ref().map(|parameter| parameter.id),
+            };
+            let tax = FillTax {
+                withholding: match &tax_parameter {
+                    Some(parameter) if amounts.tax > 0 => Some(TaxWithholding {
+                        venue_id: market.venue_id.clone(),
+                        trade_id,
+                        seller_account_id: seller_account,
+                        quote_amount: pay,
+                        tax_amount: amounts.tax,
+                        withholding_bps: parameter.withholding_bps,
+                        rounding: parameter.rounding,
+                        parameter_id: parameter.id,
+                    }),
+                    _ => None,
+                },
+                lot_size: (buyer_treatment == TaxTreatment::CostBasis).then_some(amounts.buyer_receives),
+                disposal_proceeds: (seller_treatment == TaxTreatment::CostBasis).then(|| amounts.proceeds()),
             };
             let mut maker_order = maker.clone();
             maker_order.filled_size = maker_filled;
@@ -466,6 +580,7 @@ impl MatchingEngine {
             maker_order.updated_at = Utc::now();
             fills.push(FillPlan {
                 trade,
+                tax,
                 maker_id: maker.id,
                 maker_fill: fill,
                 maker_quote_locked,
@@ -499,7 +614,14 @@ impl MatchingEngine {
             OrderStatus::Cancelled
         };
         taker.updated_at = Utc::now();
-        Ok(PlacePlan { order: taker, rest, fills, lines })
+        Ok(PlacePlan {
+            order: taker,
+            rest,
+            fills,
+            lines,
+            base_ticker: market.base_ticker.clone(),
+            fee_schedule_id: rates.schedule_id,
+        })
     }
 
     async fn broadcast_place(&self, plan: &PlacePlan) {
@@ -527,11 +649,11 @@ impl MatchingEngine {
         account_id: Uuid,
         market_id: &str,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         response_tx: Option<EngineReply<OrderPlaced>>,
         error: ExchangeError,
     ) -> Option<Observe> {
-        let observed = self.write_rejection(command_id, account_id, Some(market_id), "place", request, ip, &error).await;
+        let observed = self.write_rejection(command_id, account_id, Some(market_id), "place", request, origin, &error).await;
         reply(response_tx, Err(error));
         observed
     }
@@ -542,11 +664,11 @@ impl MatchingEngine {
         account_id: Uuid,
         market_id: Option<&str>,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         response_tx: Option<EngineReply<OrderCancelled>>,
         error: ExchangeError,
     ) -> Option<Observe> {
-        let observed = self.write_rejection(command_id, account_id, market_id, "cancel", request, ip, &error).await;
+        let observed = self.write_rejection(command_id, account_id, market_id, "cancel", request, origin, &error).await;
         reply(response_tx, Err(error));
         observed
     }
@@ -557,11 +679,11 @@ impl MatchingEngine {
         account_id: Uuid,
         market_id: Option<&str>,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         response_tx: Option<EngineReply<OrdersCancelled>>,
         error: ExchangeError,
     ) -> Option<Observe> {
-        let observed = self.write_rejection(command_id, account_id, market_id, "cancel_all", request, ip, &error).await;
+        let observed = self.write_rejection(command_id, account_id, market_id, "cancel_all", request, origin, &error).await;
         reply(response_tx, Err(error));
         observed
     }
@@ -574,12 +696,12 @@ impl MatchingEngine {
         market_id: Option<&str>,
         kind: &str,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         response_tx: Option<EngineReply<T>>,
         error: ExchangeError,
     ) -> Option<Observe> {
         if already_received {
-            let observed = self.write_rejection(command_id, account_id, market_id, kind, request, ip, &error).await;
+            let observed = self.write_rejection(command_id, account_id, market_id, kind, request, origin, &error).await;
             reply(response_tx, Err(error));
             observed
         } else {
@@ -595,7 +717,7 @@ impl MatchingEngine {
         market_id: Option<&str>,
         kind: &str,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         error: &ExchangeError,
     ) -> Option<Observe> {
         let body = json!({ "error": error.to_string(), "code": error_code(error) });
@@ -607,7 +729,7 @@ impl MatchingEngine {
                 return None;
             }
         };
-        if let Err(error) = crate::db::Db::insert_terminal(&mut tx, command_id, account_id, market_id, kind, "rejected", request, status, &body, ip).await {
+        if let Err(error) = crate::db::Db::insert_terminal(&mut tx, command_id, account_id, market_id, kind, "rejected", request, status, &body, origin).await {
             log::error!("failed to write rejection: {error}");
             return None;
         }
@@ -657,7 +779,7 @@ impl MatchingEngine {
         market_id: Option<&str>,
         kind: &str,
         request: &CommandBody,
-        ip: Option<&str>,
+        origin: &CommandOrigin,
         lines: &[LedgerLine],
         updates: &[(Uuid, u128, OrderStatus)],
         _extra: &[()],
@@ -674,8 +796,8 @@ impl MatchingEngine {
             let ids: Vec<String> = updates.iter().map(|(id, _, _)| id.to_string()).collect();
             json!({ "cancelled_order_ids": ids, "count": ids.len() })
         };
-        crate::db::Db::insert_terminal(&mut tx, command_id, account_id, market_id, kind, "committed", request, 200, &body, ip).await?;
-        tx.commit().await?;
+        crate::db::Db::insert_terminal(&mut tx, command_id, account_id, market_id, kind, "committed", request, 200, &body, origin).await?;
+        tx.commit().await.map_err(ExchangeError::from_raised)?;
         Ok(())
     }
 
@@ -704,6 +826,7 @@ impl MatchingEngine {
 
 struct FillPlan {
     trade: Trade,
+    tax: FillTax,
     maker_id: Uuid,
     maker_fill: u128,
     maker_quote_locked: u128,
@@ -712,11 +835,82 @@ struct FillPlan {
     maker_order: Order,
 }
 
+/// Tax-ledger rows of one slice beyond the two statement lines.
+struct FillTax {
+    /// Present only when the slice withholds a non-zero tax.
+    withholding: Option<TaxWithholding>,
+    /// `vn_organization` buyer: size of the lot to open.
+    lot_size: Option<u128>,
+    /// `vn_organization` seller: proceeds to spread over the disposed lots.
+    disposal_proceeds: Option<u128>,
+}
+
 struct PlacePlan {
     order: Order,
     rest: bool,
     fills: Vec<FillPlan>,
     lines: Vec<LedgerLine>,
+    base_ticker: String,
+    fee_schedule_id: Option<Uuid>,
+}
+
+async fn party_kind(
+    db: &Db,
+    cache: &mut HashMap<Uuid, Option<PartyKind>>,
+    account_id: Uuid,
+) -> Result<Option<PartyKind>, ExchangeError> {
+    if let Some(kind) = cache.get(&account_id) {
+        return Ok(*kind);
+    }
+    let kind = db.party_kind_of(account_id).await?;
+    cache.insert(account_id, kind);
+    Ok(kind)
+}
+
+fn statement_lines(trade: &Trade) -> [StatementLine; 2] {
+    [
+        StatementLine {
+            account_id: trade.buyer_account_id,
+            trade_id: trade.id,
+            role: StatementRole::Buyer,
+            quote_amount: trade.quote_amount,
+            fee_amount: trade.buyer_fee,
+            vat_amount: trade.buyer_vat,
+            tax_amount: 0,
+            fee_schedule_id: trade.fee_schedule_id,
+        },
+        StatementLine {
+            account_id: trade.seller_account_id,
+            trade_id: trade.id,
+            role: StatementRole::Seller,
+            quote_amount: trade.quote_amount,
+            fee_amount: trade.seller_fee,
+            vat_amount: trade.seller_vat,
+            tax_amount: trade.tax_amount,
+            fee_schedule_id: trade.fee_schedule_id,
+        },
+    ]
+}
+
+async fn record_fill_tax(
+    tx: &mut Transaction<'_, Postgres>,
+    base_ticker: &str,
+    fill: &FillPlan,
+) -> Result<(), ExchangeError> {
+    let trade = &fill.trade;
+    for line in statement_lines(trade) {
+        Db::insert_statement_line_tx(tx, &line).await?;
+    }
+    if let Some(withholding) = &fill.tax.withholding {
+        Db::insert_tax_withholding_tx(tx, withholding).await?;
+    }
+    if let Some(size) = fill.tax.lot_size {
+        Db::open_tax_lot_tx(tx, trade.buyer_account_id, base_ticker, trade.id, size, trade.quote_amount).await?;
+    }
+    if let Some(proceeds) = fill.tax.disposal_proceeds {
+        Db::dispose_tax_lots_tx(tx, trade.seller_account_id, base_ticker, trade.id, trade.size, proceeds).await?;
+    }
+    Ok(())
 }
 
 fn validate_order(order_type: OrderType, price: u128, size: u128, market: &Market) -> Result<(), ExchangeError> {
@@ -764,50 +958,77 @@ fn push_unlock(lines: &mut Vec<LedgerLine>, account_id: Uuid, token: &str, amoun
     lines.push(LedgerLine::credit(LedgerAccount::ClientAvailable, Some(account_id), token, amount));
 }
 
+/// Base side of a slice. With `buyer_vat = 0` this is phase A's shape; VAT adds a separate
+/// seller-locked to `fee` pair so the three credits still sum to `fill`.
 fn push_base_fill(
     lines: &mut Vec<LedgerLine>,
+    trade_id: Uuid,
     seller: Uuid,
     buyer: Uuid,
     token: &str,
     fill: u128,
-    buyer_fee: u128,
+    amounts: &FillAmounts,
 ) {
     if fill == 0 {
         return;
     }
-    lines.push(LedgerLine::debit(LedgerAccount::ClientLocked, Some(seller), token, fill));
-    let received = fill - buyer_fee;
-    if received > 0 {
-        lines.push(LedgerLine::credit(LedgerAccount::ClientAvailable, Some(buyer), token, received));
+    let FillAmounts { buyer_fee, buyer_vat, buyer_receives, .. } = *amounts;
+    lines.push(LedgerLine::debit(LedgerAccount::ClientLocked, Some(seller), token, fill - buyer_vat).with_trade(trade_id));
+    if buyer_receives > 0 {
+        lines.push(LedgerLine::credit(LedgerAccount::ClientAvailable, Some(buyer), token, buyer_receives).with_trade(trade_id));
     }
     if buyer_fee > 0 {
-        lines.push(LedgerLine::credit(LedgerAccount::Fee, None, token, buyer_fee));
+        lines.push(LedgerLine::credit(LedgerAccount::Fee, None, token, buyer_fee).with_trade(trade_id));
+    }
+    if buyer_vat > 0 {
+        lines.push(LedgerLine::debit(LedgerAccount::ClientLocked, Some(seller), token, buyer_vat).with_trade(trade_id).with_code(codes::FEE_VAT));
+        lines.push(LedgerLine::credit(LedgerAccount::Fee, None, token, buyer_vat).with_trade(trade_id).with_code(codes::FEE_VAT));
     }
 }
 
+/// Quote side of a slice (spec B §10.3). With `seller_vat = 0` and `tax = 0` this is phase A's
+/// shape. VAT and tax each add a buyer-locked debit paired with its `fee` or `tax` credit.
 fn push_quote_fill(
     lines: &mut Vec<LedgerLine>,
+    trade_id: Uuid,
     buyer: Uuid,
     seller: Uuid,
     token: &str,
     release: u128,
-    pay: u128,
-    seller_fee: u128,
+    amounts: &FillAmounts,
 ) {
     if release == 0 {
         return;
     }
-    lines.push(LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, release));
+    let FillAmounts { pay, seller_fee, seller_vat, tax, seller_net, .. } = *amounts;
+    let tagged = |line: LedgerLine, code: &'static str| line.with_trade(trade_id).with_code(code);
+    lines.push(tagged(
+        LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, release - seller_vat - tax),
+        codes::TRADE_QUOTE,
+    ));
     let refund = release - pay;
     if refund > 0 {
-        lines.push(LedgerLine::credit(LedgerAccount::ClientAvailable, Some(buyer), token, refund));
+        lines.push(tagged(
+            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(buyer), token, refund),
+            codes::TRADE_QUOTE_SURPLUS,
+        ));
     }
-    let seller_receives = pay - seller_fee;
-    if seller_receives > 0 {
-        lines.push(LedgerLine::credit(LedgerAccount::ClientAvailable, Some(seller), token, seller_receives));
+    if seller_net > 0 {
+        lines.push(tagged(
+            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(seller), token, seller_net),
+            codes::TRADE_QUOTE,
+        ));
     }
     if seller_fee > 0 {
-        lines.push(LedgerLine::credit(LedgerAccount::Fee, None, token, seller_fee));
+        lines.push(tagged(LedgerLine::credit(LedgerAccount::Fee, None, token, seller_fee), codes::TRADE_QUOTE_FEE));
+    }
+    if seller_vat > 0 {
+        lines.push(tagged(LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, seller_vat), codes::FEE_VAT));
+        lines.push(tagged(LedgerLine::credit(LedgerAccount::Fee, None, token, seller_vat), codes::FEE_VAT));
+    }
+    if tax > 0 {
+        lines.push(tagged(LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, tax), codes::TAX_WITHHOLDING));
+        lines.push(tagged(LedgerLine::credit(LedgerAccount::Tax, None, token, tax), codes::TAX_WITHHOLDING));
     }
 }
 
@@ -870,28 +1091,18 @@ fn is_business_rejection(error: &ExchangeError) -> bool {
             | ExchangeError::MarketProtection
             | ExchangeError::InvalidParameter { .. }
             | ExchangeError::OrderNotFound
+            | ExchangeError::RelatedParty
+            | ExchangeError::TaxExceedsProceeds
+            | ExchangeError::FeeScheduleMissing
     )
 }
 
 fn error_code(error: &ExchangeError) -> String {
-    match error {
-        ExchangeError::InsufficientBalance { .. } => "INSUFFICIENT_BALANCE".to_string(),
-        ExchangeError::MarketProtection => "MARKET_PROTECTION".to_string(),
-        ExchangeError::OrderNotFound => "ORDER_NOT_FOUND".to_string(),
-        ExchangeError::InvalidParameter { .. } => "INVALID_PARAMETER".to_string(),
-        ExchangeError::StoredFailure { code, .. } => code.clone(),
-        other => other.to_string(),
-    }
+    error.error_code()
 }
 
 fn error_status(error: &ExchangeError) -> u16 {
-    match error {
-        ExchangeError::OrderNotFound => 404,
-        ExchangeError::CommandConflict => 409,
-        ExchangeError::Forbidden => 403,
-        ExchangeError::Unauthenticated | ExchangeError::BadSignature => 401,
-        _ => 400,
-    }
+    error.status_code().as_u16()
 }
 
 pub async fn invariant_rows(db: &crate::db::Db) -> Result<Vec<String>, ExchangeError> {

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::db::{Db, Postgres, Transaction};
 use crate::errors::Result;
-use crate::models::domain::{Order, OrderStatus, OrderType, Side};
+use crate::models::domain::{CommandOrigin, Order, OrderStatus, OrderType, Side};
 use crate::utils::BigDecimalExt;
 use bigdecimal::BigDecimal;
 
@@ -33,6 +33,7 @@ fn order_from_row(row: &sqlx::postgres::PgRow) -> Order {
         updated_at: row.get("updated_at"),
         quote_locked: 0,
         lock_price: price,
+        match_keys: Vec::new(),
     }
 }
 
@@ -40,16 +41,17 @@ impl Db {
     pub async fn insert_order_tx(
         tx: &mut Transaction<'_, Postgres>,
         order: &Order,
+        origin: &CommandOrigin,
     ) -> Result<()> {
         sqlx::query(
             r#"
             INSERT INTO orders (
                 id, account_id, command_id, market_id, price, size, side, type, status,
-                filled_size, created_at, updated_at
+                filled_size, created_at, updated_at, device_id, client_ip, source
             )
             VALUES (
                 $1, $2, $3, $4, $5::numeric, $6::numeric, $7::side, $8::order_type, $9::order_status,
-                $10::numeric, $11, $12
+                $10::numeric, $11, $12, $13, $14, $15
             )
             "#,
         )
@@ -65,6 +67,9 @@ impl Db {
         .bind(order.filled_size.to_string())
         .bind(order.created_at)
         .bind(order.updated_at)
+        .bind(origin.device_id)
+        .bind(origin.ip.as_deref())
+        .bind(origin.source.map(|source| source.as_str()))
         .execute(&mut **tx)
         .await?;
         Ok(())
@@ -110,11 +115,12 @@ impl Db {
                    o.filled_size, o.created_at, o.updated_at
             FROM orders o
             JOIN accounts a ON a.id = o.account_id
-            WHERE a.venue_id = 'internal'
+            WHERE a.venue_id = $1
               AND o.status IN ('pending', 'partially_filled')
             ORDER BY o.created_at ASC, o.id ASC
             "#,
         )
+        .bind(crate::venue::id())
         .fetch_all(&self.postgres)
         .await?;
         Ok(rows.iter().map(order_from_row).collect())

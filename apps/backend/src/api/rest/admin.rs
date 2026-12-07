@@ -36,6 +36,7 @@ pub async fn admin_handler(
             maker_fee_bps,
             taker_fee_bps,
             max_slippage_bps,
+            investor_scope,
         } => {
             let market = state
                 .db
@@ -48,6 +49,7 @@ pub async fn admin_handler(
                     maker_fee_bps,
                     taker_fee_bps,
                     max_slippage_bps,
+                    investor_scope,
                 )
                 .await?;
             Ok(Json(AdminResponse::CreateMarket { market: market.into() }))

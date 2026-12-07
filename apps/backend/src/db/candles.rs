@@ -209,6 +209,11 @@ impl Db {
                     },
                     timestamp: DateTime::from_timestamp(row.timestamp as i64, 0)
                         .unwrap_or(DateTime::UNIX_EPOCH),
+                    fee_schedule_id: None,
+                    buyer_vat: 0,
+                    seller_vat: 0,
+                    tax_amount: 0,
+                    tax_parameter_id: None,
                 })
             })
             .collect())

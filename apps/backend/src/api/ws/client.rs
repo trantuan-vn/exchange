@@ -28,7 +28,7 @@ pub(super) async fn handle_client_messages(
                     match client_msg {
                         ClientMessage::Auth { token } => {
                             match db.account_for_session_token(&auth::token_hash(&token)).await {
-                                Ok(Some(account)) => {
+                                Ok(Some(account)) if account.venue_id == crate::venue::id() => {
                                     let mut state = socket_state.write().await;
                                     state.account_id = Some(account.id);
                                     state.signing_address = Some(account.signing_address);

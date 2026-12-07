@@ -347,6 +347,108 @@ export class RestClient {
     };
   }
 
+  // ===== Fees / Preview (phase B) =====
+
+  async getFees(marketId?: string): Promise<{
+    current: {
+      id: string | null;
+      maker_fee_bps: string;
+      taker_fee_bps: string;
+      vat_bps: string;
+      announced_at: string | null;
+      effective_at: string | null;
+    } | null;
+    upcoming: Array<{
+      id: string | null;
+      maker_fee_bps: string;
+      taker_fee_bps: string;
+      vat_bps: string;
+      announced_at: string | null;
+      effective_at: string;
+    }>;
+  }> {
+    const query = marketId ? `?market_id=${encodeURIComponent(marketId)}` : "";
+    return this.get(`/api/fees${query}`);
+  }
+
+  async previewDecimal(params: {
+    marketId: string;
+    side: Side;
+    orderType: OrderType;
+    priceDecimal: string;
+    sizeDecimal: string;
+  }): Promise<{
+    quote_amount: string;
+    fee_amount: string;
+    fee_token: string;
+    vat_amount: string;
+    tax_amount: string;
+    net_quote: string | null;
+    fee_schedule_id: string | null;
+    tax_treatment: "withholding" | "cost_basis" | "none";
+    basis: "limit" | "protection";
+    as_of: string;
+  }> {
+    const market = await this.getMarket(params.marketId);
+    const baseToken = await this.getToken(market.base_ticker);
+    const quoteToken = await this.getToken(market.quote_ticker);
+    const priceAtoms = BigInt(Math.floor(parseFloat(params.priceDecimal) * Math.pow(10, quoteToken.decimals)));
+    const sizeAtoms = BigInt(Math.floor(parseFloat(params.sizeDecimal) * Math.pow(10, baseToken.decimals)));
+    return this.post("/api/preview", {
+      market_id: params.marketId,
+      side: params.side,
+      order_type: params.orderType,
+      price: priceAtoms.toString(),
+      size: sizeAtoms.toString(),
+    });
+  }
+
+  async getKycApplication(): Promise<{
+    status: string;
+    party_kind: string | null;
+    fields: Record<string, string>;
+    documents: Array<{ id: string; kind: string; plaintext_sha256: string }>;
+  }> {
+    return this.get("/api/kyc/application");
+  }
+
+  async uploadKycDocument(
+    kind: string,
+    file: File
+  ): Promise<{ document_id: string; plaintext_sha256: string }> {
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("file", file);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+    const headers: Record<string, string> = {};
+    if (this.sessionToken) {
+      headers.Authorization = `Bearer ${this.sessionToken}`;
+    }
+    try {
+      const response = await fetch(`${this.baseUrl}/api/kyc/documents`, {
+        method: "POST",
+        headers,
+        body: form,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ error: response.statusText }));
+        throw new ApiError(error.error || "Request failed", response.status, error.code);
+      }
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error instanceof ApiError) throw error;
+      throw new ApiError("Network error", 0, undefined, error);
+    }
+  }
+
+  async submitKycApplication(body: Record<string, unknown>): Promise<{ application_id: string; status: string }> {
+    return this.post("/api/kyc/applications", body);
+  }
+
   // ===== Candles Endpoints =====
 
   async getCandles(params: {
@@ -369,7 +471,15 @@ export class RestClient {
 
   // ===== HTTP Helpers =====
 
+  private async get<T>(path: string): Promise<T> {
+    return this.request<T>(path, "GET");
+  }
+
   private async post<T>(path: string, body: unknown, method: "POST" | "DELETE" = "POST"): Promise<T> {
+    return this.request<T>(path, method, body);
+  }
+
+  private async request<T>(path: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<T> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -381,7 +491,7 @@ export class RestClient {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined || method === "GET" ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
 

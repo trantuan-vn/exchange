@@ -4,6 +4,7 @@
 use std::net::SocketAddr;
 
 use axum::Router;
+use backend::api::book_cache::BookCache;
 use backend::api::{rest, ws};
 use backend::db::Db;
 use backend::engine::MatchingEngine;
@@ -23,10 +24,11 @@ async fn main() -> anyhow::Result<()> {
         engine.run().await;
     });
 
+    let books = BookCache::follow(&event_tx);
     let app = Router::new()
         .merge(rest::create_rest())
         .merge(ws::create_ws())
-        .with_state(AppState { db, engine_tx, event_tx })
+        .with_state(AppState { db, engine_tx, event_tx, books })
         .layer(CorsLayer::permissive());
 
     let port: u16 = std::env::var("PORT").unwrap_or_else(|_| "0".into()).parse()?;
@@ -34,6 +36,6 @@ async fn main() -> anyhow::Result<()> {
     println!("READY {}", listener.local_addr()?);
     use std::io::Write;
     let _ = std::io::stdout().flush();
-    axum::serve(listener, app).await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
     Ok(())
 }

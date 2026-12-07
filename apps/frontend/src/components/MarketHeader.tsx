@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useExchangeStore, selectSelectedMarket } from "@/lib/store";
 import { useMarkets } from "@/lib/hooks";
+import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { AuthButton } from "@/components/AuthButton";
 import { FaucetDialog } from "@/components/FaucetDialog";
 import { toDisplayValue } from "@exchange/sdk";
@@ -10,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import Image from "next/image";
 
 export function MarketHeader() {
+  const client = useExchangeClient();
   const { markets, isLoading } = useMarkets();
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const selectMarket = useExchangeStore((state) => state.selectMarket);
@@ -17,6 +20,32 @@ export function MarketHeader() {
   const tokens = useExchangeStore((state) => state.tokens);
   const recentTrades = useExchangeStore((state) => state.recentTrades);
   const currentPrice = recentTrades.length > 0 ? (recentTrades[0]?.priceValue ?? null) : null;
+  const [feeNotice, setFeeNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!selectedMarketId) {
+        setFeeNotice(null);
+        return;
+      }
+      try {
+        const fees = await client.rest.getFees(selectedMarketId);
+        const next = fees.upcoming[0];
+        if (!cancelled && next?.effective_at) {
+          const when = new Date(next.effective_at).toISOString().slice(0, 10);
+          setFeeNotice(`Fees from ${when}: maker ${next.maker_fee_bps} bps / taker ${next.taker_fee_bps} bps`);
+        } else if (!cancelled) {
+          setFeeNotice(null);
+        }
+      } catch {
+        if (!cancelled) setFeeNotice(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, selectedMarketId]);
 
   // Look up tokens for the selected market using O(1) Record access
   const baseToken = selectedMarket ? tokens[selectedMarket.base_ticker] : null;
@@ -108,6 +137,12 @@ export function MarketHeader() {
                     )}
                   </span>
                 </div>
+                {feeNotice && (
+                  <>
+                    <div className="h-3.5 w-px bg-primary/40"></div>
+                    <div className="text-muted-foreground/80 font-mono whitespace-nowrap">{feeNotice}</div>
+                  </>
+                )}
               </>
             )}
           </div>

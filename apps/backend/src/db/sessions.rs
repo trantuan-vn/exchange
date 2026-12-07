@@ -35,7 +35,8 @@ impl Db {
     pub async fn account_for_session_token(&self, token_hash: &[u8]) -> Result<Option<Account>> {
         let row = sqlx::query_as::<_, crate::models::db::AccountRow>(
             r#"
-            SELECT a.id, a.venue_id, a.signing_address, a.created_at
+            SELECT a.id, a.venue_id, a.signing_address, a.created_at,
+                   a.status::TEXT AS status, a.party_id, a.investor_class::TEXT AS investor_class
             FROM sessions s
             JOIN accounts a ON a.id = s.account_id
             WHERE s.token_hash = $1 AND s.expires_at > NOW()

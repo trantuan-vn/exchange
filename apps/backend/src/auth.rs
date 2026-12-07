@@ -1,3 +1,7 @@
+use std::net::{IpAddr, SocketAddr};
+
+use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::Utc;
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
@@ -9,9 +13,13 @@ use crate::db::accounts::{nonce_expiry, session_expiry};
 use crate::db::Db;
 use crate::errors::ExchangeError;
 use crate::models::api::{SessionRequest, SessionResponse};
-use crate::models::domain::Account;
+use crate::models::domain::{Account, OrderSource};
+use crate::venue;
 
 const SKEW: i64 = 60_000;
+
+/// `POST /api/preview` has no `command_id`; its signature message carries this literal instead.
+pub const PREVIEW_COMMAND_ID: &str = "preview";
 
 pub fn canonical_json(value: &serde_json::Value) -> String {
     match value {
@@ -153,9 +161,19 @@ pub async fn open_session(
 
 pub async fn account_from_bearer(db: &Db, headers: &HeaderMap) -> Result<Account, ExchangeError> {
     let token = bearer(headers).ok_or(ExchangeError::Unauthenticated)?;
-    db.account_for_session_token(&sha256_bytes(&token))
+    let account = db
+        .account_for_session_token(&sha256_bytes(&token))
         .await?
-        .ok_or(ExchangeError::Unauthenticated)
+        .ok_or(ExchangeError::Unauthenticated)?;
+    same_venue(account)
+}
+
+/// A session or signing key from another venue's account is refused on this process.
+fn same_venue(account: Account) -> Result<Account, ExchangeError> {
+    if account.venue_id != venue::id() {
+        return Err(ExchangeError::Forbidden);
+    }
+    Ok(account)
 }
 
 pub async fn revoke_bearer(db: &Db, headers: &HeaderMap) -> Result<(), ExchangeError> {
@@ -171,13 +189,31 @@ pub async fn authenticate_command(
     body: &serde_json::Value,
     claimed_account: Option<Uuid>,
 ) -> Result<Account, ExchangeError> {
+    authenticate_command_with_source(db, headers, body, claimed_account)
+        .await
+        .map(|(account, _)| account)
+}
+
+/// As [`authenticate_command`], plus the server-assigned source: `ui` when a web-session Bearer is
+/// present, `api` when only the command signature authenticates. A `source` in the body is ignored.
+pub async fn authenticate_command_with_source(
+    db: &Db,
+    headers: &HeaderMap,
+    body: &serde_json::Value,
+    claimed_account: Option<Uuid>,
+) -> Result<(Account, OrderSource), ExchangeError> {
     let bearer_account = match bearer(headers) {
-        Some(token) => Some(
+        Some(token) => Some(same_venue(
             db.account_for_session_token(&sha256_bytes(&token))
                 .await?
                 .ok_or(ExchangeError::Unauthenticated)?,
-        ),
+        )?),
         None => None,
+    };
+    let source = if bearer_account.is_some() {
+        OrderSource::Ui
+    } else {
+        OrderSource::Api
     };
     let signature = body.get("signature").and_then(|value| value.as_str());
     let signed_account = if let Some(signature) = signature {
@@ -187,10 +223,10 @@ pub async fn authenticate_command(
             .ok_or(ExchangeError::BadSignature)?;
         let nonce = body.get("nonce").and_then(|value| value.as_str()).ok_or(ExchangeError::BadSignature)?;
         let issued_at = body.get("issued_at").and_then(|value| value.as_i64()).ok_or(ExchangeError::BadSignature)?;
-        let command_id = body
-            .get("command_id")
-            .and_then(|value| value.as_str())
-            .ok_or(ExchangeError::BadSignature)?;
+        let command_id = match body.get("command_id") {
+            None => PREVIEW_COMMAND_ID,
+            Some(value) => value.as_str().ok_or(ExchangeError::BadSignature)?,
+        };
         fresh(issued_at)?;
         let mut payload = body.clone();
         if let Some(object) = payload.as_object_mut() {
@@ -201,10 +237,11 @@ pub async fn authenticate_command(
         if !recovered.eq_ignore_ascii_case(signing_address) {
             return Err(ExchangeError::BadSignature);
         }
-        let account = db
-            .find_account_by_address(signing_address)
-            .await?
-            .ok_or(ExchangeError::Unauthenticated)?;
+        let account = same_venue(
+            db.find_account_by_address(signing_address)
+                .await?
+                .ok_or(ExchangeError::Unauthenticated)?,
+        )?;
         db.claim_nonce(nonce, account.id, nonce_expiry(Utc::now())).await?;
         Some(account)
     } else {
@@ -224,7 +261,32 @@ pub async fn authenticate_command(
     if claimed_account.is_some_and(|claimed| claimed != account.id) {
         return Err(ExchangeError::Forbidden);
     }
-    Ok(account)
+    Ok((account, source))
+}
+
+/// Raw `User-Agent` bytes; empty when the header is absent.
+pub fn user_agent(headers: &HeaderMap) -> &[u8] {
+    headers
+        .get(axum::http::header::USER_AGENT)
+        .map(|value| value.as_bytes())
+        .unwrap_or_default()
+}
+
+/// Connection peer address. Present when the server is started with
+/// `into_make_service_with_connect_info::<SocketAddr>()`, otherwise `None`.
+pub struct PeerIp(pub Option<IpAddr>);
+
+impl<S: Send + Sync> FromRequestParts<S> for PeerIp {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(PeerIp(
+            parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|ConnectInfo(addr)| addr.ip()),
+        ))
+    }
 }
 
 pub fn bearer(headers: &HeaderMap) -> Option<String> {
@@ -232,11 +294,35 @@ pub fn bearer(headers: &HeaderMap) -> Option<String> {
     value.strip_prefix("Bearer ").map(str::to_string)
 }
 
+/// `TRUST_PROXY` is off unless set to `1`, `true`, or `yes`.
+pub fn trust_proxy() -> bool {
+    std::env::var("TRUST_PROXY")
+        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
+/// Header-derived client IP. With `TRUST_PROXY` off, `X-Forwarded-For` is never read and this
+/// returns `None`; callers must use the connection peer address instead (see [`resolve_client_ip`]).
+/// With it on, the first entry of `X-Forwarded-For` that parses as an IP address wins.
 pub fn client_ip(headers: &HeaderMap) -> Option<String> {
+    if !trust_proxy() {
+        return None;
+    }
     headers
         .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.split(',').next().unwrap_or(value).trim().to_string())
+        .and_then(|value| value.to_str().ok())?
+        .split(',')
+        .find_map(|entry| entry.trim().parse::<IpAddr>().ok())
+        .map(|ip| ip.to_string())
+}
+
+/// Client IP from the trusted proxy header when enabled, otherwise from the connection peer.
+pub fn resolve_client_ip(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<String> {
+    if trust_proxy() {
+        client_ip(headers)
+    } else {
+        peer.map(|ip| ip.to_string())
+    }
 }
 
 pub fn token_hash(token: &str) -> [u8; 32] {
