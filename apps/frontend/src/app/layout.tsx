@@ -23,7 +23,7 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className="dark" suppressHydrationWarning>
+    <html lang="vi" suppressHydrationWarning>
       <head>
         <Script src="/vendor/trading-view/charting_library.standalone.js" strategy="beforeInteractive" />
       </head>

@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthState, ClientState, useTurnkey, type Wallet as TurnkeyWallet } from "@turnkey/react-wallet-kit";
+import { ChevronDown, LogOut, User, Wallet } from "lucide-react";
 import { useExchangeStore } from "@/lib/store";
 import { getExchangeClient } from "@/lib/api";
 import { openWalletSession } from "@/lib/session";
 import { shortenAddress } from "@/lib/money";
+import { useT } from "@/lib/i18n";
 import { FaucetDialog } from "@/components/FaucetDialog";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 const testToolsEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
 
@@ -25,6 +28,7 @@ function ethereumAddress(wallets: TurnkeyWallet[]): string | undefined {
 }
 
 export function AccountChip() {
+  const t = useT();
   const { handleLogin, wallets, authState, clientState, logout, createWallet, createWalletAccounts, refreshWallets, httpClient } =
     useTurnkey();
   const userAddress = useExchangeStore((state) => state.userAddress);
@@ -122,7 +126,7 @@ export function AccountChip() {
       return (
         <button
           type="button"
-          className="h-8 rounded-md bg-surface-2 px-3 text-sm text-text"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-surface-2 px-3 text-sm text-text"
           disabled={!provisionError}
           onClick={() => {
             provisioningRef.current = false;
@@ -130,13 +134,18 @@ export function AccountChip() {
             setProvisionAttempt((attempt) => attempt + 1);
           }}
         >
-          {provisionError ? "Thử lại" : "Đang vào"}
+          {provisionError ? t("auth.retry") : t("auth.entering")}
         </button>
       );
     }
     return (
-      <button type="button" className="h-8 rounded-md bg-surface-2 px-3 text-sm text-text" onClick={() => handleLogin()}>
-        Đăng nhập
+      <button
+        type="button"
+        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-sm font-medium text-primary-foreground"
+        onClick={() => handleLogin()}
+      >
+        <User className="h-3.5 w-3.5" />
+        {t("auth.login")}
       </button>
     );
   }
@@ -164,10 +173,12 @@ export function AccountChip() {
     return (
       <Link
         href="/account"
-        className={`inline-flex h-8 items-center rounded-md px-3 text-sm ${
+        className={cn(
+          "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
           accountStatus === "restricted" ? "bg-warn/15 text-warn" : "bg-surface-2 text-text"
-        }`}
+        )}
       >
+        <User className="h-3.5 w-3.5" />
         {text}
       </Link>
     );
@@ -177,22 +188,41 @@ export function AccountChip() {
     <div className="relative" ref={menuRef}>
       <button
         type="button"
-        className="inline-flex h-8 max-w-[160px] items-center rounded-md bg-surface-2 px-3 text-sm text-text"
+        className="inline-flex h-8 max-w-[180px] items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 text-sm text-text"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
+        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand/20 text-brand">
+          <User className="h-3 w-3" />
+        </span>
         <span className="truncate">{label}</span>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-dim" />
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-1 w-48 rounded-lg border border-line bg-surface py-1 text-sm">
-          <Link href="/wallet" className="block px-3 py-2 text-text hover:bg-surface-2" onClick={() => setOpen(false)}>
-            Ví
+          <Link
+            href="/wallet"
+            className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
+            onClick={() => setOpen(false)}
+          >
+            <Wallet className="h-3.5 w-3.5 text-text-dim" />
+            {t("auth.wallet")}
           </Link>
-          <Link href="/account" className="block px-3 py-2 text-text hover:bg-surface-2" onClick={() => setOpen(false)}>
-            Hồ sơ
+          <Link
+            href="/account"
+            className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
+            onClick={() => setOpen(false)}
+          >
+            <User className="h-3.5 w-3.5 text-text-dim" />
+            {t("auth.profile")}
           </Link>
-          <button type="button" className="block w-full px-3 py-2 text-left text-text hover:bg-surface-2" onClick={signOut}>
-            Thoát
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-text hover:bg-surface-2"
+            onClick={signOut}
+          >
+            <LogOut className="h-3.5 w-3.5 text-text-dim" />
+            {t("auth.logout")}
           </button>
           {testToolsEnabled && (
             <div className="border-t border-line px-3 py-2">

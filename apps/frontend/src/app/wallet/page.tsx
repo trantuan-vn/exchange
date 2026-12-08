@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ArrowDownUp, History, Wallet } from "lucide-react";
 import { useExchangeStore } from "@/lib/store";
 import { useUserBalances } from "@/lib/hooks";
 import { formatAtoms, sumAtoms } from "@/lib/money";
 import { VND, useTransfers } from "@/lib/transfers";
+import { useT } from "@/lib/i18n";
 import { DepositRow, TransferPanel, WithdrawalRow } from "@/components/transfers/TransferDialog";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +17,7 @@ function vndFirst(a: string, b: string): number {
 }
 
 export default function WalletPage() {
+  const t = useT();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const tokens = useExchangeStore((state) => state.tokens);
   const markets = useExchangeStore((state) => state.markets);
@@ -43,9 +46,10 @@ export default function WalletPage() {
     return { balance, total, vnd: toVnd(balance.token_ticker, total) };
   });
   const complete = totals.every((row) => row.vnd !== null || row.total === "0");
-  const grandVnd = complete && totals.some((row) => row.balance.token_ticker !== VND && row.vnd !== null)
-    ? sumAtoms(...totals.map((row) => row.vnd))
-    : null;
+  const grandVnd =
+    complete && totals.some((row) => row.balance.token_ticker !== VND && row.vnd !== null)
+      ? sumAtoms(...totals.map((row) => row.vnd))
+      : null;
 
   const history = useMemo(
     () =>
@@ -58,14 +62,17 @@ export default function WalletPage() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
-      <h1 className="text-xl text-text">Ví</h1>
+      <h1 className="inline-flex items-center gap-2 text-xl text-text">
+        <Wallet className="h-5 w-5 text-brand" />
+        {t("wallet.title")}
+      </h1>
       {!isAuthenticated ? (
-        <p className="mt-6 text-sm text-text">Đăng nhập để xem số dư.</p>
+        <p className="mt-6 rounded-lg border border-line bg-surface px-4 py-6 text-sm text-text">{t("wallet.login")}</p>
       ) : (
         <>
           <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_400px]">
             <section className="rounded-lg border border-line bg-surface p-4">
-              <h2 className="text-sm text-text-dim">Số dư</h2>
+              <h2 className="text-sm text-text-dim">{t("wallet.balances")}</h2>
               {rows.length === 0 ? (
                 <p className="mt-3 text-sm text-text">Chưa có số dư. Chọn một tài sản để nạp.</p>
               ) : (
@@ -91,11 +98,11 @@ export default function WalletPage() {
                           )}
                           onClick={() => setPicked(balance.token_ticker)}
                         >
-                          <td className="py-2">{balance.token_ticker}</td>
-                          <td className="num py-2 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
-                          <td className="num py-2 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
-                          <td className="num py-2 text-[13px]">{formatAtoms(balance.withdrawing ?? "0", decimals)}</td>
-                          <td className="num py-2 text-[13px]">
+                          <td className="py-2.5 font-medium">{balance.token_ticker}</td>
+                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
+                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
+                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.withdrawing ?? "0", decimals)}</td>
+                          <td className="num py-2.5 text-[13px]">
                             {formatAtoms(total, decimals)}
                             {vnd !== null && balance.token_ticker !== VND && (
                               <div className="text-xs text-text-dim">≈ {formatAtoms(vnd, vndDecimals)} VND</div>
@@ -117,7 +124,10 @@ export default function WalletPage() {
 
             <section className="rounded-lg border border-line bg-surface p-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm text-text-dim">Nạp và rút</h2>
+                <h2 className="inline-flex items-center gap-1.5 text-sm text-text-dim">
+                  <ArrowDownUp className="h-3.5 w-3.5" />
+                  {t("wallet.transfers")}
+                </h2>
                 {tickers.length > 0 && (
                   <select
                     aria-label="Tài sản"
@@ -144,7 +154,10 @@ export default function WalletPage() {
           </div>
 
           <section className="mt-4 rounded-lg border border-line bg-surface p-4">
-            <h2 className="text-sm text-text-dim">Lịch sử chuyển</h2>
+            <h2 className="inline-flex items-center gap-1.5 text-sm text-text-dim">
+              <History className="h-3.5 w-3.5" />
+              {t("wallet.history")}
+            </h2>
             {transfers.error && <p className="mt-2 text-sm text-danger">{transfers.error}</p>}
             {!transfers.loaded ? (
               <p className="mt-3 text-sm text-text-dim">Đang đọc lịch sử.</p>

@@ -46,6 +46,41 @@
 
 :root {
   --radius: 8px;
+  --canvas: #f4f6f5;
+  --surface: #ffffff;
+  --surface-2: #eef1ef;
+  --line: rgb(16 20 18 / 10%);
+  --text: #1a211d;
+  --text-dim: #6b756f;
+  --brand: #b8922f;
+  --up: #0f9f6e;
+  --down: #d04a42;
+  --warn: #c4922a;
+  --danger: #d04a42;
+  --ok: #0f9f6e;
+  --buy-ink: #06281a;
+  --sell-ink: #2a0c0a;
+  --background: var(--canvas);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--surface);
+  --popover-foreground: var(--text);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--text-dim);
+  --accent: var(--surface-2);
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--surface-2);
+  --ring: var(--brand);
+}
+
+.dark {
   --canvas: #101412;
   --surface: #171c19;
   --surface-2: #1e2521;
@@ -86,6 +121,10 @@
   }
 
   html {
+    color-scheme: light;
+  }
+
+  html.dark {
     color-scheme: dark;
   }
 
@@ -131,6 +170,22 @@
 
   .flash-down {
     background-color: rgb(227 106 98 / 12%);
+  }
+
+  .dark .flash-up {
+    background-color: rgb(61 220 151 / 12%);
+  }
+
+  .dark .flash-down {
+    background-color: rgb(227 106 98 / 12%);
+  }
+
+  :root:not(.dark) .flash-up {
+    background-color: rgb(15 159 110 / 12%);
+  }
+
+  :root:not(.dark) .flash-down {
+    background-color: rgb(208 74 66 / 12%);
   }
 }
 

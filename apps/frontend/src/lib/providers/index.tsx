@@ -24,7 +24,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="dark"
+      enableSystem={false}
+      storageKey="exchange.theme"
+      disableTransitionOnChange
+    >
       <TurnkeyProviderWrapper>
         <LoadingScreen isLoading={isInitialLoad} />
         {children}

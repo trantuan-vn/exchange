@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SearchX } from "lucide-react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { formatAtoms } from "@/lib/money";
 import { marketStatusLabel } from "@/lib/labels";
+import { useT } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { Market } from "@/lib/types/exchange";
 
 export function MarketBoard({ markets, filter }: { markets: Market[]; filter?: string }) {
+  const t = useT();
   const router = useRouter();
   const client = useExchangeClient();
   const tokens = useExchangeStore((state) => state.tokens);
@@ -45,45 +49,60 @@ export function MarketBoard({ markets, filter }: { markets: Market[]; filter?: s
   }, [client, markets]);
 
   if (rows.length === 0) {
-    return <p className="text-sm text-text-dim">Không có cặp này</p>;
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 py-10 text-sm text-text-dim">
+        <SearchX className="h-5 w-5" />
+        {t("pair.none")}
+      </div>
+    );
   }
 
   return (
-    <ul className="overflow-hidden rounded-lg border border-line">
-      {rows.map((market) => {
-        const quote = tokens[market.quote_ticker];
-        const base = tokens[market.base_ticker];
-        const price = prices[market.id];
-        return (
-          <li key={market.id} className="border-b border-line last:border-b-0">
-            <button
-              type="button"
-              className="grid w-full gap-1 px-3 py-2 text-left hover:bg-surface-2 md:grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr] md:items-center"
-              onClick={() => router.push(`/trade/${market.id}`)}
-            >
-              <span className="text-sm text-text">
-                {market.id}
-                {market.investor_scope === "foreign_only" && (
-                  <span className="ml-2 text-xs text-text-dim">Nhà đầu tư nước ngoài</span>
-                )}
-              </span>
-              <span className="num text-[13px] text-text">
-                {price ? formatAtoms(price, quote?.decimals ?? 0) : "—"}{" "}
-                <span className="text-text-dim">{market.quote_ticker}</span>
-              </span>
-              <Meta label="Bước giá" value={formatAtoms(market.tick_size, quote?.decimals ?? 0)} />
-              <Meta label="Lô" value={formatAtoms(market.lot_size, base?.decimals ?? 0)} />
-              <Meta label="Tối thiểu" value={formatAtoms(market.min_size, base?.decimals ?? 0)} />
-              <span className="text-xs text-text-dim md:text-right">
-                {marketStatusLabel(market.status)}
-                <span className="num ml-2 text-[13px] text-text">{market.max_slippage_bps}</span>
-                <span className="ml-1">bps trần</span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="hidden grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr] gap-1 border-b border-line px-3 py-2 text-xs text-text-dim md:grid">
+        <span>{t("markets.col.pair")}</span>
+        <span className="text-right">{t("markets.col.price")}</span>
+        <span className="text-right">{t("markets.col.tick")}</span>
+        <span className="text-right">{t("markets.col.lot")}</span>
+        <span className="text-right">{t("markets.col.min")}</span>
+        <span className="text-right">{t("markets.col.status")}</span>
+      </div>
+      <ul>
+        {rows.map((market) => {
+          const quote = tokens[market.quote_ticker];
+          const base = tokens[market.base_ticker];
+          const price = prices[market.id];
+          return (
+            <li key={market.id} className="border-b border-line last:border-b-0">
+              <button
+                type="button"
+                className="grid w-full gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-surface-2 md:grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr] md:items-center"
+                onClick={() => router.push(`/trade/${market.id}`)}
+              >
+                <span className="text-sm font-medium text-text">
+                  {market.id}
+                  {market.investor_scope === "foreign_only" && (
+                    <span className="ml-2 text-xs font-normal text-text-dim">{t("pair.foreign")}</span>
+                  )}
+                </span>
+                <span className="num text-[13px] text-text">
+                  {price ? formatAtoms(price, quote?.decimals ?? 0) : "—"}{" "}
+                  <span className="text-text-dim">{market.quote_ticker}</span>
+                </span>
+                <Meta label={t("markets.col.tick")} value={formatAtoms(market.tick_size, quote?.decimals ?? 0)} />
+                <Meta label={t("markets.col.lot")} value={formatAtoms(market.lot_size, base?.decimals ?? 0)} />
+                <Meta label={t("markets.col.min")} value={formatAtoms(market.min_size, base?.decimals ?? 0)} />
+                <span className="flex items-center gap-2 text-xs text-text-dim md:justify-end">
+                  <StatusChip status={market.status} label={marketStatusLabel(market.status)} />
+                  <span className="num text-[13px] text-text">{market.max_slippage_bps}</span>
+                  <span>bps</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -92,6 +111,21 @@ function Meta({ label, value }: { label: string; value: string }) {
     <span className="flex justify-between gap-3 text-xs md:block md:text-right">
       <span className="text-text-dim md:hidden">{label}</span>
       <span className="num text-[13px] text-text">{value}</span>
+    </span>
+  );
+}
+
+function StatusChip({ status, label }: { status: string; label: string }) {
+  return (
+    <span
+      className={cn(
+        "rounded-md px-1.5 py-0.5 text-[11px]",
+        status === "trading" && "bg-ok/15 text-ok",
+        status === "halt" && "bg-danger/15 text-danger",
+        status !== "trading" && status !== "halt" && "bg-surface-2 text-text-dim"
+      )}
+    >
+      {label}
     </span>
   );
 }

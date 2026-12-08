@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Percent } from "lucide-react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { formatWhen } from "@/lib/money";
+import { useT } from "@/lib/i18n";
 
 type Schedule = {
   id: string | null;
@@ -16,6 +18,7 @@ type Schedule = {
 };
 
 export default function FeesPage() {
+  const t = useT();
   const client = useExchangeClient();
   const markets = useExchangeStore((state) => state.markets);
   const [current, setCurrent] = useState<Schedule[]>([]);
@@ -51,7 +54,10 @@ export default function FeesPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
-      <h1 className="text-xl text-text">Phí</h1>
+      <h1 className="inline-flex items-center gap-2 text-xl text-text">
+        <Percent className="h-5 w-5 text-brand" />
+        {t("fees.title")}
+      </h1>
       {failed ? (
         <p className="mt-4 text-sm text-text">Không đọc được biểu phí.</p>
       ) : (
@@ -73,7 +79,7 @@ function pushUnique(target: Schedule[], row: Schedule, seen: Set<string>) {
 
 function FeeTable({ title, rows, empty }: { title: string; rows: Schedule[]; empty: string }) {
   return (
-    <section className="mt-8">
+    <section className="mt-8 rounded-lg border border-line bg-surface p-4">
       <h2 className="text-sm text-text">{title}</h2>
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-text-dim">{empty}</p>
@@ -91,17 +97,17 @@ function FeeTable({ title, rows, empty }: { title: string; rows: Schedule[]; emp
           <tbody>
             {rows.map((row) => (
               <tr key={`${row.id ?? row.market_id}-${row.effective_at}`} className="border-t border-line">
-                <td className="py-2">{row.market_id ?? "Cả sổ"}</td>
-                <td className="num py-2 text-[13px]">
+                <td className="py-2.5">{row.market_id ?? "Cả sổ"}</td>
+                <td className="num py-2.5 text-[13px]">
                   {row.maker_fee_bps} <span className="text-text-dim">bps</span>
                 </td>
-                <td className="num py-2 text-[13px]">
+                <td className="num py-2.5 text-[13px]">
                   {row.taker_fee_bps} <span className="text-text-dim">bps</span>
                 </td>
-                <td className="num py-2 text-[13px]">
+                <td className="num py-2.5 text-[13px]">
                   {row.vat_bps} <span className="text-text-dim">bps</span>
                 </td>
-                <td className="num py-2 text-[13px]">{formatWhen(row.effective_at) ?? "—"}</td>
+                <td className="num py-2.5 text-[13px]">{formatWhen(row.effective_at) ?? "—"}</td>
               </tr>
             ))}
           </tbody>

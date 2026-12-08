@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { BookOpen, CandlestickChart, ChevronDown, Keyboard, MoreHorizontal, RotateCcw, ShoppingCart } from "lucide-react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { useUiStore } from "@/lib/ui-store";
+import { useT } from "@/lib/i18n";
 import { formatAtoms, formatWhen } from "@/lib/money";
 import { marketStatusLabel } from "@/lib/labels";
 import { TradingViewChart } from "@/components/chart";
@@ -11,11 +13,13 @@ import { Orderbook } from "@/components/orderbook-panel";
 import { TradePanel } from "@/components/trade-panel";
 import { BottomPanel } from "@/components/bottom-panel";
 import { tradeKeys } from "@/components/trade-panel/trade-keys";
+import { cn } from "@/lib/utils";
 
 type MobileTab = "chart" | "book" | "order";
 type MidTab = "chart" | "book";
 
 export function TradeScreen({ marketId }: { marketId: string }) {
+  const t = useT();
   const client = useExchangeClient();
   const market = useExchangeStore((state) => state.markets[marketId]);
   const tokens = useExchangeStore((state) => state.tokens);
@@ -109,45 +113,71 @@ export function TradeScreen({ marketId }: { marketId: string }) {
       className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden max-md:h-[calc(100dvh-3rem-56px-env(safe-area-inset-bottom))]"
       style={{ ["--book-width" as string]: `${bookWidth}px`, ["--bottom-height" as string]: `${bottomHeight}px` }}
     >
-      <div className="flex h-10 shrink-0 items-center gap-3 overflow-hidden border-b border-line px-3">
-        <button type="button" className="text-sm font-medium text-text" onClick={openPairSearch}>
+      <div className="flex h-10 shrink-0 items-center gap-2 overflow-hidden border-b border-line px-3 xl:gap-3">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-sm font-medium text-text transition-colors duration-150 hover:bg-surface-2"
+          onClick={openPairSearch}
+        >
           {market.id}
+          <ChevronDown className="h-3.5 w-3.5 text-text-dim" />
         </button>
-        {market.investor_scope === "foreign_only" && <span className="text-xs text-text-dim">Nhà đầu tư nước ngoài</span>}
-        <span className="text-xs text-text-dim">{marketStatusLabel(market.status)}</span>
-        <span className={`num rounded px-1 text-xl font-semibold text-text ${flash === "up" ? "flash-up" : ""} ${flash === "down" ? "flash-down" : ""}`}>
+        {market.investor_scope === "foreign_only" && (
+          <span className="hidden rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim sm:inline">{t("pair.foreign")}</span>
+        )}
+        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim">{marketStatusLabel(market.status)}</span>
+        <span
+          className={cn(
+            "num rounded px-1 text-xl font-semibold text-text",
+            flash === "up" && "flash-up",
+            flash === "down" && "flash-down"
+          )}
+        >
           {lastAtoms ? formatAtoms(lastAtoms, quote.decimals) : "—"}
           <span className="ml-1 text-xs font-normal text-text-dim">{market.quote_ticker}</span>
         </span>
         <span className="num hidden text-[13px] text-text xl:inline">
-          {formatAtoms(market.tick_size, quote.decimals)} <span className="text-text-dim">bước</span>
+          {formatAtoms(market.tick_size, quote.decimals)} <span className="text-text-dim">{t("trade.tick")}</span>
         </span>
         <span className="num hidden text-[13px] text-text xl:inline">
-          {formatAtoms(market.lot_size, base.decimals)} <span className="text-text-dim">lô</span>
+          {formatAtoms(market.lot_size, base.decimals)} <span className="text-text-dim">{t("trade.lot")}</span>
         </span>
         <span className="num hidden text-[13px] text-text xl:inline">
-          {market.max_slippage_bps} <span className="text-text-dim">bps trần</span>
+          {market.max_slippage_bps} <span className="text-text-dim">{t("trade.slip")}</span>
         </span>
         <span className="relative ml-auto">
-          <button type="button" className="text-xs text-text-dim" onClick={() => setMenu((open) => !open)}>
-            Menu
+          <button
+            type="button"
+            aria-label={t("trade.menu")}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-dim transition-colors duration-150 hover:bg-surface-2 hover:text-text"
+            onClick={() => setMenu((open) => !open)}
+          >
+            <MoreHorizontal className="h-4 w-4" />
           </button>
           {menu && (
             <div className="absolute right-0 z-30 mt-1 w-56 rounded-lg border border-line bg-surface py-1 text-sm">
               <button
                 type="button"
-                className="block w-full px-3 py-2 text-left hover:bg-surface-2"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface-2"
                 onClick={() => {
                   resetLayout();
                   setMenu(false);
                 }}
               >
-                Đặt lại bố cục
+                <RotateCcw className="h-3.5 w-3.5 text-text-dim" />
+                {t("trade.resetLayout")}
               </button>
-              <button type="button" className="block w-full px-3 py-2 text-left hover:bg-surface-2" onClick={() => setKeysOpen((open) => !open)}>
-                Phím tắt
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-surface-2"
+                onClick={() => setKeysOpen((open) => !open)}
+              >
+                <Keyboard className="h-3.5 w-3.5 text-text-dim" />
+                {t("trade.shortcuts")}
               </button>
-              {keysOpen && <p className="px-3 py-2 text-xs text-text-dim">B mua, S bán, L limit, M market, / tìm cặp, Esc đóng.</p>}
+              {keysOpen && (
+                <p className="px-3 py-2 text-xs text-text-dim">B mua, S bán, L limit, M market, / tìm cặp, Esc đóng.</p>
+              )}
             </div>
           )}
         </span>
@@ -155,19 +185,50 @@ export function TradeScreen({ marketId }: { marketId: string }) {
       {feeLine && <p className="shrink-0 border-b border-line px-3 py-1 text-xs text-text-dim">{feeLine}</p>}
 
       <div className="flex h-9 shrink-0 items-center border-b border-line px-2 lg:hidden">
-        <PaneButton label="Đồ thị" on={mobileTab === "chart"} click={() => { setMobileTab("chart"); setMidTab("chart"); }} />
-        <PaneButton label="Sổ" on={mobileTab === "book"} click={() => { setMobileTab("book"); setMidTab("book"); }} />
-        <PaneButton label="Đặt lệnh" on={mobileTab === "order"} click={() => setMobileTab("order")} />
+        <PaneButton
+          label={t("trade.chart")}
+          icon={<CandlestickChart className="h-3.5 w-3.5" />}
+          on={mobileTab === "chart"}
+          click={() => {
+            setMobileTab("chart");
+            setMidTab("chart");
+          }}
+        />
+        <PaneButton
+          label={t("trade.book")}
+          icon={<BookOpen className="h-3.5 w-3.5" />}
+          on={mobileTab === "book"}
+          click={() => {
+            setMobileTab("book");
+            setMidTab("book");
+          }}
+        />
+        <PaneButton
+          label={t("trade.order")}
+          icon={<ShoppingCart className="h-3.5 w-3.5" />}
+          on={mobileTab === "order"}
+          click={() => setMobileTab("order")}
+        />
         <button type="button" className="ml-auto h-8 px-2 text-sm text-text" onClick={() => setOrdersOpen(true)}>
-          Lệnh
+          {t("trade.orders")}
         </button>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <div className={`min-h-0 min-w-0 flex-1 flex-col xl:flex-row ${mobileTab === "order" ? "max-lg:hidden" : "flex"} lg:flex`}>
           <div className="hidden h-9 shrink-0 items-center border-b border-line px-2 lg:flex xl:hidden">
-            <PaneButton label="Đồ thị" on={midTab === "chart"} click={() => setMidTab("chart")} />
-            <PaneButton label="Sổ" on={midTab === "book"} click={() => setMidTab("book")} />
+            <PaneButton
+              label={t("trade.chart")}
+              icon={<CandlestickChart className="h-3.5 w-3.5" />}
+              on={midTab === "chart"}
+              click={() => setMidTab("chart")}
+            />
+            <PaneButton
+              label={t("trade.book")}
+              icon={<BookOpen className="h-3.5 w-3.5" />}
+              on={midTab === "book"}
+              click={() => setMidTab("book")}
+            />
           </div>
           <div className={`min-h-0 min-w-0 flex-1 ${chartClass}`}>
             {market.status === "halt" && (
@@ -211,7 +272,7 @@ export function TradeScreen({ marketId }: { marketId: string }) {
         />
         {ordersOpen && (
           <button type="button" className="h-8 px-3 text-sm text-text-dim lg:hidden" onClick={() => setOrdersOpen(false)}>
-            Đóng
+            {t("trade.close")}
           </button>
         )}
         <div className="h-[calc(100%-4px)] min-h-0">
@@ -222,9 +283,30 @@ export function TradeScreen({ marketId }: { marketId: string }) {
   );
 }
 
-function PaneButton({ label, on, click, className }: { label: string; on: boolean; click: () => void; className?: string }) {
+function PaneButton({
+  label,
+  icon,
+  on,
+  click,
+  className,
+}: {
+  label: string;
+  icon?: React.ReactNode;
+  on: boolean;
+  click: () => void;
+  className?: string;
+}) {
   return (
-    <button type="button" className={`h-8 px-2 text-sm ${className ?? ""} ${on ? "text-text" : "text-text-dim"}`} onClick={click}>
+    <button
+      type="button"
+      className={cn(
+        "inline-flex h-8 items-center gap-1.5 px-2 text-sm transition-colors duration-150",
+        on ? "text-text" : "text-text-dim",
+        className
+      )}
+      onClick={click}
+    >
+      {icon}
       {label}
     </button>
   );
