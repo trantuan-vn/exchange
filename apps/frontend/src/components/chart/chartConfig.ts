@@ -1,19 +1,57 @@
 import type { ExchangeDatafeed } from "@/components/chart/tradingview-datafeed";
+import type { Locale } from "@/lib/ui-store";
 
 import type {
   ChartingLibraryWidgetOptions,
-  CustomThemeColors,
+  LanguageCode,
   ResolutionString,
+  ThemeName,
 } from "../../../public/vendor/trading-view/charting_library";
 
+const darkLoading = { backgroundColor: "#101412", foregroundColor: "#e8eee9" };
+const lightLoading = { backgroundColor: "#f4f6f5", foregroundColor: "#1a211d" };
+
+const candleOverrides = (theme: ThemeName) => {
+  const up = theme === "light" ? "#0F9F6E" : "#3DDC97";
+  const down = theme === "light" ? "#D04A42" : "#E36A62";
+  return {
+    "paneProperties.background": theme === "light" ? "#f4f6f5" : "#101412",
+    "paneProperties.backgroundType": "solid" as const,
+    "paneProperties.vertGridProperties.color": theme === "light" ? "#e2e8e4" : "#1e2521",
+    "paneProperties.horzGridProperties.color": theme === "light" ? "#e2e8e4" : "#1e2521",
+    "scalesProperties.textColor": theme === "light" ? "#6b756f" : "#8e9992",
+    "scalesProperties.lineColor": theme === "light" ? "#d5dcd8" : "#2a322e",
+    "mainSeriesProperties.candleStyle.upColor": up,
+    "mainSeriesProperties.candleStyle.downColor": down,
+    "mainSeriesProperties.candleStyle.wickUpColor": up,
+    "mainSeriesProperties.candleStyle.wickDownColor": down,
+    "mainSeriesProperties.candleStyle.borderUpColor": up,
+    "mainSeriesProperties.candleStyle.borderDownColor": down,
+  };
+};
+
+export function chartOverrides(theme: ThemeName) {
+  return candleOverrides(theme);
+}
+
+export function chartStudiesOverrides(theme: ThemeName) {
+  return {
+    "volume.volume.color.0": theme === "light" ? "#D04A42" : "#E36A62",
+    "volume.volume.color.1": theme === "light" ? "#0F9F6E" : "#3DDC97",
+    "volume.volume.transparency": 60,
+  };
+}
+
 /**
- * TradingView chart configuration
- * Centralized configuration for theme, colors, and behavior
+ * TradingView chart configuration.
+ * Uses built-in light/dark themes (no custom_themes) so chrome/axes switch correctly.
  */
 export function getChartConfig(
   symbol: string,
   datafeed: ExchangeDatafeed,
-  container: HTMLElement
+  container: HTMLElement,
+  theme: ThemeName = "dark",
+  locale: Locale = "vi"
 ): ChartingLibraryWidgetOptions {
   return {
     symbol,
@@ -21,7 +59,7 @@ export function getChartConfig(
     interval: "1" as ResolutionString,
     container,
     library_path: "/vendor/trading-view/",
-    locale: "vi",
+    locale: (locale === "en" ? "en" : "vi") as LanguageCode,
     disabled_features: [
       "use_localstorage_for_settings",
       "volume_force_overlay",
@@ -31,29 +69,10 @@ export function getChartConfig(
     enabled_features: ["side_toolbar_in_fullscreen_mode"],
     fullscreen: false,
     autosize: true,
-    theme: "dark",
-    loading_screen: {
-      backgroundColor: "#101412",
-      foregroundColor: "#e8eee9",
-    },
-    custom_themes: {
-      light: colors,
-      dark: colors,
-    },
-    overrides: {
-      // Candle colors - Standard
-      "mainSeriesProperties.candleStyle.upColor": "#3DDC97",
-      "mainSeriesProperties.candleStyle.downColor": "#E36A62",
-      "mainSeriesProperties.candleStyle.wickUpColor": "#3DDC97",
-      "mainSeriesProperties.candleStyle.wickDownColor": "#E36A62",
-      "mainSeriesProperties.candleStyle.borderUpColor": "#3DDC97",
-      "mainSeriesProperties.candleStyle.borderDownColor": "#E36A62",
-    },
-    studies_overrides: {
-      "volume.volume.color.0": "#E36A62",
-      "volume.volume.color.1": "#3DDC97",
-      "volume.volume.transparency": 60,
-    },
+    theme,
+    loading_screen: theme === "light" ? lightLoading : darkLoading,
+    overrides: candleOverrides(theme),
+    studies_overrides: chartStudiesOverrides(theme),
     time_frames: [
       { text: "1m", resolution: "1" as ResolutionString, description: "1 Minute" },
       { text: "5m", resolution: "5" as ResolutionString, description: "5 Minutes" },
@@ -64,163 +83,3 @@ export function getChartConfig(
     ],
   };
 }
-
-const colors: CustomThemeColors = {
-  // White replacement: Light gray for text and UI elements
-  white: "#d4d4d4",
-  black: "#1a1a1a",
-  // color1 (Blue replacement): Gray scale for buttons and dialogs
-  color1: [
-    "#d4d4d4",
-    "#b8b8b8",
-    "#9c9c9c",
-    "#808080",
-    "#666666",
-    "#525252",
-    "#404040",
-    "#333333",
-    "#262626",
-    "#1f1f1f",
-    "#1a1a1a",
-    "#141414",
-    "#0f0f0f",
-    "#0a0a0a",
-    "#060606",
-    "#030303",
-    "#020202",
-    "#010101",
-    "#000000",
-  ],
-  // color2 (Grey replacement): Gray scale for toolbars, separators, backgrounds
-  color2: [
-    "#a6a6a6",
-    "#999999",
-    "#8c8c8c",
-    "#808080",
-    "#737373",
-    "#666666",
-    "#595959",
-    "#4d4d4d",
-    "#474747",
-    "#404040",
-    "#3a3a3a",
-    "#333333",
-    "#2e2e2e",
-    "#2a2a2a",
-    "#262626",
-    "#232323",
-    "#202020",
-    "#1d1d1d",
-    "#1a1a1a",
-  ],
-  // color3 (Red replacement): Keep red for sell/negative indicators
-  color3: [
-    "#fca5a5",
-    "#f87171",
-    "#ef4444",
-    "#dc2626",
-    "#b91c1c",
-    "#991b1b",
-    "#7f1d1d",
-    "#6b1818",
-    "#581414",
-    "#451010",
-    "#330c0c",
-    "#290a0a",
-    "#200808",
-    "#180606",
-    "#120404",
-    "#0e0303",
-    "#0a0202",
-    "#060101",
-    "#030000",
-  ],
-  // color4 (Green replacement): Keep green for buy/positive indicators
-  color4: [
-    "#86efac",
-    "#4ade80",
-    "#22c55e",
-    "#16a34a",
-    "#15803d",
-    "#166534",
-    "#14532d",
-    "#124529",
-    "#0f3823",
-    "#0c2b1c",
-    "#092016",
-    "#071811",
-    "#05110d",
-    "#040c09",
-    "#030806",
-    "#020604",
-    "#020403",
-    "#010202",
-    "#000101",
-  ],
-  // color5 (Orange replacement): Muted orange/amber for warnings
-  color5: [
-    "#fed7aa",
-    "#fdba74",
-    "#fb923c",
-    "#f97316",
-    "#ea580c",
-    "#c2410c",
-    "#9a3412",
-    "#7c2d12",
-    "#65240f",
-    "#4f1c0c",
-    "#3a140a",
-    "#2d0f08",
-    "#200b06",
-    "#160704",
-    "#0f0403",
-    "#0a0302",
-    "#060201",
-    "#030101",
-    "#010000",
-  ],
-  // color6 (Purple replacement): Vibrant purple for accents (matches your theme primary)
-  color6: [
-    "#e9d5ff",
-    "#d8b4fe",
-    "#c084fc",
-    "#a78bfa",
-    "#8b5cf6",
-    "#7c3aed",
-    "#6d28d9",
-    "#5b21b6",
-    "#4c1d95",
-    "#3b1a75",
-    "#2e1456",
-    "#220f3d",
-    "#1a0c2e",
-    "#130921",
-    "#0d0616",
-    "#09050f",
-    "#06030a",
-    "#040206",
-    "#020103",
-  ],
-  // color7 (Yellow replacement): Desaturated yellow for highlights
-  color7: [
-    "#fef08a",
-    "#fde047",
-    "#facc15",
-    "#eab308",
-    "#ca8a04",
-    "#a16207",
-    "#854d0e",
-    "#713f12",
-    "#5a320f",
-    "#44260c",
-    "#311b09",
-    "#251507",
-    "#1a0f05",
-    "#110a03",
-    "#0b0602",
-    "#070402",
-    "#040201",
-    "#020101",
-    "#010000",
-  ],
-};

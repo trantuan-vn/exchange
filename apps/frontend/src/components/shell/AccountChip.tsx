@@ -158,29 +158,49 @@ export function AccountChip() {
   const menu = kycGate === "disabled" || accountStatus === "approved";
 
   if (!menu) {
+    if (accountStatus === "draft") {
+      return (
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface-2 px-3 text-sm text-text"
+          onClick={signOut}
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {t("auth.disconnect")}
+        </button>
+      );
+    }
     const text =
-      accountStatus === "draft"
-        ? "Mở hồ sơ"
-        : accountStatus === "in_review"
-          ? "Đang xét duyệt"
-          : accountStatus === "restricted"
-            ? "Bị hạn chế"
-            : accountStatus === "suspended"
-              ? "Bị tạm ngưng"
-              : accountStatus === "closed"
-                ? "Đã đóng"
-                : "Hồ sơ";
+      accountStatus === "in_review"
+        ? "Đang xét duyệt"
+        : accountStatus === "restricted"
+          ? "Bị hạn chế"
+          : accountStatus === "suspended"
+            ? "Bị tạm ngưng"
+            : accountStatus === "closed"
+              ? "Đã đóng"
+              : "Hồ sơ";
     return (
-      <Link
-        href="/account"
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
-          accountStatus === "restricted" ? "bg-warn/15 text-warn" : "bg-surface-2 text-text"
-        )}
-      >
-        <User className="h-3.5 w-3.5" />
-        {text}
-      </Link>
+      <div className="flex items-center gap-2">
+        <Link
+          href="/account"
+          className={cn(
+            "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm",
+            accountStatus === "restricted" ? "bg-warn/15 text-warn" : "bg-surface-2 text-text"
+          )}
+        >
+          <User className="h-3.5 w-3.5" />
+          {text}
+        </Link>
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface-2 px-3 text-sm text-text"
+          onClick={signOut}
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          {t("auth.disconnect")}
+        </button>
+      </div>
     );
   }
 

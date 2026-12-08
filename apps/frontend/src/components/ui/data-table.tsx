@@ -88,42 +88,33 @@ export function DataTable<TData, TValue>({
   return (
     <div ref={scrollContainerRef} className="h-full overflow-auto relative">
       <table className="w-full caption-bottom text-sm">
-        <TableHeader
-          className="sticky top-0 z-10 border-b border-border/50 bg-neutral-800"
-          style={{
-            backgroundImage: `
-                    url("data:image/svg+xml,%3Csvg width='4' height='4' viewBox='0 0 4 4' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h1v1H0zM2 2h1v1H2z' fill='%23000000' fill-opacity='0.1'/%3E%3Cpath d='M1 0h1v1H1zM3 2h1v1H3zM0 2h1v1H0zM2 0h1v1H2zM1 2h1v1H1zM3 0h1v1H3z' fill='%23ffffff' fill-opacity='0.05'/%3E%3C/svg%3E"),
-                    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.03) 0px, rgba(0, 0, 0, 0.03) 1px, transparent 1px, transparent 2px)
-                  `,
-            backgroundBlendMode: "overlay, normal",
-          }}
-        >
+        <TableHeader className="sticky top-0 z-10 border-b border-line bg-surface-2">
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id} className="border-none hover:bg-transparent relative">
               {headerGroup.headers.map((header) => {
                 return (
                   <TableHead
                     key={header.id}
-                    className="font-semibold text-foreground px-3"
+                    className="px-3 font-semibold text-text-dim"
                     style={{ width: header.getSize() !== 150 ? header.getSize() : undefined }}
                   >
                     {header.isPlaceholder ? null : (
                       <div
                         className={
                           header.column.getCanSort()
-                            ? "cursor-pointer select-none flex items-center justify-between gap-1 hover:text-primary transition-colors w-full group"
+                            ? "group flex w-full cursor-pointer select-none items-center justify-between gap-1 transition-colors hover:text-brand"
                             : "w-full"
                         }
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         <div className="flex-1">{flexRender(header.column.columnDef.header, header.getContext())}</div>
                         {header.column.getCanSort() && header.column.getIsSorted() && (
-                          <span className="relative shrink-0 w-3 h-3 flex items-center justify-center">
+                          <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
                             <span
                               className={`absolute text-xs transition-all duration-300 ease-out ${
                                 header.column.getIsSorted() === "asc"
-                                  ? "rotate-0 text-primary"
-                                  : "rotate-180 text-primary"
+                                  ? "rotate-0 text-brand"
+                                  : "rotate-180 text-brand"
                               }`}
                             >
                               ↑
@@ -145,10 +136,10 @@ export function DataTable<TData, TValue>({
               <TableRow
                 key={row.id}
                 data-state={row.getIsSelected() && "selected"}
-                className="border-border/30 hover:bg-primary/5 transition-colors"
+                className="border-line/60 transition-colors hover:bg-surface-2/80"
               >
                 {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id} className="px-3">
+                  <TableCell key={cell.id} className="px-3 text-text">
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
@@ -157,7 +148,7 @@ export function DataTable<TData, TValue>({
           ) : (
             <TableRow>
               <TableCell colSpan={columns.length} className="h-24 text-center">
-                <p className="text-muted-foreground text-sm">{emptyMessage}</p>
+                <p className="text-sm text-text-dim">{emptyMessage}</p>
               </TableCell>
             </TableRow>
           )}

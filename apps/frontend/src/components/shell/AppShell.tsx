@@ -6,6 +6,7 @@ import { useExchangeStore } from "@/lib/store";
 import { readStoredLocale, useUiStore } from "@/lib/ui-store";
 import { useAccountProfile } from "@/lib/useAccountProfile";
 import { BrandMark } from "./BrandMark";
+import { DocumentMeta } from "./DocumentMeta";
 import { HeaderActions } from "./HeaderActions";
 import { MainNav } from "./MainNav";
 import { MobileTabBar } from "./MobileTabBar";
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-canvas text-text">
+      <DocumentMeta />
       <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-line bg-canvas/95 px-3 backdrop-blur-sm">
         <BrandMark wordmark={t("brand.name")} />
         <MainNav tradeHref={tradeHref} />

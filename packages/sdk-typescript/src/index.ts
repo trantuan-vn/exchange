@@ -300,7 +300,13 @@ export class ExchangeClient {
   /**
    * Get candles (OHLCV data) for a market
    */
-  getCandles(params: { marketId: string; interval: string; from: number; to: number }) {
+  getCandles(params: {
+    marketId: string;
+    interval: string;
+    from: number;
+    to: number;
+    countBack?: number;
+  }) {
     return this.rest.getCandles(params);
   }
 

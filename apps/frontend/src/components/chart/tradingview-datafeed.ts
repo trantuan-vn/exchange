@@ -61,6 +61,23 @@ export class ExchangeDatafeed implements IBasicDataFeed {
   private subscriptions = new Map<string, BarSubscription>();
   private client = getExchangeClient();
   private tradeUnsubscribers = new Map<string, () => void>();
+  private emptyListeners = new Set<(empty: boolean) => void>();
+  private lastEmptyBySymbol = new Map<string, boolean>();
+
+  /** Notify UI when historical bars are missing so we can show a calmer empty state. */
+  onEmptyChange(listener: (empty: boolean) => void): () => void {
+    this.emptyListeners.add(listener);
+    return () => {
+      this.emptyListeners.delete(listener);
+    };
+  }
+
+  private setEmpty(symbol: string, empty: boolean) {
+    const previous = this.lastEmptyBySymbol.get(symbol);
+    this.lastEmptyBySymbol.set(symbol, empty);
+    if (previous === empty) return;
+    this.emptyListeners.forEach((listener) => listener(empty));
+  }
 
   /**
    * Called when the library is initialized
@@ -154,11 +171,12 @@ export class ExchangeDatafeed implements IBasicDataFeed {
     onResult: HistoryCallback,
     onError: ErrorCallback
   ): void {
-    const { from, to, countBack: _countBack } = periodParams;
+    const { from, to, firstDataRequest, countBack } = periodParams;
     const interval = resolutionMap[resolution] || "1m";
+    const symbol = symbolInfo.name;
 
     // Get market config from SDK cache
-    const market = this.client.cache.getMarket(symbolInfo.name);
+    const market = this.client.cache.getMarket(symbol);
     if (!market) {
       console.error("[TradingView Datafeed] Market not found in cache");
       onError("Market not found in cache");
@@ -174,30 +192,47 @@ export class ExchangeDatafeed implements IBasicDataFeed {
       return;
     }
 
-    // Fetch candles using the SDK
-    this.client
-      .getCandles({
-        marketId: symbolInfo.name,
+    const mapBars = (candles: Candle[]): Bar[] =>
+      candles.map((candle: Candle) => ({
+        time: candle.timestamp * 1000, // TradingView expects milliseconds
+        open: toDisplayValue(String(candle.open), quoteToken.decimals),
+        high: toDisplayValue(String(candle.high), quoteToken.decimals),
+        low: toDisplayValue(String(candle.low), quoteToken.decimals),
+        close: toDisplayValue(String(candle.close), quoteToken.decimals),
+        volume: toDisplayValue(String(candle.volume), baseToken.decimals),
+      }));
+
+    const fetchCandles = (rangeFrom: number, rangeTo: number, back?: number) =>
+      this.client.getCandles({
+        marketId: symbol,
         interval,
-        from,
-        to,
-      })
-      .then((candles: Candle[]) => {
-        if (!candles || candles.length === 0) {
+        from: rangeFrom,
+        to: rangeTo,
+        countBack: back,
+      });
+
+    // Prefer countBack so TradingView gets enough history even when the visible
+    // window is sparse. On the first request, fall back to a wider lookback.
+    const primaryCountBack = countBack && countBack > 0 ? countBack : firstDataRequest ? 300 : undefined;
+    const primaryFrom = firstDataRequest ? Math.min(from, to - 60 * 60 * 24 * 30) : from;
+
+    fetchCandles(primaryFrom, to, primaryCountBack)
+      .then(async (candles: Candle[]) => {
+        let rows = candles ?? [];
+        if (rows.length === 0 && firstDataRequest) {
+          rows = await fetchCandles(0, to, Math.max(primaryCountBack ?? 300, 500));
+        }
+
+        if (!rows.length) {
+          // Only treat the first visible request as "no series"; later empty
+          // history pages must not flip the UI back to the empty overlay.
+          if (firstDataRequest) this.setEmpty(symbol, true);
           onResult([], { noData: true });
           return;
         }
 
-        const bars: Bar[] = candles.map((candle: Candle) => ({
-          time: candle.timestamp * 1000, // TradingView expects milliseconds
-          open: toDisplayValue(String(candle.open), quoteToken.decimals),
-          high: toDisplayValue(String(candle.high), quoteToken.decimals),
-          low: toDisplayValue(String(candle.low), quoteToken.decimals),
-          close: toDisplayValue(String(candle.close), quoteToken.decimals),
-          volume: toDisplayValue(String(candle.volume), baseToken.decimals),
-        }));
-
-        onResult(bars, { noData: false });
+        this.setEmpty(symbol, false);
+        onResult(mapBars(rows), { noData: false });
       })
       .catch((error: unknown) => {
         console.error("Error fetching candles:", error);
