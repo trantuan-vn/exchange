@@ -34,6 +34,20 @@ export function formatAtoms(atoms: string, decimals: number): string {
   return negative ? `-${shown}` : shown;
 }
 
+/** Plain decimal string for an input field: no grouping, trailing zeros dropped. */
+export function atomsToDecimal(atoms: string, decimals: number): string {
+  return formatAtoms(atoms, decimals).replace(/,/g, "");
+}
+
+export function sumAtoms(...values: (string | null | undefined)[]): string {
+  return values.reduce((total, value) => total + BigInt(value || "0"), BigInt(0)).toString();
+}
+
+export function fractionDigits(input: string): number {
+  const [, frac = ""] = input.trim().split(".");
+  return frac.length;
+}
+
 export function compareAtoms(left: string, right: string): number {
   const a = BigInt(left);
   const b = BigInt(right);

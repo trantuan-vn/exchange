@@ -89,6 +89,38 @@ impl MatchingEngine {
         }
     }
 
+    /// Advisory check before `received`: a fresh place that cannot be covered by `available` is
+    /// refused without a journal row (WAL-2). The authoritative check is the locked projection row
+    /// in the commit transaction. Market buys lock against the book and are left to the commit.
+    pub(super) async fn gate_available(
+        &self,
+        account_id: Uuid,
+        market: &Market,
+        base_decimals: u8,
+        side: crate::models::domain::Side,
+        order_type: crate::models::domain::OrderType,
+        price: u128,
+        size: u128,
+    ) -> Result<(), ExchangeError> {
+        use crate::models::domain::{OrderType, Side};
+        let (token, required) = match (side, order_type) {
+            (Side::Buy, OrderType::Limit) => (
+                market.quote_ticker.as_str(),
+                super::math::quote_amount(price, size, base_decimals)?,
+            ),
+            (Side::Buy, OrderType::Market) => return Ok(()),
+            (Side::Sell, _) => (market.base_ticker.as_str(), size),
+        };
+        let balance = self.db.get_balance(account_id, token).await?;
+        if balance.available < required {
+            return Err(ExchangeError::InsufficientBalance {
+                token_ticker: token.to_string(),
+                required,
+            });
+        }
+        Ok(())
+    }
+
     pub(super) async fn gate_cancel(&self, account_id: Uuid) -> Result<(), ExchangeError> {
         let account = self.gate_account(account_id).await?;
         cancel_status(&account)

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useExchangeStore } from "@/lib/store";
+import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,9 +44,11 @@ export function FaucetDialog({
 
   // Convert Record to array with useMemo to avoid recreating on every render
   const tokens = useMemo(() => Object.values(tokensRecord), [tokensRecord]);
+  const client = useExchangeClient();
   const [internalOpen, setInternalOpen] = useState(false);
   const [selectedToken, setSelectedToken] = useState<string>("");
   const [loading, setLoading] = useState(false);
+  const [custody, setCustody] = useState<ReadonlySet<string>>(new Set());
   const waitingForAuthRef = useRef(false);
 
   // Use controlled or internal state
@@ -54,6 +57,21 @@ export function FaucetDialog({
     () => (controlled ? (externalOnOpenChange ?? (() => {})) : setInternalOpen),
     [controlled, externalOnOpenChange, setInternalOpen]
   );
+
+  // Custody assets are funded by deposits only; the server refuses them with CUSTODY_ASSET.
+  useEffect(() => {
+    if (!open || !testToolsEnabled) return;
+    let cancelled = false;
+    void Promise.allSettled(tokens.map((token) => client.rest.getTransferPolicy(token.ticker))).then((results) => {
+      if (cancelled) return;
+      setCustody(new Set(tokens.filter((_, index) => results[index]?.status === "fulfilled").map((token) => token.ticker)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tokens, client]);
+
+  const faucetTokens = tokens.filter((token) => !custody.has(token.ticker));
 
   // Reopen faucet after successful wallet connection
   useEffect(() => {
@@ -65,6 +83,10 @@ export function FaucetDialog({
 
   const handleFaucet = async () => {
     if (!userAddress || !selectedToken) {
+      return;
+    }
+    if (custody.has(selectedToken)) {
+      toast.error("Tài sản này dùng lưu ký, không cấp số thử");
       return;
     }
 
@@ -90,7 +112,16 @@ export function FaucetDialog({
         return;
       }
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        const body = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
+        if (body?.code === "CUSTODY_ASSET") {
+          const ticker = selectedToken;
+          setCustody((prev) => new Set([...prev, ticker]));
+          setSelectedToken("");
+          toast.error("Tài sản này dùng lưu ký, không cấp số thử", {
+            description: "Nạp tài sản này qua trang Ví.",
+          });
+          return;
+        }
         throw new Error(body?.error || "Không cấp được số thử");
       }
 
@@ -164,7 +195,7 @@ export function FaucetDialog({
                   <SelectValue placeholder="Chọn tài sản" />
                 </SelectTrigger>
                 <SelectContent className="bg-muted/95 backdrop-blur-xl border-border/50">
-                  {tokens.map((token) => (
+                  {faucetTokens.map((token) => (
                     <SelectItem key={token.ticker} value={token.ticker} className="hover:bg-accent/50">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold">{token.ticker}</span>

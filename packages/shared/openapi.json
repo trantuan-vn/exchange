@@ -47,6 +47,368 @@
         }
       }
     },
+    "/api/deposits": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "list_deposits",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Optional. Must be the session's own account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's chain deposits, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/deposits/address": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "deposit_address",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepositAddressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The owner's deposit address for the token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepositAddressResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Token without chain custody",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No asset policy in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fees": {
+      "get": {
+        "tags": [
+          "fees"
+        ],
+        "operationId": "fees",
+        "parameters": [
+          {
+            "name": "market_id",
+            "in": "query",
+            "description": "Market id. Omit for venue-wide schedules only",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule in force and announced schedules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Market not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fiat/bank-accounts": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "list_bank_accounts",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Optional. Must be the session's own account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Linked and dedicated accounts, last four digits only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankAccountsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No VND gateway on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "link_bank_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BankAccountLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Linked account, last four digits only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBankAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Name mismatch, foreign customer, or bad number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No VND gateway on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fiat/reference": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "fiat_reference",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Optional. Must be the session's own account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Code to put in the VND transfer narrative",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FiatReferenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Account not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No VND gateway on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -117,6 +479,267 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/application": {
+      "get": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "get_application",
+        "responses": {
+          "200": {
+            "description": "The caller's own application, decrypted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycApplicationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session belongs to another venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "KYC disabled on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/applications": {
+      "post": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "submit_application",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KycApplicationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Application submitted; account is now in_review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycApplicationSubmitted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or malformed field or document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Application pending or identity already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "KYC disabled on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/documents": {
+      "post": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "upload_document",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/KycDocumentUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Document stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KycDocumentUploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not JPEG, PNG or PDF, too large, or unknown kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Application pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "KYC disabled on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/preview": {
+      "post": {
+        "tags": [
+          "trade"
+        ],
+        "summary": "Any authenticated account, approved or not. Writes no `engine_events` and no ledger lines.",
+        "operationId": "preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Estimated fee, VAT and tax",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Market not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -269,6 +892,47 @@
         }
       }
     },
+    "/api/transfers/policy": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "transfer_policy",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Token ticker",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a sender needs: dust, minimum, confirmations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPolicyResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No asset policy in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/user": {
       "post": {
         "tags": [
@@ -318,10 +982,289 @@
           }
         }
       }
+    },
+    "/api/withdrawals": {
+      "get": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "list_withdrawals",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "description": "Optional. Must be the session's own account",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The owner's withdrawals, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawalsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "create_withdrawal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request, after the balance is locked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiWithdrawal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Gate refused before any lock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Command conflict or asset halted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No asset policy in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/withdrawals/preview": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "preview_withdrawal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawalPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Beneficiary requirement and tier; fees and tax stay on /api/preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawalPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid amount",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No asset policy in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/withdrawals/{id}/cancel": {
+      "post": {
+        "tags": [
+          "transfers"
+        ],
+        "operationId": "cancel_withdrawal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Withdrawal id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled, or already cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiWithdrawal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Another account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already signed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AccountStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in_review",
+          "approved",
+          "restricted",
+          "suspended",
+          "closed"
+        ]
+      },
       "ApiBalance": {
         "type": "object",
         "description": "API representation of Balance with String fields for JSON compatibility",
@@ -348,6 +1291,73 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "withdrawing": {
+            "type": "string",
+            "description": "Integer string. Withdrawals broadcast and not yet final."
+          }
+        }
+      },
+      "ApiBankAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "bank_code",
+          "last4",
+          "created_at"
+        ],
+        "properties": {
+          "bank_code": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`linked` or `dedicated`."
+          },
+          "last4": {
+            "type": "string",
+            "description": "Last four digits only."
+          }
+        }
+      },
+      "ApiBeneficiary": {
+        "type": "object",
+        "description": "Beneficiary of a withdrawal. Required by `beneficiary_required` (spec C 11).",
+        "properties": {
+          "account_number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VND withdrawals: must equal the destination account number."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "full_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wallet_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Chain withdrawals: must equal `destination`."
           }
         }
       },
@@ -390,6 +1400,145 @@
           }
         }
       },
+      "ApiDeposit": {
+        "type": "object",
+        "required": [
+          "id",
+          "token_ticker",
+          "amount",
+          "status",
+          "tx_hash",
+          "output_index",
+          "address",
+          "confirmations",
+          "created_at"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Integer string, atoms."
+          },
+          "confirmations": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Smallest confirmation count among the agreeing sources; 0 when they do not agree."
+          },
+          "confirmations_credit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "output_index": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "description": "`review`, `seen`, `held`, `credited` or `reversed`."
+          },
+          "token_ticker": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiFeeSchedule": {
+        "type": "object",
+        "description": "A published fee schedule. Rates are integer basis points as strings.",
+        "required": [
+          "maker_fee_bps",
+          "taker_fee_bps",
+          "vat_bps"
+        ],
+        "properties": {
+          "announced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "effective_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when an `internal` market has no schedule and charges its own columns."
+          },
+          "maker_fee_bps": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a venue-wide schedule."
+          },
+          "taker_fee_bps": {
+            "type": "string"
+          },
+          "vat_bps": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiKycDocument": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "kind",
+          "content_type",
+          "plaintext_sha256",
+          "byte_length",
+          "created_at"
+        ],
+        "properties": {
+          "byte_length": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "plaintext_sha256": {
+            "type": "string"
+          }
+        }
+      },
       "ApiMarket": {
         "type": "object",
         "description": "API representation of Market with String fields for JSON compatibility",
@@ -413,6 +1562,9 @@
           "id": {
             "type": "string"
           },
+          "investor_scope": {
+            "$ref": "#/components/schemas/InvestorScope"
+          },
           "lot_size": {
             "type": "string"
           },
@@ -430,20 +1582,15 @@
           "quote_ticker": {
             "type": "string"
           },
+          "status": {
+            "$ref": "#/components/schemas/MarketStatus"
+          },
           "taker_fee_bps": {
             "type": "integer",
             "format": "int32"
           },
           "tick_size": {
             "type": "string"
-          },
-          "investor_scope": {
-            "type": "string",
-            "enum": ["any_verified", "foreign_only"]
-          },
-          "status": {
-            "type": "string",
-            "enum": ["pending_notice", "trading", "post_only", "halt", "withdraw_only", "delisted"]
           }
         }
       },
@@ -518,6 +1665,57 @@
           }
         }
       },
+      "ApiStatementLine": {
+        "type": "object",
+        "description": "One statement line of the authenticated account.",
+        "required": [
+          "trade_id",
+          "role",
+          "quote_amount",
+          "fee_amount",
+          "vat_amount",
+          "tax_amount",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fee_amount": {
+            "type": "string"
+          },
+          "fee_schedule_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote_amount": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "tax_amount": {
+            "type": "string"
+          },
+          "trade_id": {
+            "type": "string"
+          },
+          "vat_amount": {
+            "type": "string"
+          }
+        }
+      },
+      "ApiTaxTreatment": {
+        "type": "string",
+        "enum": [
+          "withholding",
+          "cost_basis",
+          "none"
+        ]
+      },
       "ApiTrade": {
         "type": "object",
         "description": "API representation of Trade with String fields for JSON compatibility",
@@ -579,6 +1777,98 @@
           }
         }
       },
+      "ApiWithdrawal": {
+        "type": "object",
+        "required": [
+          "id",
+          "command_id",
+          "token_ticker",
+          "amount",
+          "destination",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Integer string, atoms."
+          },
+          "command_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token_ticker": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BankAccountLinkRequest": {
+        "type": "object",
+        "required": [
+          "account_number",
+          "holder_name",
+          "bank_code"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "account_number": {
+            "type": "string",
+            "description": "6 to 20 digits after removing other characters."
+          },
+          "bank_code": {
+            "type": "string"
+          },
+          "holder_name": {
+            "type": "string"
+          }
+        }
+      },
+      "BankAccountsResponse": {
+        "type": "object",
+        "required": [
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiBankAccount"
+            }
+          }
+        }
+      },
       "CandlesRequest": {
         "type": "object",
         "description": "Request for OHLCV candles",
@@ -627,6 +1917,61 @@
           }
         }
       },
+      "DepositAddressRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Optional. Another account's id is refused with `FORBIDDEN`."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "DepositAddressResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required in the transfer when the asset uses memos."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "DepositsResponse": {
+        "type": "object",
+        "required": [
+          "deposits"
+        ],
+        "properties": {
+          "deposits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiDeposit"
+            }
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "required": [
@@ -639,6 +1984,49 @@
           },
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "FeesResponse": {
+        "type": "object",
+        "required": [
+          "upcoming"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApiFeeSchedule",
+                "description": "Schedule in force now. Null on `vn` when none is in force."
+              }
+            ]
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiFeeSchedule"
+            },
+            "description": "Announced schedules whose `effective_at` is still ahead."
+          }
+        }
+      },
+      "FiatReferenceResponse": {
+        "type": "object",
+        "required": [
+          "code",
+          "account_number"
+        ],
+        "properties": {
+          "account_number": {
+            "type": "string",
+            "description": "Digits of the venue `client` bank account the customer must pay into."
+          },
+          "code": {
+            "type": "string",
+            "description": "`EX` and 10 Crockford characters. The transfer narrative must contain it."
           }
         }
       },
@@ -794,6 +2182,299 @@
         ],
         "description": "Info response with type discriminator"
       },
+      "InvestorScope": {
+        "type": "string",
+        "enum": [
+          "any_verified",
+          "foreign_only"
+        ]
+      },
+      "KycApplicationRequest": {
+        "type": "object",
+        "description": "Fields required per `party_kind` are listed in spec section 6.1. Fields that do not belong to\nthe declared kind are ignored and never stored.",
+        "required": [
+          "party_kind",
+          "document_ids"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "beneficial_owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KycBeneficialOwner"
+            },
+            "description": "Required, non-empty, for organizations. Must be empty for individuals."
+          },
+          "date_of_birth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`"
+          },
+          "dedicated_account_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "full_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legal_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "national_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nationality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alpha-2"
+          },
+          "party_kind": {
+            "$ref": "#/components/schemas/PartyKind"
+          },
+          "passport_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registration_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "representative_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "representative_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tax_residency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alpha-2"
+          }
+        }
+      },
+      "KycApplicationResponse": {
+        "type": "object",
+        "description": "The caller's own record. Never contains document bytes.",
+        "required": [
+          "status",
+          "fields",
+          "beneficial_owners",
+          "documents",
+          "uploaded_documents"
+        ],
+        "properties": {
+          "application_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "beneficial_owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KycBeneficialOwner"
+            }
+          },
+          "decision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`approved` or `rejected`; null while pending"
+          },
+          "decision_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKycDocument"
+            },
+            "description": "Documents attached to the latest application"
+          },
+          "fields": {
+            "type": "object",
+            "description": "Decrypted fields of the latest application",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "party_kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartyKind"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "submitted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "uploaded_documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiKycDocument"
+            },
+            "description": "Uploaded documents not yet attached to an application"
+          }
+        }
+      },
+      "KycApplicationSubmitted": {
+        "type": "object",
+        "required": [
+          "application_id",
+          "status"
+        ],
+        "properties": {
+          "application_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          }
+        }
+      },
+      "KycBeneficialOwner": {
+        "type": "object",
+        "required": [
+          "full_name",
+          "id_kind",
+          "id_number"
+        ],
+        "properties": {
+          "full_name": {
+            "type": "string"
+          },
+          "id_kind": {
+            "$ref": "#/components/schemas/KycIdKind"
+          },
+          "id_number": {
+            "type": "string"
+          },
+          "nationality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alpha-2. Required for `passport`; `national_id` implies `VN`."
+          }
+        }
+      },
+      "KycDocumentUpload": {
+        "type": "object",
+        "description": "Multipart body of `POST /api/kyc/documents`: one `kind` text part and one `file` part.",
+        "required": [
+          "kind",
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "JPEG, PNG or PDF, at most 8 MiB"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`id_front`, `id_back`, `face`, `passport`, `registration` or `resolution`"
+          }
+        }
+      },
+      "KycDocumentUploaded": {
+        "type": "object",
+        "required": [
+          "document_id",
+          "plaintext_sha256"
+        ],
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plaintext_sha256": {
+            "type": "string",
+            "description": "SHA-256 of the uploaded bytes, hex"
+          }
+        }
+      },
+      "KycIdKind": {
+        "type": "string",
+        "enum": [
+          "national_id",
+          "passport"
+        ]
+      },
+      "MarketStatus": {
+        "type": "string",
+        "enum": [
+          "pending_notice",
+          "trading",
+          "post_only",
+          "halt",
+          "withdraw_only",
+          "delisted"
+        ]
+      },
       "OrderStatus": {
         "type": "string",
         "enum": [
@@ -809,6 +2490,151 @@
           "limit",
           "market"
         ]
+      },
+      "OwnerQuery": {
+        "type": "object",
+        "description": "Owner query. Another account's id is refused with `FORBIDDEN`.",
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "PartyKind": {
+        "type": "string",
+        "enum": [
+          "vn_individual",
+          "foreign_individual",
+          "vn_organization",
+          "foreign_organization"
+        ]
+      },
+      "PreviewBasis": {
+        "type": "string",
+        "enum": [
+          "limit",
+          "protection"
+        ]
+      },
+      "PreviewRequest": {
+        "type": "object",
+        "description": "Same body as `place_order` without `command_id`. A signature covers the literal `preview`\nin place of the command id.",
+        "required": [
+          "market_id",
+          "side",
+          "order_type",
+          "price",
+          "size"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "issued_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "order_type": {
+            "$ref": "#/components/schemas/OrderType"
+          },
+          "price": {
+            "type": "string"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "signature": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signing_address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewResponse": {
+        "type": "object",
+        "description": "Estimate from the integer functions the matcher uses. The amount charged is fixed at match time.",
+        "required": [
+          "quote_amount",
+          "fee_amount",
+          "fee_token",
+          "vat_amount",
+          "tax_amount",
+          "tax_treatment",
+          "basis",
+          "as_of"
+        ],
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the book snapshot the fee side was chosen from."
+          },
+          "basis": {
+            "$ref": "#/components/schemas/PreviewBasis"
+          },
+          "fee_amount": {
+            "type": "string"
+          },
+          "fee_schedule_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fee_token": {
+            "type": "string",
+            "description": "Base token for a buy, quote token for a sell."
+          },
+          "net_quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Seller's quote after fee, VAT and tax. Sell only."
+          },
+          "quote_amount": {
+            "type": "string"
+          },
+          "tax_amount": {
+            "type": "string"
+          },
+          "tax_treatment": {
+            "$ref": "#/components/schemas/ApiTaxTreatment"
+          },
+          "vat_amount": {
+            "type": "string"
+          }
+        }
       },
       "SessionRequest": {
         "type": "object",
@@ -1145,6 +2971,87 @@
         ],
         "description": "Trade response with type discriminator"
       },
+      "TransferEvent": {
+        "type": "object",
+        "description": "A deposit or withdrawal of the authenticated owner changed status. Private, never on a public channel.",
+        "required": [
+          "kind",
+          "id",
+          "token_ticker",
+          "amount",
+          "status"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Integer string, atoms."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`deposit` or `withdrawal`."
+          },
+          "status": {
+            "type": "string"
+          },
+          "token_ticker": {
+            "type": "string"
+          },
+          "tx_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TransferPolicyQuery": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "TransferPolicyResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "dust_atoms",
+          "min_withdrawal_atoms",
+          "confirmations_credit",
+          "confirmations_final",
+          "network_fee"
+        ],
+        "properties": {
+          "confirmations_credit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "confirmations_final": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dust_atoms": {
+            "type": "string"
+          },
+          "min_withdrawal_atoms": {
+            "type": "string"
+          },
+          "network_fee": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "UserRequest": {
         "oneOf": [
           {
@@ -1243,6 +3150,35 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "account_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "statement"
+                ]
+              }
+            }
           }
         ],
         "description": "User request with type discriminator. The owner is the authenticated account."
@@ -1311,9 +3247,160 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "lines",
+              "type"
+            ],
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiStatementLine"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "statement"
+                ]
+              }
+            }
           }
         ],
         "description": "User response with type discriminator"
+      },
+      "WithdrawalCreateRequest": {
+        "type": "object",
+        "required": [
+          "command_id",
+          "token",
+          "amount",
+          "destination"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Integer string, atoms."
+          },
+          "beneficiary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApiBeneficiary"
+              }
+            ]
+          },
+          "command_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "description": "Chain address, or the bank account number for VND."
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "VND only, 1 to 140 characters."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "WithdrawalPreviewRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "amount"
+        ],
+        "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Integer string, atoms."
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "WithdrawalPreviewResponse": {
+        "type": "object",
+        "required": [
+          "beneficiary_required",
+          "gas_payer"
+        ],
+        "properties": {
+          "beneficiary_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`NO_VND_PRICE` when a rate or price mark is missing, which makes the beneficiary required."
+          },
+          "beneficiary_required": {
+            "type": "boolean"
+          },
+          "gas_payer": {
+            "type": "string",
+            "description": "Always `venue`: the network fee is not taken from the amount."
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hot`, `warm` or `cold` for chain assets; absent for VND."
+          },
+          "value_vnd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Integer string. Absent without a price mark."
+          }
+        }
+      },
+      "WithdrawalsResponse": {
+        "type": "object",
+        "required": [
+          "withdrawals"
+        ],
+        "properties": {
+          "withdrawals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiWithdrawal"
+            }
+          }
+        }
       }
     }
   },
@@ -1333,6 +3420,18 @@
     {
       "name": "trade",
       "description": "Trading endpoints"
+    },
+    {
+      "name": "fees",
+      "description": "Published fee schedules"
+    },
+    {
+      "name": "kyc",
+      "description": "Identity records (venue vn only)"
+    },
+    {
+      "name": "transfers",
+      "description": "Deposits, withdrawals and VND bank links"
     },
     {
       "name": "candles",

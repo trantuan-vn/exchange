@@ -67,7 +67,12 @@ pub(super) async fn handle_server_messages(
             // Forward engine events to client
             Ok(event) = event_rx.recv() => {
                 let state = socket_state.read().await;
-                let messages = engine_event_to_messages(&event, &state.subscriptions);
+                let mut messages = engine_event_to_messages(&event, &state.subscriptions);
+                if let EngineEvent::TransferUpdated { account_id, transfer } = &event {
+                    if state.account_id == Some(*account_id) {
+                        messages.push(ServerMessage::Transfer { transfer: transfer.clone() });
+                    }
+                }
                 drop(state); // Release lock before serialization
 
                 for server_msg in messages {
@@ -164,10 +169,12 @@ fn engine_event_to_messages(
                     token_ticker: balance.token_ticker.clone(),
                     available: balance.available.to_string(),
                     locked: balance.locked.to_string(),
+                    withdrawing: balance.withdrawing.to_string(),
                     updated_at: balance.updated_at.timestamp(),
                 });
             }
         }
+        EngineEvent::TransferUpdated { .. } => {}
         EngineEvent::OrderbookSnapshot { orderbook } => {
             if subscriptions.wants_event(event) {
                 messages.push(ServerMessage::Orderbook {

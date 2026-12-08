@@ -20,6 +20,7 @@ export type {
   OrderbookData,
   PriceLevel as OrderbookLevel,
   Side,
+  TransferEvent,
 } from "./generated/websocket";
 
 // Re-export REST API enum types (these come from OpenAPI schema)

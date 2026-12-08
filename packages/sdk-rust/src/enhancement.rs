@@ -61,12 +61,15 @@ pub struct EnhancedBalance {
     pub token_ticker: String,
     pub available: u128,
     pub locked: u128,
+    pub withdrawing: u128,
     pub updated_at: DateTime<Utc>,
     // Enhanced fields
     pub amount_display: String,
     pub locked_display: String,
+    pub withdrawing_display: String,
     pub amount_value: f64,
     pub locked_value: f64,
+    pub withdrawing_value: f64,
 }
 
 /// Enhanced orderbook level with display values
@@ -225,16 +228,24 @@ impl EnhancementService {
             .parse::<u128>()
             .map_err(|e| SdkError::Enhancement(format!("Failed to parse locked: {}", e)))?;
 
+        let withdrawing = balance
+            .withdrawing
+            .parse::<u128>()
+            .map_err(|e| SdkError::Enhancement(format!("Failed to parse withdrawing: {}", e)))?;
+
         Ok(EnhancedBalance {
             account_id: balance.account_id,
             token_ticker: balance.token_ticker,
             available,
             locked,
+            withdrawing,
             updated_at: balance.updated_at,
             amount_display: format_size(available, token.decimals),
             locked_display: format_size(locked, token.decimals),
+            withdrawing_display: format_size(withdrawing, token.decimals),
             amount_value: to_display_value(available, token.decimals),
             locked_value: to_display_value(locked, token.decimals),
+            withdrawing_value: to_display_value(withdrawing, token.decimals),
         })
     }
 
@@ -356,6 +367,7 @@ mod tests {
             token_ticker: "BTC".to_string(),
             available: "100000000".to_string(), // 1 BTC
             locked: "50000000".to_string(),     // 0.5 BTC locked
+            withdrawing: "0".to_string(),
             updated_at: Utc::now(),
         };
 

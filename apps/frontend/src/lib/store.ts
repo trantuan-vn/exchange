@@ -16,6 +16,7 @@ interface ExchangeState {
   markets: Record<string, Market>;
   tokens: Record<string, Token>;
   latestPrices: Record<string, number>; // Latest trade price per token (e.g., BTC -> 95000)
+  lastTradeAtoms: Record<string, string>; // Latest public trade price per market id, quote atoms
 
   // UI Data
   selectedMarketId: string | null;
@@ -59,7 +60,7 @@ interface ExchangeState {
   }) => void;
   clearUser: () => void;
   setBalances: (balances: Balance[]) => void;
-  updateBalance: (tokenTicker: string, available: string, locked: string) => void;
+  updateBalance: (tokenTicker: string, available: string, locked: string, withdrawing?: string) => void;
   setOrders: (orders: Order[]) => void;
   updateOrder: (orderId: string, status: OrderStatus, filledSize: string) => void;
   setUserTrades: (trades: Trade[]) => void;
@@ -78,6 +79,7 @@ const initialState = {
   markets: {} as Record<string, Market>,
   tokens: {} as Record<string, Token>,
   latestPrices: { USDC: 1.0 } as Record<string, number>,
+  lastTradeAtoms: {} as Record<string, string>,
 
   // UI Data
   selectedMarketId: null,
@@ -173,6 +175,8 @@ export const useExchangeStore = create<ExchangeState>()(
             }
           }
 
+          state.lastTradeAtoms[trade.market_id] = trade.price;
+
           // Update latest price for this market's base token
           const market = state.markets[trade.market_id];
           if (market && market.quote_ticker === "USDC") {
@@ -234,7 +238,7 @@ export const useExchangeStore = create<ExchangeState>()(
           );
         }),
 
-      updateBalance: (tokenTicker, available, locked) =>
+      updateBalance: (tokenTicker, available, locked, withdrawing = "0") =>
         set((state) => {
           const existing = state.userBalances[tokenTicker];
           const token = state.tokens[tokenTicker];
@@ -249,6 +253,7 @@ export const useExchangeStore = create<ExchangeState>()(
             token_ticker: tokenTicker,
             available,
             locked,
+            withdrawing,
             updated_at: new Date(),
             amountDisplay: amountValue.toFixed(token.decimals),
             lockedDisplay: lockedValue.toFixed(token.decimals),

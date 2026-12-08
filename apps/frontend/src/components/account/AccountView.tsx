@@ -6,7 +6,16 @@ import { useExchangeStore } from "@/lib/store";
 import { getExchangeClient } from "@/lib/api";
 import { useTurnkey } from "@turnkey/react-wallet-kit";
 import { formatWhenTime, maskId, shortenName } from "@/lib/money";
-import { PARTY_KINDS, accountSentence, documentLabel, partyKindLabel, type PartyKind } from "@/lib/labels";
+import {
+  PARTY_KINDS,
+  accountSentence,
+  documentLabel,
+  isForeignParty,
+  partyKindLabel,
+  type PartyKind,
+} from "@/lib/labels";
+import { transferError } from "@/lib/transfers";
+import type { BankAccount } from "@exchange/sdk";
 import { toast } from "sonner";
 
 type Doc = {
@@ -213,6 +222,8 @@ export function AccountView() {
         )}
       </section>
 
+      <BankCard app={app} />
+
       <section className="rounded-lg border border-line bg-surface p-4">
         <h2 className="text-sm text-text-dim">Thiết bị</h2>
         <p className="mt-2 text-sm text-text">Máy chủ chưa trả danh sách thiết bị.</p>
@@ -259,6 +270,157 @@ export function AccountView() {
       setBusy(false);
     }
   }
+}
+
+function BankCard({ app }: { app: Application }) {
+  const client = useExchangeClient();
+  const foreign = isForeignParty(app.party_kind);
+  const approved = app.status === "approved";
+  const [accounts, setAccounts] = useState<BankAccount[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [number, setNumber] = useState("");
+  const [holder, setHolder] = useState(app.fields.full_name || app.fields.legal_name || "");
+  const [bankCode, setBankCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<{ sentence: string; code?: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    client.rest
+      .getBankAccounts()
+      .then((next) => {
+        if (!cancelled) setAccounts(next);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setProblem(transferError(error, "Không đọc được tài khoản ngân hàng.").sentence);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
+
+  const dedicated = accounts?.find((row) => row.kind === "dedicated") ?? null;
+  const linked = accounts?.filter((row) => row.kind === "linked") ?? [];
+  const profileRef = (app.fields.dedicated_account_ref ?? "").replace(/\D/g, "");
+  const digits = number.replace(/\D/g, "");
+  const canLink =
+    !busy && digits.length >= 6 && digits.length <= 20 && holder.trim() !== "" && bankCode.trim() !== "";
+
+  async function link() {
+    if (!canLink) return;
+    setBusy(true);
+    setFormError(null);
+    try {
+      const row = await client.rest.linkBankAccount({
+        account_number: digits,
+        holder_name: holder.trim(),
+        bank_code: bankCode.trim(),
+      });
+      setAccounts((prev) => [...(prev ?? []), row]);
+      setNumber("");
+      toast.success(`Đã liên kết tài khoản ••••${row.last4}`);
+    } catch (error) {
+      setFormError(transferError(error, "Không liên kết được tài khoản."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-lg border border-line bg-surface p-4">
+      <h2 className="text-sm text-text-dim">Ngân hàng</h2>
+      {problem ? (
+        <p className="mt-2 text-sm text-text">{problem}</p>
+      ) : accounts === null ? (
+        <p className="mt-2 text-sm text-text-dim">Đang đọc tài khoản ngân hàng.</p>
+      ) : foreign || dedicated ? (
+        <div className="mt-2 space-y-2 text-sm">
+          {dedicated ? (
+            <p className="text-text">
+              Tài khoản chuyên dùng <span className="num">••••{dedicated.last4}</span>
+              <span className="text-text-dim"> · {dedicated.bank_code}</span>
+            </p>
+          ) : profileRef.length >= 4 ? (
+            <p className="text-text">
+              Tài khoản chuyên dùng theo hồ sơ <span className="num">••••{profileRef.slice(-4)}</span>
+            </p>
+          ) : (
+            <p className="text-text">Chưa có tài khoản chuyên dùng trên hồ sơ đã duyệt.</p>
+          )}
+          <p className="text-text-dim">
+            Nhà đầu tư nước ngoài có đúng một tài khoản chuyên dùng. Đổi tài khoản là nộp hồ sơ mới, không thêm tài khoản thứ hai.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-2 space-y-3">
+          {linked.length === 0 ? (
+            <p className="text-sm text-text">Chưa liên kết tài khoản nào.</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {linked.map((row) => (
+                <li key={row.id} className="text-text">
+                  <span className="num">••••{row.last4}</span>
+                  <span className="text-text-dim"> · {row.bank_code}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!approved ? (
+            <p className="text-sm text-text-dim">Liên kết ngân hàng mở khi hồ sơ được duyệt.</p>
+          ) : (
+            <form
+              className="space-y-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void link();
+              }}
+            >
+              <p className="text-xs text-text-dim">Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.</p>
+              <label className="block text-xs text-text-dim">
+                Số tài khoản
+                <input
+                  className="num mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-left text-sm text-text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={number}
+                  onChange={(event) => setNumber(event.target.value)}
+                />
+              </label>
+              <label className="block text-xs text-text-dim">
+                Tên chủ tài khoản
+                <input
+                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                  value={holder}
+                  onChange={(event) => setHolder(event.target.value)}
+                />
+              </label>
+              <label className="block text-xs text-text-dim">
+                Mã ngân hàng
+                <input
+                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                  maxLength={32}
+                  value={bankCode}
+                  onChange={(event) => setBankCode(event.target.value)}
+                />
+              </label>
+              {formError && (
+                <p className="text-sm text-danger">
+                  {formError.sentence} {formError.code && <span className="text-text-dim">{formError.code}</span>}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={!canLink}
+                className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50"
+              >
+                {busy ? "Đang liên kết" : "Liên kết tài khoản"}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 function fieldsFor(kind: PartyKind): string[] {

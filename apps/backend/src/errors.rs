@@ -129,6 +129,57 @@ pub enum ExchangeError {
     #[error("KYC is disabled on this venue")]
     KycDisabled,
 
+    #[error("Custody is not open for this asset")]
+    CustodyDisabled,
+
+    #[error("Custody setup is incomplete for this asset")]
+    CustodyIncomplete,
+
+    #[error("Token is under custody; the faucet does not credit it")]
+    CustodyAsset,
+
+    #[error("The VND gateway is not open")]
+    FiatDisabled,
+
+    #[error("The VND gateway needs client, fee_tax and house bank accounts")]
+    FiatIncomplete,
+
+    #[error("Withdrawals and credits of this asset are halted by reconciliation")]
+    ReconHalt,
+
+    #[error("Beneficiary details are required")]
+    BeneficiaryRequired,
+
+    #[error("Destination is not valid for this asset")]
+    AddressInvalid,
+
+    #[error("Destination address is blocked")]
+    AddressBlocked,
+
+    #[error("Withdrawal limit exceeded")]
+    LimitExceeded,
+
+    #[error("Transfer purpose is required")]
+    PurposeRequired,
+
+    #[error("Account holder name does not match the approved record")]
+    BankNameMismatch,
+
+    #[error("Dedicated account is missing or invalid")]
+    DedicatedAccountInvalid,
+
+    #[error("Withdrawal is already signed")]
+    WithdrawalSigned,
+
+    #[error("A previous attempt is still on chain")]
+    PreviousAttemptLive,
+
+    #[error("Cold wallet signing is required")]
+    ColdRequired,
+
+    #[error("No VND price or exchange rate is in effect")]
+    NoVndPrice,
+
     // Infrastructure errors (5xx). The message is logged, never returned.
     #[error("Internal error: {0}")]
     Internal(String),
@@ -177,6 +228,23 @@ impl ExchangeError {
             "OPEN_ORDERS" => ExchangeError::OpenOrders,
             "KYC_DISABLED" => ExchangeError::KycDisabled,
             "FORBIDDEN" => ExchangeError::Forbidden,
+            "CUSTODY_DISABLED" => ExchangeError::CustodyDisabled,
+            "CUSTODY_INCOMPLETE" => ExchangeError::CustodyIncomplete,
+            "CUSTODY_ASSET" => ExchangeError::CustodyAsset,
+            "FIAT_DISABLED" => ExchangeError::FiatDisabled,
+            "FIAT_INCOMPLETE" => ExchangeError::FiatIncomplete,
+            "RECON_HALT" => ExchangeError::ReconHalt,
+            "BENEFICIARY_REQUIRED" => ExchangeError::BeneficiaryRequired,
+            "ADDRESS_INVALID" => ExchangeError::AddressInvalid,
+            "ADDRESS_BLOCKED" => ExchangeError::AddressBlocked,
+            "LIMIT_EXCEEDED" => ExchangeError::LimitExceeded,
+            "PURPOSE_REQUIRED" => ExchangeError::PurposeRequired,
+            "BANK_NAME_MISMATCH" => ExchangeError::BankNameMismatch,
+            "DEDICATED_ACCOUNT_INVALID" => ExchangeError::DedicatedAccountInvalid,
+            "WITHDRAWAL_SIGNED" => ExchangeError::WithdrawalSigned,
+            "PREVIOUS_ATTEMPT_LIVE" => ExchangeError::PreviousAttemptLive,
+            "COLD_REQUIRED" => ExchangeError::ColdRequired,
+            "NO_VND_PRICE" => ExchangeError::NoVndPrice,
             _ => ExchangeError::Database(error),
         }
     }
@@ -223,6 +291,23 @@ impl ExchangeError {
             ExchangeError::ScreeningRequired => "SCREENING_REQUIRED".to_string(),
             ExchangeError::RelatedParty => "RELATED_PARTY".to_string(),
             ExchangeError::KycDisabled => "KYC_DISABLED".to_string(),
+            ExchangeError::CustodyDisabled => "CUSTODY_DISABLED".to_string(),
+            ExchangeError::CustodyIncomplete => "CUSTODY_INCOMPLETE".to_string(),
+            ExchangeError::CustodyAsset => "CUSTODY_ASSET".to_string(),
+            ExchangeError::FiatDisabled => "FIAT_DISABLED".to_string(),
+            ExchangeError::FiatIncomplete => "FIAT_INCOMPLETE".to_string(),
+            ExchangeError::ReconHalt => "RECON_HALT".to_string(),
+            ExchangeError::BeneficiaryRequired => "BENEFICIARY_REQUIRED".to_string(),
+            ExchangeError::AddressInvalid => "ADDRESS_INVALID".to_string(),
+            ExchangeError::AddressBlocked => "ADDRESS_BLOCKED".to_string(),
+            ExchangeError::LimitExceeded => "LIMIT_EXCEEDED".to_string(),
+            ExchangeError::PurposeRequired => "PURPOSE_REQUIRED".to_string(),
+            ExchangeError::BankNameMismatch => "BANK_NAME_MISMATCH".to_string(),
+            ExchangeError::DedicatedAccountInvalid => "DEDICATED_ACCOUNT_INVALID".to_string(),
+            ExchangeError::WithdrawalSigned => "WITHDRAWAL_SIGNED".to_string(),
+            ExchangeError::PreviousAttemptLive => "PREVIOUS_ATTEMPT_LIVE".to_string(),
+            ExchangeError::ColdRequired => "COLD_REQUIRED".to_string(),
+            ExchangeError::NoVndPrice => "NO_VND_PRICE".to_string(),
             ExchangeError::Internal(_) => "INTERNAL_ERROR".to_string(),
             ExchangeError::Database(_) => "DATABASE_ERROR".to_string(),
             ExchangeError::ClickHouse(_) => "CLICKHOUSE_ERROR".to_string(),
@@ -261,8 +346,9 @@ impl ExchangeError {
                 }
                 "COMMAND_CONFLICT" | "DUPLICATE_IDENTITY" | "APPLICATION_PENDING" | "OPEN_ORDERS"
                 | "SCREENING_REQUIRED" => StatusCode::CONFLICT,
+                "CUSTODY_INCOMPLETE" | "FIAT_INCOMPLETE" | "RECON_HALT" | "WITHDRAWAL_SIGNED" | "PREVIOUS_ATTEMPT_LIVE" | "COLD_REQUIRED" => StatusCode::CONFLICT,
                 "ORDER_NOT_FOUND" | "TOKEN_NOT_FOUND" | "MARKET_NOT_FOUND" => StatusCode::NOT_FOUND,
-                "KYC_DISABLED" => StatusCode::SERVICE_UNAVAILABLE,
+                "KYC_DISABLED" | "CUSTODY_DISABLED" | "FIAT_DISABLED" => StatusCode::SERVICE_UNAVAILABLE,
                 _ => StatusCode::BAD_REQUEST,
             },
             ExchangeError::AccountNotApproved => StatusCode::FORBIDDEN,
@@ -281,6 +367,23 @@ impl ExchangeError {
             ExchangeError::ScreeningRequired => StatusCode::CONFLICT,
             ExchangeError::RelatedParty => StatusCode::BAD_REQUEST,
             ExchangeError::KycDisabled => StatusCode::SERVICE_UNAVAILABLE,
+            ExchangeError::CustodyDisabled => StatusCode::SERVICE_UNAVAILABLE,
+            ExchangeError::CustodyIncomplete => StatusCode::CONFLICT,
+            ExchangeError::CustodyAsset => StatusCode::BAD_REQUEST,
+            ExchangeError::FiatDisabled => StatusCode::SERVICE_UNAVAILABLE,
+            ExchangeError::FiatIncomplete => StatusCode::CONFLICT,
+            ExchangeError::ReconHalt => StatusCode::CONFLICT,
+            ExchangeError::BeneficiaryRequired => StatusCode::BAD_REQUEST,
+            ExchangeError::AddressInvalid => StatusCode::BAD_REQUEST,
+            ExchangeError::AddressBlocked => StatusCode::BAD_REQUEST,
+            ExchangeError::LimitExceeded => StatusCode::BAD_REQUEST,
+            ExchangeError::PurposeRequired => StatusCode::BAD_REQUEST,
+            ExchangeError::BankNameMismatch => StatusCode::BAD_REQUEST,
+            ExchangeError::DedicatedAccountInvalid => StatusCode::BAD_REQUEST,
+            ExchangeError::WithdrawalSigned => StatusCode::CONFLICT,
+            ExchangeError::PreviousAttemptLive => StatusCode::CONFLICT,
+            ExchangeError::ColdRequired => StatusCode::CONFLICT,
+            ExchangeError::NoVndPrice => StatusCode::BAD_REQUEST,
             ExchangeError::ParseError(_) => StatusCode::BAD_REQUEST,
             ExchangeError::UuidParseError(_) => StatusCode::BAD_REQUEST,
             // Server errors

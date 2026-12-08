@@ -97,5 +97,70 @@ pub async fn admin_handler(
                 expires_at,
             }))
         }
+        AdminRequest::SimObserve {
+            source,
+            token_ticker,
+            tx_hash,
+            output_index,
+            address,
+            memo,
+            amount,
+            block_height,
+            block_hash,
+            tip_height,
+        } => {
+            let amount = amount.parse::<u128>().map_err(|_| ExchangeError::InvalidAmount)?;
+            let observation = crate::custody::sim::SimObservation {
+                source,
+                token: token_ticker,
+                tx_hash,
+                output_index,
+                address,
+                memo,
+                amount,
+                block_height,
+                block_hash,
+                tip_height,
+            };
+            let observation_id = crate::custody::sim::sim_observe(&state.db, &observation).await?;
+            Ok(Json(AdminResponse::SimObserve { observation_id }))
+        }
+        AdminRequest::SimReorg {
+            source,
+            token_ticker,
+            height,
+            block_hash,
+        } => {
+            let blocks_replaced =
+                crate::custody::sim::sim_reorg(&state.db, &source, &token_ticker, height, &block_hash).await?;
+            Ok(Json(AdminResponse::SimReorg { blocks_replaced }))
+        }
+        AdminRequest::SimStatement {
+            purpose,
+            bank_ref,
+            amount,
+            narrative,
+            counterparty_account,
+            counterparty_name,
+            reported_balance,
+            outcome,
+        } => {
+            let signed = |raw: &str| raw.trim().parse::<i128>().map_err(|_| ExchangeError::InvalidAmount);
+            let line = crate::fiat::StatementLine {
+                bank_ref,
+                amount: signed(&amount)?,
+                narrative,
+                counterparty_account,
+                counterparty_name,
+                reported_balance: reported_balance.as_deref().map(signed).transpose()?,
+                outcome,
+            };
+            let keys = crate::kyc::keys()?;
+            let imported = crate::fiat::sim_statement(&state.db, &keys, &purpose, &line).await?;
+            Ok(Json(AdminResponse::SimStatement {
+                statement_line_id: imported.statement_line_id,
+                status: imported.status,
+            }))
+        }
     }
 }

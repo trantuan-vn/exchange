@@ -93,6 +93,8 @@ impl SubscriptionSet {
                     market_id: orderbook.market_id.clone(),
                 })
             }
+            // Routed by the authenticated account, not by a subscription.
+            EngineEvent::TransferUpdated { .. } => false,
         }
     }
 

@@ -68,6 +68,8 @@ async fn main() -> anyhow::Result<()> {
     // ===============================
     // Create axum app
     // ===============================
+    backend::custody::notify::follow(db.clone(), event_tx.clone());
+
     let rest = rest::create_rest();
     let ws = ws::create_ws();
     let state = AppState {

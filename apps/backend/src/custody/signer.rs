@@ -1,0 +1,366 @@
+//! Hot signing (feature `hot-signer`, spec C 8.3). Only the `signer` binary and the signing tests
+//! compile this module. It writes attempts, signatures and request status; it never writes
+//! `ledger_entries` and never touches `client_available`.
+
+use std::path::{Path, PathBuf};
+
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use sqlx::{Postgres, Row, Transaction};
+use uuid::Uuid;
+
+use super::addresses;
+use super::chain;
+use super::policy::{self, AssetPolicy};
+use super::withdrawals::{self, Withdrawal};
+use crate::db::Db;
+use crate::errors::{ExchangeError, Result};
+
+pub trait HotSigner {
+    fn sign(&self, body: &[u8]) -> Vec<u8>;
+}
+
+/// Test signer: the signature is the SHA-256 of the `sim:` body.
+#[cfg(feature = "test-tools")]
+pub struct SimSigner;
+
+#[cfg(feature = "test-tools")]
+impl HotSigner for SimSigner {
+    fn sign(&self, body: &[u8]) -> Vec<u8> {
+        use sha2::Digest;
+        Sha256::digest(body).to_vec()
+    }
+}
+
+/// Key material read from a file outside any git worktree.
+pub struct KeyFileSigner {
+    key: Vec<u8>,
+}
+
+impl KeyFileSigner {
+    pub fn load(path: &Path) -> Result<Self> {
+        let path = path
+            .canonicalize()
+            .map_err(|error| ExchangeError::Internal(format!("hot key file: {error}")))?;
+        if let Some(root) = git_worktree(&path) {
+            return Err(ExchangeError::Internal(format!(
+                "hot key file is inside the git worktree {}",
+                root.display()
+            )));
+        }
+        let key = std::fs::read(&path).map_err(|error| ExchangeError::Internal(format!("hot key file: {error}")))?;
+        if key.len() < 32 {
+            return Err(ExchangeError::Internal("hot key file holds fewer than 32 bytes".to_string()));
+        }
+        Ok(Self { key })
+    }
+}
+
+impl HotSigner for KeyFileSigner {
+    fn sign(&self, body: &[u8]) -> Vec<u8> {
+        let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC accepts any key length");
+        mac.update(body);
+        mac.finalize().into_bytes().to_vec()
+    }
+}
+
+/// The nearest ancestor holding `.git`, if any.
+pub fn git_worktree(path: &Path) -> Option<PathBuf> {
+    path.ancestors().find(|dir| dir.join(".git").exists()).map(Path::to_path_buf)
+}
+
+#[derive(Debug, Clone)]
+pub struct SignedAttempt {
+    pub attempt_id: Uuid,
+    pub withdrawal_id: Uuid,
+    pub nonce: i64,
+    pub tx_body: Vec<u8>,
+    pub signature: Vec<u8>,
+}
+
+async fn existing_attempt(tx: &mut Transaction<'_, Postgres>, withdrawal_id: Uuid) -> Result<Option<SignedAttempt>> {
+    let row = sqlx::query(
+        r#"
+        SELECT a.id, a.nonce, a.tx_body, s.signature FROM withdrawal_attempts a
+        JOIN withdrawal_signatures s ON s.attempt_id = a.id
+        WHERE a.withdrawal_id = $1 ORDER BY a.nonce DESC LIMIT 1
+        "#,
+    )
+    .bind(withdrawal_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.map(|row| {
+        Ok(SignedAttempt {
+            attempt_id: row.try_get("id")?,
+            withdrawal_id,
+            nonce: row.try_get("nonce")?,
+            tx_body: row.try_get::<Option<Vec<u8>>, _>("tx_body")?.unwrap_or_default(),
+            signature: row.try_get("signature")?,
+        })
+    })
+    .transpose()
+}
+
+/// Latest reconciliation of the token is clean, newer than `since`, and within `recon_max_age`.
+async fn recon_fresh(
+    tx: &mut Transaction<'_, Postgres>,
+    policy: &AssetPolicy,
+    since: chrono::DateTime<chrono::Utc>,
+) -> Result<bool> {
+    let open = policy::controls(&mut **tx, crate::venue::id(), &policy.token_ticker)
+        .await?
+        .is_some_and(|controls| controls.withdrawals_enabled);
+    if !open {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        r#"
+        SELECT COALESCE((
+            SELECT clean AND at > $3 AND at >= CURRENT_TIMESTAMP - make_interval(secs => $4::double precision)
+            FROM reconciliations
+            WHERE venue_id = $1 AND token_ticker = $2
+            ORDER BY id DESC LIMIT 1
+        ), FALSE)
+        "#,
+    )
+    .bind(crate::venue::id())
+    .bind(&policy.token_ticker)
+    .bind(since)
+    .bind(policy.recon_max_age_seconds as f64)
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+/// Amount signed today (UTC) for requests of `tier`, one count per signature, so a rebroadcast
+/// counts again on its own day and a request that later went `dead` still counts.
+async fn signed_today(tx: &mut Transaction<'_, Postgres>, token: &str, tier: &str) -> Result<u128> {
+    let total: String = sqlx::query_scalar(
+        r#"
+        SELECT COALESCE(SUM(w.amount), 0)::TEXT
+        FROM withdrawal_signatures s
+        JOIN withdrawal_attempts a ON a.id = s.attempt_id
+        JOIN withdrawal_requests w ON w.id = a.withdrawal_id
+        WHERE w.venue_id = $1 AND w.token_ticker = $2 AND w.tier = $3::wallet_tier
+          AND s.signed_at >= date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+        "#,
+    )
+    .bind(crate::venue::id())
+    .bind(token)
+    .bind(tier)
+    .fetch_one(&mut **tx)
+    .await?;
+    total
+        .parse()
+        .map_err(|_| ExchangeError::Internal(format!("signed total {total} is not an integer")))
+}
+
+async fn lock(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Option<(Withdrawal, Option<Uuid>, Option<Uuid>)>> {
+    let row = sqlx::query(
+        r#"
+        SELECT id, command_id, account_id, token_ticker, amount::TEXT AS amount, destination,
+               status::TEXT AS status, tier::TEXT AS tier, created_at, approver_a, approver_b
+        FROM withdrawal_requests WHERE id = $1 AND venue_id = $2 FOR UPDATE
+        "#,
+    )
+    .bind(id)
+    .bind(crate::venue::id())
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.map(|row| {
+        Ok((
+            Withdrawal {
+                id: row.try_get("id")?,
+                command_id: row.try_get("command_id")?,
+                account_id: row.try_get("account_id")?,
+                token_ticker: row.try_get("token_ticker")?,
+                amount: super::atoms(&row, "amount")?,
+                destination: row.try_get("destination")?,
+                status: row.try_get("status")?,
+                tier: row.try_get("tier")?,
+                tx_hash: None,
+                created_at: row.try_get("created_at")?,
+            },
+            row.try_get("approver_a")?,
+            row.try_get("approver_b")?,
+        ))
+    })
+    .transpose()
+}
+
+/// Sign one withdrawal. `Ok(None)` means the request is not signable now (not `approved`, a warm
+/// request missing an approver, or moved back to `awaiting_approval` by the hot daily cap).
+/// A request that already has a signature returns that signature; no second body is signed.
+pub async fn sign_withdrawal<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -> Result<Option<SignedAttempt>> {
+    let mut tx = db.begin_transaction().await?;
+    let Some((mut request, approver_a, approver_b)) = lock(&mut tx, id).await? else {
+        return Err(ExchangeError::InvalidParameter {
+            message: format!("unknown withdrawal {id}"),
+        });
+    };
+    match request.status.as_str() {
+        "signed" | "broadcast" | "final" | "dead" => return existing_attempt(&mut tx, id).await,
+        "needs_cold" => return Err(ExchangeError::ColdRequired),
+        "approved" => {}
+        _ => return Ok(None),
+    }
+    let tier = request.tier.clone().unwrap_or_default();
+    match tier.as_str() {
+        "cold" => return Err(ExchangeError::ColdRequired),
+        "warm" => {
+            if approver_a.is_none() || approver_b.is_none() || approver_a == approver_b {
+                return Ok(None);
+            }
+        }
+        "hot" => {}
+        _ => return Ok(None),
+    }
+    let Some(policy) = policy::effective_policy(&mut *tx, crate::venue::id(), &request.token_ticker).await? else {
+        return Err(ExchangeError::CustodyDisabled);
+    };
+    if !recon_fresh(&mut tx, &policy, request.created_at).await? {
+        return Err(ExchangeError::ReconHalt);
+    }
+
+    if tier == "hot" && signed_today(&mut tx, &policy.token_ticker, "hot").await?.saturating_add(request.amount) > policy.hot_daily {
+        withdrawals::set_status(&mut tx, &mut request, "awaiting_approval", Some("warm")).await?;
+        tx.commit().await?;
+        return Ok(None);
+    }
+    if tier == "warm" && signed_today(&mut tx, &policy.token_ticker, "warm").await?.saturating_add(request.amount) > policy.warm_daily {
+        return Err(ExchangeError::LimitExceeded);
+    }
+
+    let from = match addresses::operating_address(&mut *tx, crate::venue::id(), &policy.token_ticker, &tier).await? {
+        Some(address) => address,
+        None => addresses::operating_address(&mut *tx, crate::venue::id(), &policy.token_ticker, "hot")
+            .await?
+            .ok_or(ExchangeError::CustodyIncomplete)?,
+    };
+    let nonce: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(nonce) + 1, 0) FROM withdrawal_attempts WHERE withdrawal_id = $1")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let attempt_id = Uuid::new_v4();
+    let body = chain::withdrawal_body(attempt_id, &from, &request.destination, request.amount, policy.gas_atoms, nonce);
+    let signature = signer.sign(&body);
+    sqlx::query("INSERT INTO withdrawal_attempts (id, withdrawal_id, nonce, tx_body) VALUES ($1, $2, $3, $4)")
+        .bind(attempt_id)
+        .bind(id)
+        .bind(nonce)
+        .bind(&body)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO withdrawal_signatures (attempt_id, signature) VALUES ($1, $2)")
+        .bind(attempt_id)
+        .bind(&signature)
+        .execute(&mut *tx)
+        .await?;
+    withdrawals::set_status(&mut tx, &mut request, "signed", None).await?;
+    tx.commit().await?;
+    Ok(Some(SignedAttempt {
+        attempt_id,
+        withdrawal_id: id,
+        nonce,
+        tx_body: body,
+        signature,
+    }))
+}
+
+/// Sign one move between custody addresses. Only from a `hot` address; the destination must be a
+/// custody address of the same asset and venue. Returns the body, existing or new.
+pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -> Result<Vec<u8>> {
+    let mut tx = db.begin_transaction().await?;
+    let row = sqlx::query(
+        r#"
+        SELECT t.token_ticker, t.amount::TEXT AS amount, t.tx_body, t.created_at, t.approver_a, t.approver_b,
+               f.address AS from_address, f.tier::TEXT AS from_tier,
+               d.address AS to_address, d.venue_id AS to_venue, d.token_ticker AS to_token
+        FROM wallet_transfers t
+        JOIN custody_addresses f ON f.id = t.from_address_id
+        JOIN custody_addresses d ON d.id = t.to_address_id
+        WHERE t.id = $1 AND t.venue_id = $2
+        FOR UPDATE OF t
+        "#,
+    )
+    .bind(id)
+    .bind(crate::venue::id())
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ExchangeError::InvalidParameter {
+        message: format!("unknown wallet transfer {id}"),
+    })?;
+    if let Some(body) = row.try_get::<Option<Vec<u8>>, _>("tx_body")? {
+        return Ok(body);
+    }
+    let token: String = row.try_get("token_ticker")?;
+    let to_venue: String = row.try_get("to_venue")?;
+    let to_token: String = row.try_get("to_token")?;
+    if to_venue != crate::venue::id() || to_token != token {
+        return Err(ExchangeError::AddressInvalid);
+    }
+    let approver_a: Uuid = row.try_get("approver_a")?;
+    let approver_b: Uuid = row.try_get("approver_b")?;
+    if approver_a == approver_b {
+        return Err(ExchangeError::SelfApproval);
+    }
+    if row.try_get::<String, _>("from_tier")? != "hot" {
+        return Err(ExchangeError::ColdRequired);
+    }
+    let policy = policy::effective_policy(&mut *tx, crate::venue::id(), &token)
+        .await?
+        .ok_or(ExchangeError::CustodyDisabled)?;
+    if !recon_fresh(&mut tx, &policy, row.try_get("created_at")?).await? {
+        return Err(ExchangeError::ReconHalt);
+    }
+    let amount = super::atoms(&row, "amount")?;
+    let from: String = row.try_get("from_address")?;
+    let to: String = row.try_get("to_address")?;
+    let body = chain::wallet_transfer_body(id, &from, &to, amount);
+    let _signature = signer.sign(&body);
+    sqlx::query("UPDATE wallet_transfers SET tx_body = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&body)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(body)
+}
+
+/// One signer pass: every `approved` hot or warm request, then every unsigned wallet transfer.
+/// A request refused for a halt or a cap stays where it is; the next pass tries again.
+pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedAttempt>> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM withdrawal_requests
+         WHERE venue_id = $1 AND status = 'approved' AND tier IN ('hot', 'warm') ORDER BY created_at",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    let mut signed = Vec::new();
+    for id in ids {
+        match sign_withdrawal(db, signer, id).await {
+            Ok(Some(attempt)) => signed.push(attempt),
+            Ok(None) => {}
+            Err(error @ (ExchangeError::ReconHalt | ExchangeError::LimitExceeded | ExchangeError::ColdRequired)) => {
+                log::warn!("withdrawal {id} not signed: {error}");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let transfers: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM wallet_transfers WHERE venue_id = $1 AND tx_body IS NULL ORDER BY created_at",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    for id in transfers {
+        match sign_wallet_transfer(db, signer, id).await {
+            Ok(_) => {}
+            Err(error @ (ExchangeError::ReconHalt | ExchangeError::ColdRequired | ExchangeError::AddressInvalid)) => {
+                log::warn!("wallet transfer {id} not signed: {error}");
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(signed)
+}

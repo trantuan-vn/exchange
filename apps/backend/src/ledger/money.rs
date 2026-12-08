@@ -169,7 +169,8 @@ pub fn fill_amounts(price: u128, size: u128, base_decimals: u8, rates: FillRates
 pub struct OpenLot {
     pub id: Uuid,
     pub size_remaining: u128,
-    pub cost_remaining: u128,
+    /// `None` for a lot opened by a deposit, whose cost is unknown (spec C 5.6).
+    pub cost_remaining: Option<u128>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,15 +196,15 @@ pub fn allocate_disposals(lots: &[OpenLot], fill_size: u128, proceeds: u128) -> 
             continue;
         }
         let take = remaining.min(lot.size_remaining);
-        let cost = if take == lot.size_remaining {
-            lot.cost_remaining
-        } else {
-            lot.cost_remaining.checked_mul(take).ok_or_else(overflow)? / lot.size_remaining
+        let cost = match lot.cost_remaining {
+            None => None,
+            Some(cost) if take == lot.size_remaining => Some(cost),
+            Some(cost) => Some(cost.checked_mul(take).ok_or_else(overflow)? / lot.size_remaining),
         };
         disposals.push(Disposal {
             lot_id: Some(lot.id),
             size: take,
-            cost_quote: Some(cost),
+            cost_quote: cost,
             proceeds_quote: 0,
         });
         remaining -= take;
@@ -340,8 +341,8 @@ mod tests {
         let a = Uuid::new_v4();
         let b = Uuid::new_v4();
         let lots = [
-            OpenLot { id: a, size_remaining: 30, cost_remaining: 300 },
-            OpenLot { id: b, size_remaining: 50, cost_remaining: 1_000 },
+            OpenLot { id: a, size_remaining: 30, cost_remaining: Some(300) },
+            OpenLot { id: b, size_remaining: 50, cost_remaining: Some(1_000) },
         ];
         let disposals = allocate_disposals(&lots, 100, 1_001).unwrap();
         assert_eq!(disposals.len(), 3);
@@ -353,7 +354,7 @@ mod tests {
     #[test]
     fn partial_lot_prorates_cost() {
         let a = Uuid::new_v4();
-        let lots = [OpenLot { id: a, size_remaining: 3, cost_remaining: 100 }];
+        let lots = [OpenLot { id: a, size_remaining: 3, cost_remaining: Some(100) }];
         let disposals = allocate_disposals(&lots, 1, 50).unwrap();
         assert_eq!(disposals, vec![Disposal { lot_id: Some(a), size: 1, cost_quote: Some(33), proceeds_quote: 50 }]);
     }

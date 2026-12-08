@@ -72,6 +72,16 @@ fn numeric(row: &sqlx::postgres::PgRow, column: &str) -> Result<u128> {
         })
 }
 
+fn optional_numeric(row: &sqlx::postgres::PgRow, column: &str) -> Result<Option<u128>> {
+    row.get::<Option<String>, _>(column)
+        .map(|value| {
+            value.parse().map_err(|_| ExchangeError::InvalidParameter {
+                message: format!("{column} is not a u128"),
+            })
+        })
+        .transpose()
+}
+
 impl Db {
     /// Row with the latest `effective_at <= at` for the venue.
     pub async fn effective_tax_parameter(&self, venue_id: &str, at: DateTime<Utc>) -> Result<Option<TaxParameter>> {
@@ -227,6 +237,38 @@ impl Db {
         Ok(Some(id))
     }
 
+    /// Lot opened by a credited deposit of a `vn_organization` account. Cost stays unknown; a
+    /// later sale against it records a disposal with `cost_quote` NULL (spec C 5.6).
+    pub async fn open_deposit_lot_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        account_id: Uuid,
+        token_ticker: &str,
+        chain_transfer_id: Uuid,
+        size: u128,
+    ) -> Result<Option<Uuid>> {
+        if size == 0 {
+            return Ok(None);
+        }
+        let id: Option<Uuid> = sqlx::query_scalar(
+            r#"
+            INSERT INTO tax_lots (
+                account_id, token_ticker, source, opened_by_deposit_id,
+                original_size, original_cost_quote, size_remaining, cost_remaining
+            )
+            VALUES ($1, $2, 'deposit', $3, $4::numeric, NULL, $4::numeric, NULL)
+            ON CONFLICT (opened_by_deposit_id) DO NOTHING
+            RETURNING id
+            "#,
+        )
+        .bind(account_id)
+        .bind(token_ticker)
+        .bind(chain_transfer_id)
+        .bind(size.to_string())
+        .fetch_optional(&mut **tx)
+        .await?;
+        Ok(id)
+    }
+
     /// Lots with size left, oldest first, locked for this transaction.
     pub async fn open_tax_lots_tx(
         tx: &mut Transaction<'_, Postgres>,
@@ -251,7 +293,7 @@ impl Db {
                 Ok(OpenLot {
                     id: row.get("id"),
                     size_remaining: numeric(row, "size_remaining")?,
-                    cost_remaining: numeric(row, "cost_remaining")?,
+                    cost_remaining: optional_numeric(row, "cost_remaining")?,
                 })
             })
             .collect()
@@ -292,7 +334,7 @@ impl Db {
         let lots = Self::open_tax_lots_tx(tx, account_id, token_ticker).await?;
         let disposals = money::allocate_disposals(&lots, fill_size, proceeds)?;
         for disposal in &disposals {
-            if let (Some(lot_id), Some(cost)) = (disposal.lot_id, disposal.cost_quote) {
+            if let Some(lot_id) = disposal.lot_id {
                 sqlx::query(
                     r#"
                     UPDATE tax_lots
@@ -303,7 +345,7 @@ impl Db {
                 )
                 .bind(lot_id)
                 .bind(disposal.size.to_string())
-                .bind(cost.to_string())
+                .bind(disposal.cost_quote.map(|cost| cost.to_string()))
                 .execute(&mut **tx)
                 .await?;
             }

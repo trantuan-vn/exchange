@@ -360,6 +360,9 @@ pub struct Balance {
     pub token_ticker: String,
     pub available: u128,
     pub locked: u128,
+    /// Withdrawals broadcast and not yet final (`withdrawal_broadcast` of this owner).
+    #[serde(default)]
+    pub withdrawing: u128,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -523,6 +526,11 @@ pub enum EngineEvent {
     },
     OrderbookSnapshot {
         orderbook: OrderbookSnapshot,
+    },
+    /// A deposit or withdrawal changed status. Sent only to sockets authenticated as `account_id`.
+    TransferUpdated {
+        account_id: Uuid,
+        transfer: crate::models::api::TransferEvent,
     },
 }
 

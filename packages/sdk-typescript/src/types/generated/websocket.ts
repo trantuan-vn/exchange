@@ -86,6 +86,11 @@ export type ServerMessage =
       token_ticker: string;
       type: "user_balance";
       updated_at: number;
+      withdrawing?: string;
+    }
+  | {
+      transfer: TransferEvent;
+      type: "transfer";
     }
   | {
       code: string;
@@ -138,4 +143,22 @@ export interface PrivateTradeData {
   side: Side;
   size: string;
   timestamp: number;
+}
+/**
+ * A deposit or withdrawal of the authenticated owner changed status. Private, never on a public channel.
+ */
+
+export interface TransferEvent {
+  /**
+   * Integer string, atoms.
+   */
+  amount: string;
+  id: string;
+  /**
+   * `deposit` or `withdrawal`.
+   */
+  kind: string;
+  status: string;
+  token_ticker: string;
+  tx_hash?: string | null;
 }

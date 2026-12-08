@@ -31,8 +31,9 @@ export type EnhancedOrder = Omit<Order, "created_at" | "updated_at"> & {
   filledValue: number; // Numeric filled_size
 };
 
-export type EnhancedBalance = Omit<Balance, "updated_at"> & {
+export type EnhancedBalance = Omit<Balance, "updated_at" | "withdrawing"> & {
   updated_at: Date; // Converted from string
+  withdrawing: string; // Integer string, atoms. "0" when the server omits it
   amountDisplay: string; // Formatted amount
   lockedDisplay: string; // Formatted open_interest
   amountValue: number; // Numeric amount
@@ -180,6 +181,7 @@ export class EnhancementService {
 
     return {
       ...balance,
+      withdrawing: balance.withdrawing ?? "0",
       updated_at: new Date(balance.updated_at),
       amountDisplay: formatSize(balance.available, token.decimals),
       lockedDisplay: formatSize(balance.locked, token.decimals),

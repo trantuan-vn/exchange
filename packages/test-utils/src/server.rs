@@ -42,6 +42,7 @@ impl TestServer {
         let rest = rest::create_rest();
         let ws = ws::create_ws();
         let event_tx = test_engine.event_tx();
+        backend::custody::notify::follow(test_engine.db.clone(), event_tx.clone());
         let state = AppState {
             db: test_engine.db.clone(),
             engine_tx: test_engine.engine_tx.clone(),

@@ -33,7 +33,8 @@ import type {
   EnhancedOrderbookLevel,
 } from "./rest";
 import { WebSocketClient } from "./websocket";
-import type { OrderbookLevel, TradeData, ServerMessage } from "./types/websocket";
+import type { UserBalanceUpdate } from "./websocket";
+import type { OrderbookLevel, TradeData, ServerMessage, TransferEvent } from "./types/websocket";
 import { CacheService } from "./cache";
 import { EnhancementService } from "./enhancement";
 import { ConsoleLogger, NoopLogger } from "./logger";
@@ -75,6 +76,13 @@ export type {
   EnhancedOrder,
   EnhancedBalance,
   EnhancedOrderbookLevel,
+  DepositAddress,
+  Deposit,
+  WithdrawalPreview,
+  Withdrawal,
+  Beneficiary,
+  BankAccount,
+  TransferPolicy,
 } from "./rest";
 
 export type {
@@ -85,7 +93,10 @@ export type {
   OrderbookLevel,
   TradeData,
   OrderbookData,
+  TransferEvent,
 } from "./types/websocket";
+
+export type { UserBalanceUpdate } from "./websocket";
 
 export type { Logger, LogLevel } from "./logger";
 
@@ -358,8 +369,15 @@ export class ExchangeClient {
   /**
    * Stream balance updates for the signed-in account
    */
-  onUserBalances(handler: (balance: { token_ticker: string; available: string; locked: string }) => void) {
+  onUserBalances(handler: (balance: UserBalanceUpdate) => void) {
     return this.ws.onUserBalances(handler);
+  }
+
+  /**
+   * Status changes of the signed-in account's deposits and withdrawals
+   */
+  onTransfer(handler: (transfer: TransferEvent) => void) {
+    return this.ws.onTransfer(handler);
   }
 
   /**

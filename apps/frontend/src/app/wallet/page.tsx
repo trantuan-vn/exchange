@@ -1,52 +1,174 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { useExchangeStore } from "@/lib/store";
 import { useUserBalances } from "@/lib/hooks";
-import { formatAtoms } from "@/lib/money";
+import { formatAtoms, sumAtoms } from "@/lib/money";
+import { VND, useTransfers } from "@/lib/transfers";
+import { DepositRow, TransferPanel, WithdrawalRow } from "@/components/transfers/TransferDialog";
+import { cn } from "@/lib/utils";
+
+function vndFirst(a: string, b: string): number {
+  if (a === VND) return -1;
+  if (b === VND) return 1;
+  return a.localeCompare(b);
+}
 
 export default function WalletPage() {
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const tokens = useExchangeStore((state) => state.tokens);
+  const markets = useExchangeStore((state) => state.markets);
+  const lastTradeAtoms = useExchangeStore((state) => state.lastTradeAtoms);
   const balances = useUserBalances();
-  const rows = [...balances].sort((a, b) => {
-    if (a.token_ticker === "VND") return -1;
-    if (b.token_ticker === "VND") return 1;
-    return a.token_ticker.localeCompare(b.token_ticker);
+  const transfers = useTransfers();
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const rows = [...balances].sort((a, b) => vndFirst(a.token_ticker, b.token_ticker));
+  const tickers = useMemo(() => Object.keys(tokens).sort(vndFirst), [tokens]);
+  const selected = picked ?? rows[0]?.token_ticker ?? tickers[0] ?? null;
+  const vndDecimals = tokens[VND]?.decimals ?? 0;
+
+  /** VND value of a total, only from the last trade seen on TOKEN/VND. No other currency is used. */
+  const toVnd = (ticker: string, total: string): string | null => {
+    if (ticker === VND) return total;
+    const market = Object.values(markets).find((item) => item.base_ticker === ticker && item.quote_ticker === VND);
+    const price = market ? lastTradeAtoms[market.id] : undefined;
+    const decimals = tokens[ticker]?.decimals;
+    if (!price || decimals === undefined) return null;
+    return ((BigInt(total) * BigInt(price)) / BigInt(10) ** BigInt(decimals)).toString();
+  };
+
+  const totals = rows.map((balance) => {
+    const total = sumAtoms(balance.available, balance.locked, balance.withdrawing);
+    return { balance, total, vnd: toVnd(balance.token_ticker, total) };
   });
+  const complete = totals.every((row) => row.vnd !== null || row.total === "0");
+  const grandVnd = complete && totals.some((row) => row.balance.token_ticker !== VND && row.vnd !== null)
+    ? sumAtoms(...totals.map((row) => row.vnd))
+    : null;
+
+  const history = useMemo(
+    () =>
+      [
+        ...transfers.deposits.map((row) => ({ kind: "deposit" as const, at: row.created_at, row })),
+        ...transfers.withdrawals.map((row) => ({ kind: "withdrawal" as const, at: row.created_at, row })),
+      ].sort((a, b) => b.at.localeCompare(a.at)),
+    [transfers.deposits, transfers.withdrawals]
+  );
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
+    <main className="mx-auto max-w-5xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
       <h1 className="text-xl text-text">Ví</h1>
-      <p className="mt-2 text-sm text-text-dim">Nạp và rút sẽ mở khi cổng tiền được bật.</p>
       {!isAuthenticated ? (
         <p className="mt-6 text-sm text-text">Đăng nhập để xem số dư.</p>
-      ) : rows.length === 0 ? (
-        <p className="mt-6 text-sm text-text">Chưa có số dư.</p>
       ) : (
-        <table className="mt-6 w-full text-sm">
-          <thead className="text-xs text-text-dim">
-            <tr>
-              <th className="py-2 text-left font-normal">Tài sản</th>
-              <th className="py-2 text-right font-normal">Khả dụng</th>
-              <th className="py-2 text-right font-normal">Đang khóa</th>
-              <th className="py-2 text-right font-normal">Tổng</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((balance) => {
-              const decimals = tokens[balance.token_ticker]?.decimals ?? 0;
-              const total = (BigInt(balance.available) + BigInt(balance.locked)).toString();
-              return (
-                <tr key={balance.token_ticker} className="border-t border-line">
-                  <td className="py-2">{balance.token_ticker}</td>
-                  <td className="num py-2 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
-                  <td className="num py-2 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
-                  <td className="num py-2 text-[13px]">{formatAtoms(total, decimals)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <>
+          <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_400px]">
+            <section className="rounded-lg border border-line bg-surface p-4">
+              <h2 className="text-sm text-text-dim">Số dư</h2>
+              {rows.length === 0 ? (
+                <p className="mt-3 text-sm text-text">Chưa có số dư. Chọn một tài sản để nạp.</p>
+              ) : (
+                <table className="mt-3 w-full text-sm">
+                  <thead className="text-xs text-text-dim">
+                    <tr>
+                      <th className="py-2 text-left font-normal">Tài sản</th>
+                      <th className="py-2 text-right font-normal">Khả dụng</th>
+                      <th className="py-2 text-right font-normal">Đang khóa</th>
+                      <th className="py-2 text-right font-normal">Đang rút</th>
+                      <th className="py-2 text-right font-normal">Tổng</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {totals.map(({ balance, total, vnd }) => {
+                      const decimals = tokens[balance.token_ticker]?.decimals ?? 0;
+                      return (
+                        <tr
+                          key={balance.token_ticker}
+                          className={cn(
+                            "cursor-pointer border-t border-line transition-colors duration-150 hover:bg-surface-2",
+                            selected === balance.token_ticker && "bg-surface-2"
+                          )}
+                          onClick={() => setPicked(balance.token_ticker)}
+                        >
+                          <td className="py-2">{balance.token_ticker}</td>
+                          <td className="num py-2 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
+                          <td className="num py-2 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
+                          <td className="num py-2 text-[13px]">{formatAtoms(balance.withdrawing ?? "0", decimals)}</td>
+                          <td className="num py-2 text-[13px]">
+                            {formatAtoms(total, decimals)}
+                            {vnd !== null && balance.token_ticker !== VND && (
+                              <div className="text-xs text-text-dim">≈ {formatAtoms(vnd, vndDecimals)} VND</div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {grandVnd !== null && (
+                <p className="mt-3 text-right text-sm text-text-dim">
+                  Tổng quy đổi theo giá khớp gần nhất{" "}
+                  <span className="num text-text">{formatAtoms(grandVnd, vndDecimals)}</span> VND
+                </p>
+              )}
+            </section>
+
+            <section className="rounded-lg border border-line bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm text-text-dim">Nạp và rút</h2>
+                {tickers.length > 0 && (
+                  <select
+                    aria-label="Tài sản"
+                    className="h-8 rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                    value={selected ?? ""}
+                    onChange={(event) => setPicked(event.target.value)}
+                  >
+                    {tickers.map((ticker) => (
+                      <option key={ticker} value={ticker}>
+                        {ticker}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="mt-3">
+                {selected ? (
+                  <TransferPanel key={selected} token={selected} transfers={transfers} />
+                ) : (
+                  <p className="text-sm text-text-dim">Đang đọc danh sách tài sản.</p>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <section className="mt-4 rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-sm text-text-dim">Lịch sử chuyển</h2>
+            {transfers.error && <p className="mt-2 text-sm text-danger">{transfers.error}</p>}
+            {!transfers.loaded ? (
+              <p className="mt-3 text-sm text-text-dim">Đang đọc lịch sử.</p>
+            ) : history.length === 0 ? (
+              <p className="mt-3 text-sm text-text">Chưa có khoản nạp hay rút.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {history.map((item) => {
+                  const decimals = tokens[item.row.token_ticker]?.decimals ?? 0;
+                  return (
+                    <li key={`${item.kind}:${item.row.id}`} className="grid grid-cols-[48px_1fr] items-start gap-2">
+                      <span className="py-2 text-xs text-text-dim">{item.kind === "deposit" ? "Nạp" : "Rút"}</span>
+                      {item.kind === "deposit" ? (
+                        <DepositRow row={item.row} decimals={decimals} creditAt={null} />
+                      ) : (
+                        <WithdrawalRow row={item.row} decimals={decimals} onChanged={transfers.reload} />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
       )}
     </main>
   );

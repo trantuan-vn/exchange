@@ -344,6 +344,7 @@ dependencies = [
  "tokio-tungstenite",
  "toml",
  "tower-http",
+ "unicode-normalization",
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",

@@ -38,9 +38,56 @@ path = "src/bin/kyc_view.rs"
 name = "fee_schedule_insert"
 path = "src/bin/fee_schedule_insert.rs"
 
+[[bin]]
+name = "custodyd"
+path = "src/bin/custodyd.rs"
+
+[[bin]]
+name = "fiatd"
+path = "src/bin/fiatd.rs"
+
+[[bin]]
+name = "signer"
+path = "src/bin/signer.rs"
+required-features = ["hot-signer"]
+
+[[bin]]
+name = "withdrawal_approve"
+path = "src/bin/withdrawal_approve.rs"
+
+[[bin]]
+name = "withdrawal_rebroadcast"
+path = "src/bin/withdrawal_rebroadcast.rs"
+
+[[bin]]
+name = "address_screen"
+path = "src/bin/address_screen.rs"
+
+[[bin]]
+name = "asset_policy_insert"
+path = "src/bin/asset_policy_insert.rs"
+
+[[bin]]
+name = "halt_clear"
+path = "src/bin/halt_clear.rs"
+
+[[bin]]
+name = "price_mark_insert"
+path = "src/bin/price_mark_insert.rs"
+
+[[bin]]
+name = "fx_rate_insert"
+path = "src/bin/fx_rate_insert.rs"
+
+[[bin]]
+name = "fiat_release"
+path = "src/bin/fiat_release.rs"
+
 [features]
 default = []
 test-tools = []
+# Hot-wallet signing code. Only the `signer` binary is built with it; the API image never is.
+hot-signer = []
 
 [dependencies]
 aes-gcm.workspace = true
@@ -71,6 +118,7 @@ prometheus.workspace = true
 rand.workspace = true
 sha2.workspace = true
 sha3.workspace = true
+unicode-normalization = "0.1"
 
 [[bin]]
 name = "fault_child"

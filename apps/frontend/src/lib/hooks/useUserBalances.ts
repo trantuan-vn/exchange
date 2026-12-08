@@ -42,7 +42,12 @@ export function useUserBalances() {
 
     // Subscribe to WebSocket balance updates
     const unsubscribe = client.onUserBalances((balanceUpdate) => {
-      updateBalance(balanceUpdate.token_ticker, balanceUpdate.available, balanceUpdate.locked);
+      updateBalance(
+        balanceUpdate.token_ticker,
+        balanceUpdate.available,
+        balanceUpdate.locked,
+        balanceUpdate.withdrawing
+      );
     });
 
     return () => {

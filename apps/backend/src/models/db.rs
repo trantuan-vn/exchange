@@ -149,6 +149,7 @@ pub struct BalanceRow {
     pub token_ticker: String,
     pub available: BigDecimal,
     pub locked: BigDecimal,
+    pub withdrawing: BigDecimal,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -296,6 +297,7 @@ impl From<BalanceRow> for Balance {
             token_ticker: row.token_ticker,
             available: row.available.to_u128(),
             locked: row.locked.to_u128(),
+            withdrawing: row.withdrawing.to_u128(),
             updated_at: row.updated_at,
         }
     }

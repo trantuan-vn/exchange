@@ -24,6 +24,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/deposits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_deposits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/deposits/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deposit_address"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fiat/bank-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_bank_accounts"];
+        put?: never;
+        post: operations["link_bank_account"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fiat/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fiat_reference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -51,6 +131,71 @@ export interface paths {
         put?: never;
         /** Get information about tokens, markets, etc. */
         post: operations["info"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kyc/application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_application"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kyc/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submit_application"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/kyc/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["upload_document"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Any authenticated account, approved or not. Writes no `engine_events` and no ledger lines. */
+        post: operations["preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -89,6 +234,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transfers/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["transfer_policy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/user": {
         parameters: {
             query?: never;
@@ -105,10 +266,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_withdrawals"];
+        put?: never;
+        post: operations["create_withdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/withdrawals/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_withdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/withdrawals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancel_withdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AccountStatus: "draft" | "in_review" | "approved" | "restricted" | "suspended" | "closed";
         /** @description API representation of Balance with String fields for JSON compatibility */
         ApiBalance: {
             account_id: string;
@@ -117,6 +328,28 @@ export interface components {
             token_ticker: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description Integer string. Withdrawals broadcast and not yet final. */
+            withdrawing?: string;
+        };
+        ApiBankAccount: {
+            bank_code: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `linked` or `dedicated`. */
+            kind: string;
+            /** @description Last four digits only. */
+            last4: string;
+        };
+        /** @description Beneficiary of a withdrawal. Required by `beneficiary_required` (spec C 11). */
+        ApiBeneficiary: {
+            /** @description VND withdrawals: must equal the destination account number. */
+            account_number?: string | null;
+            address?: string | null;
+            full_name?: string | null;
+            /** @description Chain withdrawals: must equal `destination`. */
+            wallet_address?: string | null;
         };
         /** @description OHLCV candle data */
         ApiCandle: {
@@ -128,10 +361,58 @@ export interface components {
             timestamp: number;
             volume: number;
         };
+        ApiDeposit: {
+            address: string;
+            /** @description Integer string, atoms. */
+            amount: string;
+            /**
+             * Format: int64
+             * @description Smallest confirmation count among the agreeing sources; 0 when they do not agree.
+             */
+            confirmations: number;
+            /** Format: int64 */
+            confirmations_credit?: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            output_index: number;
+            /** @description `review`, `seen`, `held`, `credited` or `reversed`. */
+            status: string;
+            token_ticker: string;
+            tx_hash: string;
+        };
+        /** @description A published fee schedule. Rates are integer basis points as strings. */
+        ApiFeeSchedule: {
+            /** Format: date-time */
+            announced_at?: string | null;
+            /** Format: date-time */
+            effective_at?: string | null;
+            /** @description Null when an `internal` market has no schedule and charges its own columns. */
+            id?: string | null;
+            maker_fee_bps: string;
+            /** @description Null for a venue-wide schedule. */
+            market_id?: string | null;
+            taker_fee_bps: string;
+            vat_bps: string;
+        };
+        ApiKycDocument: {
+            /** Format: int32 */
+            byte_length: number;
+            content_type: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            document_id: string;
+            kind: string;
+            plaintext_sha256: string;
+        };
         /** @description API representation of Market with String fields for JSON compatibility */
         ApiMarket: {
             base_ticker: string;
             id: string;
+            investor_scope: components["schemas"]["InvestorScope"];
             lot_size: string;
             /** Format: int32 */
             maker_fee_bps: number;
@@ -139,11 +420,10 @@ export interface components {
             max_slippage_bps: number;
             min_size: string;
             quote_ticker: string;
+            status: components["schemas"]["MarketStatus"];
             /** Format: int32 */
             taker_fee_bps: number;
             tick_size: string;
-            investor_scope: "any_verified" | "foreign_only";
-            status: "pending_notice" | "trading" | "post_only" | "halt" | "withdraw_only" | "delisted";
         };
         /** @description API representation of Order with String fields for JSON compatibility */
         ApiOrder: {
@@ -166,6 +446,20 @@ export interface components {
             /** Format: int64 */
             timestamp: number;
         };
+        /** @description One statement line of the authenticated account. */
+        ApiStatementLine: {
+            /** Format: date-time */
+            created_at: string;
+            fee_amount: string;
+            fee_schedule_id?: string | null;
+            quote_amount: string;
+            role: string;
+            tax_amount: string;
+            trade_id: string;
+            vat_amount: string;
+        };
+        /** @enum {string} */
+        ApiTaxTreatment: "withholding" | "cost_basis" | "none";
         /** @description API representation of Trade with String fields for JSON compatibility */
         ApiTrade: {
             buyer_account_id: string;
@@ -183,6 +477,32 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
+        ApiWithdrawal: {
+            /** @description Integer string, atoms. */
+            amount: string;
+            /** Format: uuid */
+            command_id: string;
+            /** Format: date-time */
+            created_at: string;
+            destination: string;
+            /** Format: uuid */
+            id: string;
+            status: string;
+            tier?: string | null;
+            token_ticker: string;
+            tx_hash?: string | null;
+        };
+        BankAccountLinkRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @description 6 to 20 digits after removing other characters. */
+            account_number: string;
+            bank_code: string;
+            holder_name: string;
+        };
+        BankAccountsResponse: {
+            accounts: components["schemas"]["ApiBankAccount"][];
+        };
         /** @description Request for OHLCV candles */
         CandlesRequest: {
             count_back?: number | null;
@@ -197,9 +517,37 @@ export interface components {
         CandlesResponse: {
             candles: components["schemas"]["ApiCandle"][];
         };
+        DepositAddressRequest: {
+            /**
+             * Format: uuid
+             * @description Optional. Another account's id is refused with `FORBIDDEN`.
+             */
+            account_id?: string | null;
+            token: string;
+        };
+        DepositAddressResponse: {
+            address: string;
+            /** @description Required in the transfer when the asset uses memos. */
+            memo?: string | null;
+            token: string;
+        };
+        DepositsResponse: {
+            deposits: components["schemas"]["ApiDeposit"][];
+        };
         ErrorResponse: {
             code: string;
             error: string;
+        };
+        FeesResponse: {
+            current?: null | components["schemas"]["ApiFeeSchedule"];
+            /** @description Announced schedules whose `effective_at` is still ahead. */
+            upcoming: components["schemas"]["ApiFeeSchedule"][];
+        };
+        FiatReferenceResponse: {
+            /** @description Digits of the venue `client` bank account the customer must pay into. */
+            account_number: string;
+            /** @description `EX` and 10 Crockford characters. The transfer narrative must contain it. */
+            code: string;
         };
         /** @description Info request with type discriminator */
         InfoRequest: {
@@ -236,9 +584,133 @@ export interface components {
             type: "all_tokens";
         };
         /** @enum {string} */
+        InvestorScope: "any_verified" | "foreign_only";
+        /**
+         * @description Fields required per `party_kind` are listed in spec section 6.1. Fields that do not belong to
+         *     the declared kind are ignored and never stored.
+         */
+        KycApplicationRequest: {
+            address?: string | null;
+            /** @description Required, non-empty, for organizations. Must be empty for individuals. */
+            beneficial_owners?: components["schemas"]["KycBeneficialOwner"][];
+            /** @description `YYYY-MM-DD` */
+            date_of_birth?: string | null;
+            dedicated_account_ref?: string | null;
+            document_ids: string[];
+            full_name?: string | null;
+            legal_name?: string | null;
+            national_id?: string | null;
+            /** @description Alpha-2 */
+            nationality?: string | null;
+            party_kind: components["schemas"]["PartyKind"];
+            passport_number?: string | null;
+            phone?: string | null;
+            registration_number?: string | null;
+            representative_id?: string | null;
+            representative_name?: string | null;
+            /** @description Alpha-2 */
+            tax_residency?: string | null;
+        };
+        /** @description The caller's own record. Never contains document bytes. */
+        KycApplicationResponse: {
+            /** Format: uuid */
+            application_id?: string | null;
+            beneficial_owners: components["schemas"]["KycBeneficialOwner"][];
+            /** @description `approved` or `rejected`; null while pending */
+            decision?: string | null;
+            decision_reason?: string | null;
+            /** @description Documents attached to the latest application */
+            documents: components["schemas"]["ApiKycDocument"][];
+            /** @description Decrypted fields of the latest application */
+            fields: {
+                [key: string]: string;
+            };
+            party_kind?: null | components["schemas"]["PartyKind"];
+            status: components["schemas"]["AccountStatus"];
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** @description Uploaded documents not yet attached to an application */
+            uploaded_documents: components["schemas"]["ApiKycDocument"][];
+        };
+        KycApplicationSubmitted: {
+            /** Format: uuid */
+            application_id: string;
+            status: components["schemas"]["AccountStatus"];
+        };
+        KycBeneficialOwner: {
+            full_name: string;
+            id_kind: components["schemas"]["KycIdKind"];
+            id_number: string;
+            /** @description Alpha-2. Required for `passport`; `national_id` implies `VN`. */
+            nationality?: string | null;
+        };
+        /** @description Multipart body of `POST /api/kyc/documents`: one `kind` text part and one `file` part. */
+        KycDocumentUpload: {
+            /** @description JPEG, PNG or PDF, at most 8 MiB */
+            file: string;
+            /** @description `id_front`, `id_back`, `face`, `passport`, `registration` or `resolution` */
+            kind: string;
+        };
+        KycDocumentUploaded: {
+            /** Format: uuid */
+            document_id: string;
+            /** @description SHA-256 of the uploaded bytes, hex */
+            plaintext_sha256: string;
+        };
+        /** @enum {string} */
+        KycIdKind: "national_id" | "passport";
+        /** @enum {string} */
+        MarketStatus: "pending_notice" | "trading" | "post_only" | "halt" | "withdraw_only" | "delisted";
+        /** @enum {string} */
         OrderStatus: "pending" | "filled" | "partially_filled" | "cancelled";
         /** @enum {string} */
         OrderType: "limit" | "market";
+        /** @description Owner query. Another account's id is refused with `FORBIDDEN`. */
+        OwnerQuery: {
+            /** Format: uuid */
+            account_id?: string | null;
+        };
+        /** @enum {string} */
+        PartyKind: "vn_individual" | "foreign_individual" | "vn_organization" | "foreign_organization";
+        /** @enum {string} */
+        PreviewBasis: "limit" | "protection";
+        /**
+         * @description Same body as `place_order` without `command_id`. A signature covers the literal `preview`
+         *     in place of the command id.
+         */
+        PreviewRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: int64 */
+            issued_at?: number | null;
+            market_id: string;
+            nonce?: string | null;
+            order_type: components["schemas"]["OrderType"];
+            price: string;
+            side: components["schemas"]["Side"];
+            signature?: string | null;
+            signing_address?: string | null;
+            size: string;
+        };
+        /** @description Estimate from the integer functions the matcher uses. The amount charged is fixed at match time. */
+        PreviewResponse: {
+            /**
+             * Format: date-time
+             * @description Time of the book snapshot the fee side was chosen from.
+             */
+            as_of: string;
+            basis: components["schemas"]["PreviewBasis"];
+            fee_amount: string;
+            fee_schedule_id?: string | null;
+            /** @description Base token for a buy, quote token for a sell. */
+            fee_token: string;
+            /** @description Seller's quote after fee, VAT and tax. Sell only. */
+            net_quote?: string | null;
+            quote_amount: string;
+            tax_amount: string;
+            tax_treatment: components["schemas"]["ApiTaxTreatment"];
+            vat_amount: string;
+        };
         SessionRequest: {
             /** Format: int64 */
             issued_at: number;
@@ -322,6 +794,31 @@ export interface components {
             /** @enum {string} */
             type: "cancel_all_orders";
         };
+        /** @description A deposit or withdrawal of the authenticated owner changed status. Private, never on a public channel. */
+        TransferEvent: {
+            /** @description Integer string, atoms. */
+            amount: string;
+            /** Format: uuid */
+            id: string;
+            /** @description `deposit` or `withdrawal`. */
+            kind: string;
+            status: string;
+            token_ticker: string;
+            tx_hash?: string | null;
+        };
+        TransferPolicyQuery: {
+            token: string;
+        };
+        TransferPolicyResponse: {
+            /** Format: int64 */
+            confirmations_credit: number;
+            /** Format: int64 */
+            confirmations_final: number;
+            dust_atoms: string;
+            min_withdrawal_atoms: string;
+            network_fee: string;
+            token: string;
+        };
         /** @description User request with type discriminator. The owner is the authenticated account. */
         UserRequest: {
             /** Format: uuid */
@@ -345,6 +842,13 @@ export interface components {
             market_id?: string | null;
             /** @enum {string} */
             type: "trades";
+        } | {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** Format: int32 */
+            limit?: number | null;
+            /** @enum {string} */
+            type: "statement";
         };
         /** @description User response with type discriminator */
         UserResponse: {
@@ -359,6 +863,46 @@ export interface components {
             trades: components["schemas"]["ApiTrade"][];
             /** @enum {string} */
             type: "trades";
+        } | {
+            lines: components["schemas"]["ApiStatementLine"][];
+            /** @enum {string} */
+            type: "statement";
+        };
+        WithdrawalCreateRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @description Integer string, atoms. */
+            amount: string;
+            beneficiary?: null | components["schemas"]["ApiBeneficiary"];
+            /** Format: uuid */
+            command_id: string;
+            /** @description Chain address, or the bank account number for VND. */
+            destination: string;
+            /** @description VND only, 1 to 140 characters. */
+            purpose?: string | null;
+            token: string;
+        };
+        WithdrawalPreviewRequest: {
+            /** Format: uuid */
+            account_id?: string | null;
+            /** @description Integer string, atoms. */
+            amount: string;
+            destination?: string | null;
+            token: string;
+        };
+        WithdrawalPreviewResponse: {
+            /** @description `NO_VND_PRICE` when a rate or price mark is missing, which makes the beneficiary required. */
+            beneficiary_reason?: string | null;
+            beneficiary_required: boolean;
+            /** @description Always `venue`: the network fee is not taken from the amount. */
+            gas_payer: string;
+            /** @description `hot`, `warm` or `cold` for chain assets; absent for VND. */
+            tier?: string | null;
+            /** @description Integer string. Absent without a price mark. */
+            value_vnd?: string | null;
+        };
+        WithdrawalsResponse: {
+            withdrawals: components["schemas"]["ApiWithdrawal"][];
         };
     };
     responses: never;
@@ -404,6 +948,308 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_deposits: {
+        parameters: {
+            query?: {
+                /** @description Optional. Must be the session's own account */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The owner's chain deposits, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositsResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deposit_address: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepositAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description The owner's deposit address for the token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepositAddressResponse"];
+                };
+            };
+            /** @description Token without chain custody */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No asset policy in force */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fees: {
+        parameters: {
+            query?: {
+                /** @description Market id. Omit for venue-wide schedules only */
+                market_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Schedule in force and announced schedules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeesResponse"];
+                };
+            };
+            /** @description Market not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_bank_accounts: {
+        parameters: {
+            query?: {
+                /** @description Optional. Must be the session's own account */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Linked and dedicated accounts, last four digits only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankAccountsResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No VND gateway on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    link_bank_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankAccountLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Linked account, last four digits only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiBankAccount"];
+                };
+            };
+            /** @description Name mismatch, foreign customer, or bad number */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No VND gateway on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    fiat_reference: {
+        parameters: {
+            query?: {
+                /** @description Optional. Must be the session's own account */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Code to put in the VND transfer narrative */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FiatReferenceResponse"];
+                };
+            };
+            /** @description Account not approved */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No VND gateway on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
         };
     };
@@ -469,6 +1315,233 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's own application, decrypted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KycApplicationResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Session belongs to another venue */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description KYC disabled on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_application: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KycApplicationRequest"];
+            };
+        };
+        responses: {
+            /** @description Application submitted; account is now in_review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KycApplicationSubmitted"];
+                };
+            };
+            /** @description Missing or malformed field or document */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Application pending or identity already registered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description KYC disabled on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    upload_document: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KycDocumentUpload"];
+            };
+        };
+        responses: {
+            /** @description Document stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KycDocumentUploaded"];
+                };
+            };
+            /** @description Not JPEG, PNG or PDF, too large, or unknown kind */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Application pending */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description KYC disabled on this venue */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Estimated fee, VAT and tax */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Market not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -607,6 +1680,38 @@ export interface operations {
             };
         };
     };
+    transfer_policy: {
+        parameters: {
+            query: {
+                /** @description Token ticker */
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a sender needs: dust, minimum, confirmations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferPolicyResponse"];
+                };
+            };
+            /** @description No asset policy in force */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     user: {
         parameters: {
             query?: never;
@@ -640,6 +1745,230 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_withdrawals: {
+        parameters: {
+            query?: {
+                /** @description Optional. Must be the session's own account */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The owner's withdrawals, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawalsResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_withdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The request, after the balance is locked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiWithdrawal"];
+                };
+            };
+            /** @description Gate refused before any lock */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Command conflict or asset halted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No asset policy in force */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_withdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Beneficiary requirement and tier; fees and tax stay on /api/preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawalPreviewResponse"];
+                };
+            };
+            /** @description Invalid amount */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No asset policy in force */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_withdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Withdrawal id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Cancelled, or already cancelled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiWithdrawal"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Another account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Already signed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

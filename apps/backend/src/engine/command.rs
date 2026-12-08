@@ -80,6 +80,11 @@ impl MatchingEngine {
         if let Err(error) = self.gate_fee_schedule(&market).await {
             return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
         }
+        if !already_received {
+            if let Err(error) = self.gate_available(account_id, &market, base.decimals, side, order_type, price, size).await {
+                return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await;
+            }
+        }
         let match_keys = match self.db.account_match_keys(account_id).await {
             Ok(keys) => keys,
             Err(error) => return self.pre_journal(already_received, command_id, account_id, Some(&market_id), "place", &request, &origin, response_tx, error).await,

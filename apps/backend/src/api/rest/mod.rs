@@ -20,6 +20,7 @@ pub mod kyc;
 pub mod preview;
 pub mod session;
 pub mod trade;
+pub mod transfers;
 pub mod user;
 
 #[cfg(not(feature = "test-tools"))]
@@ -43,6 +44,16 @@ pub mod user;
         kyc::get_application,
         fees::fees,
         preview::preview,
+        transfers::deposit_address,
+        transfers::list_deposits,
+        transfers::preview_withdrawal,
+        transfers::create_withdrawal,
+        transfers::cancel_withdrawal,
+        transfers::list_withdrawals,
+        transfers::fiat_reference,
+        transfers::link_bank_account,
+        transfers::list_bank_accounts,
+        transfers::transfer_policy,
     ),
     components(
         schemas(
@@ -88,6 +99,25 @@ pub mod user;
             crate::models::api::ApiOrder,
             crate::models::api::ApiTrade,
             crate::models::api::ApiBalance,
+            // Transfer types
+            crate::models::api::TransferEvent,
+            crate::models::api::DepositAddressRequest,
+            crate::models::api::DepositAddressResponse,
+            crate::models::api::ApiDeposit,
+            crate::models::api::DepositsResponse,
+            crate::models::api::OwnerQuery,
+            crate::models::api::ApiBeneficiary,
+            crate::models::api::WithdrawalPreviewRequest,
+            crate::models::api::WithdrawalPreviewResponse,
+            crate::models::api::WithdrawalCreateRequest,
+            crate::models::api::ApiWithdrawal,
+            crate::models::api::WithdrawalsResponse,
+            crate::models::api::FiatReferenceResponse,
+            crate::models::api::BankAccountLinkRequest,
+            crate::models::api::ApiBankAccount,
+            crate::models::api::BankAccountsResponse,
+            crate::models::api::TransferPolicyQuery,
+            crate::models::api::TransferPolicyResponse,
             // Enums are shared between API and domain
             crate::models::domain::Side,
             crate::models::domain::OrderType,
@@ -101,6 +131,7 @@ pub mod user;
         (name = "trade", description = "Trading endpoints"),
         (name = "fees", description = "Published fee schedules"),
         (name = "kyc", description = "Identity records (venue vn only)"),
+        (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data")
     )
 )]
@@ -129,6 +160,16 @@ pub struct ApiDoc;
         kyc::get_application,
         fees::fees,
         preview::preview,
+        transfers::deposit_address,
+        transfers::list_deposits,
+        transfers::preview_withdrawal,
+        transfers::create_withdrawal,
+        transfers::cancel_withdrawal,
+        transfers::list_withdrawals,
+        transfers::fiat_reference,
+        transfers::link_bank_account,
+        transfers::list_bank_accounts,
+        transfers::transfer_policy,
     ),
     components(
         schemas(
@@ -170,6 +211,25 @@ pub struct ApiDoc;
             crate::models::api::ApiOrder,
             crate::models::api::ApiTrade,
             crate::models::api::ApiBalance,
+            // Transfer types
+            crate::models::api::TransferEvent,
+            crate::models::api::DepositAddressRequest,
+            crate::models::api::DepositAddressResponse,
+            crate::models::api::ApiDeposit,
+            crate::models::api::DepositsResponse,
+            crate::models::api::OwnerQuery,
+            crate::models::api::ApiBeneficiary,
+            crate::models::api::WithdrawalPreviewRequest,
+            crate::models::api::WithdrawalPreviewResponse,
+            crate::models::api::WithdrawalCreateRequest,
+            crate::models::api::ApiWithdrawal,
+            crate::models::api::WithdrawalsResponse,
+            crate::models::api::FiatReferenceResponse,
+            crate::models::api::BankAccountLinkRequest,
+            crate::models::api::ApiBankAccount,
+            crate::models::api::BankAccountsResponse,
+            crate::models::api::TransferPolicyQuery,
+            crate::models::api::TransferPolicyResponse,
             crate::models::domain::Side,
             crate::models::domain::OrderType,
             crate::models::domain::OrderStatus,
@@ -184,6 +244,7 @@ pub struct ApiDoc;
         (name = "admin", description = "Test administration"),
         (name = "fees", description = "Published fee schedules"),
         (name = "kyc", description = "Identity records (venue vn only)"),
+        (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data")
     )
 )]
@@ -205,6 +266,17 @@ pub fn create_rest() -> Router<crate::AppState> {
         )
         .route("/api/kyc/applications", post(kyc::submit_application))
         .route("/api/kyc/application", get(kyc::get_application))
+        .route("/api/deposits/address", post(transfers::deposit_address))
+        .route("/api/deposits", get(transfers::list_deposits))
+        .route("/api/withdrawals/preview", post(transfers::preview_withdrawal))
+        .route("/api/withdrawals", post(transfers::create_withdrawal).get(transfers::list_withdrawals))
+        .route("/api/withdrawals/{id}/cancel", post(transfers::cancel_withdrawal))
+        .route("/api/fiat/reference", get(transfers::fiat_reference))
+        .route(
+            "/api/fiat/bank-accounts",
+            post(transfers::link_bank_account).get(transfers::list_bank_accounts),
+        )
+        .route("/api/transfers/policy", get(transfers::transfer_policy))
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", ApiDoc::openapi()));
     #[cfg(feature = "test-tools")]
     let router = router

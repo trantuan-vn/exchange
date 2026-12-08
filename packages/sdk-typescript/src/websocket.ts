@@ -2,7 +2,13 @@
  * WebSocket client for real-time exchange data
  */
 
-import type { ClientMessage, ServerMessage, SubscriptionChannel, MessageHandler } from "./types/websocket";
+import type {
+  ClientMessage,
+  ServerMessage,
+  SubscriptionChannel,
+  MessageHandler,
+  TransferEvent,
+} from "./types/websocket";
 import { WebSocketError } from "./errors";
 import type { EnhancedTrade, EnhancedOrderbookLevel, WsTradeData } from "./enhancement";
 import type { CacheService } from "./cache";
@@ -503,12 +509,17 @@ export class WebSocketClient {
    * Stream balance updates for a user
    * @returns Unsubscribe function
    */
-  onUserBalances(handler: (balance: { token_ticker: string; available: string; locked: string }) => void): () => void {
+  onUserBalances(handler: (balance: UserBalanceUpdate) => void): () => void {
     this.logger.debug("Setting up user balances subscription");
 
     const removeHandler = this.on("user_balance", (msg) => {
       if (msg.type === "user_balance") {
-        handler({ token_ticker: msg.token_ticker, available: msg.available, locked: msg.locked });
+        handler({
+          token_ticker: msg.token_ticker,
+          available: msg.available,
+          locked: msg.locked,
+          withdrawing: msg.withdrawing ?? "0",
+        });
       }
     });
 
@@ -520,4 +531,24 @@ export class WebSocketClient {
       this.unsubscribe("user_balances");
     };
   }
+
+  /**
+   * Status changes of the signed-in account's deposits and withdrawals.
+   * The server sends these to the authenticated session only; there is no channel to subscribe.
+   * @returns Unsubscribe function
+   */
+  onTransfer(handler: (transfer: TransferEvent) => void): () => void {
+    return this.on("transfer", (msg) => {
+      if (msg.type === "transfer") {
+        handler(msg.transfer);
+      }
+    });
+  }
+}
+
+export interface UserBalanceUpdate {
+  token_ticker: string;
+  available: string;
+  locked: string;
+  withdrawing: string;
 }

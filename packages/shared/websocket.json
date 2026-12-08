@@ -426,6 +426,10 @@
             "updated_at": {
               "type": "integer",
               "format": "int64"
+            },
+            "withdrawing": {
+              "type": "string",
+              "default": "0"
             }
           },
           "required": [
@@ -435,6 +439,23 @@
             "available",
             "locked",
             "updated_at"
+          ]
+        },
+        {
+          "description": "A deposit or withdrawal of the authenticated owner changed status. Never on a public channel.",
+          "type": "object",
+          "properties": {
+            "transfer": {
+              "$ref": "#/$defs/TransferEvent"
+            },
+            "type": {
+              "type": "string",
+              "const": "transfer"
+            }
+          },
+          "required": [
+            "type",
+            "transfer"
           ]
         },
         {
@@ -528,6 +549,43 @@
         "size",
         "side",
         "timestamp"
+      ]
+    },
+    "TransferEvent": {
+      "description": "A deposit or withdrawal of the authenticated owner changed status. Private, never on a public channel.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "description": "Integer string, atoms.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "`deposit` or `withdrawal`.",
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "token_ticker": {
+          "type": "string"
+        },
+        "tx_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "token_ticker",
+        "amount",
+        "status"
       ]
     }
   }

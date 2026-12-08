@@ -7,6 +7,7 @@ FROM (
     HAVING SUM(debit) <> SUM(credit)
 ) unbalanced
 UNION ALL
+-- Phase C 1: available, locked and withdrawing each equal the ledger.
 SELECT 'projection' AS check_name,
        COALESCE(sums.account_id, projections.account_id)::text,
        COALESCE(sums.token_ticker, projections.token_ticker)
@@ -14,9 +15,10 @@ FROM (
     SELECT owner_account_id AS account_id,
            token_ticker,
            SUM(CASE WHEN account = 'client_available' THEN credit - debit ELSE 0 END) AS available,
-           SUM(CASE WHEN account = 'client_locked' THEN credit - debit ELSE 0 END) AS locked
+           SUM(CASE WHEN account = 'client_locked' THEN credit - debit ELSE 0 END) AS locked,
+           SUM(CASE WHEN account = 'withdrawal_broadcast' THEN credit - debit ELSE 0 END) AS withdrawing
     FROM ledger_entries
-    WHERE account IN ('client_available', 'client_locked')
+    WHERE account IN ('client_available', 'client_locked', 'withdrawal_broadcast')
     GROUP BY owner_account_id, token_ticker
 ) sums
 FULL OUTER JOIN balance_projections projections
@@ -24,8 +26,10 @@ FULL OUTER JOIN balance_projections projections
    AND projections.token_ticker = sums.token_ticker
 WHERE COALESCE(sums.available, 0) <> COALESCE(projections.available, 0)
    OR COALESCE(sums.locked, 0) <> COALESCE(projections.locked, 0)
+   OR COALESCE(sums.withdrawing, 0) <> COALESCE(projections.withdrawing, 0)
 UNION ALL
-SELECT 'locked_vs_orders' AS check_name,
+-- Phase C 2: locked = open-order reserve + withdrawals that still hold their lock (spec C 5.4).
+SELECT 'locked_vs_orders_and_withdrawals' AS check_name,
        COALESCE(needed.account_id, locked.account_id)::text,
        COALESCE(needed.token, locked.token)
 FROM (
@@ -52,6 +56,12 @@ FROM (
         JOIN accounts a ON a.id = o.account_id
         JOIN markets m ON m.id = o.market_id AND m.venue_id = a.venue_id
         WHERE o.status IN ('pending', 'partially_filled') AND o.side = 'sell'
+        UNION ALL
+        SELECT w.account_id,
+               w.token_ticker AS token,
+               w.amount AS reserve
+        FROM withdrawal_requests w
+        WHERE w.status IN ('requested', 'awaiting_approval', 'needs_liquidity', 'approved', 'signed', 'dead')
     ) parts
     GROUP BY account_id, token
 ) needed
@@ -123,4 +133,73 @@ SELECT 'vn_order_origin' AS check_name, o.id::text, o.account_id::text
 FROM orders o
 JOIN accounts a ON a.id = o.account_id AND a.venue_id = 'vn'
 WHERE o.status IS NOT NULL
-  AND (o.device_id IS NULL OR o.client_ip IS NULL OR o.source IS NULL);
+  AND (o.device_id IS NULL OR o.client_ip IS NULL OR o.source IS NULL)
+UNION ALL
+-- Phase C 2b: withdrawing = broadcast requests of the same owner and token.
+SELECT 'withdrawing_vs_requests' AS check_name,
+       COALESCE(broadcast.account_id, projections.account_id)::text,
+       COALESCE(broadcast.token_ticker, projections.token_ticker)
+FROM (
+    SELECT account_id, token_ticker, SUM(amount) AS amount
+    FROM withdrawal_requests
+    WHERE status = 'broadcast'
+    GROUP BY account_id, token_ticker
+) broadcast
+FULL OUTER JOIN (
+    SELECT account_id, token_ticker, withdrawing
+    FROM balance_projections
+    WHERE withdrawing <> 0
+) projections ON projections.account_id = broadcast.account_id AND projections.token_ticker = broadcast.token_ticker
+WHERE COALESCE(broadcast.amount, 0) <> COALESCE(projections.withdrawing, 0)
+UNION ALL
+-- Phase C 3: a credited client deposit has exactly one deposit_credit and no suspense left.
+SELECT 'credited_deposit' AS check_name, ct.id::text, ct.token_ticker
+FROM chain_transfers ct
+LEFT JOIN (
+    SELECT chain_transfer_id,
+           COUNT(*) FILTER (WHERE business_code = 'deposit_credit' AND account = 'client_available') AS credits,
+           COALESCE(SUM(credit - debit) FILTER (WHERE account = 'suspense'), 0) AS suspense
+    FROM ledger_entries
+    WHERE chain_transfer_id IS NOT NULL
+    GROUP BY chain_transfer_id
+) posted ON posted.chain_transfer_id = ct.id
+WHERE ct.status = 'credited'
+  AND ct.account_id IS NOT NULL
+  AND (COALESCE(posted.credits, 0) <> 1 OR COALESCE(posted.suspense, 0) > 0)
+UNION ALL
+-- Phase C 4: a final chain withdrawal moved exactly its amount out of client_custody.
+-- One hash per attempt is enforced by the single withdrawal_attempts.tx_hash column and UNIQUE (tx_hash).
+SELECT 'final_withdrawal' AS check_name, w.id::text, w.amount::text
+FROM withdrawal_requests w
+LEFT JOIN (
+    SELECT withdrawal_id, SUM(credit - debit) AS released
+    FROM ledger_entries
+    WHERE account = 'client_custody'
+      AND business_code IN ('withdrawal_final', 'withdrawal_final_reverse')
+      AND withdrawal_id IS NOT NULL
+    GROUP BY withdrawal_id
+) posted ON posted.withdrawal_id = w.id
+WHERE w.status = 'final'
+  AND w.token_ticker <> 'VND'
+  AND COALESCE(posted.released, 0) <> w.amount
+UNION ALL
+-- Phase C 5: shortfall never has more credit than debit for one owner and token.
+SELECT 'shortfall_overclosed' AS check_name, owner_account_id::text, token_ticker
+FROM ledger_entries
+WHERE account = 'shortfall'
+GROUP BY owner_account_id, token_ticker
+HAVING SUM(credit) > SUM(debit)
+UNION ALL
+-- Phase C 6: every vn withdrawal carries device and client IP.
+SELECT 'vn_withdrawal_origin' AS check_name, w.id::text, w.account_id::text
+FROM withdrawal_requests w
+WHERE w.venue_id = 'vn'
+  AND (w.device_id IS NULL OR w.client_ip IS NULL)
+UNION ALL
+-- Phase C 7: no bank_client balance on vn before the three bank accounts exist.
+SELECT 'bank_client_without_accounts' AS check_name, le.venue_id, le.token_ticker
+FROM ledger_entries le
+WHERE le.venue_id = 'vn' AND le.account = 'bank_client'
+GROUP BY le.venue_id, le.token_ticker
+HAVING SUM(le.debit - le.credit) <> 0
+   AND (SELECT COUNT(DISTINCT purpose) FROM venue_bank_accounts WHERE venue_id = 'vn') < 3

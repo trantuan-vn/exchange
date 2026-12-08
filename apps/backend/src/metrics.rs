@@ -152,3 +152,80 @@ pub async fn serve(addr: &str) -> anyhow::Result<()> {
     axum::serve(listener, app).await?;
     Ok(())
 }
+
+struct CustodyInstruments {
+    chain_gap: GaugeVec,
+    claim_gap: GaugeVec,
+    withdrawals: GaugeVec,
+    source_tip: GaugeVec,
+    fiat_unmatched: Gauge,
+}
+
+/// Gauges written after each reconciliation by `custodyd` and `fiatd`. No `account_id` label.
+fn custody_instruments() -> &'static CustodyInstruments {
+    static INSTRUMENTS: OnceLock<CustodyInstruments> = OnceLock::new();
+    INSTRUMENTS.get_or_init(|| {
+        let registry = prometheus::default_registry();
+        let chain_gap = GaugeVec::new(
+            Opts::new("custody_chain_gap_atoms", "chain_balance minus client_custody at the final depth"),
+            &["token"],
+        )
+        .expect("chain gap gauge");
+        let claim_gap = GaugeVec::new(
+            Opts::new("custody_claim_gap_atoms", "Client claims minus client_custody"),
+            &["token"],
+        )
+        .expect("claim gap gauge");
+        let withdrawals = GaugeVec::new(
+            Opts::new("custody_withdrawals", "Withdrawal requests by status"),
+            &["token", "status"],
+        )
+        .expect("withdrawals gauge");
+        let source_tip = GaugeVec::new(
+            Opts::new("custody_source_tip_height", "Tip height reported by each block source"),
+            &["token", "source"],
+        )
+        .expect("source tip gauge");
+        let fiat_unmatched = Gauge::with_opts(Opts::new(
+            "fiat_unmatched_count",
+            "Statement lines left unmatched in suspense",
+        ))
+        .expect("fiat unmatched gauge");
+        register(registry, Box::new(chain_gap.clone()));
+        register(registry, Box::new(claim_gap.clone()));
+        register(registry, Box::new(withdrawals.clone()));
+        register(registry, Box::new(source_tip.clone()));
+        register(registry, Box::new(fiat_unmatched.clone()));
+        CustodyInstruments {
+            chain_gap,
+            claim_gap,
+            withdrawals,
+            source_tip,
+            fiat_unmatched,
+        }
+    })
+}
+
+pub fn set_custody_gaps(token: &str, chain_gap: i128, claim_gap: i128) {
+    let metrics = custody_instruments();
+    metrics.chain_gap.with_label_values(&[token]).set(chain_gap as f64);
+    metrics.claim_gap.with_label_values(&[token]).set(claim_gap as f64);
+}
+
+pub fn set_custody_withdrawals(token: &str, status: &str, count: i64) {
+    custody_instruments()
+        .withdrawals
+        .with_label_values(&[token, status])
+        .set(count as f64);
+}
+
+pub fn set_source_tip(token: &str, source: &str, height: i64) {
+    custody_instruments()
+        .source_tip
+        .with_label_values(&[token, source])
+        .set(height as f64);
+}
+
+pub fn set_fiat_unmatched(count: i64) {
+    custody_instruments().fiat_unmatched.set(count as f64);
+}

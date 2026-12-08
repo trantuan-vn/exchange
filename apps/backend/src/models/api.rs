@@ -312,6 +312,45 @@ pub enum AdminRequest {
     IssueSession {
         signing_address: String,
     },
+    /// Test chain: one source reports one output in one block. Calls `custody::sim::sim_observe`.
+    SimObserve {
+        source: String,
+        token_ticker: String,
+        tx_hash: String,
+        #[serde(default)]
+        output_index: i32,
+        address: String,
+        #[serde(default)]
+        memo: Option<String>,
+        amount: String,
+        block_height: i32,
+        block_hash: String,
+        tip_height: i32,
+    },
+    /// Test chain: one source replaces its block at `height` and every block above it.
+    SimReorg {
+        source: String,
+        token_ticker: String,
+        height: i32,
+        block_hash: String,
+    },
+    /// Scripted bank feed: one normalized statement line. Calls `fiat::sim_statement`.
+    SimStatement {
+        purpose: String,
+        bank_ref: String,
+        /// Signed integer string. Positive is money in.
+        amount: String,
+        narrative: String,
+        #[serde(default)]
+        counterparty_account: Option<String>,
+        #[serde(default)]
+        counterparty_name: Option<String>,
+        #[serde(default)]
+        reported_balance: Option<String>,
+        /// `settled` or `rejected` for a payment the bank reports on.
+        #[serde(default)]
+        outcome: Option<String>,
+    },
 }
 
 fn default_slippage() -> i32 {
@@ -338,6 +377,16 @@ pub enum AdminResponse {
         token: String,
         account_id: Uuid,
         expires_at: DateTime<Utc>,
+    },
+    SimObserve {
+        observation_id: i64,
+    },
+    SimReorg {
+        blocks_replaced: i64,
+    },
+    SimStatement {
+        statement_line_id: Option<Uuid>,
+        status: String,
     },
 }
 
@@ -689,7 +738,13 @@ pub enum ServerMessage {
         token_ticker: String,
         available: String,
         locked: String,
+        #[serde(default = "zero_string")]
+        withdrawing: String,
         updated_at: i64,
+    },
+    /// A deposit or withdrawal of the authenticated owner changed status. Never on a public channel.
+    Transfer {
+        transfer: TransferEvent,
     },
 
     // Connection management
@@ -802,7 +857,14 @@ pub struct ApiBalance {
     pub token_ticker: String,
     pub available: String,
     pub locked: String,
+    /// Integer string. Withdrawals broadcast and not yet final.
+    #[serde(default = "zero_string")]
+    pub withdrawing: String,
     pub updated_at: DateTime<Utc>,
+}
+
+fn zero_string() -> String {
+    "0".to_string()
 }
 
 // Conversion implementations from domain to API types
@@ -869,6 +931,7 @@ impl From<super::domain::Balance> for ApiBalance {
             token_ticker: b.token_ticker,
             available: b.available.to_string(),
             locked: b.locked.to_string(),
+            withdrawing: b.withdrawing.to_string(),
             updated_at: b.updated_at,
         }
     }
@@ -960,7 +1023,196 @@ impl TryFrom<ApiBalance> for super::domain::Balance {
             token_ticker: b.token_ticker,
             available: b.available.parse()?,
             locked: b.locked.parse()?,
+            withdrawing: b.withdrawing.parse()?,
             updated_at: b.updated_at,
         })
     }
+}
+
+// ============================================================================
+// TRANSFERS (phase C)
+// ============================================================================
+
+/// A deposit or withdrawal of the authenticated owner changed status. Private, never on a public channel.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, ToSchema)]
+pub struct TransferEvent {
+    /// `deposit` or `withdrawal`.
+    pub kind: String,
+    #[schemars(with = "String")]
+    pub id: Uuid,
+    pub token_ticker: String,
+    /// Integer string, atoms.
+    pub amount: String,
+    pub status: String,
+    #[serde(default)]
+    pub tx_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DepositAddressRequest {
+    pub token: String,
+    /// Optional. Another account's id is refused with `FORBIDDEN`.
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DepositAddressResponse {
+    pub token: String,
+    pub address: String,
+    /// Required in the transfer when the asset uses memos.
+    pub memo: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiDeposit {
+    pub id: Uuid,
+    pub token_ticker: String,
+    /// Integer string, atoms.
+    pub amount: String,
+    /// `review`, `seen`, `held`, `credited` or `reversed`.
+    pub status: String,
+    pub tx_hash: String,
+    pub output_index: i32,
+    pub address: String,
+    /// Smallest confirmation count among the agreeing sources; 0 when they do not agree.
+    pub confirmations: i64,
+    pub confirmations_credit: Option<i64>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DepositsResponse {
+    pub deposits: Vec<ApiDeposit>,
+}
+
+/// Owner query. Another account's id is refused with `FORBIDDEN`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct OwnerQuery {
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+}
+
+/// Beneficiary of a withdrawal. Required by `beneficiary_required` (spec C 11).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ApiBeneficiary {
+    #[serde(default)]
+    pub full_name: Option<String>,
+    #[serde(default)]
+    pub address: Option<String>,
+    /// Chain withdrawals: must equal `destination`.
+    #[serde(default)]
+    pub wallet_address: Option<String>,
+    /// VND withdrawals: must equal the destination account number.
+    #[serde(default)]
+    pub account_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WithdrawalPreviewRequest {
+    pub token: String,
+    /// Integer string, atoms.
+    pub amount: String,
+    #[serde(default)]
+    pub destination: Option<String>,
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WithdrawalPreviewResponse {
+    pub beneficiary_required: bool,
+    /// `NO_VND_PRICE` when a rate or price mark is missing, which makes the beneficiary required.
+    pub beneficiary_reason: Option<String>,
+    /// Integer string. Absent without a price mark.
+    pub value_vnd: Option<String>,
+    /// `hot`, `warm` or `cold` for chain assets; absent for VND.
+    pub tier: Option<String>,
+    /// Always `venue`: the network fee is not taken from the amount.
+    pub gas_payer: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WithdrawalCreateRequest {
+    pub command_id: Uuid,
+    pub token: String,
+    /// Integer string, atoms.
+    pub amount: String,
+    /// Chain address, or the bank account number for VND.
+    pub destination: String,
+    /// VND only, 1 to 140 characters.
+    #[serde(default)]
+    pub purpose: Option<String>,
+    #[serde(default)]
+    pub beneficiary: Option<ApiBeneficiary>,
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiWithdrawal {
+    pub id: Uuid,
+    pub command_id: Uuid,
+    pub token_ticker: String,
+    /// Integer string, atoms.
+    pub amount: String,
+    pub destination: String,
+    pub status: String,
+    pub tier: Option<String>,
+    pub tx_hash: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct WithdrawalsResponse {
+    pub withdrawals: Vec<ApiWithdrawal>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct FiatReferenceResponse {
+    /// `EX` and 10 Crockford characters. The transfer narrative must contain it.
+    pub code: String,
+    /// Digits of the venue `client` bank account the customer must pay into.
+    pub account_number: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BankAccountLinkRequest {
+    /// 6 to 20 digits after removing other characters.
+    pub account_number: String,
+    pub holder_name: String,
+    pub bank_code: String,
+    #[serde(default)]
+    pub account_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct ApiBankAccount {
+    pub id: Uuid,
+    /// `linked` or `dedicated`.
+    pub kind: String,
+    pub bank_code: String,
+    /// Last four digits only.
+    pub last4: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BankAccountsResponse {
+    pub accounts: Vec<ApiBankAccount>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TransferPolicyQuery {
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct TransferPolicyResponse {
+    pub token: String,
+    pub dust_atoms: String,
+    pub min_withdrawal_atoms: String,
+    pub confirmations_credit: i64,
+    pub confirmations_final: i64,
+    pub network_fee: String,
 }

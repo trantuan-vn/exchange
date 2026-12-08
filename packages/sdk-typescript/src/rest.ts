@@ -38,6 +38,14 @@ export type OrderStatus = components["schemas"]["OrderStatus"];
 export type Candle = components["schemas"]["ApiCandle"];
 export type CandlesResponse = components["schemas"]["CandlesResponse"];
 
+export type DepositAddress = components["schemas"]["DepositAddressResponse"];
+export type Deposit = components["schemas"]["ApiDeposit"];
+export type WithdrawalPreview = components["schemas"]["WithdrawalPreviewResponse"];
+export type Withdrawal = components["schemas"]["ApiWithdrawal"];
+export type Beneficiary = components["schemas"]["ApiBeneficiary"];
+export type BankAccount = components["schemas"]["ApiBankAccount"];
+export type TransferPolicy = components["schemas"]["TransferPolicyResponse"];
+
 export interface RestClientConfig {
   baseUrl: string;
   timeout?: number;
@@ -503,6 +511,73 @@ export class RestClient {
 
   async submitKycApplication(body: Record<string, unknown>): Promise<{ application_id: string; status: string }> {
     return this.post("/api/kyc/applications", body);
+  }
+
+  // ===== Deposits / Withdrawals / VND (phase C) =====
+
+  async postDepositAddress(params: { token: string }): Promise<DepositAddress> {
+    return this.post("/api/deposits/address", { token: params.token });
+  }
+
+  async getDeposits(): Promise<Deposit[]> {
+    const response = await this.get<components["schemas"]["DepositsResponse"]>("/api/deposits");
+    return response.deposits;
+  }
+
+  async previewWithdrawal(params: { token: string; amount: string; destination?: string }): Promise<WithdrawalPreview> {
+    return this.post("/api/withdrawals/preview", {
+      token: params.token,
+      amount: params.amount,
+      destination: params.destination ?? null,
+    });
+  }
+
+  async createWithdrawal(params: {
+    command_id: string;
+    token: string;
+    amount: string;
+    destination: string;
+    purpose?: string | null;
+    beneficiary?: Beneficiary | null;
+  }): Promise<Withdrawal> {
+    return this.post("/api/withdrawals", {
+      command_id: params.command_id,
+      token: params.token,
+      amount: params.amount,
+      destination: params.destination,
+      purpose: params.purpose ?? null,
+      beneficiary: params.beneficiary ?? null,
+    });
+  }
+
+  async cancelWithdrawal(id: string): Promise<Withdrawal> {
+    return this.post(`/api/withdrawals/${encodeURIComponent(id)}/cancel`, {});
+  }
+
+  async getWithdrawals(): Promise<Withdrawal[]> {
+    const response = await this.get<components["schemas"]["WithdrawalsResponse"]>("/api/withdrawals");
+    return response.withdrawals;
+  }
+
+  async getFiatReference(): Promise<components["schemas"]["FiatReferenceResponse"]> {
+    return this.get("/api/fiat/reference");
+  }
+
+  async linkBankAccount(params: { account_number: string; holder_name: string; bank_code: string }): Promise<BankAccount> {
+    return this.post("/api/fiat/bank-accounts", {
+      account_number: params.account_number,
+      holder_name: params.holder_name,
+      bank_code: params.bank_code,
+    });
+  }
+
+  async getBankAccounts(): Promise<BankAccount[]> {
+    const response = await this.get<components["schemas"]["BankAccountsResponse"]>("/api/fiat/bank-accounts");
+    return response.accounts;
+  }
+
+  async getTransferPolicy(token: string): Promise<TransferPolicy> {
+    return this.get(`/api/transfers/policy?token=${encodeURIComponent(token)}`);
   }
 
   // ===== Candles Endpoints =====
