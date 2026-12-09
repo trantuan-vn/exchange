@@ -12,6 +12,7 @@ pub mod kyc;
 pub mod ledger;
 pub mod markets;
 pub mod orders;
+pub mod passkeys;
 pub mod sessions;
 pub mod tax;
 pub mod tokens;

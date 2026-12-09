@@ -48,6 +48,9 @@ utoipa-swagger-ui = { version = "9.0", features = ["axum"] }
 hex = "0.4"
 hmac = "0.12"
 k256 = { version = "0.13.4", features = ["ecdsa", "arithmetic"] }
+p256 = { version = "0.13", features = ["ecdsa"] }
+base64 = "0.22"
+ciborium = "0.2"
 prometheus = "0.13"
 rand = "0.8"
 sha2 = "0.10"

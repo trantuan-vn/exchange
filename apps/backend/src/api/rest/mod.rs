@@ -17,6 +17,7 @@ pub mod fees;
 pub mod health;
 pub mod info;
 pub mod kyc;
+pub mod passkey;
 pub mod preview;
 pub mod session;
 pub mod trade;
@@ -39,6 +40,10 @@ pub mod user;
         candles::candles,
         session::open_session,
         session::close_session,
+        passkey::register_options,
+        passkey::register,
+        passkey::login_options,
+        passkey::login,
         kyc::upload_document,
         kyc::submit_application,
         kyc::get_application,
@@ -89,6 +94,11 @@ pub mod user;
             crate::models::api::TradeResponse,
             crate::models::api::SessionRequest,
             crate::models::api::SessionResponse,
+            crate::models::api::PasskeyRegisterOptions,
+            crate::models::api::PasskeyRegisterRequest,
+            crate::models::api::PasskeyLoginOptions,
+            crate::models::api::PasskeyLoginRequest,
+            crate::models::api::PasskeySessionResponse,
             // Candles types
             crate::models::api::CandlesRequest,
             crate::models::api::ApiCandle,
@@ -153,6 +163,10 @@ pub struct ApiDoc;
         candles::candles,
         session::open_session,
         session::close_session,
+        passkey::register_options,
+        passkey::register,
+        passkey::login_options,
+        passkey::login,
         drip::drip,
         admin::admin_handler,
         kyc::upload_document,
@@ -199,6 +213,11 @@ pub struct ApiDoc;
             crate::models::api::TradeResponse,
             crate::models::api::SessionRequest,
             crate::models::api::SessionResponse,
+            crate::models::api::PasskeyRegisterOptions,
+            crate::models::api::PasskeyRegisterRequest,
+            crate::models::api::PasskeyLoginOptions,
+            crate::models::api::PasskeyLoginRequest,
+            crate::models::api::PasskeySessionResponse,
             crate::models::api::DripRequest,
             crate::models::api::DripResponse,
             crate::models::api::AdminRequest,
@@ -263,6 +282,13 @@ pub fn create_rest() -> Router<crate::AppState> {
             "/api/session",
             post(session::open_session).delete(session::close_session),
         )
+        .route(
+            "/api/passkey/register/options",
+            post(passkey::register_options),
+        )
+        .route("/api/passkey/register", post(passkey::register))
+        .route("/api/passkey/login/options", post(passkey::login_options))
+        .route("/api/passkey/login", post(passkey::login))
         .route(
             "/api/kyc/documents",
             post(kyc::upload_document).layer(DefaultBodyLimit::max(kyc::UPLOAD_BODY_LIMIT)),

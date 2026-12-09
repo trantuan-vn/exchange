@@ -53,15 +53,16 @@ class ServerMessage9(BaseModel):
     token_ticker: str
     type: Literal['user_balance']
     updated_at: int
+    withdrawing: str | None = '0'
 
 
-class ServerMessage10(BaseModel):
+class ServerMessage11(BaseModel):
     code: str
     message: str
     type: Literal['error']
 
 
-class ServerMessage11(BaseModel):
+class ServerMessage12(BaseModel):
     type: Literal['pong']
 
 
@@ -87,6 +88,15 @@ class TradeData(BaseModel):
     side: Side
     size: str
     timestamp: int
+
+
+class TransferEvent(BaseModel):
+    amount: str = Field(..., description='Integer string, atoms.')
+    id: str
+    kind: str = Field(..., description='`deposit` or `withdrawal`.')
+    status: str
+    token_ticker: str
+    tx_hash: str | None = None
 
 
 class ClientMessage2(BaseModel):
@@ -157,6 +167,11 @@ class ServerMessage7(BaseModel):
     type: Literal['user_fill']
 
 
+class ServerMessage10(BaseModel):
+    transfer: TransferEvent
+    type: Literal['transfer']
+
+
 class ServerMessage(
     RootModel[
         ServerMessage1
@@ -170,6 +185,7 @@ class ServerMessage(
         | ServerMessage9
         | ServerMessage10
         | ServerMessage11
+        | ServerMessage12
     ]
 ):
     root: (
@@ -184,6 +200,7 @@ class ServerMessage(
         | ServerMessage9
         | ServerMessage10
         | ServerMessage11
+        | ServerMessage12
     )
 
 

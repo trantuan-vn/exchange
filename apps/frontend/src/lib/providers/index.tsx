@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { ThemeProvider } from "./theme-provider";
-import { TurnkeyProviderWrapper } from "./turnkey-provider";
 import { LoadingScreen } from "@/components/LoadingScreen";
 import { useExchangeStore } from "@/lib/store";
+import { restoreSession } from "@/lib/session";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [isInitialLoad, setIsInitialLoad] = useState(true);
@@ -23,6 +23,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    restoreSession();
+  }, []);
+
   return (
     <ThemeProvider
       attribute="class"
@@ -31,10 +35,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       storageKey="exchange.theme"
       disableTransitionOnChange
     >
-      <TurnkeyProviderWrapper>
-        <LoadingScreen isLoading={isInitialLoad} />
-        {children}
-      </TurnkeyProviderWrapper>
+      <LoadingScreen isLoading={isInitialLoad} />
+      {children}
     </ThemeProvider>
   );
 }

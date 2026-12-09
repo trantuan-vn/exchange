@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { loginWithPasskey } from "@/lib/session";
 import type { PlaceAction } from "@/lib/place-action";
 
 export function SubmitButton({
@@ -17,14 +17,9 @@ export function SubmitButton({
   error: { sentence: string; code?: string } | null;
   success: string | null;
 }) {
-  const { handleLogin } = useTurnkey();
   const buy = action.kind === "submit" ? action.label.startsWith("Mua") : true;
   const colors =
-    action.kind === "submit"
-      ? buy
-        ? "bg-up text-buy-ink"
-        : "bg-down text-sell-ink"
-      : "bg-surface-2 text-text";
+    action.kind === "submit" ? (buy ? "bg-up text-buy-ink" : "bg-down text-sell-ink") : "bg-surface-2 text-text";
 
   let label = action.kind === "login" ? "Đăng nhập để đặt lệnh" : action.label;
   if (loading) label = "Đang gửi";
@@ -32,14 +27,17 @@ export function SubmitButton({
 
   const button =
     action.kind === "link" ? (
-      <Link href="/account" className={`flex h-10 items-center justify-center rounded-md text-sm font-medium ${colors}`}>
+      <Link
+        href="/account"
+        className={`flex h-10 items-center justify-center rounded-md text-sm font-medium ${colors}`}
+      >
         {action.label}
       </Link>
     ) : (
       <button
         type={action.kind === "submit" ? "submit" : "button"}
         disabled={disabled}
-        onClick={action.kind === "login" ? () => handleLogin() : undefined}
+        onClick={action.kind === "login" ? () => void loginWithPasskey() : undefined}
         className={`flex h-10 w-full items-center justify-center rounded-md text-sm font-medium disabled:opacity-50 ${colors}`}
       >
         <span>{error && action.kind === "submit" ? error.sentence : label}</span>

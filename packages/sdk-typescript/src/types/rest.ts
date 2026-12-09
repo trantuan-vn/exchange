@@ -185,6 +185,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/passkey/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/passkey/login/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["login_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/passkey/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/passkey/register/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["register_options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/preview": {
         parameters: {
             query?: never;
@@ -672,6 +736,46 @@ export interface components {
         };
         /** @enum {string} */
         PartyKind: "vn_individual" | "foreign_individual" | "vn_organization" | "foreign_organization";
+        /** @description Public WebAuthn request options. `challenge` is base64url. */
+        PasskeyLoginOptions: {
+            challenge: string;
+            rp_id: string;
+            /** Format: int64 */
+            timeout_ms: number;
+        };
+        /** @description `navigator.credentials.get` result. Fields are base64url. */
+        PasskeyLoginRequest: {
+            authenticator_data: string;
+            client_data_json: string;
+            credential_id: string;
+            signature: string;
+        };
+        /** @description Public WebAuthn creation options. `challenge` and `user_id` are base64url. */
+        PasskeyRegisterOptions: {
+            challenge: string;
+            rp_id: string;
+            rp_name: string;
+            /** Format: int64 */
+            timeout_ms: number;
+            user_id: string;
+            user_name: string;
+        };
+        /** @description `navigator.credentials.create` result. Fields are base64url. No private key. */
+        PasskeyRegisterRequest: {
+            attestation_object: string;
+            client_data_json: string;
+            credential_id: string;
+        };
+        /** @description Same bearer as [`SessionResponse`], plus the account label used by test tools. */
+        PasskeySessionResponse: {
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description `passkey:` plus the hex user handle. Not an Ethereum signing key. */
+            signing_address: string;
+            token: string;
+        };
         /** @enum {string} */
         PreviewBasis: "limit" | "protection";
         /**
@@ -1487,6 +1591,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Session opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeySessionResponse"];
+                };
+            };
+            /** @description Bad assertion */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    login_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebAuthn assertion options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyLoginOptions"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Passkey registered and session opened */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeySessionResponse"];
+                };
+            };
+            /** @description Bad attestation */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    register_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebAuthn registration options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyRegisterOptions"];
                 };
             };
         };

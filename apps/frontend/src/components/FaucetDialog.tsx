@@ -15,7 +15,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { loginWithPasskey } from "@/lib/session";
 import { Droplet } from "lucide-react";
 
 interface FaucetDialogProps {
@@ -37,7 +37,6 @@ export function FaucetDialog({
   onOpenChange: externalOnOpenChange,
   trigger,
 }: FaucetDialogProps) {
-  const { handleLogin } = useTurnkey();
   const tokensRecord = useExchangeStore((state) => state.tokens);
   const userAddress = useExchangeStore((state) => state.userAddress);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
@@ -64,7 +63,9 @@ export function FaucetDialog({
     let cancelled = false;
     void Promise.allSettled(tokens.map((token) => client.rest.getTransferPolicy(token.ticker))).then((results) => {
       if (cancelled) return;
-      setCustody(new Set(tokens.filter((_, index) => results[index]?.status === "fulfilled").map((token) => token.ticker)));
+      setCustody(
+        new Set(tokens.filter((_, index) => results[index]?.status === "fulfilled").map((token) => token.ticker))
+      );
     });
     return () => {
       cancelled = true;
@@ -167,14 +168,12 @@ export function FaucetDialog({
 
         {!isAuthenticated ? (
           <div className="flex flex-col items-center gap-4 py-6">
-            <p className="text-sm text-muted-foreground text-center">
-              Đăng nhập trước khi nhận số thử.
-            </p>
+            <p className="text-sm text-muted-foreground text-center">Đăng nhập trước khi nhận số thử.</p>
             <Button
               onClick={() => {
                 waitingForAuthRef.current = true;
                 setOpen(false);
-                handleLogin();
+                void loginWithPasskey();
               }}
               className="bg-primary/90 hover:bg-primary border border-primary/30 shadow-lg transition-all"
             >

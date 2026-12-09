@@ -150,10 +150,21 @@ pub async fn open_session(
     let now = Utc::now();
     db.claim_nonce(&request.nonce, account.id, nonce_expiry(now))
         .await?;
+    issue_session(db, account.id, ip, user_agent).await
+}
+
+/// Bearer token for an account that has already been authenticated.
+/// The stored value is the SHA-256 of the token. `expires_at` is an absolute TTL.
+pub async fn issue_session(
+    db: &Db,
+    account_id: Uuid,
+    ip: Option<&str>,
+    user_agent: Option<&str>,
+) -> Result<SessionResponse, ExchangeError> {
     let token = new_token();
-    let expires_at = session_expiry(now);
+    let expires_at = session_expiry(Utc::now());
     db.create_session(
-        account.id,
+        account_id,
         &sha256_bytes(&token),
         expires_at,
         ip,
@@ -162,7 +173,7 @@ pub async fn open_session(
     .await?;
     Ok(SessionResponse {
         token,
-        account_id: account.id,
+        account_id,
         expires_at,
     })
 }

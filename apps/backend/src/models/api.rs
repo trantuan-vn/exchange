@@ -407,6 +407,52 @@ pub struct SessionResponse {
     pub expires_at: DateTime<Utc>,
 }
 
+/// Public WebAuthn creation options. `challenge` and `user_id` are base64url.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PasskeyRegisterOptions {
+    pub challenge: String,
+    pub rp_id: String,
+    pub rp_name: String,
+    pub user_id: String,
+    pub user_name: String,
+    pub timeout_ms: i64,
+}
+
+/// `navigator.credentials.create` result. Fields are base64url. No private key.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PasskeyRegisterRequest {
+    pub credential_id: String,
+    pub client_data_json: String,
+    pub attestation_object: String,
+}
+
+/// Public WebAuthn request options. `challenge` is base64url.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PasskeyLoginOptions {
+    pub challenge: String,
+    pub rp_id: String,
+    pub timeout_ms: i64,
+}
+
+/// `navigator.credentials.get` result. Fields are base64url.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PasskeyLoginRequest {
+    pub credential_id: String,
+    pub authenticator_data: String,
+    pub client_data_json: String,
+    pub signature: String,
+}
+
+/// Same bearer as [`SessionResponse`], plus the account label used by test tools.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct PasskeySessionResponse {
+    pub token: String,
+    pub account_id: Uuid,
+    pub expires_at: DateTime<Utc>,
+    /// `passkey:` plus the hex user handle. Not an Ethereum signing key.
+    pub signing_address: String,
+}
+
 // ============================================================================
 // KYC API TYPES
 // ============================================================================

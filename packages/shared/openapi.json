@@ -680,6 +680,126 @@
         }
       }
     },
+    "/api/passkey/login": {
+      "post": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeySessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad assertion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/login/options": {
+      "post": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "login_options",
+        "responses": {
+          "200": {
+            "description": "WebAuthn assertion options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyLoginOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/register": {
+      "post": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "register",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Passkey registered and session opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeySessionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bad attestation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/passkey/register/options": {
+      "post": {
+        "tags": [
+          "api"
+        ],
+        "operationId": "register_options",
+        "responses": {
+          "200": {
+            "description": "WebAuthn registration options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegisterOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/preview": {
       "post": {
         "tags": [
@@ -2512,6 +2632,131 @@
           "vn_organization",
           "foreign_organization"
         ]
+      },
+      "PasskeyLoginOptions": {
+        "type": "object",
+        "description": "Public WebAuthn request options. `challenge` is base64url.",
+        "required": [
+          "challenge",
+          "rp_id",
+          "timeout_ms"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "rp_id": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PasskeyLoginRequest": {
+        "type": "object",
+        "description": "`navigator.credentials.get` result. Fields are base64url.",
+        "required": [
+          "credential_id",
+          "authenticator_data",
+          "client_data_json",
+          "signature"
+        ],
+        "properties": {
+          "authenticator_data": {
+            "type": "string"
+          },
+          "client_data_json": {
+            "type": "string"
+          },
+          "credential_id": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyRegisterOptions": {
+        "type": "object",
+        "description": "Public WebAuthn creation options. `challenge` and `user_id` are base64url.",
+        "required": [
+          "challenge",
+          "rp_id",
+          "rp_name",
+          "user_id",
+          "user_name",
+          "timeout_ms"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "rp_id": {
+            "type": "string"
+          },
+          "rp_name": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeyRegisterRequest": {
+        "type": "object",
+        "description": "`navigator.credentials.create` result. Fields are base64url. No private key.",
+        "required": [
+          "credential_id",
+          "client_data_json",
+          "attestation_object"
+        ],
+        "properties": {
+          "attestation_object": {
+            "type": "string"
+          },
+          "client_data_json": {
+            "type": "string"
+          },
+          "credential_id": {
+            "type": "string"
+          }
+        }
+      },
+      "PasskeySessionResponse": {
+        "type": "object",
+        "description": "Same bearer as [`SessionResponse`], plus the account label used by test tools.",
+        "required": [
+          "token",
+          "account_id",
+          "expires_at",
+          "signing_address"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signing_address": {
+            "type": "string",
+            "description": "`passkey:` plus the hex user handle. Not an Ethereum signing key."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
       },
       "PreviewBasis": {
         "type": "string",

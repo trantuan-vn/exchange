@@ -8,19 +8,24 @@ import { ExchangeClient } from "@exchange/sdk";
 
 let _exchange: ExchangeClient | null = null;
 
+export function getApiUrl(): string {
+  if (typeof window !== "undefined") {
+    return (
+      (window as Window & { __NEXT_PUBLIC_API_URL__?: string }).__NEXT_PUBLIC_API_URL__ ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8888"
+    );
+  }
+  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888";
+}
+
 /**
  * Get or create the singleton ExchangeClient instance.
  * Lazily initializes to avoid SSR issues with environment variables.
  */
 export function getExchangeClient(): ExchangeClient {
   if (!_exchange) {
-    const apiUrl =
-      typeof window !== "undefined"
-        ? (window as Window & { __NEXT_PUBLIC_API_URL__?: string }).__NEXT_PUBLIC_API_URL__ ||
-          process.env.NEXT_PUBLIC_API_URL ||
-          "http://localhost:8888"
-        : "http://localhost:8888";
-    _exchange = new ExchangeClient(apiUrl);
+    _exchange = new ExchangeClient(getApiUrl());
   }
   return _exchange;
 }

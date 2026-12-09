@@ -2,11 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AuthState, ClientState, useTurnkey, type Wallet as TurnkeyWallet } from "@turnkey/react-wallet-kit";
 import { ChevronDown, LogOut, User, Wallet } from "lucide-react";
 import { useExchangeStore } from "@/lib/store";
-import { getExchangeClient } from "@/lib/api";
-import { openWalletSession } from "@/lib/session";
+import { endSession, loginWithPasskey, registerPasskey } from "@/lib/session";
 import { shortenAddress } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { FaucetDialog } from "@/components/FaucetDialog";
@@ -15,85 +13,22 @@ import { cn } from "@/lib/utils";
 
 const testToolsEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
 
-function ethereumAddress(wallets: TurnkeyWallet[]): string | undefined {
-  const accounts = wallets.flatMap((wallet) =>
-    (wallet.accounts ?? [])
-      .filter((item) => item.address && item.addressFormat === "ADDRESS_FORMAT_ETHEREUM")
-      .map((item) => ({ address: item.address as string, source: wallet.source }))
-  );
-  return (
-    accounts.find((item) => item.source === "connected")?.address ??
-    accounts.find((item) => item.source === "embedded")?.address
-  );
+function chipLabel(displayName: string | null, userAddress: string): string {
+  if (displayName) return displayName;
+  if (userAddress.startsWith("passkey:")) return "Tài khoản";
+  return shortenAddress(userAddress);
 }
 
 export function AccountChip() {
   const t = useT();
-  const { handleLogin, wallets, authState, clientState, logout, createWallet, createWalletAccounts, refreshWallets, httpClient } =
-    useTurnkey();
   const userAddress = useExchangeStore((state) => state.userAddress);
-  const accountId = useExchangeStore((state) => state.accountId);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const accountStatus = useExchangeStore((state) => state.accountStatus);
   const displayName = useExchangeStore((state) => state.displayName);
   const kycGate = useExchangeStore((state) => state.kycGate);
-  const setSession = useExchangeStore((state) => state.setSession);
-  const clearUser = useExchangeStore((state) => state.clearUser);
   const [open, setOpen] = useState(false);
-  const [provisionError, setProvisionError] = useState<string | null>(null);
-  const [provisionAttempt, setProvisionAttempt] = useState(0);
-  const provisioningRef = useRef(false);
+  const [busy, setBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (authState === AuthState.Authenticated) {
-      const address = ethereumAddress(wallets);
-      if (!address || !httpClient || (address === userAddress && accountId)) return;
-      let cancelled = false;
-      void (async () => {
-        try {
-          const session = await openWalletSession(httpClient, address);
-          if (cancelled) return;
-          setSession(address, session.account_id);
-          toast.success("Đã đăng nhập");
-        } catch (err) {
-          if (!cancelled) toast.error(err instanceof Error ? err.message : "Không mở được phiên");
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (authState === AuthState.Unauthenticated && isAuthenticated) {
-      getExchangeClient().setSessionToken(null);
-      clearUser();
-    }
-  }, [authState, wallets, userAddress, accountId, isAuthenticated, httpClient, setSession, clearUser]);
-
-  useEffect(() => {
-    if (authState !== AuthState.Authenticated || clientState !== ClientState.Ready) {
-      provisioningRef.current = false;
-      return;
-    }
-    if (ethereumAddress(wallets) || provisioningRef.current) return;
-    provisioningRef.current = true;
-    setProvisionError(null);
-    void (async () => {
-      try {
-        const latest = (await refreshWallets()) ?? [];
-        if (ethereumAddress(latest)) return;
-        const embedded = latest.find((wallet) => wallet.source === "embedded");
-        if (embedded) {
-          await createWalletAccounts({ walletId: embedded.walletId, accounts: ["ADDRESS_FORMAT_ETHEREUM"] });
-          return;
-        }
-        await createWallet({ walletName: "Trading Wallet", accounts: ["ADDRESS_FORMAT_ETHEREUM"] });
-      } catch (error) {
-        provisioningRef.current = false;
-        setProvisionError(error instanceof Error ? error.message : "Không tạo được ví");
-      }
-    })();
-  }, [authState, clientState, wallets, provisionAttempt, refreshWallets, createWallet, createWalletAccounts]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,41 +47,49 @@ export function AccountChip() {
   }, [open]);
 
   const signOut = () => {
-    const client = getExchangeClient();
-    void client.rest.closeSession().catch(() => undefined);
-    client.setSessionToken(null);
-    logout();
-    clearUser();
     setOpen(false);
-    toast.success("Đã thoát");
+    void endSession().finally(() => toast.success("Đã thoát"));
+  };
+
+  const start = (mode: "login" | "register") => {
+    setOpen(false);
+    setBusy(true);
+    const run = mode === "login" ? loginWithPasskey : registerPasskey;
+    void run().finally(() => setBusy(false));
   };
 
   if (!isAuthenticated || !userAddress) {
-    if (authState === AuthState.Authenticated) {
-      return (
+    return (
+      <div className="relative" ref={menuRef}>
         <button
           type="button"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-surface-2 px-3 text-sm text-text"
-          disabled={!provisionError}
-          onClick={() => {
-            provisioningRef.current = false;
-            setProvisionError(null);
-            setProvisionAttempt((attempt) => attempt + 1);
-          }}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-sm font-medium text-primary-foreground disabled:opacity-60"
+          disabled={busy}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
         >
-          {provisionError ? t("auth.retry") : t("auth.entering")}
+          <User className="h-3.5 w-3.5" />
+          {busy ? t("auth.entering") : t("auth.login")}
         </button>
-      );
-    }
-    return (
-      <button
-        type="button"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-brand px-3 text-sm font-medium text-primary-foreground"
-        onClick={() => handleLogin()}
-      >
-        <User className="h-3.5 w-3.5" />
-        {t("auth.login")}
-      </button>
+        {open && (
+          <div className="absolute right-0 z-50 mt-1 w-52 rounded-lg border border-line bg-surface py-1 text-sm">
+            <button
+              type="button"
+              className="flex w-full px-3 py-2 text-left text-text hover:bg-surface-2"
+              onClick={() => start("login")}
+            >
+              Đăng nhập bằng passkey
+            </button>
+            <button
+              type="button"
+              className="flex w-full px-3 py-2 text-left text-text hover:bg-surface-2"
+              onClick={() => start("register")}
+            >
+              Tạo passkey mới
+            </button>
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -154,7 +97,7 @@ export function AccountChip() {
     return <span className="px-3 text-sm text-text-dim">Đang đọc hồ sơ</span>;
   }
 
-  const label = displayName || shortenAddress(userAddress);
+  const label = chipLabel(displayName, userAddress);
   const menu = kycGate === "disabled" || accountStatus === "approved";
 
   if (!menu) {

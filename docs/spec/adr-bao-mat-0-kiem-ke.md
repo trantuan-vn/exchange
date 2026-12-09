@@ -2,6 +2,7 @@
 
 **Ngày:** 09/12/2026
 **Cập nhật Bảo mật 1:** mật khẩu database không còn trong file commit. Workload đọc qua Vault. Xem [ADR Bảo mật 1](adr-bao-mat-1-secrets.md).
+**Cập nhật Bảo mật 5:** nợ Turnkey trên frontend đã gỡ. Đăng nhập khách là WebAuthn/passkey. Xem [ADR Bảo mật 5](adr-bao-mat-5-passkey.md).
 **Sổ:** Việt Nam
 **Đọc cùng:** [09 lệnh bảo mật](09-lenh-bao-mat-vault-mpc.md) mục Bảo mật 0, [kiến trúc](kien-truc-vault-kms-hsm-mpc-cex.md) mục 1, 2, 8, 16, [05 bảo mật](../core/05-kien-truc-bao-mat.md)
 

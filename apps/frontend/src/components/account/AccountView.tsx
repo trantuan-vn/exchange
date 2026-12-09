@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
-import { getExchangeClient } from "@/lib/api";
-import { useTurnkey } from "@turnkey/react-wallet-kit";
+import { endSession } from "@/lib/session";
 import { formatWhenTime, maskId, shortenName } from "@/lib/money";
 import {
   PARTY_KINDS,
@@ -68,7 +67,6 @@ const FIELD_LABELS: Record<string, string> = {
 
 export function AccountView() {
   const client = useExchangeClient();
-  const { logout } = useTurnkey();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const setAccountProfile = useExchangeStore((state) => state.setAccountProfile);
   const [app, setApp] = useState<Application | null>(null);
@@ -126,12 +124,7 @@ export function AccountView() {
   }, [client, isAuthenticated]);
 
   const signOut = () => {
-    const api = getExchangeClient();
-    void api.rest.closeSession().catch(() => undefined);
-    api.setSessionToken(null);
-    logout();
-    useExchangeStore.getState().clearUser();
-    toast.success("Đã thoát");
+    void endSession().finally(() => toast.success("Đã thoát"));
   };
 
   if (!isAuthenticated) {
@@ -215,7 +208,11 @@ export function AccountView() {
               ))}
             </div>
             {error && <p className="text-sm text-danger">{error}</p>}
-            <button type="submit" disabled={busy} className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50">
+            <button
+              type="submit"
+              disabled={busy}
+              className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50"
+            >
               {busy ? "Đang gửi" : "Nộp hồ sơ"}
             </button>
           </form>
@@ -303,8 +300,7 @@ function BankCard({ app }: { app: Application }) {
   const linked = accounts?.filter((row) => row.kind === "linked") ?? [];
   const profileRef = (app.fields.dedicated_account_ref ?? "").replace(/\D/g, "");
   const digits = number.replace(/\D/g, "");
-  const canLink =
-    !busy && digits.length >= 6 && digits.length <= 20 && holder.trim() !== "" && bankCode.trim() !== "";
+  const canLink = !busy && digits.length >= 6 && digits.length <= 20 && holder.trim() !== "" && bankCode.trim() !== "";
 
   async function link() {
     if (!canLink) return;
@@ -348,7 +344,8 @@ function BankCard({ app }: { app: Application }) {
             <p className="text-text">Chưa có tài khoản chuyên dùng trên hồ sơ đã duyệt.</p>
           )}
           <p className="text-text-dim">
-            Nhà đầu tư nước ngoài có đúng một tài khoản chuyên dùng. Đổi tài khoản là nộp hồ sơ mới, không thêm tài khoản thứ hai.
+            Nhà đầu tư nước ngoài có đúng một tài khoản chuyên dùng. Đổi tài khoản là nộp hồ sơ mới, không thêm tài
+            khoản thứ hai.
           </p>
         </div>
       ) : (
@@ -375,7 +372,9 @@ function BankCard({ app }: { app: Application }) {
                 void link();
               }}
             >
-              <p className="text-xs text-text-dim">Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.</p>
+              <p className="text-xs text-text-dim">
+                Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.
+              </p>
               <label className="block text-xs text-text-dim">
                 Số tài khoản
                 <input
@@ -428,11 +427,26 @@ function fieldsFor(kind: PartyKind): string[] {
     case "vn_individual":
       return ["full_name", "date_of_birth", "nationality", "address", "national_id", "phone"];
     case "foreign_individual":
-      return ["full_name", "date_of_birth", "nationality", "address", "passport_number", "tax_residency", "dedicated_account_ref"];
+      return [
+        "full_name",
+        "date_of_birth",
+        "nationality",
+        "address",
+        "passport_number",
+        "tax_residency",
+        "dedicated_account_ref",
+      ];
     case "vn_organization":
       return ["legal_name", "registration_number", "address", "representative_name", "representative_id"];
     case "foreign_organization":
-      return ["legal_name", "registration_number", "address", "tax_residency", "representative_name", "representative_id"];
+      return [
+        "legal_name",
+        "registration_number",
+        "address",
+        "tax_residency",
+        "representative_name",
+        "representative_id",
+      ];
   }
 }
 
