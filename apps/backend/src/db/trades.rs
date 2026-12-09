@@ -21,7 +21,11 @@ fn trade_from_row(row: &sqlx::postgres::PgRow) -> Trade {
         seller_fee: row.get::<String, _>("seller_fee").parse().unwrap_or(0),
         maker_fee_bps_applied: row.get("maker_fee_bps_applied"),
         taker_fee_bps_applied: row.get("taker_fee_bps_applied"),
-        side: if side_str == "buy" { Side::Buy } else { Side::Sell },
+        side: if side_str == "buy" {
+            Side::Buy
+        } else {
+            Side::Sell
+        },
         timestamp: row.get("timestamp"),
         fee_schedule_id: row.get("fee_schedule_id"),
         buyer_vat: row.get::<String, _>("buyer_vat").parse().unwrap_or(0),

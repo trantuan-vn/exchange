@@ -38,18 +38,22 @@ async fn main() -> Result<()> {
             .and_then(|value| value.parse().ok())
             .unwrap_or(5000),
     );
-    let metrics_addr = std::env::var("CUSTODYD_METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9091".to_string());
+    let metrics_addr =
+        std::env::var("CUSTODYD_METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9091".to_string());
     tokio::spawn(async move {
         if let Err(error) = backend::metrics::serve(&metrics_addr).await {
             log::error!("metrics server stopped: {error}");
         }
     });
-    let db = Db::connect_postgres_only(None).await?;
+    let material = backend::secrets::open(backend::secrets::Workload::Custodyd).await?;
+    let db = Db::connect_material(&material).await?;
     log::info!("custodyd on venue {}", backend::venue::id());
     match std::env::var("CUSTODY_CHAIN").as_deref() {
         #[cfg(feature = "test-tools")]
         Ok("sim") => run(db, backend::custody::sim::SimChain, every).await,
-        Ok(other) if !other.is_empty() => bail!("CUSTODY_CHAIN={other} has no adapter in this build"),
+        Ok(other) if !other.is_empty() => {
+            bail!("CUSTODY_CHAIN={other} has no adapter in this build")
+        }
         _ => run(db, backend::custody::chain::Unconfigured, every).await,
     }
 }

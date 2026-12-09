@@ -31,7 +31,9 @@ impl Flags {
             if !allowed.contains(&name.as_str()) {
                 bail!("unknown flag --{name}");
             }
-            let value = args.next().ok_or_else(|| anyhow!("--{name} needs a value"))?;
+            let value = args
+                .next()
+                .ok_or_else(|| anyhow!("--{name} needs a value"))?;
             if values.insert(name.clone(), value).is_some() {
                 bail!("--{name} given twice");
             }
@@ -48,7 +50,8 @@ impl Flags {
     }
 
     pub fn required(&self, name: &str) -> Result<&str> {
-        self.optional(name).ok_or_else(|| anyhow!("missing --{name}"))
+        self.optional(name)
+            .ok_or_else(|| anyhow!("missing --{name}"))
     }
 
     pub fn uuid(&self, name: &str) -> Result<Uuid> {
@@ -62,14 +65,23 @@ impl Flags {
 pub fn init() {
     let _ = dotenvy::from_path(".env.defaults");
     let _ = dotenvy::from_path_override(".env");
+    crate::secrets::scrub_process_env();
     env_logger::init();
 }
 
 /// Connect to PostgreSQL only and check the actor is staff of the process venue.
 pub async fn connect_as_staff(actor: Uuid) -> Result<Db> {
-    let db = Db::connect_postgres_only(None).await?;
+    let material = crate::secrets::open(crate::secrets::Workload::Staff).await?;
+    if let Some((seal, hmac)) = material.pii() {
+        crate::kyc::crypto::PiiKeys::install_process_keys(seal.expose(), hmac.expose())
+            .map_err(coded)?;
+    }
+    let db = Db::connect_material(&material).await?;
     if !db.staff_on_venue(actor).await? {
-        bail!("actor {actor} is not a staff member of venue {}", crate::venue::id());
+        bail!(
+            "actor {actor} is not a staff member of venue {}",
+            crate::venue::id()
+        );
     }
     Ok(db)
 }
@@ -84,7 +96,11 @@ mod tests {
 
     #[test]
     fn parses_pairs() {
-        let flags = Flags::parse(args(&["--actor", "a", "--reason", "two words"]), &["actor", "reason"]).unwrap();
+        let flags = Flags::parse(
+            args(&["--actor", "a", "--reason", "two words"]),
+            &["actor", "reason"],
+        )
+        .unwrap();
         assert_eq!(flags.required("actor").unwrap(), "a");
         assert_eq!(flags.optional("reason"), Some("two words"));
         assert!(flags.required("status").is_err());

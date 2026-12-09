@@ -14,7 +14,12 @@ const ACCOUNT_COLUMNS: &str =
 pub fn account_id_for(signing_address: &str) -> Uuid {
     Uuid::new_v5(
         &Uuid::NAMESPACE_OID,
-        format!("exchange:{}:{}", venue::id(), signing_address.to_ascii_lowercase()).as_bytes(),
+        format!(
+            "exchange:{}:{}",
+            venue::id(),
+            signing_address.to_ascii_lowercase()
+        )
+        .as_bytes(),
     )
 }
 
@@ -44,8 +49,13 @@ impl Db {
         .await?;
         let created = inserted.rows_affected() > 0;
         if created {
-            self.audit(Some(id), "account_opened", None, serde_json::json!({ "signing_address": signing_address }))
-                .await?;
+            self.audit(
+                Some(id),
+                "account_opened",
+                None,
+                serde_json::json!({ "signing_address": signing_address }),
+            )
+            .await?;
         }
         let account = self.get_account_by_address(&signing_address).await?;
         Ok((account, created))

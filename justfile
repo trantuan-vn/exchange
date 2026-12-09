@@ -1,5 +1,3 @@
-export DATABASE_URL := "postgresql://postgres:password@localhost:5433/exchange"
-
 default:
   just --list
 
@@ -21,65 +19,82 @@ compose:
 db:
   #!/usr/bin/env bash
   set -euo pipefail
-
-  # Check if PostgreSQL is running
-  if docker ps --filter name=exchange-postgres --format '{{{{.Names}}}}' | grep -q exchange-postgres; then
-    echo "✅ PostgreSQL already running"
-  else
-    echo "🚀 Starting PostgreSQL..."
-    docker compose up -d postgres
-  fi
-
-  # Check if ClickHouse is running
-  if docker ps --filter name=exchange-clickhouse --format '{{{{.Names}}}}' | grep -q exchange-clickhouse; then
-    echo "✅ ClickHouse already running"
-  else
-    echo "🚀 Starting ClickHouse..."
-    docker compose up -d clickhouse
-  fi
-
-  echo "⏳ Waiting for databases to be ready..."
-  sleep 3
-
-  echo "📊 Running migrations..."
+  echo "Starting Vault, PostgreSQL, and ClickHouse..."
+  mkdir -p data/vault data/kyc
+  docker compose up -d --wait vault
+  docker compose up -d --wait postgres clickhouse
+  echo "Running migrations..."
   just db-migrate
-
-  echo "🔧 Initializing exchange..."
+  echo "Initializing exchange..."
   just db-init
-
-  echo "✅ Database is ready!"
+  echo "Database is ready."
 
 db-run:
-  docker compose up -d postgres clickhouse
+  #!/usr/bin/env bash
+  set -euo pipefail
+  mkdir -p data/vault data/kyc
+  docker compose up -d --wait vault
+  docker compose up -d --wait postgres clickhouse
 
 db-stop:
   @docker compose down
   @echo "✅ Databases stopped (data preserved)"
 
 db-init:
-  # inits exchange with tokens and markets from config.toml
-  # this also automatically sets up database schemas
-  cd apps/backend && cargo run --bin init_exchange
+  #!/usr/bin/env bash
+  set -euo pipefail
+  # Prefer Rust 1.90 when installed; fall back to the default toolchain.
+  cargo_bin=(cargo)
+  if cargo +1.90.0 -V >/dev/null 2>&1; then
+    cargo_bin=(cargo +1.90.0)
+  fi
+  cd apps/backend
+  # Host init reads CARGO_MANIFEST_DIR/config.toml; venue vn needs config.vn.toml.
+  if [ "${VENUE_ID:-}" = "vn" ] || grep -Eq '^VENUE_ID=vn[[:space:]]*$' ../../.env 2>/dev/null; then
+    cp config.toml /tmp/exchange-config.toml.bak
+    cp config.vn.toml config.toml
+    set +e
+    "${cargo_bin[@]}" run --bin init_exchange
+    init_rc=$?
+    set -e
+    mv /tmp/exchange-config.toml.bak config.toml
+    exit "$init_rc"
+  fi
+  "${cargo_bin[@]}" run --bin init_exchange
 
 db-migrate:
-  cd apps/backend/src/db/pg && cargo sqlx migrate run --database-url $DATABASE_URL
-  clickhouse client --user default --password password --query "$(cat apps/backend/src/db/ch/schema.sql)"
+  #!/usr/bin/env bash
+  set -euo pipefail
+  eval "$(python3 scripts/vault_env.py)"
+  (
+    cd apps/backend/src/db/pg
+    cargo sqlx migrate run --database-url "$PG_URL"
+  )
+  # Prefer the ClickHouse container so hosts without clickhouse-client still migrate.
+  if docker compose ps --status running --services 2>/dev/null | grep -qx clickhouse; then
+    docker exec -i exchange-clickhouse clickhouse-client --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < apps/backend/src/db/ch/schema.sql
+  else
+    clickhouse-client --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < apps/backend/src/db/ch/schema.sql
+  fi
 
 db-reset:
-  @echo "🔄 Resetting databases (this will destroy all data)..."
-  @docker compose down -v
-  @echo "🚀 Starting fresh databases..."
-  @docker compose up -d postgres clickhouse
-  @echo "⏳ Waiting for databases to be ready..."
-  @sleep 3
-  @echo "📊 Running migrations..."
-  @just db-migrate
-  @echo "🔧 Initializing exchange..."
-  @just db-init
-  @echo "✅ Database reset complete!"
+  #!/usr/bin/env bash
+  set -euo pipefail
+  echo "Resetting databases. Vault data under data/vault is kept so the new volumes use the same generated passwords."
+  echo "A volume created before secret bootstrapping will not accept the new password; this reset recreates it."
+  docker compose down -v
+  # Vault must write pg_password / clickhouse.env before those bind mounts exist as files.
+  mkdir -p data/vault data/kyc
+  docker compose up -d --wait vault
+  docker compose up -d --wait postgres clickhouse
+  just db-migrate
+  just db-init
 
 db-prepare:
-  cd apps/backend && cargo sqlx prepare --database-url $DATABASE_URL
+  #!/usr/bin/env bash
+  set -euo pipefail
+  eval "$(python3 scripts/vault_env.py)"
+  cd apps/backend && cargo sqlx prepare --database-url "$PG_URL"
 
 # ================================
 

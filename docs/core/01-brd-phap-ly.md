@@ -99,7 +99,7 @@ Vi phạm một điều dưới đây thì bản đó không được đưa vào
 
 **Thuế, theo Thông tư 32/2026/TT-BTC.** Chuyển nhượng và kinh doanh tài sản mã hóa không chịu VAT. Cá nhân nộp TNCN 0,1% trên giá chuyển nhượng từng lần. Tổ chức nước ngoài nộp TNDN 0,1% trên doanh thu chuyển nhượng từng lần. Tổ chức Việt Nam nộp TNDN 20% trên thu nhập, không theo thuế suất 0,1%. Doanh thu dịch vụ của sàn chịu TNDN 20%. Cách thu đề xuất: khấu trừ tại lệnh bán đối với cá nhân và tổ chức nước ngoài; tổ chức Việt Nam ghi sổ giá vốn. Pháp chế phải chốt trước khi phát hành bản tính thuế.
 
-**Bên thứ ba không gỡ trách nhiệm của sàn** khi sự cố hoặc tranh chấp xảy ra. Turnkey, ngân hàng, hãng KYC, cloud và bot tạo thanh khoản là bên xử lý hoặc bên hỗ trợ. Hợp đồng và kiến trúc phải cho phép sàn giải trình, xuất dữ liệu và bồi thường khi mất tài sản do hệ thống mất an toàn.
+**Bên thứ ba không gỡ trách nhiệm của sàn** khi sự cố hoặc tranh chấp xảy ra. Ngân hàng, hãng KYC, cloud và bot tạo thanh khoản là bên xử lý hoặc bên hỗ trợ. Hợp đồng và kiến trúc phải cho phép sàn giải trình, xuất dữ liệu và bồi thường khi mất tài sản do hệ thống mất an toàn. Sổ Việt Nam không ủy thác khóa ký/ví nhúng cho Turnkey hay SaaS ngoài lãnh thổ.
 
 ## 8. Người dùng và bên liên quan
 

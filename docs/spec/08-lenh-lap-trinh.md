@@ -4,6 +4,8 @@ Spec giai đoạn A và B đã lập trình xong. Các lệnh dưới đây đá
 
 Một tin nhắn một giai đoạn. Giai đoạn trước chưa xong thì không làm giai đoạn sau. Trong giai đoạn, làm đúng mục “Thứ tự làm” của spec được trỏ, từ bước 1 đến bước cuối. Giữ test của giai đoạn đã đóng. Phí và thuế trên phiếu vẫn lấy từ `POST /api/preview`.
 
+Đường bảo mật Vault / KMS / HSM / MPC và gỡ Turnkey là lệnh riêng: [09 lệnh bảo mật](09-lenh-bao-mat-vault-mpc.md), câu `Làm bảo mật 0` … `Làm bảo mật 6`. Không trộn một tin nhắn với `Làm giai đoạn N`. Sau khi giai đoạn 2 đóng, thứ tự trộn hai đường nằm ở [10 thứ tự lệnh](10-thu-tu-lenh.md).
+
 | Lệnh | Làm | Đọc |
 | --- | --- | --- |
 | Giai đoạn 1 | Vỏ kênh khách, rồi hồ sơ, phí và thuế trên giao diện | [Spec giao diện](07-giao-dien.md) đợt 1 và đợt 2 |

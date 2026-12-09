@@ -75,9 +75,7 @@
   "runArgs": ["--privileged"],
 
   "containerEnv": {
-    "DATABASE_URL": "postgresql://postgres:password@localhost:5432/exchange",
     "CLICKHOUSE_URL": "http://localhost:8123",
-    "CLICKHOUSE_USER": "default",
-    "CLICKHOUSE_PASSWORD": "password"
+    "CLICKHOUSE_USER": "default"
   }
 }

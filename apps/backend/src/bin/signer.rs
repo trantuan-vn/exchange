@@ -16,7 +16,9 @@ use backend::kyc::cli;
 #[tokio::main]
 async fn main() -> Result<()> {
     cli::init();
-    let path = PathBuf::from(std::env::var("HOT_KEY_FILE").map_err(|_| anyhow!("HOT_KEY_FILE is not set"))?);
+    let path = PathBuf::from(
+        std::env::var("HOT_KEY_FILE").map_err(|_| anyhow!("HOT_KEY_FILE is not set"))?,
+    );
     let key = KeyFileSigner::load(&path).map_err(cli::coded)?;
     let every = Duration::from_millis(
         std::env::var("SIGNER_TICK_MS")
@@ -24,11 +26,14 @@ async fn main() -> Result<()> {
             .and_then(|value| value.parse().ok())
             .unwrap_or(2000),
     );
-    let db = Db::connect_postgres_only(None).await?;
+    let material = backend::secrets::open(backend::secrets::Workload::Signer).await?;
+    let db = Db::connect_material(&material).await?;
     log::info!("signer on venue {}", backend::venue::id());
     loop {
         match signer::sign_ready(&db, &key).await {
-            Ok(signed) if !signed.is_empty() => log::info!("signed {} withdrawal attempts", signed.len()),
+            Ok(signed) if !signed.is_empty() => {
+                log::info!("signed {} withdrawal attempts", signed.len())
+            }
             Ok(_) => {}
             Err(error) => log::error!("signer pass failed: {error}"),
         }

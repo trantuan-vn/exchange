@@ -58,7 +58,7 @@ Mỗi dòng là việc phải có kiểm soát. Không mô tả cách gây ra vi
 | Lạm dụng nội bộ | Một nhân sự tự duyệt rút lớn hoặc sửa biểu phí | Hai người. Nhật ký chỉ chèn. Vai trò xem KYC tách khỏi vai trò rút |
 | Mất khóa nóng | Ký ngoài hạn mức ngày | Trần ngày trên ví nóng, danh sách đích, ngắt ký tự động |
 | Mất khóa lạnh | Ký được khi thiếu đủ số mảnh | Đa chữ ký ngoài máy chủ ứng dụng. Không đủ số người thì không ký. Diễn tập mất mảnh |
-| Phụ thuộc bên thứ ba | Mất tài sản tại bên giữ khóa hoặc bên cloud | Sàn vẫn giải trình và bồi thường. Hợp đồng phải xuất được dữ liệu. Khóa lạnh không giao cho bên chạy web |
+| Phụ thuộc bên thứ ba | Mất tài sản tại bên giữ khóa hoặc bên cloud | Sàn vẫn giải trình và bồi thường. Không dùng Turnkey/SaaS custody ngoài lãnh thổ cho sổ VN. Hợp đồng với bên còn lại phải xuất được dữ liệu. Khóa lạnh/MPC self-hosted không giao cho bên chạy web |
 | Xuyên sổ | Dùng phiên sổ Việt Nam gọi sổ nước ngoài | Triển khai, khóa và database tách. Không có bút toán xuyên pháp nhân |
 | Niêm yết sai | Đưa tài sản vào giao dịch trước khi báo cáo | Trạng thái `pending_notice` không nhận lệnh |
 
@@ -68,12 +68,14 @@ Kiểm thử xâm nhập phải phủ các biên ở bảng này trên môi trư
 
 Đích giai đoạn A:
 
-- Mở phiên bằng thông điệp ký `exchange.session.v1`, chữ ký EIP-191 `personal_sign`, cửa sổ thời gian 60 giây, nonce dùng một lần.
+- Mở phiên bằng thông điệp ký `exchange.session.v1`, chữ ký EIP-191 `personal_sign`, cửa sổ thời gian 60 giây, nonce dùng một lần. Khóa ký do khách giữ trên thiết bị; không qua Turnkey/SaaS ngoài lãnh thổ.
 - Token phiên là 32 byte ngẫu nhiên, trả một lần, lưu `sha256`, hết hạn tuyệt đối 12 giờ, không gia hạn ngầm.
 - Lệnh không có phiên ký thông điệp `exchange.command.v1` trên hash của payload chuẩn.
 - Hủy lệnh của người khác trả cùng mã với lệnh không tồn tại.
 
-Giai đoạn B thay đường tự mở tài khoản bằng trạng thái duyệt. Chữ ký vẫn chứng minh người giữ khóa, không thay hồ sơ KYC.
+Đích sổ Việt Nam sau khi gỡ Turnkey trên frontend: đăng nhập WebAuthn/passkey, rồi cấp phiên máy chủ như trên; đường EIP-191 giữ cho API/ký lệnh nếu còn cần `signing_address`.
+
+Giai đoạn B thay đường tự mở tài khoản bằng trạng thái duyệt. Yếu tố giữ khóa vẫn chứng minh người kiểm soát tài khoản đăng nhập, không thay hồ sơ KYC.
 
 ## 5. Chính sách quản lý khóa
 
@@ -99,7 +101,7 @@ Khóa lạnh không nằm trên máy chủ ứng dụng, không nằm trong bi�
 
 ### 5.3 Khóa phía khách
 
-Ví nhúng Turnkey trên frontend là khóa ký của khách cho phiên và cho lệnh. Mất khóa đó là việc khôi phục tài khoản theo quy trình KYC, không phải việc xuất seed. Sàn không giữ bản sao seed của khách để “hỗ trợ đăng nhập”.
+Sổ Việt Nam không dùng Turnkey hay ví SaaS ngoài lãnh thổ. Đăng nhập dùng WebAuthn/passkey (hoặc khóa thiết bị tương đương) cộng phiên máy chủ. Nếu còn đường ký EIP-191 cho API, khóa ký do khách giữ trên thiết bị, không gửi sang vendor ngoài nước. Mất yếu tố xác thực là việc khôi phục tài khoản theo quy trình KYC, không phải việc xuất seed. Sàn không giữ bản sao seed của khách để “hỗ trợ đăng nhập”. Chi tiết custody onshore: `docs/spec/kien-truc-vault-kms-hsm-mpc-cex.md`.
 
 ## 6. Phân quyền vận hành
 

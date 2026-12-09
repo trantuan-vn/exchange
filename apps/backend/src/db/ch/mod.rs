@@ -4,14 +4,23 @@ use std::env;
 
 /// Create a ClickHouse client and initialize schema
 /// If url is provided, it will be used instead of reading from environment
-pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
+pub async fn create_client(
+    url: Option<String>,
+    auth: Option<(&str, &str)>,
+) -> anyhow::Result<Client> {
     let clickhouse_url = url
         .or_else(|| env::var("CH_URL").ok())
         .context("CH_URL must be provided or set in environment")?;
 
-    // Get credentials from env (empty password for testcontainers)
-    let user = env::var("CH_USER").unwrap_or_else(|_| "default".to_string());
-    let password = env::var("CH_PASSWORD").unwrap_or_else(|_| "".to_string());
+    // Explicit auth comes from Vault. Env is only the test harness.
+    let (user, password) = if let Some((user, password)) = auth {
+        (user.to_string(), password.to_string())
+    } else {
+        (
+            env::var("CH_USER").unwrap_or_else(|_| "default".to_string()),
+            env::var("CH_PASSWORD").unwrap_or_else(|_| String::new()),
+        )
+    };
 
     let client = base_client(&clickhouse_url, &user, &password);
 
@@ -21,14 +30,21 @@ pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
         .query("CREATE DATABASE IF NOT EXISTS exchange")
         .execute()
         .await
-        .context("Failed to create ClickHouse database")?;
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to create ClickHouse database: {}",
+                scrub(&password, &err.to_string())
+            )
+        })?;
 
     // Create client with database
     let client = base_client(&clickhouse_url, &user, &password).with_database("exchange");
 
     // Run schema initialization
     log::info!("Running ClickHouse schema initialization...");
-    init_schema(&client).await?;
+    init_schema(&client)
+        .await
+        .map_err(|err| anyhow::anyhow!("{}", scrub(&password, &format!("{err:#}"))))?;
     log::info!("✅ ClickHouse schema initialization complete");
 
     Ok(client)
@@ -37,6 +53,14 @@ pub async fn create_client(url: Option<String>) -> anyhow::Result<Client> {
 /// clickhouse-rs 0.14 only decodes LZ4 frames on `compress=1` responses.
 /// ClickHouse 26.9+ defaults `network_compression_method` to ZSTD, so every
 /// query fails with "decompression error: incorrect magic number".
+fn scrub(password: &str, text: &str) -> String {
+    let mut out = crate::secrets::scrub_url(text);
+    if password.len() >= 4 {
+        out = out.replace(password, "<redacted>");
+    }
+    out
+}
+
 fn base_client(url: &str, user: &str, password: &str) -> Client {
     let mut client = Client::default()
         .with_url(url)

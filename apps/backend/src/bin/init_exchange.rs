@@ -8,7 +8,10 @@ use backend::venue;
 fn check_vn_config(config: &Config) -> Result<()> {
     match config.tokens.iter().find(|token| token.ticker == "VND") {
         Some(token) if token.decimals == 0 => {}
-        Some(token) => bail!("VENUE_ID=vn requires token VND with 0 decimals, found {}", token.decimals),
+        Some(token) => bail!(
+            "VENUE_ID=vn requires token VND with 0 decimals, found {}",
+            token.decimals
+        ),
         None => bail!("VENUE_ID=vn requires token VND with 0 decimals in config.toml"),
     }
     for market in &config.markets {
@@ -28,9 +31,9 @@ fn check_vn_config(config: &Config) -> Result<()> {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // Load .env files for database URLs
     let _ = dotenvy::from_path(".env.defaults");
-    let _ = dotenvy::from_path(".env");
+    let _ = dotenvy::from_path_override(".env");
+    backend::secrets::scrub_process_env();
 
     env_logger::init();
 
@@ -46,8 +49,8 @@ async fn main() -> Result<()> {
         bail!("VENUE_ID must be internal or vn, got {}", venue::id());
     }
 
-    // Connect to database
-    let db = Db::connect()
+    let material = backend::secrets::open(backend::secrets::Workload::Init).await?;
+    let db = Db::connect_material(&material)
         .await
         .context("Failed to connect to database")?;
     log::info!("✅ Connected to databases");

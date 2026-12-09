@@ -6,7 +6,8 @@ use crate::errors::{ExchangeError, Result};
 use crate::models::domain::Market;
 use crate::venue;
 
-const FEE_SCHEDULE_COLUMNS: &str = "id, venue_id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, \
+const FEE_SCHEDULE_COLUMNS: &str =
+    "id, venue_id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, \
      announced_at, effective_at, opening, created_by, created_at";
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
@@ -89,7 +90,11 @@ impl Db {
     }
 
     /// Venue-wide schedule in force at `at`, for `GET /api/fees` without a market.
-    pub async fn effective_venue_fee_schedule(&self, venue_id: &str, at: DateTime<Utc>) -> Result<Option<FeeSchedule>> {
+    pub async fn effective_venue_fee_schedule(
+        &self,
+        venue_id: &str,
+        at: DateTime<Utc>,
+    ) -> Result<Option<FeeSchedule>> {
         let row = sqlx::query_as::<_, FeeSchedule>(&format!(
             r#"
             SELECT {FEE_SCHEDULE_COLUMNS}
@@ -108,15 +113,20 @@ impl Db {
 
     /// Schedule rates when one is in force, else the `markets` columns on `internal`.
     pub async fn fee_rates(&self, market: &Market, at: DateTime<Utc>) -> Result<FeeRates> {
-        Ok(match self.effective_fee_schedule(&market.venue_id, &market.id, at).await? {
-            Some(schedule) => FeeRates::from(&schedule),
-            None => FeeRates {
-                schedule_id: None,
-                maker_fee_bps: market.maker_fee_bps,
-                taker_fee_bps: market.taker_fee_bps,
-                vat_bps: 0,
+        Ok(
+            match self
+                .effective_fee_schedule(&market.venue_id, &market.id, at)
+                .await?
+            {
+                Some(schedule) => FeeRates::from(&schedule),
+                None => FeeRates {
+                    schedule_id: None,
+                    maker_fee_bps: market.maker_fee_bps,
+                    taker_fee_bps: market.taker_fee_bps,
+                    vat_bps: 0,
+                },
             },
-        })
+        )
     }
 
     /// Announced rows not yet in force, for the market and the whole venue.

@@ -814,7 +814,7 @@ Kênh khách, trong `apps/frontend`, thêm các trang đọc đúng route mục 
 
 Trang biểu phí không lấy số từ một bài viết. Trang quy trình điểm e không có liên kết, vì route trả 404.
 
-`apps/ops` là ứng dụng Next.js riêng, trỏ vào `OPS_ADDR`. Các màn: đăng nhập nhân sự, hàng KYC, hàng rút, trạng thái thị trường, đối soát, cảnh báo, khiếu nại, quy trình, công bố, nút xuất báo cáo. Ứng dụng này không nhúng ví Turnkey của khách và không có `FaucetDialog`.
+`apps/ops` là ứng dụng Next.js riêng, trỏ vào `OPS_ADDR`. Các màn: đăng nhập nhân sự, hàng KYC, hàng rút, trạng thái thị trường, đối soát, cảnh báo, khiếu nại, quy trình, công bố, nút xuất báo cáo. Ứng dụng này không nhúng SDK ví SaaS của khách (Turnkey đã loại trừ) và không có `FaucetDialog`.
 
 Hai ứng dụng không gửi Bearer của nhau. Build vận hành của kênh khách không đặt `NEXT_PUBLIC_TEST_TOOLS`.
 

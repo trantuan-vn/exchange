@@ -25,3 +25,4 @@ bun.lockb
 *.pem
 .env
 data/kyc/
+data/vault/

@@ -46,7 +46,7 @@ Repo đã có lõi của một sàn giao ngay nội bộ:
 | Thị trường, token, tick, lot, min size, phí maker/taker theo bps | migration `20251020040857_init.sql` | Có. Gắn thêm `venue` và diện nhà đầu tư |
 | Nến OHLCV trên ClickHouse | `db/ch/` | Có |
 | REST + WebSocket + SDK Rust/TypeScript | `api/`, `packages/sdk-*` | Có. Thêm lớp danh tính và phân quyền |
-| Giao diện giao dịch, TradingView, ví nhúng Turnkey | `apps/frontend/` | Có, sau lớp KYC |
+| Giao diện giao dịch, TradingView, đăng nhập WebAuthn/passkey (không Turnkey) | `apps/frontend/` | Có, sau lớp KYC |
 | Bot phản chiếu sổ Hyperliquid và khung bot | `apps/bots/` | Có, chuyển sang sổ tự doanh |
 
 Khoảng trống chặn việc nhận tiền thật:
@@ -86,7 +86,7 @@ Những điều sau là luật sản phẩm của sổ Việt Nam. Vi phạm m�
 
 **Nhà đầu tư nước ngoài** mua bán bằng một tài khoản chuyên dùng VND tại một ngân hàng được phép (Điều 13). Mọi lệnh chuyển tiền ghi mục đích. Sàn đối soát số tiền vào ra với ngân hàng; ngân hàng là bên báo cáo quý về tài khoản chuyên dùng.
 
-**Bên thứ ba không gỡ trách nhiệm của sàn** khi sự cố hoặc tranh chấp xảy ra (Điều 15 khoản 2 điểm p). Turnkey, ngân hàng, hãng KYC, cloud và bot tạo thanh khoản đều là bên xử lý hoặc bên hỗ trợ. Hợp đồng và kiến trúc phải cho phép sàn giải trình, xuất dữ liệu và bồi thường khi mất tài sản do hệ thống mất an toàn.
+**Bên thứ ba không gỡ trách nhiệm của sàn** khi sự cố hoặc tranh chấp xảy ra (Điều 15 khoản 2 điểm p). Ngân hàng, hãng KYC, cloud và bot tạo thanh khoản đều là bên xử lý hoặc bên hỗ trợ. Hợp đồng và kiến trúc phải cho phép sàn giải trình, xuất dữ liệu và bồi thường khi mất tài sản do hệ thống mất an toàn. Sổ Việt Nam không dùng Turnkey hay SaaS custody/wallet ngoài lãnh thổ; chi tiết ở [kiến trúc Vault/KMS/HSM/MPC](kien-truc-vault-kms-hsm-mpc-cex.md).
 
 ## 4. Nguyên tắc thiết kế
 
@@ -161,7 +161,7 @@ Thực thể gốc là `Account`, không phải địa chỉ ví.
 - Tổ chức: giấy đăng ký, người đại diện, chủ sở hữu hưởng lợi, nghị quyết ủy quyền giao dịch.
 - Trạng thái: `draft`, `in_review`, `approved`, `restricted`, `suspended`, `closed`. Chỉ `approved` được đặt lệnh, nạp và rút.
 - Một tài khoản có nhiều địa chỉ nạp, nhiều khóa API, nhiều thiết bị. Mọi địa chỉ đều truy vết về một chủ.
-- Đăng nhập giữ Turnkey hoặc passkey như yếu tố giữ khóa, cộng thêm phiên máy chủ. Chữ ký trên lệnh vẫn dùng được với API, nhưng `user_address` trong body không còn là danh tính.
+- Đăng nhập dùng WebAuthn/passkey (hoặc khóa thiết bị tương đương) làm yếu tố giữ khóa, cộng thêm phiên máy chủ. Không nhúng Turnkey hay ví SaaS ngoài lãnh thổ. Chữ ký trên lệnh vẫn dùng được với API, nhưng `user_address` trong body không còn là danh tính.
 
 Sàng lọc: danh sách cấm vận, người có ảnh hưởng chính trị, nguồn quốc gia rủi ro, tại lúc mở tài khoản và định kỳ. Kết quả sàng lọc là bản ghi, không ghi đè.
 
@@ -347,7 +347,7 @@ Phát hành tài sản mã hóa mới và các loại lệnh dừng chỉ đư�
 | Cấp độ 4 | Phân vùng mạng, quản lý khóa, nhật ký tập trung, kiểm thử xâm nhập, quy trình thay đổi, phương án ứng phó sự cố, thẩm định của Bộ Công an trước khi khai thác |
 | Lưu trú | Mọi dữ liệu sổ Việt Nam, gồm sao lưu và hàng đợi, nằm trên máy chủ tại Việt Nam. Bản sao phục hồi cũng trong lãnh thổ |
 | Lưu giữ | 10 năm với các nhóm Điều 15 khoản 2 điểm l. Dữ liệu cá nhân khác chỉ giữ đúng mục đích, trừ khi luật buộc giữ lâu hơn |
-| Riêng tư | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với Turnkey và các bên còn lại |
+| Riêng tư | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với mọi bên thứ ba còn lại; không chuyển identity ví/khóa ký sổ VN sang SaaS ngoài lãnh thổ |
 | Tiếp tục kinh doanh | Sao lưu kiểm tra phục hồi định kỳ; tắt được từng tài sản; diễn tập mất ví nóng |
 | Quan sát | Chỉ số độ sâu sổ lệnh, độ trễ khớp, hàng rút, lệch đối soát, tỷ lệ cảnh báo, lỗi ngân hàng và chain. Cảnh báo có người trực |
 | Bí mật | Không đưa `.env`, khóa ví, sao kê và hồ sơ KYC vào git hoặc ảnh container |
@@ -369,9 +369,10 @@ Yêu cầu hiệu năng trong README (độ trễ, khớp nhiều thị trườn
 3. Ngưỡng thu thập người thụ hưởng khi rút, và nguồn tỷ giá để quy đổi ngưỡng 1.000 USD.
 4. Danh sách tài sản đầu tiên xin đưa vào giao dịch, khác với tài sản sẽ phát hành.
 5. Ngân hàng đối tác cho tiền khách Việt Nam và cho tài khoản chuyên dùng.
-6. HSM hoặc cụm đa chữ ký nào giữ ví lạnh, và ai giữ mảnh khóa.
+6. HSM hoặc cụm MPC self-hosted tại Việt Nam giữ ví nóng/ấm/lạnh của sàn, và ai giữ mảnh/node (đã loại Turnkey; xem [kiến trúc custody](kien-truc-vault-kms-hsm-mpc-cex.md)).
 7. Có dùng nhà cung cấp KYC hay tự xây đối chiếu căn cước. Dù chọn cách nào, dữ liệu gốc vẫn lưu tại Việt Nam và sàn vẫn chịu trách nhiệm.
+8. Lịch gỡ SDK Turnkey còn lại trong `apps/frontend` và chuyển hết đăng nhập khách sang WebAuthn/passkey + phiên máy chủ.
 
 ## 13. Cách dùng spec này
 
-Khi thêm một tính năng, ghi rõ nó thuộc giai đoạn nào và sổ nào. Tính năng đụng số dư mà không có bút toán, hoặc đụng sổ Việt Nam mà thanh toán không phải VND, là lệch khung. Chi tiết API, schema migration và quy trình vận hành viết thành spec con theo từng giai đoạn, bắt đầu từ giai đoạn A. Giao diện làm theo đợt ghi trong mục 9 của giai đoạn đó. Đợt 1 làm song song từ đầu. Không dồn toàn bộ kênh khách vào giai đoạn D. Ra lệnh lập trình theo [spec lệnh](08-lenh-lap-trinh.md): `Làm giai đoạn 1`, rồi `Làm giai đoạn 2`, và tiếp tục.
+Khi thêm một tính năng, ghi rõ nó thuộc giai đoạn nào và sổ nào. Tính năng đụng số dư mà không có bút toán, hoặc đụng sổ Việt Nam mà thanh toán không phải VND, là lệch khung. Chi tiết API, schema migration và quy trình vận hành viết thành spec con theo từng giai đoạn, bắt đầu từ giai đoạn A. Giao diện làm theo đợt ghi trong mục 9 của giai đoạn đó. Đợt 1 làm song song từ đầu. Không dồn toàn bộ kênh khách vào giai đoạn D. Ra lệnh lập trình theo [spec lệnh](08-lenh-lap-trinh.md): `Làm giai đoạn 1`, rồi `Làm giai đoạn 2`, và tiếp tục. Đường Vault / KMS / HSM / MPC, gỡ Turnkey và WebAuthn/passkey theo [kiến trúc custody](kien-truc-vault-kms-hsm-mpc-cex.md) và [spec lệnh bảo mật](09-lenh-bao-mat-vault-mpc.md): `Làm bảo mật 0`, rồi các bước tiếp. Sau giai đoạn 2, hàng đợi trộn hai đường nằm ở [10 thứ tự lệnh](10-thu-tu-lenh.md).

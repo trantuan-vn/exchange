@@ -11,6 +11,9 @@ Bộ này là bản đọc theo vai trò để xây sàn giao dịch tập trung
 - [Spec giai đoạn F](../spec/06-giai-doan-f.md)
 - [Spec giao diện khách và cổng vận hành](../spec/07-giao-dien.md)
 - [Spec lệnh lập trình](../spec/08-lenh-lap-trinh.md)
+- [Spec lệnh bảo mật Vault/KMS/HSM/MPC](../spec/09-lenh-bao-mat-vault-mpc.md)
+- [Spec thứ tự lệnh sau giai đoạn 2](../spec/10-thu-tu-lenh.md)
+- [Kiến trúc Vault + KMS + HSM + MPC](../spec/kien-truc-vault-kms-hsm-mpc-cex.md)
 
 Khi tài liệu cốt lõi và spec giai đoạn lệch nhau ở việc đang làm, spec giai đoạn thắng cho đến khi giai đoạn đó đóng. Sau khi đóng, cập nhật tài liệu cốt lõi cho khớp.
 

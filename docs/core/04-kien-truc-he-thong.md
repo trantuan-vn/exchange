@@ -5,7 +5,7 @@ Tài liệu này mô tả các thành phần và đường nối. Tên khối l�
 ## 1. Hiện trạng trong repo
 
 ```text
-apps/frontend          Next.js, TradingView, ví nhúng Turnkey, Zustand
+apps/frontend          Next.js, TradingView, WebAuthn/passkey (gỡ Turnkey), Zustand
 apps/backend           Axum REST + WebSocket, matching engine một luồng
 apps/bots              Bot tự doanh thử, gồm phản chiếu sổ Hyperliquid
 packages/shared        openapi.json, websocket.json
@@ -120,11 +120,12 @@ Metric khớp lệnh và độ sâu phục vụ tại địa chỉ nội bộ, k
 
 | Bên | Vai trò | Ràng buộc |
 | --- | --- | --- |
-| Turnkey | Giữ khóa ký của ví nhúng phía khách ở bản hiện tại | Không phải danh tính pháp lý. Không giữ khóa ví lạnh của sàn |
+| WebAuthn / passkey (khách) | Yếu tố giữ khóa đăng nhập phía khách | Không phải danh tính pháp lý. Không dùng Turnkey/SaaS ví ngoài lãnh thổ |
+| MPC self-hosted + HSM (sàn) | Ký rút / custody ví nóng–ấm–lạnh | Toàn bộ node và audit ký trong lãnh thổ Việt Nam; xem `docs/spec/kien-truc-vault-kms-hsm-mpc-cex.md` |
 | Ngân hàng | Tiền VND tách biệt | Sàn đối soát; ngân hàng báo cáo tài khoản chuyên dùng |
 | Hãng KYC, nếu dùng | Hỗ trợ đối chiếu | Dữ liệu gốc vẫn ở Việt Nam |
 | Node chain | Đọc khối và phát giao dịch | Ít nhất hai nguồn cho mỗi tài sản trước khi ghi có tiền thật |
-| Cloud | Chạy ứng dụng | Vùng của sổ Việt Nam nằm trong lãnh thổ. Bên này không gỡ trách nhiệm của sàn |
+| Cloud / DC nội địa | Chạy ứng dụng | Vùng của sổ Việt Nam nằm trong lãnh thổ. Bên này không gỡ trách nhiệm của sàn |
 
 ## 9. Việc cố ý chưa tách service
 

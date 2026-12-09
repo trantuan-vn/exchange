@@ -13,7 +13,12 @@ pub async fn create_pool(url: Option<String>) -> anyhow::Result<PgPool> {
         .max_connections(10)
         .connect(&database_url)
         .await
-        .context("Failed to connect to PostgreSQL")?;
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to connect to PostgreSQL: {}",
+                crate::secrets::scrub_url(&err.to_string())
+            )
+        })?;
 
     // Run migrations automatically
     log::info!("Running PostgreSQL migrations...");

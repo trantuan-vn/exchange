@@ -98,12 +98,10 @@ impl Db {
     }
 
     pub async fn find_order(&self, order_id: Uuid) -> Result<Option<Order>> {
-        let row = sqlx::query(&format!(
-            "SELECT {ORDER_COLUMNS} FROM orders WHERE id = $1"
-        ))
-        .bind(order_id)
-        .fetch_optional(&self.postgres)
-        .await?;
+        let row = sqlx::query(&format!("SELECT {ORDER_COLUMNS} FROM orders WHERE id = $1"))
+            .bind(order_id)
+            .fetch_optional(&self.postgres)
+            .await?;
         Ok(row.as_ref().map(order_from_row))
     }
 
@@ -157,7 +155,10 @@ impl Db {
         Ok(rows.iter().map(order_from_row).collect())
     }
 
-    pub async fn buy_fill_sizes(&self, order_ids: &[Uuid]) -> Result<std::collections::HashMap<Uuid, Vec<u128>>> {
+    pub async fn buy_fill_sizes(
+        &self,
+        order_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Vec<u128>>> {
         let rows = sqlx::query(
             r#"
             SELECT buyer_order_id, size::TEXT as size

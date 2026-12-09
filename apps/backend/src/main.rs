@@ -14,14 +14,23 @@ use tower_http::cors::CorsLayer;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Load environment variables (for secrets/overrides)
+    // Non-secret config. Secret values in `.env` are a seed for Vault, not for this process.
     let _ = dotenvy::from_path(".env.defaults");
     let _ = dotenvy::from_path_override(".env");
+    backend::secrets::scrub_process_env();
 
     env_logger::init();
 
-    backend::venue::require_vn_secrets()
-        .map_err(|error| anyhow::anyhow!("VENUE_ID=vn needs PII_KEY, PII_HMAC_KEY and KYC_STORE: {error}"))?;
+    let material = backend::secrets::open(backend::secrets::Workload::Backend).await?;
+    if backend::venue::is_vn() {
+        let (seal, hmac) = material
+            .pii()
+            .context("VENUE_ID=vn needs pii keys in Vault")?;
+        backend::kyc::crypto::PiiKeys::install_process_keys(seal.expose(), hmac.expose())
+            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn pii keys: {error}"))?;
+        backend::kyc::store_root()
+            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn needs KYC_STORE: {error}"))?;
+    }
 
     // ===============================
     // Load configuration
@@ -38,7 +47,7 @@ async fn main() -> anyhow::Result<()> {
     // ===============================
     // Connect to databases
     // ===============================
-    let db = Db::connect()
+    let db = Db::connect_material(&material)
         .await
         .context("Failed to connect to databases")?;
     log::info!("Connected to PostgreSQL and ClickHouse");
@@ -58,7 +67,8 @@ async fn main() -> anyhow::Result<()> {
         engine.run().await;
     });
 
-    let metrics_addr = std::env::var("METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9090".to_string());
+    let metrics_addr =
+        std::env::var("METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9090".to_string());
     tokio::spawn(async move {
         if let Err(error) = backend::metrics::serve(&metrics_addr).await {
             log::error!("metrics server stopped: {error}");
@@ -97,9 +107,12 @@ async fn main() -> anyhow::Result<()> {
     println!("📋 OpenAPI spec: http://{}/api/openapi.json", addr);
     println!("\n💡 Tip: Run 'just db-init' to initialize markets and tokens\n");
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .await
-        .context("Server error")?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .context("Server error")?;
 
     Ok(())
 }

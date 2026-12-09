@@ -84,7 +84,11 @@ fn optional_numeric(row: &sqlx::postgres::PgRow, column: &str) -> Result<Option<
 
 impl Db {
     /// Row with the latest `effective_at <= at` for the venue.
-    pub async fn effective_tax_parameter(&self, venue_id: &str, at: DateTime<Utc>) -> Result<Option<TaxParameter>> {
+    pub async fn effective_tax_parameter(
+        &self,
+        venue_id: &str,
+        at: DateTime<Utc>,
+    ) -> Result<Option<TaxParameter>> {
         let row = sqlx::query(
             r#"
             SELECT id, venue_id, withholding_bps, rounding, effective_at
@@ -104,7 +108,9 @@ impl Db {
                 id: row.get("id"),
                 venue_id: row.get("venue_id"),
                 withholding_bps: row.get("withholding_bps"),
-                rounding: rounding.parse().map_err(|message| ExchangeError::InvalidParameter { message })?,
+                rounding: rounding
+                    .parse()
+                    .map_err(|message| ExchangeError::InvalidParameter { message })?,
                 effective_at: row.get("effective_at"),
             })
         })
@@ -124,11 +130,17 @@ impl Db {
         .bind(account_id)
         .fetch_optional(&self.postgres)
         .await?;
-        kind.map(|kind| kind.parse().map_err(|message| ExchangeError::InvalidParameter { message }))
-            .transpose()
+        kind.map(|kind| {
+            kind.parse()
+                .map_err(|message| ExchangeError::InvalidParameter { message })
+        })
+        .transpose()
     }
 
-    pub async fn insert_tax_withholding_tx(tx: &mut Transaction<'_, Postgres>, row: &TaxWithholding) -> Result<()> {
+    pub async fn insert_tax_withholding_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        row: &TaxWithholding,
+    ) -> Result<()> {
         sqlx::query(
             r#"
             INSERT INTO tax_withholdings (
@@ -151,7 +163,10 @@ impl Db {
         Ok(())
     }
 
-    pub async fn insert_statement_line_tx(tx: &mut Transaction<'_, Postgres>, line: &StatementLine) -> Result<()> {
+    pub async fn insert_statement_line_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        line: &StatementLine,
+    ) -> Result<()> {
         sqlx::query(
             r#"
             INSERT INTO statement_lines (
@@ -173,7 +188,11 @@ impl Db {
         Ok(())
     }
 
-    pub async fn list_statement_lines(&self, account_id: Uuid, limit: u32) -> Result<Vec<crate::models::api::ApiStatementLine>> {
+    pub async fn list_statement_lines(
+        &self,
+        account_id: Uuid,
+        limit: u32,
+    ) -> Result<Vec<crate::models::api::ApiStatementLine>> {
         use sqlx::Row;
         let limit = std::cmp::min(limit, 1000) as i64;
         let rows = sqlx::query(
@@ -199,7 +218,9 @@ impl Db {
                 fee_amount: row.get("fee_amount"),
                 vat_amount: row.get("vat_amount"),
                 tax_amount: row.get("tax_amount"),
-                fee_schedule_id: row.get::<Option<Uuid>, _>("fee_schedule_id").map(|id| id.to_string()),
+                fee_schedule_id: row
+                    .get::<Option<Uuid>, _>("fee_schedule_id")
+                    .map(|id| id.to_string()),
                 created_at: row.get("created_at"),
             })
             .collect())

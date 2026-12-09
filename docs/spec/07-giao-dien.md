@@ -2,7 +2,7 @@
 
 Spec này chốt cách kênh khách và cổng nhân sự trông và vận hành. Nghiệp vụ, số dư và HTTP vẫn thuộc [khung sản phẩm](00-khung-san-pham.md). Thứ tự làm theo mục 9 của khung và spec giai đoạn tương ứng. Spec này không thêm loại lệnh, không mở đòn bẩy trên sổ Việt Nam, không đổi sổ cái.
 
-Lập trình từ đợt 1 trở đi. Một đợt xong là một sản phẩm dùng được. Chưa có API của đợt sau thì dừng, không vẽ form giả và không dựng `apps/frontend_admin` cho có. Ra lệnh lập trình theo [spec lệnh](08-lenh-lap-trinh.md). Giai đoạn 1 của spec đó là đợt 1 và đợt 2 ở đây.
+Lập trình từ đợt 1 trở đi. Một đợt xong là một sản phẩm dùng được. Chưa có API của đợt sau thì dừng, không vẽ form giả và không dựng `apps/frontend_admin` cho có. Ra lệnh lập trình theo [spec lệnh](08-lenh-lap-trinh.md). Giai đoạn 1 của spec đó là đợt 1 và đợt 2 ở đây. Gỡ Turnkey và đăng nhập WebAuthn/passkey theo [09 lệnh bảo mật](09-lenh-bao-mat-vault-mpc.md) bước Bảo mật 5; không nhúng lại SDK ví SaaS ngoài lãnh thổ.
 
 ## 1. Thứ tự
 
@@ -83,7 +83,7 @@ Trái: wordmark, bấm về `/`. Giữa, từ 768px: Thị trường, Giao dịc
 
 Tìm cặp bằng ô hoặc `⌘K` / `Ctrl+K`. Enter vào `/trade/{id}`. Không có cặp thì câu “Không có cặp này”.
 
-Chip đợt 1 chỉ có hai trạng thái. Chưa phiên: nút “Đăng nhập”, luồng Turnkey hiện có. Đã phiên: tên hiển thị rút gọn, menu Ví, Hồ sơ, Thoát. Mục “Cấp số thử” chỉ khi cờ thử bật.
+Chip đợt 1 chỉ có hai trạng thái. Chưa phiên: nút “Đăng nhập”, luồng WebAuthn/passkey (không Turnkey). Đã phiên: tên hiển thị rút gọn, menu Ví, Hồ sơ, Thoát. Mục “Cấp số thử” chỉ khi cờ thử bật.
 
 Chưa có mục Thêm. Phí, Công bố và Hỗ trợ chưa có trang.
 
@@ -168,7 +168,7 @@ Chip tài khoản đổi theo trạng thái hồ sơ:
 
 | Trạng thái | Chip | Bấm vào |
 | --- | --- | --- |
-| Chưa phiên | “Đăng nhập” | Turnkey |
+| Chưa phiên | “Đăng nhập” | WebAuthn / passkey |
 | `draft` | “Mở hồ sơ” | `/account` |
 | `in_review` | “Đang xét duyệt” | `/account` |
 | `approved` | Tên rút gọn | Menu: Ví, Hồ sơ, Thoát |
@@ -262,7 +262,7 @@ Menu Thêm thêm Công bố và Hỗ trợ. Footer mọi trang khách, 12px `tex
 
 ## 8. Đợt 5. Cổng nhân sự
 
-Chỉ bắt đầu khi giai đoạn C đã đóng và `POST /ops/session` nhận chữ ký nhân sự. Tạo `apps/frontend_admin`, Next.js, cổng dev 3001, `OPS_BASE_URL` trỏ `OPS_ADDR`, `lang="vi"`. Không import `apps/frontend`. Không nhúng Turnkey của khách.
+Chỉ bắt đầu khi giai đoạn C đã đóng và `POST /ops/session` nhận chữ ký nhân sự. Tạo `apps/frontend_admin`, Next.js, cổng dev 3001, `OPS_BASE_URL` trỏ `OPS_ADDR`, `lang="vi"`. Không import `apps/frontend`. Không nhúng SDK ví SaaS của khách (Turnkey đã loại trừ).
 
 Làm từng mục dưới theo đúng thứ tự. Route của mục đó chưa có thì dừng ở mục trước. Giao diện một mục xong không đợi đủ mười màn mới giao.
 

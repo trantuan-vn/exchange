@@ -36,3 +36,4 @@ docker-compose.yaml
 # Misc
 .DS_Store
 *.log
+data/

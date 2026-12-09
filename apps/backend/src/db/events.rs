@@ -137,9 +137,10 @@ impl Db {
             }
         }
         let request: Value = request.unwrap_or(Value::Null);
-        let request: CommandBody = serde_json::from_value(request).map_err(|error| ExchangeError::InvalidParameter {
-            message: error.to_string(),
-        })?;
+        let request: CommandBody =
+            serde_json::from_value(request).map_err(|error| ExchangeError::InvalidParameter {
+                message: error.to_string(),
+            })?;
         Ok(Some(StoredCommand {
             account_id: account_id.unwrap(),
             request,

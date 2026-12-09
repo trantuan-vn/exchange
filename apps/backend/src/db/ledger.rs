@@ -71,7 +71,9 @@ impl LedgerAccount {
     fn projects(self) -> bool {
         matches!(
             self,
-            LedgerAccount::ClientAvailable | LedgerAccount::ClientLocked | LedgerAccount::WithdrawalBroadcast
+            LedgerAccount::ClientAvailable
+                | LedgerAccount::ClientLocked
+                | LedgerAccount::WithdrawalBroadcast
         )
     }
 }
@@ -92,7 +94,13 @@ pub struct LedgerLine {
 }
 
 impl LedgerLine {
-    fn new(account: LedgerAccount, owner: Option<Uuid>, token: String, debit: u128, credit: u128) -> Self {
+    fn new(
+        account: LedgerAccount,
+        owner: Option<Uuid>,
+        token: String,
+        debit: u128,
+        credit: u128,
+    ) -> Self {
         Self {
             account,
             owner_account_id: owner,
@@ -107,11 +115,21 @@ impl LedgerLine {
         }
     }
 
-    pub fn debit(account: LedgerAccount, owner: Option<Uuid>, token: impl Into<String>, amount: u128) -> Self {
+    pub fn debit(
+        account: LedgerAccount,
+        owner: Option<Uuid>,
+        token: impl Into<String>,
+        amount: u128,
+    ) -> Self {
         Self::new(account, owner, token.into(), amount, 0)
     }
 
-    pub fn credit(account: LedgerAccount, owner: Option<Uuid>, token: impl Into<String>, amount: u128) -> Self {
+    pub fn credit(
+        account: LedgerAccount,
+        owner: Option<Uuid>,
+        token: impl Into<String>,
+        amount: u128,
+    ) -> Self {
         Self::new(account, owner, token.into(), 0, amount)
     }
 
@@ -189,7 +207,8 @@ pub async fn lock_balance_projection(
     .await?;
     let parse = |column: &str| -> Result<u128> {
         let text: String = row.get(column);
-        text.parse().map_err(|_| ExchangeError::Internal(format!("projection {column} is not an integer")))
+        text.parse()
+            .map_err(|_| ExchangeError::Internal(format!("projection {column} is not an integer")))
     };
     Ok(Balance {
         account_id,
@@ -228,9 +247,13 @@ impl Db {
             }
         }
 
-        let touched = lines.iter().filter(|line| line.account.projects() && (line.debit > 0 || line.credit > 0)).filter_map(
-            |line| line.owner_account_id.map(|owner| (owner, line.token_ticker.clone())),
-        );
+        let touched = lines
+            .iter()
+            .filter(|line| line.account.projects() && (line.debit > 0 || line.credit > 0))
+            .filter_map(|line| {
+                line.owner_account_id
+                    .map(|owner| (owner, line.token_ticker.clone()))
+            });
         lock_balance_projections(tx, touched).await?;
 
         for line in lines {
@@ -270,10 +293,16 @@ impl Db {
         Ok(())
     }
 
-    async fn apply_projection(&self, tx: &mut Transaction<'_, Postgres>, line: &LedgerLine) -> Result<()> {
-        let account_id = line.owner_account_id.ok_or_else(|| ExchangeError::InvalidParameter {
-            message: "client ledger line has no owner".to_string(),
-        })?;
+    async fn apply_projection(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        line: &LedgerLine,
+    ) -> Result<()> {
+        let account_id = line
+            .owner_account_id
+            .ok_or_else(|| ExchangeError::InvalidParameter {
+                message: "client ledger line has no owner".to_string(),
+            })?;
         let now = Utc::now();
         let side = |account: LedgerAccount| -> (u128, u128) {
             if line.account == account {
@@ -363,10 +392,17 @@ impl Db {
 
     /// Opening balance for the test faucet and for test setup. Writes a balanced pair.
     /// A custody asset is refused with `CUSTODY_ASSET` and no ledger line.
-    pub async fn credit_opening(&self, account_id: Uuid, token_ticker: &str, amount: u128) -> Result<Balance> {
-        self.get_token(token_ticker).await.map_err(|_| ExchangeError::TokenNotFound {
-            ticker: token_ticker.to_string(),
-        })?;
+    pub async fn credit_opening(
+        &self,
+        account_id: Uuid,
+        token_ticker: &str,
+        amount: u128,
+    ) -> Result<Balance> {
+        self.get_token(token_ticker)
+            .await
+            .map_err(|_| ExchangeError::TokenNotFound {
+                ticker: token_ticker.to_string(),
+            })?;
         if self.is_custody_asset(token_ticker).await? {
             return Err(ExchangeError::CustodyAsset);
         }
@@ -383,7 +419,12 @@ impl Db {
             "faucet",
             &[
                 LedgerLine::debit(LedgerAccount::Opening, None, token_ticker, amount),
-                LedgerLine::credit(LedgerAccount::ClientAvailable, Some(account_id), token_ticker, amount),
+                LedgerLine::credit(
+                    LedgerAccount::ClientAvailable,
+                    Some(account_id),
+                    token_ticker,
+                    amount,
+                ),
             ],
         )
         .await?;

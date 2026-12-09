@@ -69,7 +69,7 @@ quote_amount = price_atoms * size_atoms / 10^base_decimals
 2. **Một lệnh API là một giao dịch sổ cái.** Khóa, khớp, phí, mở phần còn lại và cập nhật lệnh nằm trong cùng một commit. Hết cửa sổ “đã khóa nhưng chưa có lệnh”.
 3. **Dựng lại sổ lệnh từ lệnh mở, rồi mới chạy các nhật ký chưa chốt.** Ảnh chụp sổ lệnh mỗi giây hiện dùng để phát WebSocket. Nó không phải nguồn phục hồi.
 4. **Danh tính là `accounts.id`.** Địa chỉ ví là `signing_address`, dùng để kiểm chữ ký. `orders.user_address` và `trades.buyer_address` / `seller_address` bỏ trong migration của giai đoạn này.
-5. **Chữ ký EIP-191 `personal_sign`.** Ví nhúng Turnkey của frontend là tài khoản Ethereum. Địa chỉ recover được so sánh không phân biệt hoa thường với `signing_address`.
+5. **Chữ ký EIP-191 `personal_sign`.** Khóa ký do khách giữ trên thiết bị; không dùng Turnkey hay SaaS ví ngoài lãnh thổ. Địa chỉ recover được so sánh không phân biệt hoa thường với `signing_address`. Đích sổ Việt Nam: đăng nhập WebAuthn/passkey + phiên máy chủ (xem `docs/spec/kien-truc-vault-kms-hsm-mpc-cex.md` mục 7.6); đường Bearer session thay cho mở phiên bằng ví nhúng SaaS khi frontend đã gỡ Turnkey.
 6. **Faucet là cờ biên dịch `test-tools`, mặc định tắt.** Biến môi trường không được bật lại route trên bản đã dịch. Khi cờ bật, faucet vẫn ghi sổ cái: nợ `opening`, có `client_available`.
 7. **Phí giai đoạn này vẫn lấy `markets.maker_fee_bps` và `taker_fee_bps`.** Mỗi giao dịch lưu số phí đã thu và hai suất đã dùng. Đổi cột trên `markets` không sửa giao dịch cũ. Bảng `fee_schedules` chưa tạo.
 8. **Engine vẫn một luồng cho mọi thị trường.**

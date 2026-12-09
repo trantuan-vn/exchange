@@ -31,7 +31,7 @@ exchange/
 
 ## Demo
 
-One-click Railway deployment with live trading: authentication via Turnkey embedded wallet, real-time candle data after a few hours of market activity, and executing both market and limit orders.
+One-click Railway deployment with live trading: authentication via client-held keys (Vietnam venue targets WebAuthn/passkey; Turnkey SaaS is excluded for data residency), real-time candle data after a few hours of market activity, and executing both market and limit orders.
 
 https://github.com/user-attachments/assets/cd2c3132-4aea-4137-b724-6d2ecf1a536b
 
@@ -155,8 +155,8 @@ Modern Next.js trading interface with professional features:
 - **Zustand**: Lightweight state management with real-time WebSocket synchronization
 - **TypeScript SDK**: Type-safe API client with WebSocket subscriptions
 - **TradingView**: Advanced charting with custom drawing tools and real-time updates
-- **Turnkey**: Embedded wallet with secure key management, no browser extension required
-  - Note: When deploying, ensure `NEXT_PUBLIC_ORGANIZATION_ID` and `NEXT_PUBLIC_AUTH_PROXY_CONFIG_ID` are set as build-time environment variables
+- **Client auth**: WebAuthn/passkey (or device-held key) + server session for the Vietnam venue; no offshore embedded-wallet SaaS (Turnkey excluded). See `docs/spec/kien-truc-vault-kms-hsm-mpc-cex.md`.
+  - Legacy Turnkey env vars in `.env.example` are to be removed when the frontend migration lands
 
 ---
 

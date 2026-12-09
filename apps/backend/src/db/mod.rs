@@ -48,10 +48,32 @@ impl Db {
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
 
-        let clickhouse = ch::create_client(ch_url)
+        let clickhouse = ch::create_client(ch_url, None)
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create ClickHouse client: {}", e))?;
 
+        Ok(Self {
+            postgres,
+            clickhouse,
+        })
+    }
+
+    /// Connect with credentials already read from Vault. ClickHouse is omitted when the
+    /// workload has no policy for it.
+    pub async fn connect_material(material: &crate::secrets::Material) -> anyhow::Result<Self> {
+        let postgres = pg::create_pool(Some(material.postgres_url()))
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
+        let clickhouse = if let Some(ch) = material.clickhouse() {
+            ch::create_client(
+                Some(ch.url.clone()),
+                Some((ch.user.as_str(), ch.password.expose())),
+            )
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create ClickHouse client: {e:#}"))?
+        } else {
+            Client::default()
+        };
         Ok(Self {
             postgres,
             clickhouse,

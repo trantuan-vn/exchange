@@ -58,7 +58,7 @@ until pg_isready -h localhost -p 5432 -U postgres; do
   sleep 2
 done
 
-until docker exec exchange-clickhouse clickhouse-client --query "SELECT 1" > /dev/null 2>&1; do
+until docker exec exchange-clickhouse sh /health.sh >/dev/null 2>&1; do
   echo "Waiting for ClickHouse..."
   sleep 2
 done

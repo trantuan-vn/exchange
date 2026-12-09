@@ -8,7 +8,8 @@ use crate::models::db::{
 use crate::models::domain::PartyKind;
 use crate::venue;
 
-const DOCUMENT_COLUMNS: &str = "id, account_id, application_id, kind, content_type, plaintext_sha256, \
+const DOCUMENT_COLUMNS: &str =
+    "id, account_id, application_id, kind, content_type, plaintext_sha256, \
      sealed_sha256, byte_length, created_at";
 
 pub struct NewKycDocument<'a> {
@@ -65,7 +66,11 @@ impl Db {
     }
 
     /// Runs `submit_kyc_application`, which owns the `draft -> in_review` edge.
-    pub async fn submit_kyc_application(&self, application: &SealedApplication, ip: Option<&str>) -> Result<Uuid> {
+    pub async fn submit_kyc_application(
+        &self,
+        application: &SealedApplication,
+        ip: Option<&str>,
+    ) -> Result<Uuid> {
         let id: Uuid = sqlx::query_scalar(
             "SELECT submit_kyc_application($1, $2, $3::party_kind, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
@@ -86,7 +91,10 @@ impl Db {
         Ok(id)
     }
 
-    pub async fn latest_kyc_application(&self, account_id: Uuid) -> Result<Option<KycApplicationRow>> {
+    pub async fn latest_kyc_application(
+        &self,
+        account_id: Uuid,
+    ) -> Result<Option<KycApplicationRow>> {
         let row = sqlx::query_as::<_, KycApplicationRow>(
             r#"
             SELECT a.id, a.account_id, a.party_id, p.kind::TEXT AS party_kind,
@@ -147,7 +155,10 @@ impl Db {
         Ok(rows)
     }
 
-    pub async fn kyc_documents_for_application(&self, application_id: Uuid) -> Result<Vec<KycDocumentRow>> {
+    pub async fn kyc_documents_for_application(
+        &self,
+        application_id: Uuid,
+    ) -> Result<Vec<KycDocumentRow>> {
         let rows = sqlx::query_as::<_, KycDocumentRow>(&format!(
             "SELECT {DOCUMENT_COLUMNS} FROM kyc_documents WHERE application_id = $1 ORDER BY kind, id"
         ))

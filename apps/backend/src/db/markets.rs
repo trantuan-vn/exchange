@@ -148,9 +148,10 @@ impl Db {
         .fetch_optional(&self.postgres)
         .await
         .map_err(ExchangeError::from_raised)?;
-        row.map(|row| market_from_row(&row)).ok_or_else(|| ExchangeError::InvalidParameter {
-            message: format!("market {market_id} needs a listing notice before trading"),
-        })
+        row.map(|row| market_from_row(&row))
+            .ok_or_else(|| ExchangeError::InvalidParameter {
+                message: format!("market {market_id} needs a listing notice before trading"),
+            })
     }
 
     pub async fn list_markets(&self) -> Result<Vec<Market>> {

@@ -11,7 +11,12 @@ pub fn ua_hash(user_agent: &[u8]) -> [u8; 32] {
 impl Db {
     /// One device per `(account_id, SHA-256 of the User-Agent bytes)`. An empty User-Agent is still a device.
     /// A repeat sighting moves `last_ip` and `last_seen_at`; a missing IP keeps the previous `last_ip`.
-    pub async fn upsert_device(&self, account_id: Uuid, user_agent: &[u8], ip: Option<&str>) -> Result<Uuid> {
+    pub async fn upsert_device(
+        &self,
+        account_id: Uuid,
+        user_agent: &[u8],
+        ip: Option<&str>,
+    ) -> Result<Uuid> {
         let id: Uuid = sqlx::query_scalar(
             r#"
             INSERT INTO devices (account_id, user_agent, ua_hash, first_ip, last_ip)
