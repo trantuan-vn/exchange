@@ -19,9 +19,11 @@ pub enum TaxTreatment {
 impl TaxTreatment {
     pub fn of(kind: Option<PartyKind>) -> Self {
         match kind {
-            Some(PartyKind::VnIndividual | PartyKind::ForeignIndividual | PartyKind::ForeignOrganization) => {
-                TaxTreatment::Withholding
-            }
+            Some(
+                PartyKind::VnIndividual
+                | PartyKind::ForeignIndividual
+                | PartyKind::ForeignOrganization,
+            ) => TaxTreatment::Withholding,
             Some(PartyKind::VnOrganization) => TaxTreatment::CostBasis,
             None => TaxTreatment::None,
         }

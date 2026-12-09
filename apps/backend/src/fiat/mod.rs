@@ -52,7 +52,12 @@ pub fn name_hmac(keys: &PiiKeys, raw: &str) -> Vec<u8> {
 }
 
 /// Fields of the latest approved application, opened.
-async fn profile_field(db: &Db, keys: &PiiKeys, account_id: Uuid, fields: &[&str]) -> Result<Option<String>> {
+async fn profile_field(
+    db: &Db,
+    keys: &PiiKeys,
+    account_id: Uuid,
+    fields: &[&str],
+) -> Result<Option<String>> {
     let rows = sqlx::query(
         r#"
         SELECT pa.field, pa.ciphertext
@@ -106,7 +111,14 @@ pub struct ClientBankAccount {
 fn bank_row(keys: &PiiKeys, row: &sqlx::postgres::PgRow) -> Result<ClientBankAccount> {
     let ciphertext: Vec<u8> = row.try_get("account_ciphertext")?;
     let number = keys.open_string(&ciphertext)?;
-    let last4 = number.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let last4 = number
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     Ok(ClientBankAccount {
         id: row.try_get("id")?,
         account_id: row.try_get("account_id")?,
@@ -119,7 +131,11 @@ fn bank_row(keys: &PiiKeys, row: &sqlx::postgres::PgRow) -> Result<ClientBankAcc
     })
 }
 
-pub async fn bank_accounts(db: &Db, keys: &PiiKeys, account_id: Uuid) -> Result<Vec<ClientBankAccount>> {
+pub async fn bank_accounts(
+    db: &Db,
+    keys: &PiiKeys,
+    account_id: Uuid,
+) -> Result<Vec<ClientBankAccount>> {
     let rows = sqlx::query(
         "SELECT id, account_id, kind, account_ciphertext, account_hmac, name_hmac, bank_code, created_at
          FROM client_bank_accounts WHERE venue_id = $1 AND account_id = $2 ORDER BY created_at",
@@ -190,7 +206,11 @@ pub async fn link_bank_account(
 }
 
 /// The one dedicated account of a foreign customer, created from `dedicated_account_ref` on first use.
-pub async fn ensure_dedicated(db: &Db, keys: &PiiKeys, account: &Account) -> Result<ClientBankAccount> {
+pub async fn ensure_dedicated(
+    db: &Db,
+    keys: &PiiKeys,
+    account: &Account,
+) -> Result<ClientBankAccount> {
     if let Some(existing) = bank_accounts(db, keys, account.id)
         .await?
         .into_iter()
@@ -234,16 +254,20 @@ pub async fn ensure_dedicated(db: &Db, keys: &PiiKeys, account: &Account) -> Res
 pub async fn payment_reference(db: &Db, account_id: Uuid) -> Result<String> {
     let venue_id = crate::venue::id();
     loop {
-        if let Some(code) = sqlx::query_scalar::<_, String>("SELECT code FROM payment_references WHERE account_id = $1")
-            .bind(account_id)
-            .fetch_optional(&db.postgres)
-            .await?
+        if let Some(code) = sqlx::query_scalar::<_, String>(
+            "SELECT code FROM payment_references WHERE account_id = $1",
+        )
+        .bind(account_id)
+        .fetch_optional(&db.postgres)
+        .await?
         {
             return Ok(code);
         }
         let code: String = {
             let mut rng = rand::thread_rng();
-            let tail: String = (0..10).map(|_| CROCKFORD[rng.gen_range(0..CROCKFORD.len())] as char).collect();
+            let tail: String = (0..10)
+                .map(|_| CROCKFORD[rng.gen_range(0..CROCKFORD.len())] as char)
+                .collect();
             format!("EX{tail}")
         };
         sqlx::query(
@@ -257,7 +281,12 @@ pub async fn payment_reference(db: &Db, account_id: Uuid) -> Result<String> {
     }
 }
 
-pub async fn insert_venue_bank_account(db: &Db, keys: &PiiKeys, purpose: &str, account_number: &str) -> Result<Uuid> {
+pub async fn insert_venue_bank_account(
+    db: &Db,
+    keys: &PiiKeys,
+    purpose: &str,
+    account_number: &str,
+) -> Result<Uuid> {
     let number = digits(account_number);
     Ok(sqlx::query_scalar(
         "INSERT INTO venue_bank_accounts (venue_id, purpose, account_ciphertext, account_hmac)
@@ -320,7 +349,12 @@ impl BankFeed for Scripted {
 }
 
 /// Import one line into the venue bank account of `purpose`. A line seen before is skipped.
-pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &StatementLine) -> Result<Imported> {
+pub async fn import_line(
+    db: &Db,
+    keys: &PiiKeys,
+    purpose: &str,
+    line: &StatementLine,
+) -> Result<Imported> {
     let venue_id = crate::venue::id();
     if line.amount == 0 {
         return Err(ExchangeError::InvalidAmount);
@@ -337,8 +371,14 @@ pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &Statemen
     .await?
     .ok_or(ExchangeError::FiatIncomplete)?;
 
-    let counterparty_account = line.counterparty_account.as_deref().map(|raw| account_hmac(keys, raw));
-    let counterparty_name = line.counterparty_name.as_deref().map(|raw| name_hmac(keys, raw));
+    let counterparty_account = line
+        .counterparty_account
+        .as_deref()
+        .map(|raw| account_hmac(keys, raw));
+    let counterparty_name = line
+        .counterparty_name
+        .as_deref()
+        .map(|raw| name_hmac(keys, raw));
 
     let mut tx = db.begin_transaction().await?;
     let duplicate: Option<Uuid> = sqlx::query_scalar(
@@ -359,15 +399,32 @@ pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &Statemen
     enum Plan {
         Imported,
         Unmatched,
-        Credit { owner: Uuid },
-        Settle { withdrawal_id: Uuid, owner: Uuid, amount: u128 },
-        Exception { withdrawal_id: Option<Uuid>, reason: &'static str, status: &'static str },
+        Credit {
+            owner: Uuid,
+        },
+        Settle {
+            withdrawal_id: Uuid,
+            owner: Uuid,
+            amount: u128,
+        },
+        Exception {
+            withdrawal_id: Option<Uuid>,
+            reason: &'static str,
+            status: &'static str,
+        },
     }
 
     let plan = if purpose != "client" {
         Plan::Imported
     } else if line.amount > 0 {
-        match credit_owner(&mut tx, counterparty_account.as_deref(), counterparty_name.as_deref(), &line.narrative).await? {
+        match credit_owner(
+            &mut tx,
+            counterparty_account.as_deref(),
+            counterparty_name.as_deref(),
+            &line.narrative,
+        )
+        .await?
+        {
             Some(owner) if controls.credits_enabled => Plan::Credit { owner },
             _ => Plan::Unmatched,
         }
@@ -410,7 +467,11 @@ pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &Statemen
                         reason: "amount_mismatch",
                         status: "unmatched",
                     },
-                    _ => Plan::Settle { withdrawal_id, owner, amount },
+                    _ => Plan::Settle {
+                        withdrawal_id,
+                        owner,
+                        amount,
+                    },
                 }
             }
         }
@@ -460,24 +521,40 @@ pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &Statemen
             ledger(LedgerAccount::Suspense, None, amount, false).with_code("fiat_seen"),
         ];
         if let Plan::Credit { owner } = &plan {
-            lines.push(ledger(LedgerAccount::Suspense, None, amount, true).with_code("fiat_credit"));
-            lines.push(ledger(LedgerAccount::ClientAvailable, Some(*owner), amount, false).with_code("fiat_credit"));
+            lines
+                .push(ledger(LedgerAccount::Suspense, None, amount, true).with_code("fiat_credit"));
+            lines.push(
+                ledger(LedgerAccount::ClientAvailable, Some(*owner), amount, false)
+                    .with_code("fiat_credit"),
+            );
         }
-        db.post_ledger(&mut tx, tx_id, Uuid::new_v4(), "fiat_seen", &lines).await?;
+        db.post_ledger(&mut tx, tx_id, Uuid::new_v4(), "fiat_seen", &lines)
+            .await?;
         if let Plan::Credit { owner } = &plan {
-            notify::notify(&mut tx, *owner, notify::event("deposit", line_id, VND, amount, "credited", None)).await?;
+            notify::notify(
+                &mut tx,
+                *owner,
+                notify::event("deposit", line_id, VND, amount, "credited", None),
+            )
+            .await?;
         }
     }
     match &plan {
-        Plan::Settle { withdrawal_id, owner, amount } => {
+        Plan::Settle {
+            withdrawal_id,
+            owner,
+            amount,
+        } => {
             db.post_ledger(
                 &mut tx,
                 Uuid::new_v4(),
                 Uuid::new_v4(),
                 "fiat_settle",
                 &[
-                    LedgerLine::debit(LedgerAccount::ClientLocked, Some(*owner), VND, *amount).with_withdrawal(*withdrawal_id),
-                    LedgerLine::credit(LedgerAccount::BankClient, None, VND, *amount).with_withdrawal(*withdrawal_id),
+                    LedgerLine::debit(LedgerAccount::ClientLocked, Some(*owner), VND, *amount)
+                        .with_withdrawal(*withdrawal_id),
+                    LedgerLine::credit(LedgerAccount::BankClient, None, VND, *amount)
+                        .with_withdrawal(*withdrawal_id),
                 ],
             )
             .await?;
@@ -485,9 +562,18 @@ pub async fn import_line(db: &Db, keys: &PiiKeys, purpose: &str, line: &Statemen
                 .bind(withdrawal_id)
                 .execute(&mut *tx)
                 .await?;
-            notify::notify(&mut tx, *owner, notify::event("withdrawal", *withdrawal_id, VND, *amount, "final", None)).await?;
+            notify::notify(
+                &mut tx,
+                *owner,
+                notify::event("withdrawal", *withdrawal_id, VND, *amount, "final", None),
+            )
+            .await?;
         }
-        Plan::Exception { withdrawal_id, reason, .. } => {
+        Plan::Exception {
+            withdrawal_id,
+            reason,
+            ..
+        } => {
             sqlx::query("INSERT INTO fiat_exceptions (withdrawal_id, statement_line_id, reason) VALUES ($1, $2, $3)")
                 .bind(withdrawal_id)
                 .bind(line_id)
@@ -537,7 +623,11 @@ async fn credit_owner(
     let class: Option<String> = row.try_get("investor_class")?;
     let code: Option<String> = row.try_get("code")?;
     let reference_ok = code.is_some_and(|code| narrative.to_ascii_uppercase().contains(&code));
-    let kind_ok = if class.as_deref() == Some("foreign") { kind == "dedicated" } else { kind == "linked" };
+    let kind_ok = if class.as_deref() == Some("foreign") {
+        kind == "dedicated"
+    } else {
+        kind == "linked"
+    };
     if stored_name.as_slice() != name_hmac || status != "approved" || !reference_ok || !kind_ok {
         return Ok(None);
     }
@@ -546,7 +636,12 @@ async fn credit_owner(
 
 /// Test bank feed: the same import `fiatd` runs. Never credits without a full match.
 #[cfg(feature = "test-tools")]
-pub async fn sim_statement(db: &Db, keys: &PiiKeys, purpose: &str, line: &StatementLine) -> Result<Imported> {
+pub async fn sim_statement(
+    db: &Db,
+    keys: &PiiKeys,
+    purpose: &str,
+    line: &StatementLine,
+) -> Result<Imported> {
     import_line(db, keys, purpose, line).await
 }
 
@@ -590,8 +685,10 @@ pub async fn release(db: &Db, withdrawal_id: Uuid, actor: Uuid) -> Result<()> {
         Uuid::new_v4(),
         "withdrawal_release",
         &[
-            LedgerLine::debit(LedgerAccount::ClientLocked, Some(owner), VND, amount).with_withdrawal(withdrawal_id),
-            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(owner), VND, amount).with_withdrawal(withdrawal_id),
+            LedgerLine::debit(LedgerAccount::ClientLocked, Some(owner), VND, amount)
+                .with_withdrawal(withdrawal_id),
+            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(owner), VND, amount)
+                .with_withdrawal(withdrawal_id),
         ],
     )
     .await?;
@@ -603,7 +700,12 @@ pub async fn release(db: &Db, withdrawal_id: Uuid, actor: Uuid) -> Result<()> {
         .bind(serde_json::json!({ "withdrawal_id": withdrawal_id, "staff_id": actor, "status": "rejected" }))
         .execute(&mut *tx)
         .await?;
-    notify::notify(&mut tx, owner, notify::event("withdrawal", withdrawal_id, VND, amount, "rejected", None)).await?;
+    notify::notify(
+        &mut tx,
+        owner,
+        notify::event("withdrawal", withdrawal_id, VND, amount, "rejected", None),
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -622,7 +724,10 @@ pub struct BankRecon {
 /// VND reconciliation (spec C 5.5). Writes one row each run and halts VND on a dirty one.
 pub async fn reconcile(db: &Db) -> Result<Option<BankRecon>> {
     let venue_id = crate::venue::id();
-    if policy::controls(&db.postgres, venue_id, VND).await?.is_none() {
+    if policy::controls(&db.postgres, venue_id, VND)
+        .await?
+        .is_none()
+    {
         return Ok(None);
     }
     let mut tx = db.begin_transaction().await?;
@@ -670,7 +775,10 @@ pub async fn reconcile(db: &Db) -> Result<Option<BankRecon>> {
     .fetch_optional(&mut *tx)
     .await?;
     let statement_ok = match reported {
-        Some(row) => crate::custody::signed_atoms(&row, "reported")? == crate::custody::signed_atoms(&row, "running")?,
+        Some(row) => {
+            crate::custody::signed_atoms(&row, "reported")?
+                == crate::custody::signed_atoms(&row, "running")?
+        }
         None => true,
     };
 

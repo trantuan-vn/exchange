@@ -35,9 +35,16 @@ pub struct ValidatedApplication {
 }
 
 pub enum IdentityKey {
-    VnIndividual { national_id: String },
-    ForeignIndividual { nationality: String, passport: String },
-    Organization { registration_number: String },
+    VnIndividual {
+        national_id: String,
+    },
+    ForeignIndividual {
+        nationality: String,
+        passport: String,
+    },
+    Organization {
+        registration_number: String,
+    },
 }
 
 pub struct ValidatedOwner {
@@ -57,10 +64,13 @@ impl IdentityKey {
     fn hmac(&self, keys: &PiiKeys) -> Vec<u8> {
         match self {
             IdentityKey::VnIndividual { national_id } => keys.hmac_vn_individual(national_id),
-            IdentityKey::ForeignIndividual { nationality, passport } => {
-                keys.hmac_foreign_individual(nationality, passport)
-            }
-            IdentityKey::Organization { registration_number } => keys.hmac_organization(registration_number),
+            IdentityKey::ForeignIndividual {
+                nationality,
+                passport,
+            } => keys.hmac_foreign_individual(nationality, passport),
+            IdentityKey::Organization {
+                registration_number,
+            } => keys.hmac_organization(registration_number),
         }
     }
 }
@@ -81,14 +91,21 @@ fn incomplete() -> ExchangeError {
 
 fn text(value: &Option<String>) -> Result<String> {
     let value = value.as_deref().map(str::trim).unwrap_or_default();
-    if value.is_empty() || value.chars().count() > MAX_TEXT_CHARS || value.chars().any(char::is_control) {
+    if value.is_empty()
+        || value.chars().count() > MAX_TEXT_CHARS
+        || value.chars().any(char::is_control)
+    {
         return Err(incomplete());
     }
     Ok(value.to_string())
 }
 
 fn alpha2(value: &Option<String>) -> Result<String> {
-    let value = value.as_deref().map(str::trim).unwrap_or_default().to_ascii_uppercase();
+    let value = value
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or_default()
+        .to_ascii_uppercase();
     if value.len() != 2 || !value.bytes().all(|b| b.is_ascii_uppercase()) {
         return Err(incomplete());
     }
@@ -117,7 +134,11 @@ fn national_id(value: &Option<String>) -> Result<String> {
 
 fn passport(value: &Option<String>) -> Result<String> {
     let value = normalize_passport(value.as_deref().unwrap_or_default());
-    if !(6..=12).contains(&value.len()) || !value.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()) {
+    if !(6..=12).contains(&value.len())
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+    {
         return Err(incomplete());
     }
     Ok(value)
@@ -139,7 +160,10 @@ fn phone(value: &Option<String>) -> Result<String> {
 
 fn registration_number(value: &Option<String>) -> Result<String> {
     let value = normalize_registration(value.as_deref().unwrap_or_default());
-    if value.is_empty() || value.chars().count() > MAX_REGISTRATION_CHARS || value.chars().any(char::is_control) {
+    if value.is_empty()
+        || value.chars().count() > MAX_REGISTRATION_CHARS
+        || value.chars().any(char::is_control)
+    {
         return Err(incomplete());
     }
     Ok(value)
@@ -147,7 +171,9 @@ fn registration_number(value: &Option<String>) -> Result<String> {
 
 fn dedicated_account_ref(value: &Option<String>) -> Result<String> {
     let value = value.as_deref().map(str::trim).unwrap_or_default();
-    if value.is_empty() || value.chars().count() > MAX_DEDICATED_ACCOUNT_REF_CHARS || value.chars().any(char::is_control)
+    if value.is_empty()
+        || value.chars().count() > MAX_DEDICATED_ACCOUNT_REF_CHARS
+        || value.chars().any(char::is_control)
     {
         return Err(incomplete());
     }
@@ -191,7 +217,10 @@ pub fn validate(request: &KycApplicationRequest, today: NaiveDate) -> Result<Val
             (
                 vec![
                     ("full_name", text(&request.full_name)?),
-                    ("date_of_birth", date_of_birth(&request.date_of_birth, today)?),
+                    (
+                        "date_of_birth",
+                        date_of_birth(&request.date_of_birth, today)?,
+                    ),
                     ("nationality", nationality),
                     ("address", text(&request.address)?),
                     ("national_id", national_id.clone()),
@@ -209,14 +238,23 @@ pub fn validate(request: &KycApplicationRequest, today: NaiveDate) -> Result<Val
             (
                 vec![
                     ("full_name", text(&request.full_name)?),
-                    ("date_of_birth", date_of_birth(&request.date_of_birth, today)?),
+                    (
+                        "date_of_birth",
+                        date_of_birth(&request.date_of_birth, today)?,
+                    ),
                     ("nationality", nationality.clone()),
                     ("address", text(&request.address)?),
                     ("passport_number", passport.clone()),
                     ("tax_residency", alpha2(&request.tax_residency)?),
-                    ("dedicated_account_ref", dedicated_account_ref(&request.dedicated_account_ref)?),
+                    (
+                        "dedicated_account_ref",
+                        dedicated_account_ref(&request.dedicated_account_ref)?,
+                    ),
                 ],
-                IdentityKey::ForeignIndividual { nationality, passport },
+                IdentityKey::ForeignIndividual {
+                    nationality,
+                    passport,
+                },
             )
         }
         PartyKind::VnOrganization => {
@@ -227,9 +265,14 @@ pub fn validate(request: &KycApplicationRequest, today: NaiveDate) -> Result<Val
                     ("registration_number", registration_number.clone()),
                     ("address", text(&request.address)?),
                     ("representative_name", text(&request.representative_name)?),
-                    ("representative_id", national_id(&request.representative_id)?),
+                    (
+                        "representative_id",
+                        national_id(&request.representative_id)?,
+                    ),
                 ],
-                IdentityKey::Organization { registration_number },
+                IdentityKey::Organization {
+                    registration_number,
+                },
             )
         }
         PartyKind::ForeignOrganization => {
@@ -243,20 +286,31 @@ pub fn validate(request: &KycApplicationRequest, today: NaiveDate) -> Result<Val
                     ("representative_name", text(&request.representative_name)?),
                     ("representative_id", passport(&request.representative_id)?),
                 ],
-                IdentityKey::Organization { registration_number },
+                IdentityKey::Organization {
+                    registration_number,
+                },
             )
         }
     };
 
-    let is_organization = matches!(kind, PartyKind::VnOrganization | PartyKind::ForeignOrganization);
+    let is_organization = matches!(
+        kind,
+        PartyKind::VnOrganization | PartyKind::ForeignOrganization
+    );
     if is_organization {
-        if request.beneficial_owners.is_empty() || request.beneficial_owners.len() > MAX_BENEFICIAL_OWNERS {
+        if request.beneficial_owners.is_empty()
+            || request.beneficial_owners.len() > MAX_BENEFICIAL_OWNERS
+        {
             return Err(incomplete());
         }
     } else if !request.beneficial_owners.is_empty() {
         return Err(incomplete());
     }
-    let owners = request.beneficial_owners.iter().map(owner).collect::<Result<Vec<_>>>()?;
+    let owners = request
+        .beneficial_owners
+        .iter()
+        .map(owner)
+        .collect::<Result<Vec<_>>>()?;
 
     if request.document_ids.is_empty() || request.document_ids.len() > MAX_DOCUMENTS {
         return Err(incomplete());
@@ -275,7 +329,11 @@ pub fn validate(request: &KycApplicationRequest, today: NaiveDate) -> Result<Val
     })
 }
 
-pub fn seal(keys: &PiiKeys, account_id: Uuid, application: &ValidatedApplication) -> Result<SealedApplication> {
+pub fn seal(
+    keys: &PiiKeys,
+    account_id: Uuid,
+    application: &ValidatedApplication,
+) -> Result<SealedApplication> {
     let mut fields = Vec::with_capacity(application.fields.len());
     let mut ciphertexts = Vec::with_capacity(application.fields.len());
     for (field, value) in &application.fields {
@@ -332,7 +390,11 @@ fn api_document(row: KycDocumentRow) -> ApiKycDocument {
 }
 
 /// The account's latest application, decrypted. Never includes document bytes.
-pub async fn load_view(db: &Db, keys: &PiiKeys, account: &Account) -> Result<KycApplicationResponse> {
+pub async fn load_view(
+    db: &Db,
+    keys: &PiiKeys,
+    account: &Account,
+) -> Result<KycApplicationResponse> {
     let uploaded_documents = db
         .unattached_kyc_documents(account.id)
         .await?
@@ -361,7 +423,8 @@ pub async fn load_view(db: &Db, keys: &PiiKeys, account: &Account) -> Result<Kyc
     view.decision = application.decision;
     view.decision_reason = application.decision_reason;
     for attribute in db.party_attributes(application.id).await? {
-        view.fields.insert(attribute.field, keys.open_string(&attribute.ciphertext)?);
+        view.fields
+            .insert(attribute.field, keys.open_string(&attribute.ciphertext)?);
     }
     for owner in db.beneficial_owners(application.id).await? {
         let id: SealedOwnerId = serde_json::from_slice(&keys.open(&owner.id_ciphertext)?)
@@ -484,7 +547,10 @@ mod tests {
             let mut request = vn_individual();
             mutate(&mut request);
             assert!(
-                matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)),
+                matches!(
+                    validate(&request, today()),
+                    Err(ExchangeError::KycIncomplete)
+                ),
                 "case {index} should be KYC_INCOMPLETE"
             );
         }
@@ -513,13 +579,22 @@ mod tests {
         assert!(!fields.contains_key("phone"));
 
         request.nationality = Some("VN".to_string());
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
         request.nationality = Some("US".to_string());
         request.passport_number = Some("AB12".to_string());
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
         request.passport_number = Some("X1234567".to_string());
         request.dedicated_account_ref = Some("x".repeat(65));
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
     }
 
     #[test]
@@ -534,19 +609,31 @@ mod tests {
 
             let mut request = organization(kind);
             request.beneficial_owners.clear();
-            assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+            assert!(matches!(
+                validate(&request, today()),
+                Err(ExchangeError::KycIncomplete)
+            ));
 
             let mut request = organization(kind);
             request.registration_number = Some("   ".to_string());
-            assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+            assert!(matches!(
+                validate(&request, today()),
+                Err(ExchangeError::KycIncomplete)
+            ));
         }
         let mut request = organization(PartyKind::VnOrganization);
         request.representative_id = Some("E1234567".to_string());
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
 
         let mut request = organization(PartyKind::ForeignOrganization);
         request.tax_residency = None;
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
 
         let mut request = organization(PartyKind::VnOrganization);
         request.beneficial_owners[0] = KycBeneficialOwner {
@@ -555,7 +642,10 @@ mod tests {
             id_number: "p 99887766".to_string(),
             nationality: None,
         };
-        assert!(matches!(validate(&request, today()), Err(ExchangeError::KycIncomplete)));
+        assert!(matches!(
+            validate(&request, today()),
+            Err(ExchangeError::KycIncomplete)
+        ));
     }
 
     #[test]
@@ -568,8 +658,15 @@ mod tests {
         for ciphertext in &sealed.ciphertexts {
             assert!(!ciphertext.windows(12).any(|w| w == b"079123456789"));
         }
-        let index = sealed.fields.iter().position(|f| f == "national_id").unwrap();
-        assert_eq!(keys.open_string(&sealed.ciphertexts[index]).unwrap(), "079123456789");
+        let index = sealed
+            .fields
+            .iter()
+            .position(|f| f == "national_id")
+            .unwrap();
+        assert_eq!(
+            keys.open_string(&sealed.ciphertexts[index]).unwrap(),
+            "079123456789"
+        );
     }
 
     #[test]
@@ -577,7 +674,10 @@ mod tests {
         let keys = PiiKeys::new([3u8; 32], [4u8; 32]).unwrap();
         let validated = validate(&organization(PartyKind::VnOrganization), today()).unwrap();
         let sealed = seal(&keys, Uuid::nil(), &validated).unwrap();
-        assert_eq!(sealed.owner_hmacs, vec![keys.hmac("vn_individual:012345678901")]);
+        assert_eq!(
+            sealed.owner_hmacs,
+            vec![keys.hmac("vn_individual:012345678901")]
+        );
         assert_eq!(sealed.id_hmac, keys.hmac("organization:0101ABC"));
     }
 }

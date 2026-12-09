@@ -29,7 +29,11 @@ async fn test_user_crud_operations() {
     assert_eq!(retrieved_user.signing_address, user.signing_address);
     assert_eq!(retrieved_user.id, user.id);
 
-    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    let users = test_db
+        .db
+        .list_accounts()
+        .await
+        .expect("Failed to list accounts");
     assert_eq!(users.len(), 1);
     assert_eq!(users[0].signing_address, user_address);
 
@@ -38,7 +42,11 @@ async fn test_user_crud_operations() {
         .await
         .expect("Failed to create second account");
 
-    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    let users = test_db
+        .db
+        .list_accounts()
+        .await
+        .expect("Failed to list accounts");
     assert_eq!(users.len(), 2);
 }
 
@@ -208,7 +216,11 @@ async fn test_database_isolation() {
         .expect("Failed to setup test database");
 
     // Each test gets a fresh database - verify it starts empty
-    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    let users = test_db
+        .db
+        .list_accounts()
+        .await
+        .expect("Failed to list accounts");
     assert_eq!(users.len(), 0, "Database should start with no accounts");
 
     let tokens = test_db
@@ -228,7 +240,11 @@ async fn test_database_isolation() {
         .expect("Failed to create market");
 
     // Verify data exists
-    let users = test_db.db.list_accounts().await.expect("Failed to list accounts");
+    let users = test_db
+        .db
+        .list_accounts()
+        .await
+        .expect("Failed to list accounts");
     assert_eq!(users.len(), 1);
 
     let retrieved_market = test_db

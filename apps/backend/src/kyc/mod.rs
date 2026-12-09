@@ -56,7 +56,9 @@ pub fn ensure_can_submit(account: &Account) -> Result<()> {
 /// Staff decision reasons are read back by the customer, so they must not carry an id number.
 pub fn validate_reason(reason: &str) -> std::result::Result<(), String> {
     if reason.chars().count() > MAX_REASON_CHARS {
-        return Err(format!("reason must be at most {MAX_REASON_CHARS} characters"));
+        return Err(format!(
+            "reason must be at most {MAX_REASON_CHARS} characters"
+        ));
     }
     let mut run = 0;
     for c in reason.chars() {

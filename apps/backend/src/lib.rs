@@ -7,6 +7,7 @@ pub mod engine;
 pub mod errors;
 pub mod fault;
 pub mod fiat;
+pub mod kms;
 pub mod kyc;
 pub mod ledger;
 pub mod metrics;

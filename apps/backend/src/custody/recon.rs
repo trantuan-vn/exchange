@@ -33,10 +33,11 @@ pub struct ChainRecon {
 pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
     let venue_id = crate::venue::id();
     let token = policy.token_ticker.as_str();
-    let custody: HashSet<String> = super::addresses::custody_addresses(&db.postgres, venue_id, token)
-        .await?
-        .into_keys()
-        .collect();
+    let custody: HashSet<String> =
+        super::addresses::custody_addresses(&db.postgres, venue_id, token)
+            .await?
+            .into_keys()
+            .collect();
     let sources = chain::source_tips(db, venue_id, token).await?;
     let observations = chain::observations(&db.postgres, venue_id, token).await?;
     let spends = chain::spends(&db.postgres, venue_id, token).await?;
@@ -65,19 +66,29 @@ pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
 
     let mut per_source: BTreeMap<Uuid, i128> = sources.iter().map(|(id, _, _)| (*id, 0)).collect();
     for observation in &observations {
-        if observation.live && observation.block_height <= reference && custody.contains(&observation.address) {
+        if observation.live
+            && observation.block_height <= reference
+            && custody.contains(&observation.address)
+        {
             *per_source.entry(observation.source_id).or_default() += observation.amount as i128;
         }
     }
     for spend in &spends {
-        let height = heights.get(&(spend.source_id, spend.tx_hash.clone())).copied().unwrap_or(i64::MAX);
+        let height = heights
+            .get(&(spend.source_id, spend.tx_hash.clone()))
+            .copied()
+            .unwrap_or(i64::MAX);
         if spend.live && height <= reference && custody.contains(&spend.address) {
             *per_source.entry(spend.source_id).or_default() -= spend.amount as i128;
         }
     }
     let balances: HashSet<i128> = per_source.values().copied().collect();
     let mut disagree = balances.len() > 1 || sources.len() < policy.min_sources.max(1);
-    let chain_balance = if disagree { None } else { balances.into_iter().next().or(Some(0)) };
+    let chain_balance = if disagree {
+        None
+    } else {
+        balances.into_iter().next().or(Some(0))
+    };
 
     let in_review: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM chain_transfers WHERE venue_id = $1 AND token_ticker = $2 AND status = 'review')",
@@ -123,13 +134,20 @@ pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
     .await?
     .iter()
     .map(|row| -> Result<(String, i32, i128)> {
-        Ok((row.try_get("tx_hash")?, row.try_get("output_index")?, super::signed_atoms(row, "net")?))
+        Ok((
+            row.try_get("tx_hash")?,
+            row.try_get("output_index")?,
+            super::signed_atoms(row, "net")?,
+        ))
     })
     .collect::<Result<_>>()?;
     let grouped = chain::by_output(&observations);
     let mut in_flight = 0i128;
     for (tx_hash, output_index, net) in posted {
-        let reports = grouped.get(&(tx_hash, output_index)).cloned().unwrap_or_default();
+        let reports = grouped
+            .get(&(tx_hash, output_index))
+            .cloned()
+            .unwrap_or_default();
         let deep = match chain::agreement(&reports, policy.min_sources) {
             Agreement::Agreed { .. } => reports
                 .iter()
@@ -142,7 +160,9 @@ pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
         }
     }
 
-    let chain_gap = chain_balance.map(|balance| balance - (custody_net - in_flight)).unwrap_or(0);
+    let chain_gap = chain_balance
+        .map(|balance| balance - (custody_net - in_flight))
+        .unwrap_or(0);
     let claim_gap = claims - custody_net;
     let mut reasons = Vec::new();
     if disagree {

@@ -8,7 +8,9 @@ use uuid::Uuid;
 use crate::auth::{self, PeerIp};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::{TradeRequest, TradeResponse};
-use crate::models::domain::{CancelAllCommand, CancelCommand, CommandBody, EngineRequest, PlaceCommand, Side};
+use crate::models::domain::{
+    CancelAllCommand, CancelCommand, CommandBody, EngineRequest, PlaceCommand, Side,
+};
 use crate::venue;
 
 #[utoipa::path(
@@ -31,11 +33,13 @@ pub async fn trade(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<TradeResponse>> {
-    let request: TradeRequest = serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
-        message: "unrecognized trade command".to_string(),
-    })?;
+    let request: TradeRequest =
+        serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
+            message: "unrecognized trade command".to_string(),
+        })?;
     let (account, source) =
-        auth::authenticate_command_with_source(&state.db, &headers, &body, request.account_id()).await?;
+        auth::authenticate_command_with_source(&state.db, &headers, &body, request.account_id())
+            .await?;
     let ip = auth::resolve_client_ip(&headers, peer);
     let device_id = if venue::is_vn() {
         if ip.is_none() {
@@ -60,8 +64,12 @@ pub async fn trade(
             size,
             ..
         } => {
-            let price_value = price.parse::<u128>().map_err(|_| ExchangeError::InvalidPrice)?;
-            let size_value = size.parse::<u128>().map_err(|_| ExchangeError::InvalidSize)?;
+            let price_value = price
+                .parse::<u128>()
+                .map_err(|_| ExchangeError::InvalidPrice)?;
+            let size_value = size
+                .parse::<u128>()
+                .map_err(|_| ExchangeError::InvalidSize)?;
             let command_body = CommandBody::Place {
                 market_id: market_id.clone(),
                 side,
@@ -89,13 +97,19 @@ pub async fn trade(
                 }))
                 .await
                 .map_err(|_| ExchangeError::EngineSendFailed)?;
-            let placed = response_rx.await.map_err(|_| ExchangeError::EngineReceiveFailed)??;
+            let placed = response_rx
+                .await
+                .map_err(|_| ExchangeError::EngineReceiveFailed)??;
             Ok(Json(TradeResponse::PlaceOrder {
                 order: placed.order,
                 trades: placed.trades,
             }))
         }
-        TradeRequest::CancelOrder { command_id, order_id, .. } => {
+        TradeRequest::CancelOrder {
+            command_id,
+            order_id,
+            ..
+        } => {
             let parsed = Uuid::parse_str(&order_id)?;
             let (response_tx, response_rx) = oneshot::channel();
             state
@@ -111,10 +125,18 @@ pub async fn trade(
                 }))
                 .await
                 .map_err(|_| ExchangeError::EngineSendFailed)?;
-            let cancelled = response_rx.await.map_err(|_| ExchangeError::EngineReceiveFailed)??;
-            Ok(Json(TradeResponse::CancelOrder { order_id: cancelled.order_id }))
+            let cancelled = response_rx
+                .await
+                .map_err(|_| ExchangeError::EngineReceiveFailed)??;
+            Ok(Json(TradeResponse::CancelOrder {
+                order_id: cancelled.order_id,
+            }))
         }
-        TradeRequest::CancelAllOrders { command_id, market_id, .. } => {
+        TradeRequest::CancelAllOrders {
+            command_id,
+            market_id,
+            ..
+        } => {
             let (response_tx, response_rx) = oneshot::channel();
             state
                 .engine_tx
@@ -129,7 +151,9 @@ pub async fn trade(
                 }))
                 .await
                 .map_err(|_| ExchangeError::EngineSendFailed)?;
-            let cancelled = response_rx.await.map_err(|_| ExchangeError::EngineReceiveFailed)??;
+            let cancelled = response_rx
+                .await
+                .map_err(|_| ExchangeError::EngineReceiveFailed)??;
             Ok(Json(TradeResponse::CancelAllOrders {
                 cancelled_order_ids: cancelled.cancelled_order_ids,
                 count: cancelled.count,

@@ -47,9 +47,9 @@ async fn handle_socket(socket: WebSocket, state: crate::AppState) {
     // Task 1: Handle incoming messages from client (receiver)
     let recv_task = {
         let socket_state = socket_state.clone();
-        tokio::spawn(
-            async move { client::handle_client_messages(receiver, socket_state, ack_tx, state.db).await },
-        )
+        tokio::spawn(async move {
+            client::handle_client_messages(receiver, socket_state, ack_tx, state.db).await
+        })
     };
 
     // Task 2: Send outgoing messages to client (sender)

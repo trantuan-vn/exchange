@@ -32,12 +32,20 @@ pub async fn preview(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<PreviewResponse>> {
-    let request: PreviewRequest = serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
-        message: "unrecognized preview request".to_string(),
-    })?;
-    let account = auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
-    let price = request.price.parse::<u128>().map_err(|_| ExchangeError::InvalidPrice)?;
-    let size = request.size.parse::<u128>().map_err(|_| ExchangeError::InvalidSize)?;
+    let request: PreviewRequest =
+        serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
+            message: "unrecognized preview request".to_string(),
+        })?;
+    let account =
+        auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
+    let price = request
+        .price
+        .parse::<u128>()
+        .map_err(|_| ExchangeError::InvalidPrice)?;
+    let size = request
+        .size
+        .parse::<u128>()
+        .map_err(|_| ExchangeError::InvalidSize)?;
     if price == 0 || size == 0 {
         return Err(ExchangeError::InvalidParameter {
             message: "price and size must be greater than zero".to_string(),
@@ -47,17 +55,40 @@ pub async fn preview(
     let base = state.db.get_token(&market.base_ticker).await?;
 
     let snapshot = state.books.get(&market.id).await;
-    let best_bid = snapshot.as_ref().and_then(|book| book.bids.first()).map(|level| level.price);
-    let best_ask = snapshot.as_ref().and_then(|book| book.asks.first()).map(|level| level.price);
-    let as_of = snapshot.as_ref().map_or_else(Utc::now, |book| book.timestamp);
-    let pricing = pricing(request.order_type, request.side, price, best_bid, best_ask, &market)?;
+    let best_bid = snapshot
+        .as_ref()
+        .and_then(|book| book.bids.first())
+        .map(|level| level.price);
+    let best_ask = snapshot
+        .as_ref()
+        .and_then(|book| book.asks.first())
+        .map(|level| level.price);
+    let as_of = snapshot
+        .as_ref()
+        .map_or_else(Utc::now, |book| book.timestamp);
+    let pricing = pricing(
+        request.order_type,
+        request.side,
+        price,
+        best_bid,
+        best_ask,
+        &market,
+    )?;
 
     let now = Utc::now();
     let rates = state.db.fee_rates(&market, now).await?;
-    let fee_bps = if pricing.taker { rates.taker_fee_bps } else { rates.maker_fee_bps };
+    let fee_bps = if pricing.taker {
+        rates.taker_fee_bps
+    } else {
+        rates.maker_fee_bps
+    };
     let treatment = TaxTreatment::of(state.db.party_kind_of(account.id).await?);
     let withholding = if request.side == Side::Sell && treatment == TaxTreatment::Withholding {
-        match state.db.effective_tax_parameter(&market.venue_id, now).await? {
+        match state
+            .db
+            .effective_tax_parameter(&market.venue_id, now)
+            .await?
+        {
             Some(parameter) => Some(parameter.withholding()),
             None if market.venue_id == venue::VN => {
                 return Err(ExchangeError::InvalidParameter {
@@ -82,7 +113,12 @@ pub async fn preview(
     )?;
 
     let (fee_amount, vat_amount, fee_token, net_quote) = match request.side {
-        Side::Buy => (amounts.buyer_fee, amounts.buyer_vat, market.base_ticker.clone(), None),
+        Side::Buy => (
+            amounts.buyer_fee,
+            amounts.buyer_vat,
+            market.base_ticker.clone(),
+            None,
+        ),
         Side::Sell => (
             amounts.seller_fee,
             amounts.seller_vat,
@@ -183,10 +219,26 @@ mod tests {
     #[test]
     fn limit_crossing_the_book_is_taker() {
         let m = market();
-        assert!(pricing(OrderType::Limit, Side::Buy, 100, None, Some(100), &m).unwrap().taker);
-        assert!(!pricing(OrderType::Limit, Side::Buy, 99, None, Some(100), &m).unwrap().taker);
-        assert!(pricing(OrderType::Limit, Side::Sell, 100, Some(100), None, &m).unwrap().taker);
-        assert!(!pricing(OrderType::Limit, Side::Sell, 101, Some(100), None, &m).unwrap().taker);
+        assert!(
+            pricing(OrderType::Limit, Side::Buy, 100, None, Some(100), &m)
+                .unwrap()
+                .taker
+        );
+        assert!(
+            !pricing(OrderType::Limit, Side::Buy, 99, None, Some(100), &m)
+                .unwrap()
+                .taker
+        );
+        assert!(
+            pricing(OrderType::Limit, Side::Sell, 100, Some(100), None, &m)
+                .unwrap()
+                .taker
+        );
+        assert!(
+            !pricing(OrderType::Limit, Side::Sell, 101, Some(100), None, &m)
+                .unwrap()
+                .taker
+        );
     }
 
     #[test]
@@ -194,7 +246,14 @@ mod tests {
         let m = market();
         for side in [Side::Buy, Side::Sell] {
             let priced = pricing(OrderType::Limit, side, 100, None, None, &m).unwrap();
-            assert_eq!(priced, Pricing { price: 100, basis: PreviewBasis::Limit, taker: false });
+            assert_eq!(
+                priced,
+                Pricing {
+                    price: 100,
+                    basis: PreviewBasis::Limit,
+                    taker: false
+                }
+            );
         }
     }
 
@@ -202,9 +261,23 @@ mod tests {
     fn market_order_uses_protection_bound() {
         let m = market();
         let buy = pricing(OrderType::Market, Side::Buy, 20_000, None, Some(10_000), &m).unwrap();
-        assert_eq!(buy, Pricing { price: 10_500, basis: PreviewBasis::Protection, taker: true });
+        assert_eq!(
+            buy,
+            Pricing {
+                price: 10_500,
+                basis: PreviewBasis::Protection,
+                taker: true
+            }
+        );
         let sell = pricing(OrderType::Market, Side::Sell, 1, Some(10_000), None, &m).unwrap();
-        assert_eq!(sell, Pricing { price: 9_500, basis: PreviewBasis::Protection, taker: true });
+        assert_eq!(
+            sell,
+            Pricing {
+                price: 9_500,
+                basis: PreviewBasis::Protection,
+                taker: true
+            }
+        );
         assert!(matches!(
             pricing(OrderType::Market, Side::Buy, 20_000, None, None, &m),
             Err(ExchangeError::MarketProtection)

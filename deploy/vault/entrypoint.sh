@@ -72,6 +72,20 @@ enable_mount database database
 enable_mount pki pki
 enable_mount transit transit
 
+ensure_transit_key() {
+  name=$1
+  if vault read "transit/keys/${name}" >/dev/null 2>&1; then
+    return 0
+  fi
+  vault write -f "transit/keys/${name}" \
+    type=aes256-gcm96 \
+    exportable=false \
+    allow_plaintext_backup=false >/dev/null
+}
+
+ensure_transit_key pii-field-encryption
+ensure_transit_key totp-seed-encryption
+
 if ! vault auth list -format=json | grep -q '"approle/"'; then
   vault auth enable approle >/dev/null
 fi

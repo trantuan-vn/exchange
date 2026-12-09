@@ -14,19 +14,26 @@ async fn main() -> Result<()> {
     let flags = Flags::from_env(&["actor", "account"])?;
     let actor = flags.uuid("actor")?;
     let account_id = flags.uuid("account")?;
-    let keys = kyc::keys().map_err(cli::coded)?;
-
     let db = cli::connect_as_staff(actor).await?;
+    let keys = kyc::keys().map_err(cli::coded)?;
     let account = match db.get_account(account_id).await {
         Ok(account) => account,
         Err(ExchangeError::Database(sqlx::Error::RowNotFound)) => {
-            bail!("account {account_id} not found on venue {}", backend::venue::id())
+            bail!(
+                "account {account_id} not found on venue {}",
+                backend::venue::id()
+            )
         }
         Err(error) => return Err(cli::coded(error)),
     };
-    let view = applications::load_view(&db, &keys, &account).await.map_err(cli::coded)?;
+    let view = applications::load_view(&db, &keys, &account)
+        .await
+        .map_err(cli::coded)?;
     let screening = match view.application_id {
-        Some(application_id) => db.screening_results(application_id).await.map_err(cli::coded)?,
+        Some(application_id) => db
+            .screening_results(application_id)
+            .await
+            .map_err(cli::coded)?,
         None => Vec::new(),
     };
     let screening: Vec<serde_json::Value> = screening

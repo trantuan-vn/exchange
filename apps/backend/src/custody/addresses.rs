@@ -20,7 +20,11 @@ pub struct CustodyAddress {
     pub active: bool,
 }
 
-pub async fn custody_addresses<'e, E>(executor: E, venue_id: &str, token: &str) -> Result<HashMap<String, CustodyAddress>>
+pub async fn custody_addresses<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+) -> Result<HashMap<String, CustodyAddress>>
 where
     E: Executor<'e, Database = Postgres>,
 {
@@ -48,7 +52,12 @@ where
 }
 
 /// The active operating address (no owner) of a tier.
-pub async fn operating_address<'e, E>(executor: E, venue_id: &str, token: &str, tier: &str) -> Result<Option<String>>
+pub async fn operating_address<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+    tier: &str,
+) -> Result<Option<String>>
 where
     E: Executor<'e, Database = Postgres>,
 {

@@ -259,7 +259,10 @@ pub fn create_rest() -> Router<crate::AppState> {
         .route("/api/candles", post(candles::candles))
         .route("/api/fees", get(fees::fees))
         .route("/api/preview", post(preview::preview))
-        .route("/api/session", post(session::open_session).delete(session::close_session))
+        .route(
+            "/api/session",
+            post(session::open_session).delete(session::close_session),
+        )
         .route(
             "/api/kyc/documents",
             post(kyc::upload_document).layer(DefaultBodyLimit::max(kyc::UPLOAD_BODY_LIMIT)),
@@ -268,9 +271,18 @@ pub fn create_rest() -> Router<crate::AppState> {
         .route("/api/kyc/application", get(kyc::get_application))
         .route("/api/deposits/address", post(transfers::deposit_address))
         .route("/api/deposits", get(transfers::list_deposits))
-        .route("/api/withdrawals/preview", post(transfers::preview_withdrawal))
-        .route("/api/withdrawals", post(transfers::create_withdrawal).get(transfers::list_withdrawals))
-        .route("/api/withdrawals/{id}/cancel", post(transfers::cancel_withdrawal))
+        .route(
+            "/api/withdrawals/preview",
+            post(transfers::preview_withdrawal),
+        )
+        .route(
+            "/api/withdrawals",
+            post(transfers::create_withdrawal).get(transfers::list_withdrawals),
+        )
+        .route(
+            "/api/withdrawals/{id}/cancel",
+            post(transfers::cancel_withdrawal),
+        )
         .route("/api/fiat/reference", get(transfers::fiat_reference))
         .route(
             "/api/fiat/bank-accounts",

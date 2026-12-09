@@ -12,6 +12,23 @@ path "database/creds/staff" {
   capabilities = ["read"]
 }
 
+# Wrap and unwrap data keys. The KEK is not exportable and this policy cannot rotate it.
+path "transit/encrypt/pii-field-encryption" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/pii-field-encryption" {
+  capabilities = ["update"]
+}
+
+path "transit/encrypt/totp-seed-encryption" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/totp-seed-encryption" {
+  capabilities = ["update"]
+}
+
 path "auth/token/renew-self" {
   capabilities = ["update"]
 }

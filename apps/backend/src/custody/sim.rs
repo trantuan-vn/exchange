@@ -43,11 +43,13 @@ impl ChainBroadcast for SimChain {
 
     async fn seen(&self, db: &Db, token: &str, tx_hash: &str) -> Result<bool> {
         ensure_mempool(db).await?;
-        Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM sim_mempool WHERE token_ticker = $1 AND tx_hash = $2)")
-            .bind(token)
-            .bind(tx_hash)
-            .fetch_one(&db.postgres)
-            .await?)
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sim_mempool WHERE token_ticker = $1 AND tx_hash = $2)",
+        )
+        .bind(token)
+        .bind(tx_hash)
+        .fetch_one(&db.postgres)
+        .await?)
     }
 
     async fn pending(&self, db: &Db, token: &str, tx_hash: &str) -> Result<bool> {
@@ -75,15 +77,17 @@ impl ChainBroadcast for SimChain {
 }
 
 async fn source_id(db: &Db, source: &str, token: &str) -> Result<Uuid> {
-    sqlx::query_scalar("SELECT id FROM chain_sources WHERE venue_id = $1 AND token_ticker = $2 AND name = $3")
-        .bind(crate::venue::id())
-        .bind(token)
-        .bind(source)
-        .fetch_optional(&db.postgres)
-        .await?
-        .ok_or_else(|| ExchangeError::InvalidParameter {
-            message: format!("unknown chain source {source} for {token}"),
-        })
+    sqlx::query_scalar(
+        "SELECT id FROM chain_sources WHERE venue_id = $1 AND token_ticker = $2 AND name = $3",
+    )
+    .bind(crate::venue::id())
+    .bind(token)
+    .bind(source)
+    .fetch_optional(&db.postgres)
+    .await?
+    .ok_or_else(|| ExchangeError::InvalidParameter {
+        message: format!("unknown chain source {source} for {token}"),
+    })
 }
 
 async fn set_block(db: &Db, source_id: Uuid, height: i32, block_hash: &str) -> Result<()> {
@@ -95,12 +99,14 @@ async fn set_block(db: &Db, source_id: Uuid, height: i32, block_hash: &str) -> R
     .fetch_optional(&db.postgres)
     .await?;
     if current.as_deref() != Some(block_hash) {
-        sqlx::query("INSERT INTO chain_source_blocks (source_id, height, block_hash) VALUES ($1, $2, $3)")
-            .bind(source_id)
-            .bind(height)
-            .bind(block_hash)
-            .execute(&db.postgres)
-            .await?;
+        sqlx::query(
+            "INSERT INTO chain_source_blocks (source_id, height, block_hash) VALUES ($1, $2, $3)",
+        )
+        .bind(source_id)
+        .bind(height)
+        .bind(block_hash)
+        .execute(&db.postgres)
+        .await?;
     }
     Ok(())
 }
@@ -139,8 +145,19 @@ pub struct SimObservation {
 /// One source reports one output in one block.
 pub async fn sim_observe(db: &Db, observation: &SimObservation) -> Result<i64> {
     let source_id = source_id(db, &observation.source, &observation.token).await?;
-    set_block(db, source_id, observation.block_height, &observation.block_hash).await?;
-    raise_tip(db, source_id, observation.tip_height.max(observation.block_height)).await?;
+    set_block(
+        db,
+        source_id,
+        observation.block_height,
+        &observation.block_hash,
+    )
+    .await?;
+    raise_tip(
+        db,
+        source_id,
+        observation.tip_height.max(observation.block_height),
+    )
+    .await?;
     sqlx::query_scalar(
         r#"
         INSERT INTO chain_observations (source_id, token_ticker, tx_hash, output_index, block_hash, block_height,
@@ -179,7 +196,13 @@ pub async fn sim_advance(db: &Db, token: &str, tip: i32) -> Result<()> {
 }
 
 /// One source replaces its block at `height` and every block above it. Returns blocks replaced.
-pub async fn sim_reorg(db: &Db, source: &str, token: &str, height: i32, block_hash: &str) -> Result<i64> {
+pub async fn sim_reorg(
+    db: &Db,
+    source: &str,
+    token: &str,
+    height: i32,
+    block_hash: &str,
+) -> Result<i64> {
     let source_id = source_id(db, source, token).await?;
     let heights: Vec<i32> = sqlx::query_scalar(
         "SELECT DISTINCT height FROM chain_source_blocks WHERE source_id = $1 AND height >= $2 ORDER BY height",
@@ -192,7 +215,13 @@ pub async fn sim_reorg(db: &Db, source: &str, token: &str, height: i32, block_ha
     set_block(db, source_id, height, block_hash).await?;
     replaced += 1;
     for above in heights.into_iter().filter(|above| *above > height) {
-        set_block(db, source_id, above, &format!("{block_hash}+{}", above - height)).await?;
+        set_block(
+            db,
+            source_id,
+            above,
+            &format!("{block_hash}+{}", above - height),
+        )
+        .await?;
         replaced += 1;
     }
     Ok(replaced)
@@ -200,19 +229,28 @@ pub async fn sim_reorg(db: &Db, source: &str, token: &str, height: i32, block_ha
 
 /// Put a broadcast body into a block on the given sources: a spend from the sending address and,
 /// when the destination is a custody address, the matching output.
-pub async fn sim_mine(db: &Db, token: &str, tx_hash: &str, sources: &[&str], height: i32, block_hash: &str) -> Result<()> {
+pub async fn sim_mine(
+    db: &Db,
+    token: &str,
+    tx_hash: &str,
+    sources: &[&str],
+    height: i32,
+    block_hash: &str,
+) -> Result<()> {
     ensure_mempool(db).await?;
-    let body: Vec<u8> = sqlx::query_scalar("SELECT body FROM sim_mempool WHERE token_ticker = $1 AND tx_hash = $2")
-        .bind(token)
-        .bind(tx_hash)
-        .fetch_optional(&db.postgres)
-        .await?
-        .ok_or_else(|| ExchangeError::InvalidParameter {
-            message: format!("{tx_hash} is not in the sim mempool"),
+    let body: Vec<u8> =
+        sqlx::query_scalar("SELECT body FROM sim_mempool WHERE token_ticker = $1 AND tx_hash = $2")
+            .bind(token)
+            .bind(tx_hash)
+            .fetch_optional(&db.postgres)
+            .await?
+            .ok_or_else(|| ExchangeError::InvalidParameter {
+                message: format!("{tx_hash} is not in the sim mempool"),
+            })?;
+    let (from, to, amount, gas) =
+        chain::parse_body(&body).ok_or_else(|| ExchangeError::InvalidParameter {
+            message: "not a sim body".to_string(),
         })?;
-    let (from, to, amount, gas) = chain::parse_body(&body).ok_or_else(|| ExchangeError::InvalidParameter {
-        message: "not a sim body".to_string(),
-    })?;
     let to_custody: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM custody_addresses WHERE venue_id = $1 AND token_ticker = $2 AND address = $3)",
     )

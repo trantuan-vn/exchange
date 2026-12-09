@@ -25,9 +25,17 @@ async fn main() -> Result<()> {
         bail!("--outcome must be one of {}", OUTCOMES.join(", "));
     }
     let db = cli::connect_as_staff(actor).await?;
-    let id = backend::custody::withdrawals::screen_address(&db, actor, asset, address, list_name, list_version, outcome)
-        .await
-        .map_err(cli::coded)?;
+    let id = backend::custody::withdrawals::screen_address(
+        &db,
+        actor,
+        asset,
+        address,
+        list_name,
+        list_version,
+        outcome,
+    )
+    .await
+    .map_err(cli::coded)?;
     println!("address screening {id} for {asset} {address}: {outcome}");
     Ok(())
 }

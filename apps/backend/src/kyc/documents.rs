@@ -14,7 +14,14 @@ use crate::venue;
 
 pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
-pub const DOCUMENT_KINDS: [&str; 6] = ["id_front", "id_back", "face", "passport", "registration", "resolution"];
+pub const DOCUMENT_KINDS: [&str; 6] = [
+    "id_front",
+    "id_back",
+    "face",
+    "passport",
+    "registration",
+    "resolution",
+];
 
 pub struct StoredDocument {
     pub id: Uuid,
@@ -35,7 +42,9 @@ pub fn sniff_content_type(bytes: &[u8]) -> Option<&'static str> {
 }
 
 pub fn document_path(root: &Path, venue_id: &str, account_id: Uuid, document_id: Uuid) -> PathBuf {
-    root.join(venue_id).join(account_id.to_string()).join(document_id.to_string())
+    root.join(venue_id)
+        .join(account_id.to_string())
+        .join(document_id.to_string())
 }
 
 /// Validate, seal, write, then record. Nothing touches disk when validation fails, and the file
@@ -79,15 +88,23 @@ pub async fn store_document(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(error);
     }
-    Ok(StoredDocument { id, plaintext_sha256 })
+    Ok(StoredDocument {
+        id,
+        plaintext_sha256,
+    })
 }
 
 /// Read a sealed file back and open it. Staff tooling only; no customer route serves bytes.
-pub async fn read_document(keys: &PiiKeys, root: &Path, account_id: Uuid, document_id: Uuid) -> Result<Vec<u8>> {
+pub async fn read_document(
+    keys: &PiiKeys,
+    root: &Path,
+    account_id: Uuid,
+    document_id: Uuid,
+) -> Result<Vec<u8>> {
     let path = document_path(root, venue::id(), account_id, document_id);
-    let sealed = tokio::fs::read(&path)
-        .await
-        .map_err(|error| ExchangeError::Internal(format!("read sealed document {document_id}: {error}")))?;
+    let sealed = tokio::fs::read(&path).await.map_err(|error| {
+        ExchangeError::Internal(format!("read sealed document {document_id}: {error}"))
+    })?;
     keys.open(&sealed)
 }
 
@@ -123,7 +140,10 @@ mod tests {
 
     #[test]
     fn magic_bytes() {
-        assert_eq!(sniff_content_type(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0]), Some("image/jpeg"));
+        assert_eq!(
+            sniff_content_type(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0]),
+            Some("image/jpeg")
+        );
         assert_eq!(
             sniff_content_type(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]),
             Some("image/png")
@@ -141,7 +161,10 @@ mod tests {
         let path = document_path(Path::new("/store"), "vn", account, document);
         assert_eq!(
             path,
-            Path::new("/store").join("vn").join(account.to_string()).join(document.to_string())
+            Path::new("/store")
+                .join("vn")
+                .join(account.to_string())
+                .join(document.to_string())
         );
     }
 }

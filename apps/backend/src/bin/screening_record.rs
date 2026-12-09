@@ -13,13 +13,23 @@ const OUTCOMES: [&str; 4] = ["clear", "hit_sanctions", "hit_pep", "inconclusive"
 #[tokio::main]
 async fn main() -> Result<()> {
     cli::init();
-    let flags = Flags::from_env(&["actor", "application", "list", "version", "outcome", "notes"])?;
+    let flags = Flags::from_env(&[
+        "actor",
+        "application",
+        "list",
+        "version",
+        "outcome",
+        "notes",
+    ])?;
     let actor = flags.uuid("actor")?;
     let application = flags.uuid("application")?;
     let list_name = flags.required("list")?.trim();
     let list_version = flags.required("version")?.trim();
     let outcome = flags.required("outcome")?.trim();
-    let notes = flags.optional("notes").map(str::trim).filter(|notes| !notes.is_empty());
+    let notes = flags
+        .optional("notes")
+        .map(str::trim)
+        .filter(|notes| !notes.is_empty());
     if list_name.is_empty() || list_version.is_empty() {
         bail!("--list and --version must not be empty");
     }
@@ -33,8 +43,16 @@ async fn main() -> Result<()> {
     }
 
     let db = cli::connect_as_staff(actor).await?;
-    if db.kyc_application_account(application).await.map_err(cli::coded)?.is_none() {
-        bail!("application {application} not found on venue {}", backend::venue::id());
+    if db
+        .kyc_application_account(application)
+        .await
+        .map_err(cli::coded)?
+        .is_none()
+    {
+        bail!(
+            "application {application} not found on venue {}",
+            backend::venue::id()
+        );
     }
     let id = db
         .insert_screening_result(&NewScreeningResult {

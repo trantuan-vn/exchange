@@ -67,7 +67,11 @@ fn policy_from_row(row: &PgRow) -> Result<AssetPolicy> {
 }
 
 /// The row with the greatest `effective_at` not after now.
-pub async fn effective_policy<'e, E>(executor: E, venue_id: &str, token: &str) -> Result<Option<AssetPolicy>>
+pub async fn effective_policy<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+) -> Result<Option<AssetPolicy>>
 where
     E: Executor<'e, Database = Postgres>,
 {
@@ -76,7 +80,11 @@ where
          WHERE venue_id = $1 AND token_ticker = $2 AND effective_at <= CURRENT_TIMESTAMP
          ORDER BY effective_at DESC LIMIT 1"
     );
-    let row = sqlx::query(&sql).bind(venue_id).bind(token).fetch_optional(executor).await?;
+    let row = sqlx::query(&sql)
+        .bind(venue_id)
+        .bind(token)
+        .fetch_optional(executor)
+        .await?;
     row.as_ref().map(policy_from_row).transpose()
 }
 
@@ -97,7 +105,11 @@ pub struct AssetControls {
     pub credits_enabled: bool,
 }
 
-pub async fn controls<'e, E>(executor: E, venue_id: &str, token: &str) -> Result<Option<AssetControls>>
+pub async fn controls<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+) -> Result<Option<AssetControls>>
 where
     E: Executor<'e, Database = Postgres>,
 {
@@ -207,7 +219,12 @@ pub async fn insert_chain_source(db: &Db, token: &str, name: &str) -> Result<Uui
 }
 
 /// Operating address (no owner) of one tier.
-pub async fn insert_operating_address(db: &Db, token: &str, tier: &str, address: &str) -> Result<Uuid> {
+pub async fn insert_operating_address(
+    db: &Db,
+    token: &str,
+    tier: &str,
+    address: &str,
+) -> Result<Uuid> {
     sqlx::query_scalar(
         "INSERT INTO custody_addresses (venue_id, token_ticker, tier, address)
          VALUES ($1, $2, $3::wallet_tier, $4) RETURNING id",
@@ -258,7 +275,12 @@ pub async fn halt_clear(db: &Db, token: &str, actor: Uuid) -> Result<()> {
 
 /// Close withdrawals (and credits when asked) of one asset, as the venue's system staff.
 /// A no-op row is not written when the asked flags are already closed.
-pub async fn record_halt(tx: &mut Transaction<'_, Postgres>, token: &str, halt_credits: bool, reason: &str) -> Result<()> {
+pub async fn record_halt(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    halt_credits: bool,
+    reason: &str,
+) -> Result<()> {
     let venue_id = crate::venue::id();
     let Some(current) = controls(&mut **tx, venue_id, token).await? else {
         return Ok(());

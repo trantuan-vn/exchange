@@ -124,7 +124,10 @@ pub async fn process(db: &Db, policy: &AssetPolicy) -> Result<()> {
         if own.contains(&tx_hash) {
             continue;
         }
-        let Some(address) = reports.iter().find_map(|report| custody.get(&report.address)) else {
+        let Some(address) = reports
+            .iter()
+            .find_map(|report| custody.get(&report.address))
+        else {
             continue;
         };
         let agreement = chain::agreement(&reports, policy.min_sources);
@@ -133,13 +136,27 @@ pub async fn process(db: &Db, policy: &AssetPolicy) -> Result<()> {
             .find(|report| report.address == address.address)
             .map(|report| (report.amount, report.memo.clone()))
             .unwrap_or((reports[0].amount, reports[0].memo.clone()));
-        process_output(db, policy, &tx_hash, output_index, address, &agreement, reported).await?;
+        process_output(
+            db,
+            policy,
+            &tx_hash,
+            output_index,
+            address,
+            &agreement,
+            reported,
+        )
+        .await?;
     }
     Ok(())
 }
 
 /// `(account_id, hold_reason)` of a new output to `address`.
-fn classify(policy: &AssetPolicy, address: &CustodyAddress, memo: Option<&str>, amount: u128) -> (Option<Uuid>, Option<String>) {
+fn classify(
+    policy: &AssetPolicy,
+    address: &CustodyAddress,
+    memo: Option<&str>,
+    amount: u128,
+) -> (Option<Uuid>, Option<String>) {
     if address.tier == "treasury" {
         return (None, None);
     }
@@ -155,7 +172,13 @@ fn classify(policy: &AssetPolicy, address: &CustodyAddress, memo: Option<&str>, 
     (Some(owner), None)
 }
 
-async fn set_status(tx: &mut Transaction<'_, Postgres>, row: &mut TransferRow, token: &str, status: &str, tx_hash: &str) -> Result<()> {
+async fn set_status(
+    tx: &mut Transaction<'_, Postgres>,
+    row: &mut TransferRow,
+    token: &str,
+    status: &str,
+    tx_hash: &str,
+) -> Result<()> {
     if row.status == status {
         return Ok(());
     }
@@ -166,17 +189,32 @@ async fn set_status(tx: &mut Transaction<'_, Postgres>, row: &mut TransferRow, t
         .await?;
     row.status = status.to_string();
     if let Some(account_id) = row.account_id {
-        notify::notify(tx, account_id, notify::event("deposit", row.id, token, row.amount, status, Some(tx_hash))).await?;
+        notify::notify(
+            tx,
+            account_id,
+            notify::event("deposit", row.id, token, row.amount, status, Some(tx_hash)),
+        )
+        .await?;
     }
     Ok(())
 }
 
-async fn post(db: &Db, tx: &mut Transaction<'_, Postgres>, code: &str, lines: &[LedgerLine]) -> Result<()> {
-    let lines: Vec<LedgerLine> = lines.iter().filter(|line| line.debit > 0 || line.credit > 0).cloned().collect();
+async fn post(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    code: &str,
+    lines: &[LedgerLine],
+) -> Result<()> {
+    let lines: Vec<LedgerLine> = lines
+        .iter()
+        .filter(|line| line.debit > 0 || line.credit > 0)
+        .cloned()
+        .collect();
     if lines.is_empty() {
         return Ok(());
     }
-    db.post_ledger(tx, Uuid::new_v4(), Uuid::new_v4(), code, &lines).await
+    db.post_ledger(tx, Uuid::new_v4(), Uuid::new_v4(), code, &lines)
+        .await
 }
 
 async fn process_output(
@@ -219,9 +257,21 @@ async fn process_output(
         Agreement::Single => {}
         Agreement::Disagree => match row.as_mut() {
             None => {
-                let (account_id, hold_reason) = classify(policy, address, reported.1.as_deref(), reported.0);
-                insert(&mut tx, venue_id, token, tx_hash, output_index, address, account_id, reported.0, "review", hold_reason)
-                    .await?;
+                let (account_id, hold_reason) =
+                    classify(policy, address, reported.1.as_deref(), reported.0);
+                insert(
+                    &mut tx,
+                    venue_id,
+                    token,
+                    tx_hash,
+                    output_index,
+                    address,
+                    account_id,
+                    reported.0,
+                    "review",
+                    hold_reason,
+                )
+                .await?;
             }
             Some(row) => {
                 if matches!(row.status.as_str(), "seen" | "held") {
@@ -242,9 +292,19 @@ async fn process_output(
         } => {
             if row.is_none() {
                 let (account_id, hold_reason) = classify(policy, address, memo.as_deref(), *amount);
-                let inserted =
-                    insert(&mut tx, venue_id, token, tx_hash, output_index, address, account_id, *amount, "review", hold_reason)
-                        .await?;
+                let inserted = insert(
+                    &mut tx,
+                    venue_id,
+                    token,
+                    tx_hash,
+                    output_index,
+                    address,
+                    account_id,
+                    *amount,
+                    "review",
+                    hold_reason,
+                )
+                .await?;
                 row = Some(inserted);
             }
             let row = row.as_mut().expect("transfer row");
@@ -299,7 +359,12 @@ async fn insert(
         hold_reason,
     };
     if let Some(account_id) = account_id {
-        notify::notify(tx, account_id, notify::event("deposit", id, token, amount, status, Some(tx_hash))).await?;
+        notify::notify(
+            tx,
+            account_id,
+            notify::event("deposit", id, token, amount, status, Some(tx_hash)),
+        )
+        .await?;
     }
     Ok(row)
 }
@@ -334,8 +399,10 @@ async fn agreed(
                     tx,
                     "treasury_credit",
                     &[
-                        LedgerLine::debit(LedgerAccount::ClientCustody, None, token, row.amount).with_chain_transfer(row.id),
-                        LedgerLine::credit(LedgerAccount::OperatingFloat, None, token, row.amount).with_chain_transfer(row.id),
+                        LedgerLine::debit(LedgerAccount::ClientCustody, None, token, row.amount)
+                            .with_chain_transfer(row.id),
+                        LedgerLine::credit(LedgerAccount::OperatingFloat, None, token, row.amount)
+                            .with_chain_transfer(row.id),
                     ],
                 )
                 .await?;
@@ -351,12 +418,18 @@ async fn agreed(
             tx,
             "deposit_seen",
             &[
-                LedgerLine::debit(LedgerAccount::ClientCustody, None, token, row.amount).with_chain_transfer(row.id),
-                LedgerLine::credit(LedgerAccount::Suspense, owner, token, row.amount).with_chain_transfer(row.id),
+                LedgerLine::debit(LedgerAccount::ClientCustody, None, token, row.amount)
+                    .with_chain_transfer(row.id),
+                LedgerLine::credit(LedgerAccount::Suspense, owner, token, row.amount)
+                    .with_chain_transfer(row.id),
             ],
         )
         .await?;
-        let status = if row.hold_reason.is_some() { "held" } else { "seen" };
+        let status = if row.hold_reason.is_some() {
+            "held"
+        } else {
+            "seen"
+        };
         set_status(tx, row, token, status, tx_hash).await?;
     } else if row.status == "review" || row.status == "reversed" {
         let status = if posted.credited || posted.float > 0 {
@@ -369,7 +442,11 @@ async fn agreed(
         set_status(tx, row, token, status, tx_hash).await?;
     }
 
-    if row.status == "seen" && !treasury && posted_suspense(tx, row.id).await? > 0 && confirmations >= policy.confirmations_credit {
+    if row.status == "seen"
+        && !treasury
+        && posted_suspense(tx, row.id).await? > 0
+        && confirmations >= policy.confirmations_credit
+    {
         try_credit(db, tx, row, token, tx_hash).await?;
     }
     Ok(())
@@ -381,7 +458,13 @@ async fn posted_suspense(tx: &mut Transaction<'_, Postgres>, transfer_id: Uuid) 
 
 /// `deposit_credit` when the owner is approved and credits of the asset are open. Otherwise the
 /// deposit stays `seen`, and a later pass credits it once both hold.
-async fn try_credit(db: &Db, tx: &mut Transaction<'_, Postgres>, row: &mut TransferRow, token: &str, tx_hash: &str) -> Result<()> {
+async fn try_credit(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    row: &mut TransferRow,
+    token: &str,
+    tx_hash: &str,
+) -> Result<()> {
     let Some(owner) = row.suspense_owner() else {
         return Ok(());
     };
@@ -404,8 +487,15 @@ async fn try_credit(db: &Db, tx: &mut Transaction<'_, Postgres>, row: &mut Trans
         tx,
         "deposit_credit",
         &[
-            LedgerLine::debit(LedgerAccount::Suspense, Some(owner), token, row.amount).with_chain_transfer(row.id),
-            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(owner), token, row.amount).with_chain_transfer(row.id),
+            LedgerLine::debit(LedgerAccount::Suspense, Some(owner), token, row.amount)
+                .with_chain_transfer(row.id),
+            LedgerLine::credit(
+                LedgerAccount::ClientAvailable,
+                Some(owner),
+                token,
+                row.amount,
+            )
+            .with_chain_transfer(row.id),
         ],
     )
     .await?;
@@ -417,7 +507,13 @@ async fn try_credit(db: &Db, tx: &mut Transaction<'_, Postgres>, row: &mut Trans
 }
 
 /// Every source dropped the block of this output.
-async fn reverse(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: &AssetPolicy, row: &mut TransferRow, tx_hash: &str) -> Result<()> {
+async fn reverse(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    policy: &AssetPolicy,
+    row: &mut TransferRow,
+    tx_hash: &str,
+) -> Result<()> {
     let token = policy.token_ticker.as_str();
     let posted = posted(tx, row.id).await?;
     if posted.custody <= 0 {
@@ -433,8 +529,10 @@ async fn reverse(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: &AssetPoli
             tx,
             "treasury_reverse",
             &[
-                LedgerLine::debit(LedgerAccount::OperatingFloat, None, token, amount).with_chain_transfer(row.id),
-                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, amount).with_chain_transfer(row.id),
+                LedgerLine::debit(LedgerAccount::OperatingFloat, None, token, amount)
+                    .with_chain_transfer(row.id),
+                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, amount)
+                    .with_chain_transfer(row.id),
             ],
         )
         .await?;
@@ -444,8 +542,10 @@ async fn reverse(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: &AssetPoli
             tx,
             "deposit_reverse",
             &[
-                LedgerLine::debit(LedgerAccount::Suspense, row.suspense_owner(), token, amount).with_chain_transfer(row.id),
-                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, amount).with_chain_transfer(row.id),
+                LedgerLine::debit(LedgerAccount::Suspense, row.suspense_owner(), token, amount)
+                    .with_chain_transfer(row.id),
+                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, amount)
+                    .with_chain_transfer(row.id),
             ],
         )
         .await?;
@@ -461,8 +561,10 @@ async fn reverse(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: &AssetPoli
             tx,
             "deposit_reverse",
             &[
-                LedgerLine::debit(LedgerAccount::ClientAvailable, Some(owner), token, take).with_chain_transfer(row.id),
-                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, take).with_chain_transfer(row.id),
+                LedgerLine::debit(LedgerAccount::ClientAvailable, Some(owner), token, take)
+                    .with_chain_transfer(row.id),
+                LedgerLine::credit(LedgerAccount::ClientCustody, None, token, take)
+                    .with_chain_transfer(row.id),
                 LedgerLine::debit(LedgerAccount::Shortfall, Some(owner), token, rest)
                     .with_chain_transfer(row.id)
                     .with_code("shortfall_open"),
@@ -480,7 +582,13 @@ async fn reverse(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: &AssetPoli
 }
 
 /// `deposit_restore` and `shortfall_close`: give back exactly what the reversal took.
-async fn restore(db: &Db, tx: &mut Transaction<'_, Postgres>, row: &TransferRow, token: &str, posted: &Posted) -> Result<()> {
+async fn restore(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    row: &TransferRow,
+    token: &str,
+    posted: &Posted,
+) -> Result<()> {
     let owner = row
         .account_id
         .ok_or_else(|| ExchangeError::Internal("credited deposit without owner".to_string()))?;
@@ -491,8 +599,10 @@ async fn restore(db: &Db, tx: &mut Transaction<'_, Postgres>, row: &TransferRow,
         tx,
         "deposit_restore",
         &[
-            LedgerLine::debit(LedgerAccount::ClientCustody, None, token, taken).with_chain_transfer(row.id),
-            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(owner), token, taken).with_chain_transfer(row.id),
+            LedgerLine::debit(LedgerAccount::ClientCustody, None, token, taken)
+                .with_chain_transfer(row.id),
+            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(owner), token, taken)
+                .with_chain_transfer(row.id),
             LedgerLine::debit(LedgerAccount::ClientCustody, None, token, short)
                 .with_chain_transfer(row.id)
                 .with_code("shortfall_close"),
@@ -537,8 +647,10 @@ pub async fn list(db: &Db, account_id: Uuid) -> Result<Vec<crate::models::api::A
     .bind(account_id)
     .fetch_all(&db.postgres)
     .await?;
-    let mut views: std::collections::HashMap<String, (Vec<chain::Observation>, Option<AssetPolicy>)> =
-        std::collections::HashMap::new();
+    let mut views: std::collections::HashMap<
+        String,
+        (Vec<chain::Observation>, Option<AssetPolicy>),
+    > = std::collections::HashMap::new();
     let mut deposits = Vec::with_capacity(rows.len());
     for row in rows {
         let token: String = row.try_get("token_ticker")?;
@@ -554,10 +666,11 @@ pub async fn list(db: &Db, account_id: Uuid) -> Result<Vec<crate::models::api::A
             .iter()
             .filter(|o| o.tx_hash == tx_hash && o.output_index == output_index)
             .collect();
-        let confirmations = match chain::agreement(&reports, policy.as_ref().map_or(2, |p| p.min_sources)) {
-            Agreement::Agreed { confirmations, .. } => confirmations,
-            _ => 0,
-        };
+        let confirmations =
+            match chain::agreement(&reports, policy.as_ref().map_or(2, |p| p.min_sources)) {
+                Agreement::Agreed { confirmations, .. } => confirmations,
+                _ => 0,
+            };
         deposits.push(crate::models::api::ApiDeposit {
             id: row.try_get("id")?,
             token_ticker: token.clone(),

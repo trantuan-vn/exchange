@@ -344,11 +344,21 @@ impl ExchangeError {
                 "FORBIDDEN" | "ACCOUNT_NOT_APPROVED" | "INVESTOR_SCOPE" | "SELF_APPROVAL" => {
                     StatusCode::FORBIDDEN
                 }
-                "COMMAND_CONFLICT" | "DUPLICATE_IDENTITY" | "APPLICATION_PENDING" | "OPEN_ORDERS"
+                "COMMAND_CONFLICT"
+                | "DUPLICATE_IDENTITY"
+                | "APPLICATION_PENDING"
+                | "OPEN_ORDERS"
                 | "SCREENING_REQUIRED" => StatusCode::CONFLICT,
-                "CUSTODY_INCOMPLETE" | "FIAT_INCOMPLETE" | "RECON_HALT" | "WITHDRAWAL_SIGNED" | "PREVIOUS_ATTEMPT_LIVE" | "COLD_REQUIRED" => StatusCode::CONFLICT,
+                "CUSTODY_INCOMPLETE"
+                | "FIAT_INCOMPLETE"
+                | "RECON_HALT"
+                | "WITHDRAWAL_SIGNED"
+                | "PREVIOUS_ATTEMPT_LIVE"
+                | "COLD_REQUIRED" => StatusCode::CONFLICT,
                 "ORDER_NOT_FOUND" | "TOKEN_NOT_FOUND" | "MARKET_NOT_FOUND" => StatusCode::NOT_FOUND,
-                "KYC_DISABLED" | "CUSTODY_DISABLED" | "FIAT_DISABLED" => StatusCode::SERVICE_UNAVAILABLE,
+                "KYC_DISABLED" | "CUSTODY_DISABLED" | "FIAT_DISABLED" => {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
                 _ => StatusCode::BAD_REQUEST,
             },
             ExchangeError::AccountNotApproved => StatusCode::FORBIDDEN,

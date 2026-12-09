@@ -5,10 +5,10 @@ use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use super::chain::{self, ChainBroadcast, ChainSource, SpendState};
+use super::deposits;
 use super::policy::{self, AssetPolicy};
 use super::recon::{self, ChainRecon};
 use super::withdrawals::{self, Withdrawal};
-use super::deposits;
 use crate::db::ledger::{LedgerAccount, LedgerLine};
 use crate::db::Db;
 use crate::errors::Result;
@@ -24,8 +24,13 @@ pub async fn tick<C: ChainSource + ChainBroadcast>(db: &Db, chain: &C) -> Result
     Ok(results)
 }
 
-pub async fn tick_token<C: ChainSource + ChainBroadcast>(db: &Db, chain: &C, token: &str) -> Result<Option<ChainRecon>> {
-    let Some(policy) = policy::effective_policy(&db.postgres, crate::venue::id(), token).await? else {
+pub async fn tick_token<C: ChainSource + ChainBroadcast>(
+    db: &Db,
+    chain: &C,
+    token: &str,
+) -> Result<Option<ChainRecon>> {
+    let Some(policy) = policy::effective_policy(&db.postgres, crate::venue::id(), token).await?
+    else {
         return Ok(None);
     };
     chain.import(db, token).await?;
@@ -69,7 +74,11 @@ async fn lock(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Option<Wit
 
 /// Send each signed attempt once. If the network already has the hash (a crash after sending and
 /// before commit), only the bookkeeping is finished; no second body is sent.
-async fn broadcast_signed<C: ChainBroadcast>(db: &Db, chain: &C, policy: &AssetPolicy) -> Result<()> {
+async fn broadcast_signed<C: ChainBroadcast>(
+    db: &Db,
+    chain: &C,
+    policy: &AssetPolicy,
+) -> Result<()> {
     let token = policy.token_ticker.as_str();
     let open = policy::controls(&db.postgres, crate::venue::id(), token)
         .await?
@@ -106,21 +115,33 @@ async fn broadcast_signed<C: ChainBroadcast>(db: &Db, chain: &C, policy: &AssetP
         if request.status != "signed" {
             continue;
         }
-        sqlx::query("UPDATE withdrawal_attempts SET tx_hash = $2 WHERE id = $1 AND tx_hash IS NULL")
-            .bind(attempt_id)
-            .bind(&hash)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE withdrawal_attempts SET tx_hash = $2 WHERE id = $1 AND tx_hash IS NULL",
+        )
+        .bind(attempt_id)
+        .bind(&hash)
+        .execute(&mut *tx)
+        .await?;
         db.post_ledger(
             &mut tx,
             Uuid::new_v4(),
             Uuid::new_v4(),
             "withdrawal_broadcast",
             &[
-                LedgerLine::debit(LedgerAccount::ClientLocked, Some(request.account_id), token, request.amount)
-                    .with_withdrawal(request.id),
-                LedgerLine::credit(LedgerAccount::WithdrawalBroadcast, Some(request.account_id), token, request.amount)
-                    .with_withdrawal(request.id),
+                LedgerLine::debit(
+                    LedgerAccount::ClientLocked,
+                    Some(request.account_id),
+                    token,
+                    request.amount,
+                )
+                .with_withdrawal(request.id),
+                LedgerLine::credit(
+                    LedgerAccount::WithdrawalBroadcast,
+                    Some(request.account_id),
+                    token,
+                    request.amount,
+                )
+                .with_withdrawal(request.id),
             ],
         )
         .await?;
@@ -131,7 +152,11 @@ async fn broadcast_signed<C: ChainBroadcast>(db: &Db, chain: &C, policy: &AssetP
     Ok(())
 }
 
-async fn broadcast_wallet_transfers<C: ChainBroadcast>(db: &Db, chain: &C, policy: &AssetPolicy) -> Result<()> {
+async fn broadcast_wallet_transfers<C: ChainBroadcast>(
+    db: &Db,
+    chain: &C,
+    policy: &AssetPolicy,
+) -> Result<()> {
     let token = policy.token_ticker.as_str();
     let rows = sqlx::query(
         "SELECT id, tx_body FROM wallet_transfers
@@ -159,7 +184,11 @@ async fn broadcast_wallet_transfers<C: ChainBroadcast>(db: &Db, chain: &C, polic
 
 /// `broadcast` to `final` at final depth, to `dead` when gone. A `final` whose transaction every
 /// source dropped is reversed, goes `dead`, and closes withdrawals of the asset.
-async fn settle_withdrawals<C: ChainBroadcast>(db: &Db, chain: &C, policy: &AssetPolicy) -> Result<()> {
+async fn settle_withdrawals<C: ChainBroadcast>(
+    db: &Db,
+    chain: &C,
+    policy: &AssetPolicy,
+) -> Result<()> {
     let token = policy.token_ticker.as_str();
     let spends = chain::spends(&db.postgres, crate::venue::id(), token).await?;
     let ids: Vec<Uuid> = sqlx::query_scalar(
@@ -178,7 +207,12 @@ async fn settle_withdrawals<C: ChainBroadcast>(db: &Db, chain: &C, policy: &Asse
         let Some(hash) = request.tx_hash.clone() else {
             continue;
         };
-        let state = chain::spend_state(&spends, &hash, policy.min_sources, policy.confirmations_final);
+        let state = chain::spend_state(
+            &spends,
+            &hash,
+            policy.min_sources,
+            policy.confirmations_final,
+        );
         let owner = Some(request.account_id);
         let amount = request.amount;
         let line = |account: LedgerAccount, debit: bool, owner: Option<Uuid>, amount: u128| {
@@ -197,10 +231,22 @@ async fn settle_withdrawals<C: ChainBroadcast>(db: &Db, chain: &C, policy: &Asse
                     line(LedgerAccount::ClientCustody, false, None, amount),
                 ];
                 if gas > 0 {
-                    lines.push(line(LedgerAccount::NetworkFee, true, None, gas).with_code("network_fee"));
-                    lines.push(line(LedgerAccount::ClientCustody, false, None, gas).with_code("network_fee"));
+                    lines.push(
+                        line(LedgerAccount::NetworkFee, true, None, gas).with_code("network_fee"),
+                    );
+                    lines.push(
+                        line(LedgerAccount::ClientCustody, false, None, gas)
+                            .with_code("network_fee"),
+                    );
                 }
-                db.post_ledger(&mut tx, Uuid::new_v4(), Uuid::new_v4(), "withdrawal_final", &lines).await?;
+                db.post_ledger(
+                    &mut tx,
+                    Uuid::new_v4(),
+                    Uuid::new_v4(),
+                    "withdrawal_final",
+                    &lines,
+                )
+                .await?;
                 withdrawals::set_status(&mut tx, &mut request, "final", None).await?;
             }
             ("broadcast", SpendState::Absent) if !chain.pending(db, token, &hash).await? => {
@@ -224,10 +270,23 @@ async fn settle_withdrawals<C: ChainBroadcast>(db: &Db, chain: &C, policy: &Asse
                     line(LedgerAccount::WithdrawalBroadcast, false, owner, amount),
                 ];
                 if gas > 0 {
-                    lines.push(line(LedgerAccount::ClientCustody, true, None, gas).with_code("network_fee_reverse"));
-                    lines.push(line(LedgerAccount::NetworkFee, false, None, gas).with_code("network_fee_reverse"));
+                    lines.push(
+                        line(LedgerAccount::ClientCustody, true, None, gas)
+                            .with_code("network_fee_reverse"),
+                    );
+                    lines.push(
+                        line(LedgerAccount::NetworkFee, false, None, gas)
+                            .with_code("network_fee_reverse"),
+                    );
                 }
-                db.post_ledger(&mut tx, Uuid::new_v4(), Uuid::new_v4(), "withdrawal_final_reverse", &lines).await?;
+                db.post_ledger(
+                    &mut tx,
+                    Uuid::new_v4(),
+                    Uuid::new_v4(),
+                    "withdrawal_final_reverse",
+                    &lines,
+                )
+                .await?;
                 db.post_ledger(
                     &mut tx,
                     Uuid::new_v4(),
@@ -257,5 +316,8 @@ async fn final_gas(tx: &mut Transaction<'_, Postgres>, withdrawal_id: Uuid) -> R
     .bind(withdrawal_id)
     .fetch_one(&mut **tx)
     .await?;
-    Ok(net.parse::<i128>().map(|value| u128::try_from(value.max(0)).unwrap_or(0)).unwrap_or(0))
+    Ok(net
+        .parse::<i128>()
+        .map(|value| u128::try_from(value.max(0)).unwrap_or(0))
+        .unwrap_or(0))
 }

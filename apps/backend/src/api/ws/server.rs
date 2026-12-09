@@ -141,7 +141,9 @@ fn engine_event_to_messages(
             }) || subscriptions.has_subscription(&Subscription::UserFills {
                 account_id: trade.seller_account_id,
             }) {
-                messages.push(ServerMessage::UserFill { trade: private_trade });
+                messages.push(ServerMessage::UserFill {
+                    trade: private_trade,
+                });
             }
         }
         EngineEvent::OrderPlaced { order } => {

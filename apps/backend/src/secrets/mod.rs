@@ -10,10 +10,12 @@
 //! database name come from Vault.
 
 mod sim;
+mod transit;
 mod vault;
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 #[cfg(test)]
 use sim::SimVault;
@@ -272,6 +274,7 @@ pub struct Material {
     clickhouse: Option<ClickHouseConn>,
     pii_seal: Option<SecretStr>,
     pii_hmac: Option<SecretStr>,
+    kms: Option<Arc<dyn crate::kms::Kms>>,
 }
 
 impl fmt::Debug for Material {
@@ -284,6 +287,7 @@ impl fmt::Debug for Material {
             .field("pg_port", &self.pg_port)
             .field("clickhouse", &self.clickhouse)
             .field("pii", &(self.pii_seal.is_some() && self.pii_hmac.is_some()))
+            .field("kms", &self.kms.is_some())
             .finish()
     }
 }
@@ -305,6 +309,24 @@ impl Material {
     pub fn pii(&self) -> Option<(&SecretStr, &SecretStr)> {
         Some((self.pii_seal.as_ref()?, self.pii_hmac.as_ref()?))
     }
+
+    pub fn hmac_key(&self) -> Option<&SecretStr> {
+        self.pii_hmac.as_ref()
+    }
+
+    /// Raw field key kept only so a process with `PII_LEGACY_READ=1` can open
+    /// records sealed before envelope encryption. It is not a KEK.
+    pub fn legacy_seal_key(&self) -> Option<&SecretStr> {
+        self.pii_seal.as_ref()
+    }
+
+    pub fn kms(&self) -> Option<Arc<dyn crate::kms::Kms>> {
+        self.kms.clone()
+    }
+
+    pub(crate) fn set_kms(&mut self, kms: Arc<dyn crate::kms::Kms>) {
+        self.kms = Some(kms);
+    }
 }
 
 fn encode(raw: &str) -> String {
@@ -325,8 +347,17 @@ fn encode(raw: &str) -> String {
 /// to `PG_URL` or `PII_KEY`.
 pub async fn open(workload: Workload) -> Result<Material, Error> {
     let location = Location::from_env(workload)?;
-    let client = VaultClient::connect(workload).await?;
-    let material = assemble(workload, &client, &location, crate::venue::is_vn()).await?;
+    let client = Arc::new(VaultClient::connect(workload).await?);
+    let mut material =
+        assemble(workload, client.as_ref(), &location, crate::venue::is_vn()).await?;
+    if crate::venue::is_vn() && workload.needs_pii() {
+        let region = std::env::var("KMS_REGION").ok();
+        let provider = std::env::var("KMS_PROVIDER").ok();
+        crate::kms::require_onshore_kms(region.as_deref(), provider.as_deref())
+            .map_err(|message| Error::Config { message })?;
+        material.set_kms(Arc::new(transit::TransitKms::new(Arc::clone(&client))));
+        log::info!("kms attached keys=pii-field-encryption,totp-seed-encryption");
+    }
     client.spawn_renewal();
     log::info!("secrets loaded workload={}", workload.as_str());
     Ok(material)
@@ -413,15 +444,15 @@ async fn assemble(
     };
 
     let (pii_seal, pii_hmac) = if let Some(fields) = pii {
-        Some((
-            SecretStr::new(field(&fields, PII, "seal_key")?),
-            SecretStr::new(field(&fields, PII, "hmac_key")?),
-        ))
+        let hmac = SecretStr::new(field(&fields, PII, "hmac_key")?);
+        let seal = match fields.get("seal_key").map(String::as_str) {
+            Some(value) if !value.is_empty() => Some(SecretStr::new(value)),
+            _ => None,
+        };
+        (seal, Some(hmac))
     } else {
-        None
-    }
-    .map(|(seal, hmac)| (Some(seal), Some(hmac)))
-    .unwrap_or((None, None));
+        (None, None)
+    };
 
     Ok(Material {
         pg_user,
@@ -432,6 +463,7 @@ async fn assemble(
         clickhouse,
         pii_seal,
         pii_hmac,
+        kms: None,
     })
 }
 
@@ -521,11 +553,38 @@ mod tests {
             .unwrap();
         assert!(material.postgres_url().contains(plaintext));
         assert!(material.pii().is_some());
+        assert!(material.hmac_key().is_some());
+        assert!(material.legacy_seal_key().is_some());
         let rendered = format!("{material:?}{}", vault.audit_text());
         assert!(!rendered.contains(plaintext));
         assert!(!rendered.contains(&"11".repeat(32)));
         assert!(vault.audit_text().contains("result=ok"));
         assert!(vault.audit_text().contains(POSTGRES));
+    }
+
+    #[tokio::test]
+    async fn hmac_loads_when_the_legacy_seal_key_is_gone() {
+        let vault = SimVault::new();
+        vault.insert(POSTGRES, postgres_fields("pink-unicorn-fixture"));
+        vault.insert(CLICKHOUSE, clickhouse_fields("pink-unicorn-fixture"));
+        vault.insert(
+            PII,
+            HashMap::from([("hmac_key".to_string(), "22".repeat(32))]),
+        );
+        let material = assemble(
+            Workload::Backend,
+            &vault.session(Workload::Backend),
+            &location(),
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(material.hmac_key().is_some());
+        assert!(material.legacy_seal_key().is_none());
+        assert!(material.pii().is_none());
+        assert!(material.kms().is_none());
+        let rendered = format!("{material:?}");
+        assert!(!rendered.contains(&"22".repeat(32)));
     }
 
     #[tokio::test]

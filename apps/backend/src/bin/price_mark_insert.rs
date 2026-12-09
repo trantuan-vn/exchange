@@ -13,7 +13,10 @@ async fn main() -> Result<()> {
     let flags = Flags::from_env(&["actor", "token", "numerator", "denominator", "effective-at"])?;
     let actor = flags.uuid("actor")?;
     let token = flags.required("token")?.trim();
-    let numerator: u128 = flags.required("numerator")?.parse().context("--numerator must be an integer")?;
+    let numerator: u128 = flags
+        .required("numerator")?
+        .parse()
+        .context("--numerator must be an integer")?;
     let denominator: u128 = flags
         .required("denominator")?
         .parse()
@@ -25,9 +28,19 @@ async fn main() -> Result<()> {
         None => Utc::now(),
     };
     let db = cli::connect_as_staff(actor).await?;
-    let id = backend::custody::beneficiary::insert_price_mark(&db, token, numerator, denominator, effective_at, actor)
-        .await
-        .map_err(cli::coded)?;
-    println!("price mark {id}: {token} = {numerator}/{denominator} VND per atom from {}", effective_at.to_rfc3339());
+    let id = backend::custody::beneficiary::insert_price_mark(
+        &db,
+        token,
+        numerator,
+        denominator,
+        effective_at,
+        actor,
+    )
+    .await
+    .map_err(cli::coded)?;
+    println!(
+        "price mark {id}: {token} = {numerator}/{denominator} VND per atom from {}",
+        effective_at.to_rfc3339()
+    );
     Ok(())
 }

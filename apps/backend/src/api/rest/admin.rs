@@ -4,8 +4,8 @@ use crate::AppState;
 use axum::{extract::State, Json};
 use chrono::Utc;
 
-use crate::db::accounts::session_expiry;
 use crate::auth;
+use crate::db::accounts::session_expiry;
 
 /// Test-only administration: tokens, markets, faucet, and unsigned sessions.
 #[utoipa::path(
@@ -23,7 +23,11 @@ pub async fn admin_handler(
     Json(request): Json<AdminRequest>,
 ) -> Result<Json<AdminResponse>> {
     match request {
-        AdminRequest::CreateToken { ticker, decimals, name } => {
+        AdminRequest::CreateToken {
+            ticker,
+            decimals,
+            name,
+        } => {
             let token = state.db.create_token(ticker, decimals, name).await?;
             Ok(Json(AdminResponse::CreateToken { token }))
         }
@@ -52,19 +56,28 @@ pub async fn admin_handler(
                     investor_scope,
                 )
                 .await?;
-            Ok(Json(AdminResponse::CreateMarket { market: market.into() }))
+            Ok(Json(AdminResponse::CreateMarket {
+                market: market.into(),
+            }))
         }
         AdminRequest::Faucet {
             signing_address,
             token_ticker,
             amount,
         } => {
-            let amount_value = amount.parse::<u128>().map_err(|_| ExchangeError::InvalidAmount)?;
+            let amount_value = amount
+                .parse::<u128>()
+                .map_err(|_| ExchangeError::InvalidAmount)?;
             let (account, _) = state.db.get_or_create_account(&signing_address).await?;
-            let balance = state.db.credit_opening(account.id, &token_ticker, amount_value).await?;
-            let _ = state.event_tx.send(crate::models::domain::EngineEvent::BalanceUpdated {
-                balance: balance.clone(),
-            });
+            let balance = state
+                .db
+                .credit_opening(account.id, &token_ticker, amount_value)
+                .await?;
+            let _ = state
+                .event_tx
+                .send(crate::models::domain::EngineEvent::BalanceUpdated {
+                    balance: balance.clone(),
+                });
             Ok(Json(AdminResponse::Faucet {
                 account_id: account.id,
                 token_ticker,
@@ -109,7 +122,9 @@ pub async fn admin_handler(
             block_hash,
             tip_height,
         } => {
-            let amount = amount.parse::<u128>().map_err(|_| ExchangeError::InvalidAmount)?;
+            let amount = amount
+                .parse::<u128>()
+                .map_err(|_| ExchangeError::InvalidAmount)?;
             let observation = crate::custody::sim::SimObservation {
                 source,
                 token: token_ticker,
@@ -131,8 +146,14 @@ pub async fn admin_handler(
             height,
             block_hash,
         } => {
-            let blocks_replaced =
-                crate::custody::sim::sim_reorg(&state.db, &source, &token_ticker, height, &block_hash).await?;
+            let blocks_replaced = crate::custody::sim::sim_reorg(
+                &state.db,
+                &source,
+                &token_ticker,
+                height,
+                &block_hash,
+            )
+            .await?;
             Ok(Json(AdminResponse::SimReorg { blocks_replaced }))
         }
         AdminRequest::SimStatement {
@@ -145,7 +166,11 @@ pub async fn admin_handler(
             reported_balance,
             outcome,
         } => {
-            let signed = |raw: &str| raw.trim().parse::<i128>().map_err(|_| ExchangeError::InvalidAmount);
+            let signed = |raw: &str| {
+                raw.trim()
+                    .parse::<i128>()
+                    .map_err(|_| ExchangeError::InvalidAmount)
+            };
             let line = crate::fiat::StatementLine {
                 bank_ref,
                 amount: signed(&amount)?,

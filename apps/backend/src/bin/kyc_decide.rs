@@ -13,7 +13,10 @@ async fn main() -> Result<()> {
     let flags = Flags::from_env(&["actor", "account", "status", "reason"])?;
     let actor = flags.uuid("actor")?;
     let account = flags.uuid("account")?;
-    let status: AccountStatus = flags.required("status")?.parse().map_err(|error: String| anyhow!(error))?;
+    let status: AccountStatus = flags
+        .required("status")?
+        .parse()
+        .map_err(|error: String| anyhow!(error))?;
     let reason = flags.required("reason")?.trim();
     if reason.is_empty() {
         bail!("--reason must not be empty");

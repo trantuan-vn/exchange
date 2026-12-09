@@ -12,10 +12,10 @@ use crate::custody::{addresses, deposits, policy, withdrawals};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::fiat;
 use crate::models::api::{
-    ApiBankAccount, ApiWithdrawal, BankAccountLinkRequest, BankAccountsResponse, DepositAddressRequest,
-    DepositAddressResponse, DepositsResponse, FiatReferenceResponse, OwnerQuery, TransferPolicyQuery,
-    TransferPolicyResponse, WithdrawalCreateRequest, WithdrawalPreviewRequest, WithdrawalPreviewResponse,
-    WithdrawalsResponse,
+    ApiBankAccount, ApiWithdrawal, BankAccountLinkRequest, BankAccountsResponse,
+    DepositAddressRequest, DepositAddressResponse, DepositsResponse, FiatReferenceResponse,
+    OwnerQuery, TransferPolicyQuery, TransferPolicyResponse, WithdrawalCreateRequest,
+    WithdrawalPreviewRequest, WithdrawalPreviewResponse, WithdrawalsResponse,
 };
 use crate::models::domain::{Account, InvestorClass};
 use crate::venue;
@@ -28,7 +28,11 @@ fn parse<T: serde::de::DeserializeOwned>(body: &Value) -> Result<T> {
     })
 }
 
-async fn bearer_owner(state: &crate::AppState, headers: &HeaderMap, claimed: Option<Uuid>) -> Result<Account> {
+async fn bearer_owner(
+    state: &crate::AppState,
+    headers: &HeaderMap,
+    claimed: Option<Uuid>,
+) -> Result<Account> {
     let account = auth::account_from_bearer(&state.db, headers).await?;
     if claimed.is_some_and(|claimed| claimed != account.id) {
         return Err(ExchangeError::Forbidden);
@@ -79,7 +83,8 @@ pub async fn deposit_address(
     Json(body): Json<Value>,
 ) -> Result<Json<DepositAddressResponse>> {
     let request: DepositAddressRequest = parse(&body)?;
-    let account = auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
+    let account =
+        auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
     let token = request.token.trim();
     let address = addresses::deposit_address(&state.db, &account, token).await?;
     Ok(Json(DepositAddressResponse {
@@ -133,7 +138,9 @@ pub async fn preview_withdrawal(
 ) -> Result<Json<WithdrawalPreviewResponse>> {
     let request: WithdrawalPreviewRequest = parse(&body)?;
     auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
-    Ok(Json(withdrawals::preview(&state.db, request.token.trim(), &request.amount).await?))
+    Ok(Json(
+        withdrawals::preview(&state.db, request.token.trim(), &request.amount).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -157,7 +164,8 @@ pub async fn create_withdrawal(
     Json(body): Json<Value>,
 ) -> Result<Json<ApiWithdrawal>> {
     let request: WithdrawalCreateRequest = parse(&body)?;
-    let account = auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
+    let account =
+        auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
     let client_ip = auth::resolve_client_ip(&headers, peer);
     let device_id = if venue::is_vn() {
         if client_ip.is_none() {
@@ -180,7 +188,10 @@ pub async fn create_withdrawal(
         purpose: request.purpose,
         beneficiary: request.beneficiary,
     };
-    let origin = withdrawals::Origin { device_id, client_ip };
+    let origin = withdrawals::Origin {
+        device_id,
+        client_ip,
+    };
     let withdrawal = withdrawals::request(&state.db, &account, &input, &origin).await?;
     Ok(Json(api_withdrawal(withdrawal)))
 }
@@ -203,10 +214,15 @@ pub async fn cancel_withdrawal(
     Path(id): Path<Uuid>,
     body: Option<Json<Value>>,
 ) -> Result<Json<ApiWithdrawal>> {
-    let body = body.map(|Json(body)| body).unwrap_or_else(|| Value::Object(Default::default()));
+    let body = body
+        .map(|Json(body)| body)
+        .unwrap_or_else(|| Value::Object(Default::default()));
     let claimed: OwnerQuery = parse(&body).unwrap_or_default();
-    let account = auth::authenticate_command(&state.db, &headers, &body, claimed.account_id).await?;
-    Ok(Json(api_withdrawal(withdrawals::cancel(&state.db, &account, id).await?)))
+    let account =
+        auth::authenticate_command(&state.db, &headers, &body, claimed.account_id).await?;
+    Ok(Json(api_withdrawal(
+        withdrawals::cancel(&state.db, &account, id).await?,
+    )))
 }
 
 #[utoipa::path(
@@ -293,7 +309,8 @@ pub async fn link_bank_account(
         return Err(ExchangeError::FiatDisabled);
     }
     let request: BankAccountLinkRequest = parse(&body)?;
-    let account = auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
+    let account =
+        auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
     let keys = crate::kyc::keys()?;
     let linked = fiat::link_bank_account(
         &state.db,

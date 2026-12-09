@@ -30,18 +30,32 @@ fn overflow() -> ExchangeError {
 }
 
 /// `threshold_vnd = ceil(cents * num / (100 * den))`.
-pub fn threshold_vnd(travel_rule_usd_cents: u128, numerator: u128, denominator: u128) -> Result<u128> {
-    let top = travel_rule_usd_cents.checked_mul(numerator).ok_or_else(overflow)?;
+pub fn threshold_vnd(
+    travel_rule_usd_cents: u128,
+    numerator: u128,
+    denominator: u128,
+) -> Result<u128> {
+    let top = travel_rule_usd_cents
+        .checked_mul(numerator)
+        .ok_or_else(overflow)?;
     let bottom = denominator.checked_mul(100).ok_or_else(overflow)?;
     ceil_div(top, bottom)
 }
 
 /// `value_vnd = ceil(amount * mark_num / mark_den)`.
 pub fn value_vnd(amount: u128, numerator: u128, denominator: u128) -> Result<u128> {
-    ceil_div(amount.checked_mul(numerator).ok_or_else(overflow)?, denominator)
+    ceil_div(
+        amount.checked_mul(numerator).ok_or_else(overflow)?,
+        denominator,
+    )
 }
 
-pub async fn valuation<'e, E>(executor: E, venue_id: &str, token: &str, amount: u128) -> Result<Valuation>
+pub async fn valuation<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+    amount: u128,
+) -> Result<Valuation>
 where
     E: Executor<'e, Database = Postgres> + Copy,
 {
@@ -81,7 +95,11 @@ where
         .fetch_optional(executor)
         .await?;
         match mark {
-            Some(mark) => Some(value_vnd(amount, atoms(&mark, "num")?, atoms(&mark, "den")?)?),
+            Some(mark) => Some(value_vnd(
+                amount,
+                atoms(&mark, "num")?,
+                atoms(&mark, "den")?,
+            )?),
             None => None,
         }
     };
@@ -99,7 +117,10 @@ where
 }
 
 fn present(value: &Option<String>) -> Option<&str> {
-    value.as_deref().map(str::trim).filter(|value| !value.is_empty())
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// Full name, address, and the destination repeated. `account_number` compares digits only.
@@ -120,7 +141,11 @@ pub fn complete(beneficiary: Option<&ApiBeneficiary>, destination: &str, fiat: b
 
 /// Originator record sealed with `PII_KEY` at request time: name and address from the approved
 /// profile, plus the destination.
-pub async fn originator_record<'e, E>(executor: E, account_id: uuid::Uuid, destination: &str) -> Result<Option<serde_json::Value>>
+pub async fn originator_record<'e, E>(
+    executor: E,
+    account_id: uuid::Uuid,
+    destination: &str,
+) -> Result<Option<serde_json::Value>>
 where
     E: Executor<'e, Database = Postgres>,
 {
@@ -149,10 +174,17 @@ where
         let field: String = row.try_get("field")?;
         let ciphertext: Vec<u8> = row.try_get("ciphertext")?;
         let value = keys.open_string(&ciphertext)?;
-        let key = if field == "legal_name" { "full_name".to_string() } else { field };
+        let key = if field == "legal_name" {
+            "full_name".to_string()
+        } else {
+            field
+        };
         record.insert(key, serde_json::Value::String(value));
     }
-    record.insert("destination".to_string(), serde_json::Value::String(destination.to_string()));
+    record.insert(
+        "destination".to_string(),
+        serde_json::Value::String(destination.to_string()),
+    );
     Ok(Some(serde_json::Value::Object(record)))
 }
 

@@ -24,30 +24,46 @@ pub async fn user(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Result<Json<UserResponse>> {
-    let request: UserRequest = serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
-        message: "unrecognized user query".to_string(),
-    })?;
+    let request: UserRequest =
+        serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
+            message: "unrecognized user query".to_string(),
+        })?;
     let account = if body.get("signature").is_some() {
         auth::authenticate_command(&state.db, &headers, &body, request.account_id()).await?
     } else {
         let account = auth::account_from_bearer(&state.db, &headers).await?;
-        if request.account_id().is_some_and(|claimed| claimed != account.id) {
+        if request
+            .account_id()
+            .is_some_and(|claimed| claimed != account.id)
+        {
             return Err(ExchangeError::Forbidden);
         }
         account
     };
 
     match request {
-        UserRequest::Orders { market_id, status, limit, .. } => {
+        UserRequest::Orders {
+            market_id,
+            status,
+            limit,
+            ..
+        } => {
             let status = match status.as_deref() {
-                Some(value) => Some(value.parse::<OrderStatus>().map_err(|_| ExchangeError::InvalidParameter {
-                    message: format!("invalid status {value}"),
+                Some(value) => Some(value.parse::<OrderStatus>().map_err(|_| {
+                    ExchangeError::InvalidParameter {
+                        message: format!("invalid status {value}"),
+                    }
                 })?),
                 None => None,
             };
             let orders = state
                 .db
-                .list_orders_for_account(account.id, market_id.as_deref(), status, limit.unwrap_or(100))
+                .list_orders_for_account(
+                    account.id,
+                    market_id.as_deref(),
+                    status,
+                    limit.unwrap_or(100),
+                )
                 .await?;
             Ok(Json(UserResponse::Orders {
                 orders: orders.into_iter().map(Into::into).collect(),
@@ -59,7 +75,9 @@ pub async fn user(
                 balances: balances.into_iter().map(Into::into).collect(),
             }))
         }
-        UserRequest::Trades { market_id, limit, .. } => {
+        UserRequest::Trades {
+            market_id, limit, ..
+        } => {
             let trades = state
                 .db
                 .list_trades_for_account(account.id, market_id.as_deref(), limit.unwrap_or(100))

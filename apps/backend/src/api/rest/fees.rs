@@ -28,7 +28,11 @@ pub async fn fees(
     let current = match query.market_id.as_deref() {
         Some(market_id) => {
             let market = state.db.get_market(market_id).await?;
-            match state.db.effective_fee_schedule(venue_id, &market.id, now).await {
+            match state
+                .db
+                .effective_fee_schedule(venue_id, &market.id, now)
+                .await
+            {
                 Ok(Some(schedule)) => Some(api_schedule(&schedule)),
                 Ok(None) => Some(ApiFeeSchedule {
                     id: None,

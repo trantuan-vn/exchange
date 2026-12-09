@@ -28,11 +28,16 @@ pub async fn open_session(
         .and_then(|value| value.to_str().ok())
         .map(str::to_string);
     let ip = auth::resolve_client_ip(&headers, peer);
-    let session = auth::open_session(&state.db, &request, ip.as_deref(), user_agent.as_deref()).await?;
+    let session =
+        auth::open_session(&state.db, &request, ip.as_deref(), user_agent.as_deref()).await?;
     if venue::is_vn() {
         state
             .db
-            .upsert_device(session.account_id, auth::user_agent(&headers), ip.as_deref())
+            .upsert_device(
+                session.account_id,
+                auth::user_agent(&headers),
+                ip.as_deref(),
+            )
             .await?;
     }
     Ok(Json(session))

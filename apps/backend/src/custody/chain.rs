@@ -53,12 +53,21 @@ impl ChainBroadcast for Unconfigured {
     }
 
     async fn broadcast(&self, _db: &Db, token: &str, _body: &[u8]) -> Result<String> {
-        Err(ExchangeError::Internal(format!("no chain adapter configured for {token}")))
+        Err(ExchangeError::Internal(format!(
+            "no chain adapter configured for {token}"
+        )))
     }
 }
 
 /// Unsigned body of a customer withdrawal on the sim chain. Built once per attempt.
-pub fn withdrawal_body(attempt_id: Uuid, from: &str, destination: &str, amount: u128, gas: u128, nonce: i64) -> Vec<u8> {
+pub fn withdrawal_body(
+    attempt_id: Uuid,
+    from: &str,
+    destination: &str,
+    amount: u128,
+    gas: u128,
+    nonce: i64,
+) -> Vec<u8> {
     format!("sim:{attempt_id}:{from}:{destination}:{amount}:{gas}:{nonce}").into_bytes()
 }
 
@@ -74,7 +83,12 @@ pub fn parse_body(body: &[u8]) -> Option<(String, String, u128, u128)> {
     if parts.len() != 7 || parts[0] != "sim" {
         return None;
     }
-    Some((parts[2].to_string(), parts[3].to_string(), parts[4].parse().ok()?, parts[5].parse().ok()?))
+    Some((
+        parts[2].to_string(),
+        parts[3].to_string(),
+        parts[4].parse().ok()?,
+        parts[5].parse().ok()?,
+    ))
 }
 
 #[derive(Debug, Clone)]
@@ -118,7 +132,11 @@ const CURRENT: &str = r#"
     )
 "#;
 
-pub async fn observations<'e, E>(executor: E, venue_id: &str, token: &str) -> Result<Vec<Observation>>
+pub async fn observations<'e, E>(
+    executor: E,
+    venue_id: &str,
+    token: &str,
+) -> Result<Vec<Observation>>
 where
     E: Executor<'e, Database = Postgres>,
 {
@@ -138,7 +156,11 @@ where
         ORDER BY o.id
         "#
     );
-    let rows = sqlx::query(&sql).bind(venue_id).bind(token).fetch_all(executor).await?;
+    let rows = sqlx::query(&sql)
+        .bind(venue_id)
+        .bind(token)
+        .fetch_all(executor)
+        .await?;
     rows.iter()
         .map(|row| {
             Ok(Observation {
@@ -175,7 +197,11 @@ where
         ORDER BY sp.id
         "#
     );
-    let rows = sqlx::query(&sql).bind(venue_id).bind(token).fetch_all(executor).await?;
+    let rows = sqlx::query(&sql)
+        .bind(venue_id)
+        .bind(token)
+        .fetch_all(executor)
+        .await?;
     rows.iter()
         .map(|row| {
             Ok(Spend {
@@ -206,7 +232,13 @@ pub async fn source_tips(db: &Db, venue_id: &str, token: &str) -> Result<Vec<(Uu
     .fetch_all(&db.postgres)
     .await?;
     rows.iter()
-        .map(|row| Ok((row.try_get("id")?, row.try_get("name")?, row.try_get("tip")?)))
+        .map(|row| {
+            Ok((
+                row.try_get("id")?,
+                row.try_get("name")?,
+                row.try_get("tip")?,
+            ))
+        })
         .collect()
 }
 
@@ -233,17 +265,30 @@ pub enum Agreement {
 pub fn agreement(reports: &[&Observation], min_sources: usize) -> Agreement {
     let live: Vec<&&Observation> = reports.iter().filter(|report| report.live).collect();
     if live.is_empty() {
-        return if reports.is_empty() { Agreement::Single } else { Agreement::Gone };
+        return if reports.is_empty() {
+            Agreement::Single
+        } else {
+            Agreement::Gone
+        };
     }
     let tuples: BTreeSet<(&str, &str, u128)> = live
         .iter()
-        .map(|report| (report.block_hash.as_str(), report.address.as_str(), report.amount))
+        .map(|report| {
+            (
+                report.block_hash.as_str(),
+                report.address.as_str(),
+                report.amount,
+            )
+        })
         .collect();
     if tuples.len() > 1 {
         return Agreement::Disagree;
     }
     let live_sources: BTreeSet<Uuid> = live.iter().map(|report| report.source_id).collect();
-    if reports.iter().any(|report| !report.live && !live_sources.contains(&report.source_id)) {
+    if reports
+        .iter()
+        .any(|report| !report.live && !live_sources.contains(&report.source_id))
+    {
         return Agreement::Disagree;
     }
     if live_sources.len() < min_sources.max(1) {
@@ -255,7 +300,11 @@ pub fn agreement(reports: &[&Observation], min_sources: usize) -> Agreement {
         memo: first.memo.clone(),
         amount: first.amount,
         block_hash: first.block_hash.clone(),
-        confirmations: live.iter().map(|report| report.confirmations).min().unwrap_or(0),
+        confirmations: live
+            .iter()
+            .map(|report| report.confirmations)
+            .min()
+            .unwrap_or(0),
     }
 }
 
@@ -282,8 +331,16 @@ pub enum SpendState {
     Final { amount: u128 },
 }
 
-pub fn spend_state(spends: &[Spend], tx_hash: &str, min_sources: usize, confirmations_final: i64) -> SpendState {
-    let live: Vec<&Spend> = spends.iter().filter(|spend| spend.tx_hash == tx_hash && spend.live).collect();
+pub fn spend_state(
+    spends: &[Spend],
+    tx_hash: &str,
+    min_sources: usize,
+    confirmations_final: i64,
+) -> SpendState {
+    let live: Vec<&Spend> = spends
+        .iter()
+        .filter(|spend| spend.tx_hash == tx_hash && spend.live)
+        .collect();
     if live.is_empty() {
         return SpendState::Absent;
     }

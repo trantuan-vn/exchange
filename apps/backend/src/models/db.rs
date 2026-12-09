@@ -20,7 +20,7 @@ pub struct AccountRow {
     pub venue_id: String,
     pub signing_address: String,
     pub created_at: DateTime<Utc>,
-    pub status: String,                 // 'account_status' selected as TEXT
+    pub status: String, // 'account_status' selected as TEXT
     pub party_id: Option<Uuid>,
     pub investor_class: Option<String>, // 'investor_class' selected as TEXT
 }
@@ -223,7 +223,10 @@ impl From<MarketRow> for Market {
             taker_fee_bps: row.taker_fee_bps,
             max_slippage_bps: row.max_slippage_bps,
             venue_id: row.venue_id,
-            investor_scope: row.investor_scope.parse().unwrap_or(InvestorScope::ForeignOnly),
+            investor_scope: row
+                .investor_scope
+                .parse()
+                .unwrap_or(InvestorScope::ForeignOnly),
             status: row.status.parse().unwrap_or(MarketStatus::Halt),
             listing_notice_id: row.listing_notice_id,
         }

@@ -6,7 +6,9 @@ use uuid::Uuid;
 
 use std::collections::BTreeMap;
 
-use super::domain::{AccountStatus, InvestorScope, MarketStatus, OrderStatus, OrderType, PartyKind, Side, Token};
+use super::domain::{
+    AccountStatus, InvestorScope, MarketStatus, OrderStatus, OrderType, PartyKind, Side, Token,
+};
 
 // ============================================================================
 // REST API TYPES

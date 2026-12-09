@@ -11,7 +11,10 @@ async fn main() -> Result<()> {
     cli::init();
     let flags = Flags::from_env(&["actor", "numerator", "denominator", "effective-at"])?;
     let actor = flags.uuid("actor")?;
-    let numerator: u128 = flags.required("numerator")?.parse().context("--numerator must be an integer")?;
+    let numerator: u128 = flags
+        .required("numerator")?
+        .parse()
+        .context("--numerator must be an integer")?;
     let denominator: u128 = flags
         .required("denominator")?
         .parse()
@@ -23,9 +26,13 @@ async fn main() -> Result<()> {
         None => Utc::now(),
     };
     let db = cli::connect_as_staff(actor).await?;
-    let id = backend::custody::beneficiary::insert_fx_rate(&db, numerator, denominator, effective_at)
-        .await
-        .map_err(cli::coded)?;
-    println!("fx rate {id}: USDVND = {numerator}/{denominator} from {}", effective_at.to_rfc3339());
+    let id =
+        backend::custody::beneficiary::insert_fx_rate(&db, numerator, denominator, effective_at)
+            .await
+            .map_err(cli::coded)?;
+    println!(
+        "fx rate {id}: USDVND = {numerator}/{denominator} from {}",
+        effective_at.to_rfc3339()
+    );
     Ok(())
 }

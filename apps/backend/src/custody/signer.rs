@@ -48,9 +48,12 @@ impl KeyFileSigner {
                 root.display()
             )));
         }
-        let key = std::fs::read(&path).map_err(|error| ExchangeError::Internal(format!("hot key file: {error}")))?;
+        let key = std::fs::read(&path)
+            .map_err(|error| ExchangeError::Internal(format!("hot key file: {error}")))?;
         if key.len() < 32 {
-            return Err(ExchangeError::Internal("hot key file holds fewer than 32 bytes".to_string()));
+            return Err(ExchangeError::Internal(
+                "hot key file holds fewer than 32 bytes".to_string(),
+            ));
         }
         Ok(Self { key })
     }
@@ -58,7 +61,8 @@ impl KeyFileSigner {
 
 impl HotSigner for KeyFileSigner {
     fn sign(&self, body: &[u8]) -> Vec<u8> {
-        let mut mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC accepts any key length");
+        let mut mac =
+            Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC accepts any key length");
         mac.update(body);
         mac.finalize().into_bytes().to_vec()
     }
@@ -66,7 +70,9 @@ impl HotSigner for KeyFileSigner {
 
 /// The nearest ancestor holding `.git`, if any.
 pub fn git_worktree(path: &Path) -> Option<PathBuf> {
-    path.ancestors().find(|dir| dir.join(".git").exists()).map(Path::to_path_buf)
+    path.ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_path_buf)
 }
 
 #[derive(Debug, Clone)]
@@ -78,7 +84,10 @@ pub struct SignedAttempt {
     pub signature: Vec<u8>,
 }
 
-async fn existing_attempt(tx: &mut Transaction<'_, Postgres>, withdrawal_id: Uuid) -> Result<Option<SignedAttempt>> {
+async fn existing_attempt(
+    tx: &mut Transaction<'_, Postgres>,
+    withdrawal_id: Uuid,
+) -> Result<Option<SignedAttempt>> {
     let row = sqlx::query(
         r#"
         SELECT a.id, a.nonce, a.tx_body, s.signature FROM withdrawal_attempts a
@@ -94,7 +103,9 @@ async fn existing_attempt(tx: &mut Transaction<'_, Postgres>, withdrawal_id: Uui
             attempt_id: row.try_get("id")?,
             withdrawal_id,
             nonce: row.try_get("nonce")?,
-            tx_body: row.try_get::<Option<Vec<u8>>, _>("tx_body")?.unwrap_or_default(),
+            tx_body: row
+                .try_get::<Option<Vec<u8>>, _>("tx_body")?
+                .unwrap_or_default(),
             signature: row.try_get("signature")?,
         })
     })
@@ -154,7 +165,10 @@ async fn signed_today(tx: &mut Transaction<'_, Postgres>, token: &str, tier: &st
         .map_err(|_| ExchangeError::Internal(format!("signed total {total} is not an integer")))
 }
 
-async fn lock(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Option<(Withdrawal, Option<Uuid>, Option<Uuid>)>> {
+async fn lock(
+    tx: &mut Transaction<'_, Postgres>,
+    id: Uuid,
+) -> Result<Option<(Withdrawal, Option<Uuid>, Option<Uuid>)>> {
     let row = sqlx::query(
         r#"
         SELECT id, command_id, account_id, token_ticker, amount::TEXT AS amount, destination,
@@ -190,7 +204,11 @@ async fn lock(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<Option<(Wi
 /// Sign one withdrawal. `Ok(None)` means the request is not signable now (not `approved`, a warm
 /// request missing an approver, or moved back to `awaiting_approval` by the hot daily cap).
 /// A request that already has a signature returns that signature; no second body is signed.
-pub async fn sign_withdrawal<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -> Result<Option<SignedAttempt>> {
+pub async fn sign_withdrawal<S: HotSigner>(
+    db: &Db,
+    signer: &S,
+    id: Uuid,
+) -> Result<Option<SignedAttempt>> {
     let mut tx = db.begin_transaction().await?;
     let Some((mut request, approver_a, approver_b)) = lock(&mut tx, id).await? else {
         return Err(ExchangeError::InvalidParameter {
@@ -214,34 +232,64 @@ pub async fn sign_withdrawal<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -> Res
         "hot" => {}
         _ => return Ok(None),
     }
-    let Some(policy) = policy::effective_policy(&mut *tx, crate::venue::id(), &request.token_ticker).await? else {
+    let Some(policy) =
+        policy::effective_policy(&mut *tx, crate::venue::id(), &request.token_ticker).await?
+    else {
         return Err(ExchangeError::CustodyDisabled);
     };
     if !recon_fresh(&mut tx, &policy, request.created_at).await? {
         return Err(ExchangeError::ReconHalt);
     }
 
-    if tier == "hot" && signed_today(&mut tx, &policy.token_ticker, "hot").await?.saturating_add(request.amount) > policy.hot_daily {
+    if tier == "hot"
+        && signed_today(&mut tx, &policy.token_ticker, "hot")
+            .await?
+            .saturating_add(request.amount)
+            > policy.hot_daily
+    {
         withdrawals::set_status(&mut tx, &mut request, "awaiting_approval", Some("warm")).await?;
         tx.commit().await?;
         return Ok(None);
     }
-    if tier == "warm" && signed_today(&mut tx, &policy.token_ticker, "warm").await?.saturating_add(request.amount) > policy.warm_daily {
+    if tier == "warm"
+        && signed_today(&mut tx, &policy.token_ticker, "warm")
+            .await?
+            .saturating_add(request.amount)
+            > policy.warm_daily
+    {
         return Err(ExchangeError::LimitExceeded);
     }
 
-    let from = match addresses::operating_address(&mut *tx, crate::venue::id(), &policy.token_ticker, &tier).await? {
+    let from = match addresses::operating_address(
+        &mut *tx,
+        crate::venue::id(),
+        &policy.token_ticker,
+        &tier,
+    )
+    .await?
+    {
         Some(address) => address,
-        None => addresses::operating_address(&mut *tx, crate::venue::id(), &policy.token_ticker, "hot")
-            .await?
-            .ok_or(ExchangeError::CustodyIncomplete)?,
+        None => {
+            addresses::operating_address(&mut *tx, crate::venue::id(), &policy.token_ticker, "hot")
+                .await?
+                .ok_or(ExchangeError::CustodyIncomplete)?
+        }
     };
-    let nonce: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(nonce) + 1, 0) FROM withdrawal_attempts WHERE withdrawal_id = $1")
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let nonce: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(nonce) + 1, 0) FROM withdrawal_attempts WHERE withdrawal_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
     let attempt_id = Uuid::new_v4();
-    let body = chain::withdrawal_body(attempt_id, &from, &request.destination, request.amount, policy.gas_atoms, nonce);
+    let body = chain::withdrawal_body(
+        attempt_id,
+        &from,
+        &request.destination,
+        request.amount,
+        policy.gas_atoms,
+        nonce,
+    );
     let signature = signer.sign(&body);
     sqlx::query("INSERT INTO withdrawal_attempts (id, withdrawal_id, nonce, tx_body) VALUES ($1, $2, $3, $4)")
         .bind(attempt_id)
@@ -341,7 +389,11 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
         match sign_withdrawal(db, signer, id).await {
             Ok(Some(attempt)) => signed.push(attempt),
             Ok(None) => {}
-            Err(error @ (ExchangeError::ReconHalt | ExchangeError::LimitExceeded | ExchangeError::ColdRequired)) => {
+            Err(
+                error @ (ExchangeError::ReconHalt
+                | ExchangeError::LimitExceeded
+                | ExchangeError::ColdRequired),
+            ) => {
                 log::warn!("withdrawal {id} not signed: {error}");
             }
             Err(error) => return Err(error),
@@ -356,7 +408,11 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
     for id in transfers {
         match sign_wallet_transfer(db, signer, id).await {
             Ok(_) => {}
-            Err(error @ (ExchangeError::ReconHalt | ExchangeError::ColdRequired | ExchangeError::AddressInvalid)) => {
+            Err(
+                error @ (ExchangeError::ReconHalt
+                | ExchangeError::ColdRequired
+                | ExchangeError::AddressInvalid),
+            ) => {
                 log::warn!("wallet transfer {id} not signed: {error}");
             }
             Err(error) => return Err(error),

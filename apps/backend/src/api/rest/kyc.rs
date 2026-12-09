@@ -8,7 +8,8 @@ use crate::auth::{self, client_ip};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::kyc::{self, applications, documents};
 use crate::models::api::{
-    KycApplicationRequest, KycApplicationResponse, KycApplicationSubmitted, KycDocumentUpload, KycDocumentUploaded,
+    KycApplicationRequest, KycApplicationResponse, KycApplicationSubmitted, KycDocumentUpload,
+    KycDocumentUploaded,
 };
 use crate::models::domain::AccountStatus;
 
@@ -42,14 +43,26 @@ pub async fn upload_document(
     let mut multipart = multipart.map_err(|_| ExchangeError::DocumentRejected)?;
     let mut kind: Option<String> = None;
     let mut file: Option<Vec<u8>> = None;
-    while let Some(field) = multipart.next_field().await.map_err(|_| ExchangeError::DocumentRejected)? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| ExchangeError::DocumentRejected)?
+    {
         let name = field.name().map(str::to_string);
         match name.as_deref() {
             Some("kind") if kind.is_none() => {
-                kind = Some(field.text().await.map_err(|_| ExchangeError::DocumentRejected)?);
+                kind = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|_| ExchangeError::DocumentRejected)?,
+                );
             }
             Some("file") if file.is_none() => {
-                let bytes = field.bytes().await.map_err(|_| ExchangeError::DocumentRejected)?;
+                let bytes = field
+                    .bytes()
+                    .await
+                    .map_err(|_| ExchangeError::DocumentRejected)?;
                 if bytes.len() > documents::MAX_DOCUMENT_BYTES {
                     return Err(ExchangeError::DocumentRejected);
                 }
@@ -62,7 +75,8 @@ pub async fn upload_document(
         return Err(ExchangeError::DocumentRejected);
     };
 
-    let stored = documents::store_document(&state.db, &keys, &root, account.id, kind.trim(), &file).await?;
+    let stored =
+        documents::store_document(&state.db, &keys, &root, account.id, kind.trim(), &file).await?;
     Ok(Json(KycDocumentUploaded {
         document_id: stored.id,
         plaintext_sha256: hex::encode(stored.plaintext_sha256),
@@ -91,14 +105,19 @@ pub async fn submit_application(
     let account = auth::account_from_bearer(&state.db, &headers).await?;
     kyc::ensure_own_venue(&account)?;
     // The serde error may quote field values, so it is dropped.
-    let request: KycApplicationRequest = serde_json::from_value(body).map_err(|_| ExchangeError::KycIncomplete)?;
+    let request: KycApplicationRequest =
+        serde_json::from_value(body).map_err(|_| ExchangeError::KycIncomplete)?;
     let ip = client_ip(&headers);
     let user_agent = headers
         .get(axum::http::header::USER_AGENT)
         .map(|value| value.as_bytes())
         .unwrap_or_default();
-    state.db.upsert_device(account.id, user_agent, ip.as_deref()).await?;
-    let application_id = applications::submit(&state.db, &keys, &account, &request, ip.as_deref()).await?;
+    state
+        .db
+        .upsert_device(account.id, user_agent, ip.as_deref())
+        .await?;
+    let application_id =
+        applications::submit(&state.db, &keys, &account, &request, ip.as_deref()).await?;
     Ok(Json(KycApplicationSubmitted {
         application_id,
         status: AccountStatus::InReview,
@@ -123,5 +142,7 @@ pub async fn get_application(
     let keys = kyc::keys()?;
     let account = auth::account_from_bearer(&state.db, &headers).await?;
     kyc::ensure_own_venue(&account)?;
-    Ok(Json(applications::load_view(&state.db, &keys, &account).await?))
+    Ok(Json(
+        applications::load_view(&state.db, &keys, &account).await?,
+    ))
 }

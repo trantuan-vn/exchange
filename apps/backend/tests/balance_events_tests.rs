@@ -16,11 +16,19 @@ async fn send_json<T: serde::Serialize>(ws: &mut WsStream, msg: &T) -> anyhow::R
 }
 
 async fn authenticate(ws: &mut WsStream, token: &str) {
-    send_json(ws, &ClientMessage::Auth { token: token.to_string() })
-        .await
-        .expect("Failed to send auth");
+    send_json(
+        ws,
+        &ClientMessage::Auth {
+            token: token.to_string(),
+        },
+    )
+    .await
+    .expect("Failed to send auth");
     let msg = receive_message(ws).await.expect("Failed to receive authed");
-    assert!(matches!(msg, ServerMessage::Authed { .. }), "expected authed, got {msg:?}");
+    assert!(
+        matches!(msg, ServerMessage::Authed { .. }),
+        "expected authed, got {msg:?}"
+    );
 }
 
 /// Helper to receive and parse the next WebSocket message

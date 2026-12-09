@@ -96,6 +96,8 @@ services:
       PORT: 8888
       VENUE_ID: ${VENUE_ID:-internal}
       VAULT_ADDR: http://vault:8200
+      KMS_REGION: ${KMS_REGION:-onprem}
+      KMS_PROVIDER: ${KMS_PROVIDER:-vault-transit}
       VAULT_TOKEN_DIR: /vault/tokens
       PG_HOST: postgres
       PG_PORT: "5432"

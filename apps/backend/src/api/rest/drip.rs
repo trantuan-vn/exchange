@@ -26,10 +26,20 @@ pub async fn drip(
 ) -> Result<Json<DripResponse>> {
     let account = auth::account_from_bearer(&state.db, &headers).await?;
     match request {
-        DripRequest::Faucet { token_ticker, amount } => {
-            let amount_value = amount.parse::<u128>().map_err(|_| ExchangeError::InvalidAmount)?;
-            let balance = state.db.credit_opening(account.id, &token_ticker, amount_value).await?;
-            let _ = state.event_tx.send(EngineEvent::BalanceUpdated { balance: balance.clone() });
+        DripRequest::Faucet {
+            token_ticker,
+            amount,
+        } => {
+            let amount_value = amount
+                .parse::<u128>()
+                .map_err(|_| ExchangeError::InvalidAmount)?;
+            let balance = state
+                .db
+                .credit_opening(account.id, &token_ticker, amount_value)
+                .await?;
+            let _ = state.event_tx.send(EngineEvent::BalanceUpdated {
+                balance: balance.clone(),
+            });
             Ok(Json(DripResponse::Faucet {
                 account_id: account.id,
                 token_ticker,

@@ -63,7 +63,9 @@ pub enum InvestorClass {
     Foreign,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum InvestorScope {
     #[default]
@@ -71,7 +73,9 @@ pub enum InvestorScope {
     ForeignOnly,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum MarketStatus {
     PendingNotice,
@@ -272,9 +276,9 @@ pub struct Market {
     pub id: String, // Generated as "base_ticker/quote_ticker"
     pub base_ticker: String,
     pub quote_ticker: String,
-    pub tick_size: u128,    // Minimum price increment in quote atoms
-    pub lot_size: u128,     // Minimum size increment in base atoms
-    pub min_size: u128,     // Minimum order size in base atoms
+    pub tick_size: u128,       // Minimum price increment in quote atoms
+    pub lot_size: u128,        // Minimum size increment in base atoms
+    pub min_size: u128,        // Minimum order size in base atoms
     pub maker_fee_bps: i32,    // Maker fee in basis points (0-10000)
     pub taker_fee_bps: i32,    // Taker fee in basis points (0-10000)
     pub max_slippage_bps: i32, // Market-order price band
@@ -558,13 +562,15 @@ impl Subscription {
     ) -> Option<Self> {
         use crate::models::api::SubscriptionChannel;
         match channel {
-            SubscriptionChannel::Trades => {
-                market_id.map(|id| Subscription::Trades { market_id: id.to_string() })
+            SubscriptionChannel::Trades => market_id.map(|id| Subscription::Trades {
+                market_id: id.to_string(),
+            }),
+            SubscriptionChannel::Orderbook => market_id.map(|id| Subscription::Orderbook {
+                market_id: id.to_string(),
+            }),
+            SubscriptionChannel::UserFills => {
+                account_id.map(|account_id| Subscription::UserFills { account_id })
             }
-            SubscriptionChannel::Orderbook => {
-                market_id.map(|id| Subscription::Orderbook { market_id: id.to_string() })
-            }
-            SubscriptionChannel::UserFills => account_id.map(|account_id| Subscription::UserFills { account_id }),
             SubscriptionChannel::UserOrders => {
                 account_id.map(|account_id| Subscription::UserOrders { account_id })
             }

@@ -18,9 +18,21 @@ use crate::models::domain::{Account, AccountStatus, InvestorClass};
 const VND: &str = "VND";
 
 /// Statuses whose amount stays in `client_locked` (spec C 5.4).
-pub const LOCKED_STATUSES: [&str; 6] = ["requested", "awaiting_approval", "needs_liquidity", "approved", "signed", "dead"];
+pub const LOCKED_STATUSES: [&str; 6] = [
+    "requested",
+    "awaiting_approval",
+    "needs_liquidity",
+    "approved",
+    "signed",
+    "dead",
+];
 /// Statuses the customer may cancel.
-pub const CANCELLABLE: [&str; 4] = ["requested", "awaiting_approval", "needs_liquidity", "approved"];
+pub const CANCELLABLE: [&str; 4] = [
+    "requested",
+    "awaiting_approval",
+    "needs_liquidity",
+    "approved",
+];
 
 #[derive(Debug, Clone)]
 pub struct WithdrawalInput {
@@ -84,11 +96,13 @@ pub async fn get(db: &Db, id: Uuid) -> Result<Option<Withdrawal>> {
 }
 
 pub async fn list(db: &Db, account_id: Uuid) -> Result<Vec<Withdrawal>> {
-    let rows = sqlx::query(&format!("{SELECT} WHERE w.account_id = $1 AND w.venue_id = $2 ORDER BY w.created_at DESC"))
-        .bind(account_id)
-        .bind(crate::venue::id())
-        .fetch_all(&db.postgres)
-        .await?;
+    let rows = sqlx::query(&format!(
+        "{SELECT} WHERE w.account_id = $1 AND w.venue_id = $2 ORDER BY w.created_at DESC"
+    ))
+    .bind(account_id)
+    .bind(crate::venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
     rows.iter().map(from_row).collect()
 }
 
@@ -119,23 +133,44 @@ pub(crate) async fn set_status(
     notify::notify(
         tx,
         request.account_id,
-        notify::event("withdrawal", request.id, &request.token_ticker, request.amount, status, request.tx_hash.as_deref()),
+        notify::event(
+            "withdrawal",
+            request.id,
+            &request.token_ticker,
+            request.amount,
+            status,
+            request.tx_hash.as_deref(),
+        ),
     )
     .await
 }
 
 /// `withdrawal_release`: the lock goes back to `available`.
-pub(crate) async fn release(db: &Db, tx: &mut Transaction<'_, Postgres>, request: &Withdrawal) -> Result<()> {
+pub(crate) async fn release(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    request: &Withdrawal,
+) -> Result<()> {
     db.post_ledger(
         tx,
         Uuid::new_v4(),
         Uuid::new_v4(),
         "withdrawal_release",
         &[
-            LedgerLine::debit(LedgerAccount::ClientLocked, Some(request.account_id), &request.token_ticker, request.amount)
-                .with_withdrawal(request.id),
-            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(request.account_id), &request.token_ticker, request.amount)
-                .with_withdrawal(request.id),
+            LedgerLine::debit(
+                LedgerAccount::ClientLocked,
+                Some(request.account_id),
+                &request.token_ticker,
+                request.amount,
+            )
+            .with_withdrawal(request.id),
+            LedgerLine::credit(
+                LedgerAccount::ClientAvailable,
+                Some(request.account_id),
+                &request.token_ticker,
+                request.amount,
+            )
+            .with_withdrawal(request.id),
         ],
     )
     .await
@@ -170,7 +205,9 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
     let token = input.token.trim();
     let fiat = token == VND;
     let policy = if fiat {
-        let controls = policy::controls(&db.postgres, venue_id, VND).await?.ok_or(ExchangeError::FiatDisabled)?;
+        let controls = policy::controls(&db.postgres, venue_id, VND)
+            .await?
+            .ok_or(ExchangeError::FiatDisabled)?;
         if !controls.withdrawals_enabled {
             return Err(ExchangeError::ReconHalt);
         }
@@ -238,7 +275,10 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
             }
         } else {
             let linked = crate::fiat::bank_accounts(db, &keys, account.id).await?;
-            if !linked.iter().any(|row| row.kind == "linked" && row.account_hmac == wanted) {
+            if !linked
+                .iter()
+                .any(|row| row.kind == "linked" && row.account_hmac == wanted)
+            {
                 return Err(ExchangeError::AddressInvalid);
             }
         }
@@ -246,7 +286,8 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
     }
 
     let valuation = beneficiary::valuation(&db.postgres, venue_id, token, amount).await?;
-    if valuation.required && !beneficiary::complete(input.beneficiary.as_ref(), &destination, fiat) {
+    if valuation.required && !beneficiary::complete(input.beneficiary.as_ref(), &destination, fiat)
+    {
         return Err(ExchangeError::BeneficiaryRequired);
     }
 
@@ -278,7 +319,12 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
 }
 
 /// Create a withdrawal. Replaying the same `command_id` with the same body returns the first request.
-pub async fn request(db: &Db, account: &Account, input: &WithdrawalInput, origin: &Origin) -> Result<Withdrawal> {
+pub async fn request(
+    db: &Db,
+    account: &Account,
+    input: &WithdrawalInput,
+    origin: &Origin,
+) -> Result<Withdrawal> {
     let venue_id = crate::venue::id();
     if let Some(existing) = by_command(db, input.command_id).await? {
         return same_body(existing, account, input);
@@ -326,26 +372,47 @@ pub async fn request(db: &Db, account: &Account, input: &WithdrawalInput, origin
         input.command_id,
         "withdrawal_lock",
         &[
-            LedgerLine::debit(LedgerAccount::ClientAvailable, Some(account.id), token, gated.amount).with_withdrawal(id),
-            LedgerLine::credit(LedgerAccount::ClientLocked, Some(account.id), token, gated.amount).with_withdrawal(id),
+            LedgerLine::debit(
+                LedgerAccount::ClientAvailable,
+                Some(account.id),
+                token,
+                gated.amount,
+            )
+            .with_withdrawal(id),
+            LedgerLine::credit(
+                LedgerAccount::ClientLocked,
+                Some(account.id),
+                token,
+                gated.amount,
+            )
+            .with_withdrawal(id),
         ],
     )
     .await?;
 
     let mut beneficiary_stored = false;
     if let Ok(keys) = crate::kyc::keys() {
-        if let Some(record) = beneficiary::originator_record(&db.postgres, account.id, &gated.destination).await? {
+        if let Some(record) =
+            beneficiary::originator_record(&db.postgres, account.id, &gated.destination).await?
+        {
             insert_party(&mut tx, &keys, id, "originator", &record).await?;
         }
         if let Some(beneficiary) = &input.beneficiary {
-            if beneficiary::complete(Some(beneficiary), &gated.destination, gated.policy.is_none()) {
-                let record = serde_json::to_value(beneficiary).map_err(|error| ExchangeError::Internal(error.to_string()))?;
+            if beneficiary::complete(
+                Some(beneficiary),
+                &gated.destination,
+                gated.policy.is_none(),
+            ) {
+                let record = serde_json::to_value(beneficiary)
+                    .map_err(|error| ExchangeError::Internal(error.to_string()))?;
                 insert_party(&mut tx, &keys, id, "beneficiary", &record).await?;
                 beneficiary_stored = true;
             }
         }
     }
-    if let (None, Some(destination_hmac), Some(purpose)) = (&gated.policy, &gated.destination_hmac, &gated.purpose) {
+    if let (None, Some(destination_hmac), Some(purpose)) =
+        (&gated.policy, &gated.destination_hmac, &gated.purpose)
+    {
         sqlx::query(
             "INSERT INTO payment_instructions (withdrawal_id, reference_code, purpose, destination_account_hmac)
              VALUES ($1, $2, $3, $4)",
@@ -396,35 +463,49 @@ async fn insert_party(
     role: &str,
     record: &serde_json::Value,
 ) -> Result<()> {
-    let plaintext = serde_json::to_vec(record).map_err(|error| ExchangeError::Internal(error.to_string()))?;
-    sqlx::query("INSERT INTO transfer_parties (withdrawal_id, role, ciphertext) VALUES ($1, $2, $3)")
-        .bind(withdrawal_id)
-        .bind(role)
-        .bind(keys.seal(&plaintext)?)
-        .execute(&mut **tx)
-        .await?;
+    let plaintext =
+        serde_json::to_vec(record).map_err(|error| ExchangeError::Internal(error.to_string()))?;
+    sqlx::query(
+        "INSERT INTO transfer_parties (withdrawal_id, role, ciphertext) VALUES ($1, $2, $3)",
+    )
+    .bind(withdrawal_id)
+    .bind(role)
+    .bind(keys.seal(&plaintext)?)
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 
 async fn by_command(db: &Db, command_id: Uuid) -> Result<Option<Withdrawal>> {
-    let row = sqlx::query(&format!("{SELECT} WHERE w.venue_id = $1 AND w.command_id = $2"))
-        .bind(crate::venue::id())
-        .bind(command_id)
-        .fetch_optional(&db.postgres)
-        .await?;
+    let row = sqlx::query(&format!(
+        "{SELECT} WHERE w.venue_id = $1 AND w.command_id = $2"
+    ))
+    .bind(crate::venue::id())
+    .bind(command_id)
+    .fetch_optional(&db.postgres)
+    .await?;
     row.as_ref().map(from_row).transpose()
 }
 
-async fn by_command_tx(tx: &mut Transaction<'_, Postgres>, command_id: Uuid) -> Result<Option<Withdrawal>> {
-    let row = sqlx::query(&format!("{SELECT} WHERE w.venue_id = $1 AND w.command_id = $2"))
-        .bind(crate::venue::id())
-        .bind(command_id)
-        .fetch_optional(&mut **tx)
-        .await?;
+async fn by_command_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    command_id: Uuid,
+) -> Result<Option<Withdrawal>> {
+    let row = sqlx::query(&format!(
+        "{SELECT} WHERE w.venue_id = $1 AND w.command_id = $2"
+    ))
+    .bind(crate::venue::id())
+    .bind(command_id)
+    .fetch_optional(&mut **tx)
+    .await?;
     row.as_ref().map(from_row).transpose()
 }
 
-fn same_body(existing: Withdrawal, account: &Account, input: &WithdrawalInput) -> Result<Withdrawal> {
+fn same_body(
+    existing: Withdrawal,
+    account: &Account,
+    input: &WithdrawalInput,
+) -> Result<Withdrawal> {
     let destination = if input.token.trim() == VND {
         crate::fiat::digits(&input.destination)
     } else {
@@ -443,7 +524,10 @@ fn same_body(existing: Withdrawal, account: &Account, input: &WithdrawalInput) -
 
 /// Hot wallet balance that is free for a new hot withdrawal: the smallest per-source live balance
 /// of the `hot` addresses, less what approved, signed and broadcast hot requests still need.
-pub async fn hot_liquidity(tx: &mut Transaction<'_, Postgres>, policy: &AssetPolicy) -> Result<u128> {
+pub async fn hot_liquidity(
+    tx: &mut Transaction<'_, Postgres>,
+    policy: &AssetPolicy,
+) -> Result<u128> {
     let venue_id = crate::venue::id();
     let token = policy.token_ticker.as_str();
     let hot: std::collections::HashSet<String> = sqlx::query_scalar(
@@ -471,10 +555,16 @@ pub async fn hot_liquidity(tx: &mut Transaction<'_, Postgres>, policy: &AssetPol
     let observations = chain::observations(&mut **tx, venue_id, token).await?;
     let spends = chain::spends(&mut **tx, venue_id, token).await?;
     let mut per_source: std::collections::BTreeMap<Uuid, i128> = std::collections::BTreeMap::new();
-    for observation in observations.iter().filter(|o| o.live && hot.contains(&o.address)) {
+    for observation in observations
+        .iter()
+        .filter(|o| o.live && hot.contains(&o.address))
+    {
         *per_source.entry(observation.source_id).or_default() += observation.amount as i128;
     }
-    for spend in spends.iter().filter(|s| s.live && hot.contains(&s.address) && !in_flight.contains(&s.tx_hash)) {
+    for spend in spends
+        .iter()
+        .filter(|s| s.live && hot.contains(&s.address) && !in_flight.contains(&s.tx_hash))
+    {
         *per_source.entry(spend.source_id).or_default() -= spend.amount as i128;
     }
     let available = if per_source.len() < policy.min_sources.max(1) {
@@ -498,7 +588,12 @@ pub async fn hot_liquidity(tx: &mut Transaction<'_, Postgres>, policy: &AssetPol
 }
 
 /// Move a `requested` or `needs_liquidity` request on, inside the caller's transaction.
-async fn route(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: Option<&AssetPolicy>, request: &mut Withdrawal) -> Result<()> {
+async fn route(
+    db: &Db,
+    tx: &mut Transaction<'_, Postgres>,
+    policy: Option<&AssetPolicy>,
+    request: &mut Withdrawal,
+) -> Result<()> {
     let Some(policy) = policy else {
         if request.status == "requested" {
             set_status(tx, request, "approved", None).await?;
@@ -529,7 +624,11 @@ async fn route(db: &Db, tx: &mut Transaction<'_, Postgres>, policy: Option<&Asse
 
     if request.amount <= policy.hot_per_tx {
         sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
-            .bind(format!("hot_liquidity:{}:{}", crate::venue::id(), policy.token_ticker))
+            .bind(format!(
+                "hot_liquidity:{}:{}",
+                crate::venue::id(),
+                policy.token_ticker
+            ))
             .execute(&mut **tx)
             .await?;
         let free = hot_liquidity(tx, policy).await?;
@@ -572,7 +671,9 @@ pub async fn advance(db: &Db, policy: &AssetPolicy) -> Result<()> {
 /// The owner cancels before signing. Signer and cancel lock the same row; one of them wins.
 pub async fn cancel(db: &Db, account: &Account, id: Uuid) -> Result<Withdrawal> {
     let mut tx = db.begin_transaction().await?;
-    let mut request = lock_request(&mut tx, id).await?.ok_or(ExchangeError::Forbidden)?;
+    let mut request = lock_request(&mut tx, id)
+        .await?
+        .ok_or(ExchangeError::Forbidden)?;
     if request.account_id != account.id {
         return Err(ExchangeError::Forbidden);
     }
@@ -580,7 +681,10 @@ pub async fn cancel(db: &Db, account: &Account, id: Uuid) -> Result<Withdrawal> 
         tx.commit().await?;
         return Ok(request);
     }
-    if matches!(request.status.as_str(), "signed" | "broadcast" | "final" | "dead") {
+    if matches!(
+        request.status.as_str(),
+        "signed" | "broadcast" | "final" | "dead"
+    ) {
         return Err(ExchangeError::WithdrawalSigned);
     }
     if !CANCELLABLE.contains(&request.status.as_str()) {
@@ -616,7 +720,9 @@ pub async fn preview(db: &Db, token: &str, amount: &str) -> Result<WithdrawalPre
     let valuation = beneficiary::valuation(&db.postgres, venue_id, token, amount).await?;
     Ok(WithdrawalPreviewResponse {
         beneficiary_required: valuation.required,
-        beneficiary_reason: valuation.missing_price.then(|| ExchangeError::NoVndPrice.error_code()),
+        beneficiary_reason: valuation
+            .missing_price
+            .then(|| ExchangeError::NoVndPrice.error_code()),
         value_vnd: valuation.value_vnd.map(|value| value.to_string()),
         tier: tier.map(str::to_string),
         gas_payer: "venue".to_string(),
@@ -634,7 +740,14 @@ pub async fn approve(db: &Db, id: Uuid, actor: Uuid) -> Result<String> {
         .map_err(ExchangeError::from_raised)?;
     if status == "approved" {
         if let Some(request) = lock_request(&mut tx, id).await? {
-            let event = notify::event("withdrawal", id, &request.token_ticker, request.amount, &status, None);
+            let event = notify::event(
+                "withdrawal",
+                id,
+                &request.token_ticker,
+                request.amount,
+                &status,
+                None,
+            );
             notify::notify(&mut tx, request.account_id, event).await?;
         }
     }
@@ -642,12 +755,18 @@ pub async fn approve(db: &Db, id: Uuid, actor: Uuid) -> Result<String> {
     Ok(status)
 }
 
-async fn non_system_staff(tx: &mut Transaction<'_, Postgres>, actor: Uuid, account_id: Uuid) -> Result<()> {
-    let row = sqlx::query("SELECT venue_id, is_system, subject_account_id FROM staff_members WHERE id = $1")
-        .bind(actor)
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(ExchangeError::Forbidden)?;
+async fn non_system_staff(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: Uuid,
+    account_id: Uuid,
+) -> Result<()> {
+    let row = sqlx::query(
+        "SELECT venue_id, is_system, subject_account_id FROM staff_members WHERE id = $1",
+    )
+    .bind(actor)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(ExchangeError::Forbidden)?;
     let venue_id: String = row.try_get("venue_id")?;
     let is_system: bool = row.try_get("is_system")?;
     let subject: Option<Uuid> = row.try_get("subject_account_id")?;
@@ -666,9 +785,11 @@ pub async fn rebroadcast(db: &Db, id: Uuid, actor_a: Uuid, actor_b: Uuid) -> Res
         return Err(ExchangeError::SelfApproval);
     }
     let mut tx = db.begin_transaction().await?;
-    let mut request = lock_request(&mut tx, id).await?.ok_or(ExchangeError::InvalidParameter {
-        message: "withdrawal not found".to_string(),
-    })?;
+    let mut request = lock_request(&mut tx, id)
+        .await?
+        .ok_or(ExchangeError::InvalidParameter {
+            message: "withdrawal not found".to_string(),
+        })?;
     non_system_staff(&mut tx, actor_a, request.account_id).await?;
     non_system_staff(&mut tx, actor_b, request.account_id).await?;
     if request.status != "dead" {
@@ -676,12 +797,17 @@ pub async fn rebroadcast(db: &Db, id: Uuid, actor_a: Uuid, actor_b: Uuid) -> Res
             message: "only a dead withdrawal can be rebroadcast".to_string(),
         });
     }
-    let hashes: Vec<String> = sqlx::query_scalar("SELECT tx_hash FROM withdrawal_attempts WHERE withdrawal_id = $1 AND tx_hash IS NOT NULL")
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
+    let hashes: Vec<String> = sqlx::query_scalar(
+        "SELECT tx_hash FROM withdrawal_attempts WHERE withdrawal_id = $1 AND tx_hash IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
     let spends = chain::spends(&mut *tx, crate::venue::id(), &request.token_ticker).await?;
-    if spends.iter().any(|spend| spend.live && hashes.contains(&spend.tx_hash)) {
+    if spends
+        .iter()
+        .any(|spend| spend.live && hashes.contains(&spend.tx_hash))
+    {
         return Err(ExchangeError::PreviousAttemptLive);
     }
     sqlx::query("INSERT INTO audit_log (actor_account_id, action, detail) VALUES (NULL, 'withdrawal_rebroadcast', $1)")

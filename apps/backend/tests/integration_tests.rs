@@ -206,8 +206,14 @@ async fn test_full_e2e_order_matching_via_api() {
 
     // Verify trade details
     let trade = &buy_response["trades"][0];
-    assert_eq!(trade["buyer_account_id"], backend::db::account_id_for("buyer").to_string());
-    assert_eq!(trade["seller_account_id"], backend::db::account_id_for("seller").to_string());
+    assert_eq!(
+        trade["buyer_account_id"],
+        backend::db::account_id_for("buyer").to_string()
+    );
+    assert_eq!(
+        trade["seller_account_id"],
+        backend::db::account_id_for("seller").to_string()
+    );
     assert_eq!(trade["price"], "50000000000");
     assert_eq!(trade["size"], "1000000");
 

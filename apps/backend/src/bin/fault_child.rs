@@ -28,14 +28,25 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .merge(rest::create_rest())
         .merge(ws::create_ws())
-        .with_state(AppState { db, engine_tx, event_tx, books })
+        .with_state(AppState {
+            db,
+            engine_tx,
+            event_tx,
+            books,
+        })
         .layer(CorsLayer::permissive());
 
-    let port: u16 = std::env::var("PORT").unwrap_or_else(|_| "0".into()).parse()?;
+    let port: u16 = std::env::var("PORT")
+        .unwrap_or_else(|_| "0".into())
+        .parse()?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await?;
     println!("READY {}", listener.local_addr()?);
     use std::io::Write;
     let _ = std::io::stdout().flush();
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

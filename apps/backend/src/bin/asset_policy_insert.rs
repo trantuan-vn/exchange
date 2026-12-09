@@ -15,7 +15,9 @@ use chrono::{DateTime, Utc};
 
 fn atoms(flags: &Flags, name: &str, default: Option<u128>) -> Result<u128> {
     match (flags.optional(name), default) {
-        (Some(value), _) => value.parse().with_context(|| format!("--{name} must be an integer string")),
+        (Some(value), _) => value
+            .parse()
+            .with_context(|| format!("--{name} must be an integer string")),
         (None, Some(default)) => Ok(default),
         (None, None) => bail!("missing --{name}"),
     }
@@ -23,7 +25,9 @@ fn atoms(flags: &Flags, name: &str, default: Option<u128>) -> Result<u128> {
 
 fn int(flags: &Flags, name: &str, default: Option<i32>) -> Result<i32> {
     match (flags.optional(name), default) {
-        (Some(value), _) => value.parse().with_context(|| format!("--{name} must be an integer")),
+        (Some(value), _) => value
+            .parse()
+            .with_context(|| format!("--{name} must be an integer")),
         (None, Some(default)) => Ok(default),
         (None, None) => bail!("missing --{name}"),
     }
@@ -106,7 +110,9 @@ async fn main() -> Result<()> {
         created_by: actor,
     };
     let db = cli::connect_as_staff(actor).await?;
-    let id = policy::insert_asset_policy(&db, &new).await.map_err(cli::coded)?;
+    let id = policy::insert_asset_policy(&db, &new)
+        .await
+        .map_err(cli::coded)?;
     println!(
         "asset policy {id} for {} on venue {}, effective {}",
         new.token_ticker,

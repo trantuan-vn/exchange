@@ -17,8 +17,8 @@ use backend::kyc::{self, applications, documents, PiiKeys};
 use backend::ledger::money::{fee, tax, Rounding};
 use backend::models::api::{KycApplicationRequest, KycBeneficialOwner, KycIdKind};
 use backend::models::domain::{
-    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus, OrderSource, PartyKind, Side,
-    Trade,
+    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus, OrderSource,
+    PartyKind, Side, Trade,
 };
 use backend::venue;
 use chrono::{Duration, Utc};
@@ -85,10 +85,17 @@ fn ensure_vn_env() {
         std::env::set_var("VENUE_ID", venue::VN);
         std::env::set_var("PII_KEY", "11".repeat(32));
         std::env::set_var("PII_HMAC_KEY", "22".repeat(32));
-        std::env::set_var("KYC_STORE", std::env::temp_dir().join("exchange-kyc-phase-b"));
+        std::env::set_var(
+            "KYC_STORE",
+            std::env::temp_dir().join("exchange-kyc-phase-b"),
+        );
         std::env::remove_var("TRUST_PROXY");
     });
-    assert_eq!(venue::id(), venue::VN, "venue was read before ensure_vn_env");
+    assert_eq!(
+        venue::id(),
+        venue::VN,
+        "venue was read before ensure_vn_env"
+    );
 }
 
 /// Per-test `KYC_STORE` root, removed when the test ends.
@@ -160,9 +167,16 @@ async fn setup_vn() -> Vn {
     ensure_vn_env();
     let server = TestServer::start().await.expect("server");
     let db = server.db().clone();
-    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string()).await.expect("VND");
-    db.create_token(BASE.to_string(), 0, "Base Token".to_string()).await.expect("BASE");
-    let staff = db.insert_staff_member(venue::VN, "Phase B reviewer", None).await.expect("staff");
+    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string())
+        .await
+        .expect("VND");
+    db.create_token(BASE.to_string(), 0, "Base Token".to_string())
+        .await
+        .expect("BASE");
+    let staff = db
+        .insert_staff_member(venue::VN, "Phase B reviewer", None)
+        .await
+        .expect("staff");
 
     let opened = Utc::now() - Duration::hours(1);
     let opening_schedule = db
@@ -189,7 +203,10 @@ async fn setup_vn() -> Vn {
     .expect("tax parameter");
 
     let market = open_market(&db, BASE, InvestorScope::AnyVerified).await;
-    let client = reqwest::Client::builder().user_agent(USER_AGENT).build().expect("client");
+    let client = reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .build()
+        .expect("client");
     Vn {
         server,
         client,
@@ -204,7 +221,17 @@ async fn setup_vn() -> Vn {
 /// `<base>/VND` with tick, lot and minimum 1 and market fee columns at 50 bps, which no schedule uses.
 async fn create_vnd_market(db: &Db, base: &str, scope: InvestorScope) -> Market {
     let market = db
-        .create_market(base.to_string(), VND.to_string(), 1, 1, 1, 50, 50, 500, Some(scope))
+        .create_market(
+            base.to_string(),
+            VND.to_string(),
+            1,
+            1,
+            1,
+            50,
+            50,
+            500,
+            Some(scope),
+        )
         .await
         .expect("create market");
     assert_eq!(market.status, MarketStatus::PendingNotice);
@@ -214,8 +241,12 @@ async fn create_vnd_market(db: &Db, base: &str, scope: InvestorScope) -> Market 
 
 async fn open_market(db: &Db, base: &str, scope: InvestorScope) -> Market {
     let market = create_vnd_market(db, base, scope).await;
-    db.insert_listing_notice(&market.id, &format!("CV-{}", market.id)).await.expect("listing notice");
-    db.set_market_status(&market.id, MarketStatus::Trading).await.expect("trading")
+    db.insert_listing_notice(&market.id, &format!("CV-{}", market.id))
+        .await
+        .expect("listing notice");
+    db.set_market_status(&market.id, MarketStatus::Trading)
+        .await
+        .expect("trading")
 }
 
 fn blank_request(party_kind: PartyKind, document_ids: Vec<Uuid>) -> KycApplicationRequest {
@@ -264,7 +295,11 @@ fn foreign_individual_request(passport: &str, document_ids: Vec<Uuid>) -> KycApp
     }
 }
 
-fn vn_organization_request(registration: &str, owner_national_id: &str, document_ids: Vec<Uuid>) -> KycApplicationRequest {
+fn vn_organization_request(
+    registration: &str,
+    owner_national_id: &str,
+    document_ids: Vec<Uuid>,
+) -> KycApplicationRequest {
     KycApplicationRequest {
         legal_name: Some(format!("Cong ty {registration}")),
         registration_number: Some(registration.to_string()),
@@ -290,11 +325,21 @@ async fn count(db: &Db, sql: &str, id: Uuid) -> i64 {
 }
 
 async fn engine_events_for(db: &Db, command_id: Uuid) -> i64 {
-    count(db, "SELECT COUNT(*) FROM engine_events WHERE command_id = $1", command_id).await
+    count(
+        db,
+        "SELECT COUNT(*) FROM engine_events WHERE command_id = $1",
+        command_id,
+    )
+    .await
 }
 
 async fn ledger_lines_of(db: &Db, account_id: Uuid) -> i64 {
-    count(db, "SELECT COUNT(*) FROM ledger_entries WHERE owner_account_id = $1", account_id).await
+    count(
+        db,
+        "SELECT COUNT(*) FROM ledger_entries WHERE owner_account_id = $1",
+        account_id,
+    )
+    .await
 }
 
 impl Vn {
@@ -303,7 +348,11 @@ impl Vn {
     }
 
     async fn draft(&self, address: &str) -> Account {
-        let (account, _) = self.db().get_or_create_account(address).await.expect("account");
+        let (account, _) = self
+            .db()
+            .get_or_create_account(address)
+            .await
+            .expect("account");
         assert_eq!(account.status, AccountStatus::Draft);
         account
     }
@@ -315,15 +364,26 @@ impl Vn {
     async fn upload(&self, account_id: Uuid, kinds: &[&str]) -> Vec<Uuid> {
         let mut ids = Vec::with_capacity(kinds.len());
         for kind in kinds {
-            let stored = documents::store_document(self.db(), &self.keys, self.store.path(), account_id, kind, &JPEG)
-                .await
-                .expect("store document");
+            let stored = documents::store_document(
+                self.db(),
+                &self.keys,
+                self.store.path(),
+                account_id,
+                kind,
+                &JPEG,
+            )
+            .await
+            .expect("store document");
             ids.push(stored.id);
         }
         ids
     }
 
-    async fn submit(&self, account_id: Uuid, request: &KycApplicationRequest) -> Result<Uuid, ExchangeError> {
+    async fn submit(
+        &self,
+        account_id: Uuid,
+        request: &KycApplicationRequest,
+    ) -> Result<Uuid, ExchangeError> {
         let account = self.account(account_id).await;
         applications::submit(self.db(), &self.keys, &account, request, Some(LOCALHOST)).await
     }
@@ -365,21 +425,33 @@ impl Vn {
     ) -> Account {
         let account = self.draft(address).await;
         let documents = self.upload(account.id, kinds).await;
-        let application_id = self.submit(account.id, &build(documents)).await.expect("submit");
+        let application_id = self
+            .submit(account.id, &build(documents))
+            .await
+            .expect("submit");
         self.screen_and_approve(account.id, application_id).await
     }
 
     async fn approve_vn_individual(&self, address: &str, national_id: &str) -> Account {
-        self.approve_with(address, &VN_INDIVIDUAL_DOCS, |docs| vn_individual_request(national_id, docs))
-            .await
+        self.approve_with(address, &VN_INDIVIDUAL_DOCS, |docs| {
+            vn_individual_request(national_id, docs)
+        })
+        .await
     }
 
     async fn approve_foreign_individual(&self, address: &str, passport: &str) -> Account {
-        self.approve_with(address, &FOREIGN_INDIVIDUAL_DOCS, |docs| foreign_individual_request(passport, docs))
-            .await
+        self.approve_with(address, &FOREIGN_INDIVIDUAL_DOCS, |docs| {
+            foreign_individual_request(passport, docs)
+        })
+        .await
     }
 
-    async fn approve_vn_organization(&self, address: &str, registration: &str, owner_national_id: &str) -> Account {
+    async fn approve_vn_organization(
+        &self,
+        address: &str,
+        registration: &str,
+        owner_national_id: &str,
+    ) -> Account {
         self.approve_with(address, &ORGANIZATION_DOCS, |docs| {
             vn_organization_request(registration, owner_national_id, docs)
         })
@@ -387,11 +459,17 @@ impl Vn {
     }
 
     async fn credit(&self, account_id: Uuid, token: &str, amount: u128) {
-        self.db().credit_opening(account_id, token, amount).await.expect("credit");
+        self.db()
+            .credit_opening(account_id, token, amount)
+            .await
+            .expect("credit");
     }
 
     async fn session(&self, address: &str) -> String {
-        helpers::open_session(self.db(), address).await.expect("session").token
+        helpers::open_session(self.db(), address)
+            .await
+            .expect("session")
+            .token
     }
 
     async fn balance(&self, account_id: Uuid, token: &str) -> (u128, u128) {
@@ -412,10 +490,21 @@ impl Vn {
             .expect("trade request");
         let status = response.status().as_u16();
         let body = response.json().await.unwrap_or(Value::Null);
-        Reply { command_id, status, body }
+        Reply {
+            command_id,
+            status,
+            body,
+        }
     }
 
-    async fn place(&self, token: &str, market_id: &str, side: Side, price: u128, size: u128) -> Reply {
+    async fn place(
+        &self,
+        token: &str,
+        market_id: &str,
+        side: Side,
+        price: u128,
+        size: u128,
+    ) -> Reply {
         let command_id = Uuid::new_v4();
         let body = json!({
             "type": "place_order",
@@ -431,13 +520,24 @@ impl Vn {
 
     async fn cancel(&self, token: &str, order_id: Uuid) -> Reply {
         let command_id = Uuid::new_v4();
-        let body = json!({ "type": "cancel_order", "command_id": command_id, "order_id": order_id });
+        let body =
+            json!({ "type": "cancel_order", "command_id": command_id, "order_id": order_id });
         self.send_trade(token, command_id, body).await
     }
 
     /// Rejected before `received`: no journal row and no ledger line for the account.
-    async fn assert_refused_before_journal(&self, reply: &Reply, account_id: Uuid, lines_before: i64) {
-        assert_eq!(engine_events_for(self.db(), reply.command_id).await, 0, "{}", reply.body);
+    async fn assert_refused_before_journal(
+        &self,
+        reply: &Reply,
+        account_id: Uuid,
+        lines_before: i64,
+    ) {
+        assert_eq!(
+            engine_events_for(self.db(), reply.command_id).await,
+            0,
+            "{}",
+            reply.body
+        );
         assert_eq!(ledger_lines_of(self.db(), account_id).await, lines_before);
     }
 
@@ -460,10 +560,21 @@ async fn kyc1_draft_account_cannot_place() {
     let token = vn.session("kyc1-draft").await;
     let lines = ledger_lines_of(vn.db(), account.id).await;
 
-    let reply = vn.place(&token, &vn.market.id, Side::Buy, 10_000, 100).await;
+    let reply = vn
+        .place(&token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await;
     reply.rejected(403, "ACCOUNT_NOT_APPROVED");
-    vn.assert_refused_before_journal(&reply, account.id, lines).await;
-    assert_eq!(count(vn.db(), "SELECT COUNT(*) FROM orders WHERE account_id = $1", account.id).await, 0);
+    vn.assert_refused_before_journal(&reply, account.id, lines)
+        .await;
+    assert_eq!(
+        count(
+            vn.db(),
+            "SELECT COUNT(*) FROM orders WHERE account_id = $1",
+            account.id
+        )
+        .await,
+        0
+    );
     assert_eq!(vn.balance(account.id, VND).await, (10_000_000, 0));
 }
 
@@ -475,18 +586,29 @@ async fn kyc2_unapproved_statuses_cannot_place_and_suspended_can_cancel() {
 
     let pending = vn.draft("kyc2-pending").await;
     let docs = vn.upload(pending.id, &VN_INDIVIDUAL_DOCS).await;
-    vn.submit(pending.id, &vn_individual_request("079200000001", docs)).await.expect("submit");
+    vn.submit(pending.id, &vn_individual_request("079200000001", docs))
+        .await
+        .expect("submit");
     assert_eq!(vn.account(pending.id).await.status, AccountStatus::InReview);
 
-    let restricted = vn.approve_vn_individual("kyc2-restricted", "079200000002").await;
-    vn.set_status(restricted.id, AccountStatus::Restricted).await;
-    let closed = vn.approve_vn_individual("kyc2-closed", "079200000003").await;
+    let restricted = vn
+        .approve_vn_individual("kyc2-restricted", "079200000002")
+        .await;
+    vn.set_status(restricted.id, AccountStatus::Restricted)
+        .await;
+    let closed = vn
+        .approve_vn_individual("kyc2-closed", "079200000003")
+        .await;
     vn.set_status(closed.id, AccountStatus::Closed).await;
 
-    let suspended = vn.approve_vn_individual("kyc2-suspended", "079200000004").await;
+    let suspended = vn
+        .approve_vn_individual("kyc2-suspended", "079200000004")
+        .await;
     vn.credit(suspended.id, VND, 5_000_000).await;
     let suspended_token = vn.session("kyc2-suspended").await;
-    let open = vn.place(&suspended_token, &vn.market.id, Side::Buy, 10_000, 100).await;
+    let open = vn
+        .place(&suspended_token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await;
     open.ok();
     let open_order = open.order_id();
     assert_eq!(vn.balance(suspended.id, VND).await, (4_000_000, 1_000_000));
@@ -504,13 +626,22 @@ async fn kyc2_unapproved_statuses_cannot_place_and_suspended_can_cancel() {
         let lines = ledger_lines_of(vn.db(), account).await;
         let reply = vn.place(&token, &vn.market.id, Side::Buy, 10_000, 10).await;
         reply.rejected(403, "ACCOUNT_NOT_APPROVED");
-        vn.assert_refused_before_journal(&reply, account, lines).await;
+        vn.assert_refused_before_journal(&reply, account, lines)
+            .await;
     }
 
     vn.cancel(&suspended_token, open_order).await.ok();
     assert_eq!(vn.balance(suspended.id, VND).await, (6_000_000, 0));
-    let order = vn.db().find_order(open_order).await.expect("order").expect("row");
-    assert_eq!(order.status, backend::models::domain::OrderStatus::Cancelled);
+    let order = vn
+        .db()
+        .find_order(open_order)
+        .await
+        .expect("order")
+        .expect("row");
+    assert_eq!(
+        order.status,
+        backend::models::domain::OrderStatus::Cancelled
+    );
     vn.assert_invariants().await;
 }
 
@@ -521,11 +652,20 @@ async fn kyc3_approved_vn_individual_places_on_any_verified() {
     let account = vn.approve_vn_individual("kyc3-buyer", "079300000001").await;
     assert_eq!(account.investor_class, Some(InvestorClass::Domestic));
     assert!(account.party_id.is_some());
-    assert_eq!(vn.db().account_match_keys(account.id).await.expect("keys").len(), 1);
+    assert_eq!(
+        vn.db()
+            .account_match_keys(account.id)
+            .await
+            .expect("keys")
+            .len(),
+        1
+    );
 
     vn.credit(account.id, VND, 2_000_000).await;
     let token = vn.session("kyc3-buyer").await;
-    let reply = vn.place(&token, &vn.market.id, Side::Buy, 10_000, 100).await;
+    let reply = vn
+        .place(&token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await;
     reply.ok();
     assert_eq!(reply.body["order"]["status"], "pending");
     assert_eq!(vn.balance(account.id, VND).await, (1_000_000, 1_000_000));
@@ -553,27 +693,69 @@ async fn kyc4_submission_and_approval_rules() {
     assert!(view["application_id"].is_null());
 
     let mut docs = vn.upload(account.id, &["id_front", "id_back"]).await;
-    let missing_face = vn.submit(account.id, &vn_individual_request("079400000001", docs.clone())).await;
-    assert!(matches!(missing_face, Err(ExchangeError::KycIncomplete)), "{missing_face:?}");
+    let missing_face = vn
+        .submit(
+            account.id,
+            &vn_individual_request("079400000001", docs.clone()),
+        )
+        .await;
+    assert!(
+        matches!(missing_face, Err(ExchangeError::KycIncomplete)),
+        "{missing_face:?}"
+    );
     assert_eq!(vn.account(account.id).await.status, AccountStatus::Draft);
-    assert_eq!(count(vn.db(), "SELECT COUNT(*) FROM kyc_applications WHERE account_id = $1", account.id).await, 0);
-    assert_eq!(count(vn.db(), "SELECT COUNT(*) FROM parties WHERE account_id = $1", account.id).await, 0);
-    assert_eq!(vn.db().unattached_kyc_documents(account.id).await.expect("docs").len(), 2);
+    assert_eq!(
+        count(
+            vn.db(),
+            "SELECT COUNT(*) FROM kyc_applications WHERE account_id = $1",
+            account.id
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            vn.db(),
+            "SELECT COUNT(*) FROM parties WHERE account_id = $1",
+            account.id
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        vn.db()
+            .unattached_kyc_documents(account.id)
+            .await
+            .expect("docs")
+            .len(),
+        2
+    );
 
     docs.extend(vn.upload(account.id, &["face"]).await);
     let application_id = vn
-        .submit(account.id, &vn_individual_request("079400000001", docs.clone()))
+        .submit(
+            account.id,
+            &vn_individual_request("079400000001", docs.clone()),
+        )
         .await
         .expect("full submit");
     assert_eq!(vn.account(account.id).await.status, AccountStatus::InReview);
-    let again = vn.submit(account.id, &vn_individual_request("079400000001", docs)).await;
-    assert!(matches!(again, Err(ExchangeError::ApplicationPending)), "{again:?}");
+    let again = vn
+        .submit(account.id, &vn_individual_request("079400000001", docs))
+        .await;
+    assert!(
+        matches!(again, Err(ExchangeError::ApplicationPending)),
+        "{again:?}"
+    );
 
     let unscreened = vn
         .db()
         .apply_account_status(account.id, AccountStatus::Approved, vn.staff, None)
         .await;
-    assert!(matches!(unscreened, Err(ExchangeError::ScreeningRequired)), "{unscreened:?}");
+    assert!(
+        matches!(unscreened, Err(ExchangeError::ScreeningRequired)),
+        "{unscreened:?}"
+    );
     assert_eq!(vn.account(account.id).await.status, AccountStatus::InReview);
 
     vn.screen(application_id, "clear").await;
@@ -618,7 +800,14 @@ async fn kyc5_duplicate_identity_and_no_plaintext_id_at_rest() {
     assert_eq!(body["code"], "DUPLICATE_IDENTITY");
     assert!(!text.contains(&first.id.to_string()), "{text}");
     assert_eq!(vn.account(second.id).await.status, AccountStatus::Draft);
-    assert_eq!(vn.db().unattached_kyc_documents(second.id).await.expect("docs").len(), 3);
+    assert_eq!(
+        vn.db()
+            .unattached_kyc_documents(second.id)
+            .await
+            .expect("docs")
+            .len(),
+        3
+    );
 
     let digits = national_id.as_bytes();
     let ciphertexts: Vec<Vec<u8>> = sqlx::query_scalar("SELECT ciphertext FROM party_attributes")
@@ -627,16 +816,19 @@ async fn kyc5_duplicate_identity_and_no_plaintext_id_at_rest() {
         .expect("ciphertexts");
     assert!(!ciphertexts.is_empty());
     for ciphertext in &ciphertexts {
-        assert!(!ciphertext.windows(digits.len()).any(|window| window == digits));
+        assert!(!ciphertext
+            .windows(digits.len())
+            .any(|window| window == digits));
     }
     let details: Vec<String> = sqlx::query_scalar("SELECT detail::TEXT FROM audit_log")
         .fetch_all(&vn.db().postgres)
         .await
         .expect("audit");
-    let submitted: Vec<String> = sqlx::query_scalar("SELECT detail::TEXT FROM audit_log WHERE action = 'kyc_submitted'")
-        .fetch_all(&vn.db().postgres)
-        .await
-        .expect("kyc_submitted");
+    let submitted: Vec<String> =
+        sqlx::query_scalar("SELECT detail::TEXT FROM audit_log WHERE action = 'kyc_submitted'")
+            .fetch_all(&vn.db().postgres)
+            .await
+            .expect("kyc_submitted");
     assert_eq!(submitted.len(), 1);
     for detail in details.iter().chain(&submitted) {
         assert!(!detail.contains(national_id), "{detail}");
@@ -653,27 +845,65 @@ async fn kyc5_duplicate_identity_and_no_plaintext_id_at_rest() {
 async fn mkt1_vn_markets_must_quote_vnd() {
     let vn = setup_vn().await;
     let db = vn.db();
-    db.create_token("USDC".to_string(), 6, "USD Coin".to_string()).await.expect("USDC");
+    db.create_token("USDC".to_string(), 6, "USD Coin".to_string())
+        .await
+        .expect("USDC");
 
     let created = db
-        .create_market(BASE.to_string(), "USDC".to_string(), 1, 1, 1, 10, 10, 500, Some(InvestorScope::AnyVerified))
+        .create_market(
+            BASE.to_string(),
+            "USDC".to_string(),
+            1,
+            1,
+            1,
+            10,
+            10,
+            500,
+            Some(InvestorScope::AnyVerified),
+        )
         .await;
-    assert!(matches!(created, Err(ExchangeError::QuoteNotVnd)), "{created:?}");
+    assert!(
+        matches!(created, Err(ExchangeError::QuoteNotVnd)),
+        "{created:?}"
+    );
     let no_scope = db
-        .create_market(OTHER_BASE.to_string(), VND.to_string(), 1, 1, 1, 10, 10, 500, None)
+        .create_market(
+            OTHER_BASE.to_string(),
+            VND.to_string(),
+            1,
+            1,
+            1,
+            10,
+            10,
+            500,
+            None,
+        )
         .await;
-    assert!(matches!(no_scope, Err(ExchangeError::InvalidParameter { .. })), "{no_scope:?}");
+    assert!(
+        matches!(no_scope, Err(ExchangeError::InvalidParameter { .. })),
+        "{no_scope:?}"
+    );
 
-    let raw = insert_usdc_market(db, venue::VN).await.map_err(ExchangeError::from_raised);
+    let raw = insert_usdc_market(db, venue::VN)
+        .await
+        .map_err(ExchangeError::from_raised);
     assert!(matches!(raw, Err(ExchangeError::QuoteNotVnd)), "{raw:?}");
     assert_eq!(usdc_market_rows(db).await, 0);
 
-    insert_usdc_market(db, venue::INTERNAL).await.expect("internal keeps non-VND quotes");
+    insert_usdc_market(db, venue::INTERNAL)
+        .await
+        .expect("internal keeps non-VND quotes");
     assert_eq!(usdc_market_rows(db).await, 1);
-    assert!(db.get_market("BASE/USDC").await.is_err(), "the vn process must not see internal markets");
+    assert!(
+        db.get_market("BASE/USDC").await.is_err(),
+        "the vn process must not see internal markets"
+    );
 }
 
-async fn insert_usdc_market(db: &Db, venue_id: &str) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
+async fn insert_usdc_market(
+    db: &Db,
+    venue_id: &str,
+) -> Result<sqlx::postgres::PgQueryResult, sqlx::Error> {
     sqlx::query(
         r#"
         INSERT INTO markets (
@@ -701,16 +931,35 @@ async fn mkt2_vnd_must_have_zero_decimals() {
     ensure_vn_env();
     let server = TestServer::start().await.expect("server");
     let db = server.db();
-    db.create_token(BASE.to_string(), 0, "Base Token".to_string()).await.expect("BASE");
-    db.create_token(VND.to_string(), 2, "Vietnamese Dong".to_string()).await.expect("VND(2)");
+    db.create_token(BASE.to_string(), 0, "Base Token".to_string())
+        .await
+        .expect("BASE");
+    db.create_token(VND.to_string(), 2, "Vietnamese Dong".to_string())
+        .await
+        .expect("VND(2)");
 
     let refused = db
-        .create_market(BASE.to_string(), VND.to_string(), 1, 1, 1, 10, 10, 500, Some(InvestorScope::AnyVerified))
+        .create_market(
+            BASE.to_string(),
+            VND.to_string(),
+            1,
+            1,
+            1,
+            10,
+            10,
+            500,
+            Some(InvestorScope::AnyVerified),
+        )
         .await;
-    assert!(matches!(refused, Err(ExchangeError::QuoteNotVnd)), "{refused:?}");
+    assert!(
+        matches!(refused, Err(ExchangeError::QuoteNotVnd)),
+        "{refused:?}"
+    );
     assert!(db.list_markets().await.expect("markets").is_empty());
 
-    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string()).await.expect("VND(0)");
+    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string())
+        .await
+        .expect("VND(0)");
     let market = create_vnd_market(db, BASE, InvestorScope::AnyVerified).await;
     assert_eq!(market.quote_ticker, VND);
 }
@@ -720,7 +969,10 @@ async fn mkt2_vnd_must_have_zero_decimals() {
 #[tokio::test]
 async fn mkt3_market_status_gates_new_orders() {
     let vn = setup_vn().await;
-    vn.db().create_token(OTHER_BASE.to_string(), 0, "Second Base".to_string()).await.expect("BASE2");
+    vn.db()
+        .create_token(OTHER_BASE.to_string(), 0, "Second Base".to_string())
+        .await
+        .expect("BASE2");
     let market = create_vnd_market(vn.db(), OTHER_BASE, InvestorScope::AnyVerified).await;
 
     let account = vn.approve_vn_individual("mkt3-buyer", "079500000001").await;
@@ -730,12 +982,27 @@ async fn mkt3_market_status_gates_new_orders() {
     let lines = ledger_lines_of(vn.db(), account.id).await;
     let pending = vn.place(&token, &market.id, Side::Buy, 10_000, 100).await;
     pending.rejected(400, "MARKET_NOT_TRADING");
-    vn.assert_refused_before_journal(&pending, account.id, lines).await;
+    vn.assert_refused_before_journal(&pending, account.id, lines)
+        .await;
 
-    let early = vn.db().set_market_status(&market.id, MarketStatus::Trading).await;
-    assert!(matches!(early, Err(ExchangeError::InvalidParameter { .. })), "{early:?}");
-    let notice = vn.db().insert_listing_notice(&market.id, "CV-2026-001").await.expect("notice");
-    let trading = vn.db().set_market_status(&market.id, MarketStatus::Trading).await.expect("trading");
+    let early = vn
+        .db()
+        .set_market_status(&market.id, MarketStatus::Trading)
+        .await;
+    assert!(
+        matches!(early, Err(ExchangeError::InvalidParameter { .. })),
+        "{early:?}"
+    );
+    let notice = vn
+        .db()
+        .insert_listing_notice(&market.id, "CV-2026-001")
+        .await
+        .expect("notice");
+    let trading = vn
+        .db()
+        .set_market_status(&market.id, MarketStatus::Trading)
+        .await
+        .expect("trading");
     assert_eq!(trading.listing_notice_id, Some(notice));
 
     let resting = vn.place(&token, &market.id, Side::Buy, 10_000, 100).await;
@@ -743,12 +1010,21 @@ async fn mkt3_market_status_gates_new_orders() {
     let resting_id = resting.order_id();
     assert_eq!(vn.balance(account.id, VND).await, (4_000_000, 1_000_000));
 
-    vn.db().set_market_status(&market.id, MarketStatus::Halt).await.expect("halt");
+    vn.db()
+        .set_market_status(&market.id, MarketStatus::Halt)
+        .await
+        .expect("halt");
     let lines = ledger_lines_of(vn.db(), account.id).await;
     let halted = vn.place(&token, &market.id, Side::Buy, 10_000, 10).await;
     halted.rejected(400, "MARKET_NOT_TRADING");
-    vn.assert_refused_before_journal(&halted, account.id, lines).await;
-    let order = vn.db().find_order(resting_id).await.expect("order").expect("row");
+    vn.assert_refused_before_journal(&halted, account.id, lines)
+        .await;
+    let order = vn
+        .db()
+        .find_order(resting_id)
+        .await
+        .expect("order")
+        .expect("row");
     assert_eq!(order.status, backend::models::domain::OrderStatus::Pending);
     assert_eq!(vn.balance(account.id, VND).await, (4_000_000, 1_000_000));
 
@@ -761,11 +1037,16 @@ async fn mkt3_market_status_gates_new_orders() {
 #[tokio::test]
 async fn iso5_foreign_only_admits_only_foreign_investors() {
     let vn = setup_vn().await;
-    vn.db().create_token(OTHER_BASE.to_string(), 0, "Foreign Only".to_string()).await.expect("BASE2");
+    vn.db()
+        .create_token(OTHER_BASE.to_string(), 0, "Foreign Only".to_string())
+        .await
+        .expect("BASE2");
     let market = open_market(vn.db(), OTHER_BASE, InvestorScope::ForeignOnly).await;
 
     let individual = vn.approve_vn_individual("iso5-vn", "079600000001").await;
-    let organization = vn.approve_vn_organization("iso5-org", "0106000001", "079600000099").await;
+    let organization = vn
+        .approve_vn_organization("iso5-org", "0106000001", "079600000099")
+        .await;
     for (address, account) in [("iso5-vn", &individual), ("iso5-org", &organization)] {
         assert_eq!(account.investor_class, Some(InvestorClass::Domestic));
         vn.credit(account.id, VND, 2_000_000).await;
@@ -773,15 +1054,20 @@ async fn iso5_foreign_only_admits_only_foreign_investors() {
         let lines = ledger_lines_of(vn.db(), account.id).await;
         let reply = vn.place(&token, &market.id, Side::Buy, 10_000, 100).await;
         reply.rejected(403, "INVESTOR_SCOPE");
-        vn.assert_refused_before_journal(&reply, account.id, lines).await;
+        vn.assert_refused_before_journal(&reply, account.id, lines)
+            .await;
         assert_eq!(vn.balance(account.id, VND).await, (2_000_000, 0));
     }
 
-    let foreign = vn.approve_foreign_individual("iso5-foreign", "B1234567").await;
+    let foreign = vn
+        .approve_foreign_individual("iso5-foreign", "B1234567")
+        .await;
     assert_eq!(foreign.investor_class, Some(InvestorClass::Foreign));
     vn.credit(foreign.id, VND, 2_000_000).await;
     let token = vn.session("iso5-foreign").await;
-    vn.place(&token, &market.id, Side::Buy, 10_000, 100).await.ok();
+    vn.place(&token, &market.id, Side::Buy, 10_000, 100)
+        .await
+        .ok();
     assert_eq!(vn.balance(foreign.id, VND).await, (1_000_000, 1_000_000));
     vn.assert_invariants().await;
 }
@@ -827,7 +1113,14 @@ async fn statement_of(db: &Db, trade_id: Uuid) -> Vec<(String, Uuid, u128, u128)
     .await
     .expect("statement");
     rows.into_iter()
-        .map(|(role, account, fee_amount, tax_amount)| (role, account, fee_amount.parse().unwrap(), tax_amount.parse().unwrap()))
+        .map(|(role, account, fee_amount, tax_amount)| {
+            (
+                role,
+                account,
+                fee_amount.parse().unwrap(),
+                tax_amount.parse().unwrap(),
+            )
+        })
         .collect()
 }
 
@@ -861,7 +1154,9 @@ async fn tax_lines_of(db: &Db, trade_id: Uuid) -> (i64, u128) {
 #[tokio::test]
 async fn mon9_seller_withholding_per_slice() {
     let vn = setup_vn().await;
-    let seller = vn.approve_vn_individual("mon9-seller", "079700000001").await;
+    let seller = vn
+        .approve_vn_individual("mon9-seller", "079700000001")
+        .await;
     let buyer = vn.approve_vn_individual("mon9-buyer", "079700000002").await;
     vn.credit(seller.id, BASE, 1_000).await;
     vn.credit(buyer.id, VND, 10_000_000).await;
@@ -877,8 +1172,12 @@ async fn mon9_seller_withholding_per_slice() {
     ];
     let mut received = 0u128;
     for (price, size, seller_fee, tax_amount, net) in fixtures {
-        vn.place(&seller_token, &vn.market.id, Side::Sell, price, size).await.ok();
-        let take = vn.place(&buyer_token, &vn.market.id, Side::Buy, price, size).await;
+        vn.place(&seller_token, &vn.market.id, Side::Sell, price, size)
+            .await
+            .ok();
+        let take = vn
+            .place(&buyer_token, &vn.market.id, Side::Buy, price, size)
+            .await;
         take.ok();
         let trades = take.trade_ids();
         assert_eq!(trades.len(), 1, "{}", take.body);
@@ -899,7 +1198,11 @@ async fn mon9_seller_withholding_per_slice() {
             trade_id,
         )
         .await;
-        assert_eq!(fee_lines, i64::from(seller_fee > 0), "a zero seller fee writes no fee line");
+        assert_eq!(
+            fee_lines,
+            i64::from(seller_fee > 0),
+            "a zero seller fee writes no fee line"
+        );
         assert_eq!(
             statement_of(vn.db(), trade_id).await,
             vec![
@@ -912,7 +1215,12 @@ async fn mon9_seller_withholding_per_slice() {
 
     assert_eq!(vn.balance(seller.id, VND).await.0 - seller_before, received);
     assert_eq!(
-        count(vn.db(), "SELECT COUNT(*) FROM tax_withholdings WHERE seller_account_id = $1", buyer.id).await,
+        count(
+            vn.db(),
+            "SELECT COUNT(*) FROM tax_withholdings WHERE seller_account_id = $1",
+            buyer.id
+        )
+        .await,
         0
     );
     vn.assert_invariants().await;
@@ -923,16 +1231,32 @@ async fn mon9_seller_withholding_per_slice() {
 #[tokio::test]
 async fn tax_org_sale_uses_cost_basis() {
     let vn = setup_vn().await;
-    let org = vn.approve_vn_organization("tax-org", "0107000001", "079800000099").await;
-    let seller = vn.approve_vn_individual("tax-org-seller", "079800000001").await;
-    let buyer = vn.approve_vn_individual("tax-org-buyer", "079800000002").await;
+    let org = vn
+        .approve_vn_organization("tax-org", "0107000001", "079800000099")
+        .await;
+    let seller = vn
+        .approve_vn_individual("tax-org-seller", "079800000001")
+        .await;
+    let buyer = vn
+        .approve_vn_individual("tax-org-buyer", "079800000002")
+        .await;
     vn.credit(org.id, VND, 5_000_000).await;
     vn.credit(seller.id, BASE, 100).await;
     vn.credit(buyer.id, VND, 5_000_000).await;
     let org_token = vn.session("tax-org").await;
 
-    vn.place(&vn.session("tax-org-seller").await, &vn.market.id, Side::Sell, 10_000, 100).await.ok();
-    let bought = vn.place(&org_token, &vn.market.id, Side::Buy, 10_000, 100).await;
+    vn.place(
+        &vn.session("tax-org-seller").await,
+        &vn.market.id,
+        Side::Sell,
+        10_000,
+        100,
+    )
+    .await
+    .ok();
+    let bought = vn
+        .place(&org_token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await;
     bought.ok();
     let buy_trade = bought.trade_ids()[0];
     let buy_pay = slice(vn.db(), buy_trade).await.quote_amount;
@@ -948,8 +1272,18 @@ async fn tax_org_sale_uses_cost_basis() {
     assert_eq!(original_size, "100");
     assert_eq!(original_cost, "1000000");
 
-    vn.place(&vn.session("tax-org-buyer").await, &vn.market.id, Side::Buy, 12_000, 100).await.ok();
-    let sold = vn.place(&org_token, &vn.market.id, Side::Sell, 12_000, 100).await;
+    vn.place(
+        &vn.session("tax-org-buyer").await,
+        &vn.market.id,
+        Side::Buy,
+        12_000,
+        100,
+    )
+    .await
+    .ok();
+    let sold = vn
+        .place(&org_token, &vn.market.id, Side::Sell, 12_000, 100)
+        .await;
     sold.ok();
     let sell_trade = sold.trade_ids()[0];
     let sale = slice(vn.db(), sell_trade).await;
@@ -968,13 +1302,19 @@ async fn tax_org_sale_uses_cost_basis() {
     .expect("disposals");
     assert_eq!(
         disposals,
-        vec![(Some(lot_id), "100".to_string(), Some(buy_pay.to_string()), (sale.quote_amount - sale.seller_fee).to_string())]
+        vec![(
+            Some(lot_id),
+            "100".to_string(),
+            Some(buy_pay.to_string()),
+            (sale.quote_amount - sale.seller_fee).to_string()
+        )]
     );
-    let remaining: String = sqlx::query_scalar("SELECT size_remaining::TEXT FROM tax_lots WHERE id = $1")
-        .bind(lot_id)
-        .fetch_one(&vn.db().postgres)
-        .await
-        .expect("remaining");
+    let remaining: String =
+        sqlx::query_scalar("SELECT size_remaining::TEXT FROM tax_lots WHERE id = $1")
+            .bind(lot_id)
+            .fetch_one(&vn.db().postgres)
+            .await
+            .expect("remaining");
     assert_eq!(remaining, "0");
 
     let statement = statement_of(vn.db(), sell_trade).await;
@@ -987,17 +1327,43 @@ async fn tax_org_sale_uses_cost_basis() {
 #[tokio::test]
 async fn tax_none_individual_buy_has_no_withholding() {
     let vn = setup_vn().await;
-    let org = vn.approve_vn_organization("tax-none-org", "0108000001", "079900000099").await;
-    let buyer = vn.approve_vn_individual("tax-none-buyer", "079900000001").await;
+    let org = vn
+        .approve_vn_organization("tax-none-org", "0108000001", "079900000099")
+        .await;
+    let buyer = vn
+        .approve_vn_individual("tax-none-buyer", "079900000001")
+        .await;
     vn.credit(org.id, BASE, 100).await;
     vn.credit(buyer.id, VND, 2_000_000).await;
 
-    vn.place(&vn.session("tax-none-org").await, &vn.market.id, Side::Sell, 10_000, 100).await.ok();
-    let bought = vn.place(&vn.session("tax-none-buyer").await, &vn.market.id, Side::Buy, 10_000, 100).await;
+    vn.place(
+        &vn.session("tax-none-org").await,
+        &vn.market.id,
+        Side::Sell,
+        10_000,
+        100,
+    )
+    .await
+    .ok();
+    let bought = vn
+        .place(
+            &vn.session("tax-none-buyer").await,
+            &vn.market.id,
+            Side::Buy,
+            10_000,
+            100,
+        )
+        .await;
     bought.ok();
     let trade_id = bought.trade_ids()[0];
 
-    assert_eq!(sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tax_withholdings").fetch_one(&vn.db().postgres).await.unwrap(), 0);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM tax_withholdings")
+            .fetch_one(&vn.db().postgres)
+            .await
+            .unwrap(),
+        0
+    );
     assert_eq!(tax_lines_of(vn.db(), trade_id).await, (0, 0));
     assert_eq!(slice(vn.db(), trade_id).await.tax_amount, 0);
     let statement = statement_of(vn.db(), trade_id).await;
@@ -1017,7 +1383,13 @@ async fn tax_none_individual_buy_has_no_withholding() {
 // Fees
 // ============================================================================
 
-fn schedule(vn: &Vn, market_id: Option<&str>, bps: (i32, i32), announced_at: chrono::DateTime<Utc>, effective_at: chrono::DateTime<Utc>) -> NewFeeSchedule {
+fn schedule(
+    vn: &Vn,
+    market_id: Option<&str>,
+    bps: (i32, i32),
+    announced_at: chrono::DateTime<Utc>,
+    effective_at: chrono::DateTime<Utc>,
+) -> NewFeeSchedule {
     NewFeeSchedule {
         venue_id: venue::VN.to_string(),
         market_id: market_id.map(str::to_string),
@@ -1053,20 +1425,42 @@ async fn fee1_thirty_day_notice_and_publication() {
     let announced = Utc::now() - Duration::minutes(1);
 
     let short = db
-        .insert_fee_schedule(&schedule(&vn, Some(market_id), (20, 20), announced, announced + Duration::days(30) - Duration::seconds(1)))
+        .insert_fee_schedule(&schedule(
+            &vn,
+            Some(market_id),
+            (20, 20),
+            announced,
+            announced + Duration::days(30) - Duration::seconds(1),
+        ))
         .await;
     assert!(short.is_err(), "{short:?}");
     let second_opening = db
-        .insert_fee_schedule(&NewFeeSchedule { opening: true, market_id: None, ..schedule(&vn, None, (5, 5), announced, announced) })
+        .insert_fee_schedule(&NewFeeSchedule {
+            opening: true,
+            market_id: None,
+            ..schedule(&vn, None, (5, 5), announced, announced)
+        })
         .await;
     assert!(second_opening.is_err(), "one opening row per venue");
 
     let upcoming = db
-        .insert_fee_schedule(&schedule(&vn, Some(market_id), (20, 25), announced, announced + Duration::days(30)))
+        .insert_fee_schedule(&schedule(
+            &vn,
+            Some(market_id),
+            (20, 25),
+            announced,
+            announced + Duration::days(30),
+        ))
         .await
         .expect("exactly 30 days is enough");
-    let listed = db.list_upcoming_fee_schedules(venue::VN, Some(market_id), Utc::now()).await.expect("upcoming");
-    assert_eq!(listed.iter().map(|row| row.id).collect::<Vec<_>>(), vec![upcoming.id]);
+    let listed = db
+        .list_upcoming_fee_schedules(venue::VN, Some(market_id), Utc::now())
+        .await
+        .expect("upcoming");
+    assert_eq!(
+        listed.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![upcoming.id]
+    );
 
     let fees = get_fees(&vn, market_id).await;
     assert_eq!(fees["current"]["id"], vn.opening_schedule.to_string());
@@ -1076,7 +1470,13 @@ async fn fee1_thirty_day_notice_and_publication() {
 
     let past_announced = Utc::now() - Duration::days(40);
     let in_force = db
-        .insert_fee_schedule(&schedule(&vn, Some(market_id), (15, 15), past_announced, past_announced + Duration::days(30)))
+        .insert_fee_schedule(&schedule(
+            &vn,
+            Some(market_id),
+            (15, 15),
+            past_announced,
+            past_announced + Duration::days(30),
+        ))
         .await
         .expect("past schedule");
     let fees = get_fees(&vn, market_id).await;
@@ -1093,23 +1493,53 @@ async fn fee2_slice_uses_latest_schedule_not_market_columns() {
     assert_eq!(vn.market.maker_fee_bps, 50);
     let early = Utc::now() - Duration::days(90);
     vn.db()
-        .insert_fee_schedule(&schedule(&vn, Some(market_id), (15, 25), early, early + Duration::days(30)))
+        .insert_fee_schedule(&schedule(
+            &vn,
+            Some(market_id),
+            (15, 25),
+            early,
+            early + Duration::days(30),
+        ))
         .await
         .expect("earlier schedule");
     let late = Utc::now() - Duration::days(40);
     let latest = vn
         .db()
-        .insert_fee_schedule(&schedule(&vn, Some(market_id), (20, 30), late, late + Duration::days(35)))
+        .insert_fee_schedule(&schedule(
+            &vn,
+            Some(market_id),
+            (20, 30),
+            late,
+            late + Duration::days(35),
+        ))
         .await
         .expect("later schedule");
 
-    let seller = vn.approve_vn_individual("fee2-seller", "071000000001").await;
+    let seller = vn
+        .approve_vn_individual("fee2-seller", "071000000001")
+        .await;
     let buyer = vn.approve_vn_individual("fee2-buyer", "071000000002").await;
     vn.credit(seller.id, BASE, 10_000).await;
     vn.credit(buyer.id, VND, 2_000_000).await;
-    let ask = vn.place(&vn.session("fee2-seller").await, market_id, Side::Sell, 100, 10_000).await;
+    let ask = vn
+        .place(
+            &vn.session("fee2-seller").await,
+            market_id,
+            Side::Sell,
+            100,
+            10_000,
+        )
+        .await;
     ask.ok();
-    let bid = vn.place(&vn.session("fee2-buyer").await, market_id, Side::Buy, 100, 10_000).await;
+    let bid = vn
+        .place(
+            &vn.session("fee2-buyer").await,
+            market_id,
+            Side::Buy,
+            100,
+            10_000,
+        )
+        .await;
     bid.ok();
     let trade_id = bid.trade_ids()[0];
 
@@ -1120,17 +1550,21 @@ async fn fee2_slice_uses_latest_schedule_not_market_columns() {
     .fetch_one(&vn.db().postgres)
     .await
     .expect("trade");
-    assert_eq!((schedule_id, maker_bps, taker_bps), (Some(latest.id), 20, 30));
+    assert_eq!(
+        (schedule_id, maker_bps, taker_bps),
+        (Some(latest.id), 20, 30)
+    );
     let row = slice(vn.db(), trade_id).await;
     assert_eq!(row.quote_amount, 1_000_000);
     assert_eq!(row.seller_fee, 2_000, "maker 20 bps on pay");
     assert_eq!(row.buyer_fee, 30, "taker 30 bps on size");
     for order_id in [ask.order_id(), bid.order_id()] {
-        let on_order: Option<Uuid> = sqlx::query_scalar("SELECT fee_schedule_id FROM orders WHERE id = $1")
-            .bind(order_id)
-            .fetch_one(&vn.db().postgres)
-            .await
-            .expect("order schedule");
+        let on_order: Option<Uuid> =
+            sqlx::query_scalar("SELECT fee_schedule_id FROM orders WHERE id = $1")
+                .bind(order_id)
+                .fetch_one(&vn.db().postgres)
+                .await
+                .expect("order schedule");
         assert_eq!(on_order, Some(latest.id));
     }
     vn.assert_invariants().await;
@@ -1149,9 +1583,12 @@ async fn fee3_missing_schedule_refuses_before_received() {
         .expect("drop schedules");
 
     let lines = ledger_lines_of(vn.db(), account.id).await;
-    let reply = vn.place(&token, &vn.market.id, Side::Buy, 10_000, 100).await;
+    let reply = vn
+        .place(&token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await;
     reply.rejected(400, "FEE_SCHEDULE_MISSING");
-    vn.assert_refused_before_journal(&reply, account.id, lines).await;
+    vn.assert_refused_before_journal(&reply, account.id, lines)
+        .await;
     assert!(get_fees(&vn, &vn.market.id).await["current"].is_null());
 }
 
@@ -1159,10 +1596,17 @@ async fn fee3_missing_schedule_refuses_before_received() {
 #[tokio::test]
 async fn fee4_preview_matches_fill_amounts_without_writing() {
     let vn = setup_vn().await;
-    vn.approve_vn_individual("fee4-seller", "071200000001").await;
+    vn.approve_vn_individual("fee4-seller", "071200000001")
+        .await;
     let token = vn.session("fee4-seller").await;
-    let ledger_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ledger_entries").fetch_one(&vn.db().postgres).await.unwrap();
-    let events_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_events").fetch_one(&vn.db().postgres).await.unwrap();
+    let ledger_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ledger_entries")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
+    let events_before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_events")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
 
     let preview = |side: &'static str| {
         vn.client
@@ -1190,13 +1634,24 @@ async fn fee4_preview_matches_fill_amounts_without_writing() {
     assert_eq!(sell["basis"], "limit");
     assert_eq!(sell["fee_schedule_id"], vn.opening_schedule.to_string());
 
-    let buy: Value = preview("buy").await.expect("preview buy").json().await.expect("json");
+    let buy: Value = preview("buy")
+        .await
+        .expect("preview buy")
+        .json()
+        .await
+        .expect("json");
     assert_eq!(buy["fee_token"], BASE);
     assert_eq!(buy["tax_amount"], "0");
     assert!(buy["net_quote"].is_null());
 
-    let ledger_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ledger_entries").fetch_one(&vn.db().postgres).await.unwrap();
-    let events_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_events").fetch_one(&vn.db().postgres).await.unwrap();
+    let ledger_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ledger_entries")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
+    let events_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_events")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
     assert_eq!((ledger_after, events_after), (ledger_before, events_before));
 }
 
@@ -1210,8 +1665,12 @@ async fn fee4_preview_matches_fill_amounts_without_writing() {
 async fn own1_shared_beneficial_owner_never_matches() {
     let vn = setup_vn().await;
     let shared_owner = "071300000099";
-    let org_a = vn.approve_vn_organization("own1-org-a", "0109000001", shared_owner).await;
-    let org_b = vn.approve_vn_organization("own1-org-b", "0109000002", shared_owner).await;
+    let org_a = vn
+        .approve_vn_organization("own1-org-a", "0109000001", shared_owner)
+        .await;
+    let org_b = vn
+        .approve_vn_organization("own1-org-b", "0109000002", shared_owner)
+        .await;
     assert_eq!(
         vn.db().account_match_keys(org_a.id).await.expect("keys a"),
         vn.db().account_match_keys(org_b.id).await.expect("keys b")
@@ -1221,19 +1680,51 @@ async fn own1_shared_beneficial_owner_never_matches() {
     vn.credit(org_b.id, BASE, 100).await;
     vn.credit(third.id, BASE, 100).await;
 
-    let bid = vn.place(&vn.session("own1-org-a").await, &vn.market.id, Side::Buy, 10_000, 100).await;
+    let bid = vn
+        .place(
+            &vn.session("own1-org-a").await,
+            &vn.market.id,
+            Side::Buy,
+            10_000,
+            100,
+        )
+        .await;
     bid.ok();
-    let ask = vn.place(&vn.session("own1-org-b").await, &vn.market.id, Side::Sell, 10_000, 100).await;
+    let ask = vn
+        .place(
+            &vn.session("own1-org-b").await,
+            &vn.market.id,
+            Side::Sell,
+            10_000,
+            100,
+        )
+        .await;
     ask.ok();
     assert!(ask.trade_ids().is_empty(), "{}", ask.body);
-    let trades: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trades").fetch_one(&vn.db().postgres).await.unwrap();
+    let trades: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trades")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
     assert_eq!(trades, 0);
     for order_id in [bid.order_id(), ask.order_id()] {
-        let order = vn.db().find_order(order_id).await.expect("order").expect("row");
+        let order = vn
+            .db()
+            .find_order(order_id)
+            .await
+            .expect("order")
+            .expect("row");
         assert_eq!(order.status, backend::models::domain::OrderStatus::Pending);
     }
 
-    let fill = vn.place(&vn.session("own1-third").await, &vn.market.id, Side::Sell, 10_000, 100).await;
+    let fill = vn
+        .place(
+            &vn.session("own1-third").await,
+            &vn.market.id,
+            Side::Sell,
+            10_000,
+            100,
+        )
+        .await;
     fill.ok();
     let trade_ids = fill.trade_ids();
     assert_eq!(trade_ids.len(), 1);
@@ -1275,8 +1766,14 @@ async fn own1_shared_beneficial_owner_never_matches() {
     .await
     .expect("deferred trigger fires at commit");
     let committed = tx.commit().await.map_err(ExchangeError::from_raised);
-    assert!(matches!(committed, Err(ExchangeError::RelatedParty)), "{committed:?}");
-    let trades: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trades").fetch_one(&vn.db().postgres).await.unwrap();
+    assert!(
+        matches!(committed, Err(ExchangeError::RelatedParty)),
+        "{committed:?}"
+    );
+    let trades: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM trades")
+        .fetch_one(&vn.db().postgres)
+        .await
+        .unwrap();
     assert_eq!(trades, 1);
 }
 
@@ -1318,16 +1815,26 @@ async fn dev1_orders_carry_device_ip_and_source() {
     assert_eq!(source.as_deref(), Some("ui"));
 
     let (owner, user_agent, hash, first_ip): (Uuid, String, Vec<u8>, Option<String>) =
-        sqlx::query_as("SELECT account_id, user_agent, ua_hash, first_ip FROM devices WHERE id = $1")
-            .bind(device_id)
-            .fetch_one(&vn.db().postgres)
-            .await
-            .expect("device");
+        sqlx::query_as(
+            "SELECT account_id, user_agent, ua_hash, first_ip FROM devices WHERE id = $1",
+        )
+        .bind(device_id)
+        .fetch_one(&vn.db().postgres)
+        .await
+        .expect("device");
     assert_eq!(owner, account.id);
     assert_eq!(user_agent, USER_AGENT);
     assert_eq!(hash, ua_hash(USER_AGENT.as_bytes()).to_vec());
     assert_eq!(first_ip.as_deref(), Some(LOCALHOST));
-    assert_eq!(count(vn.db(), "SELECT COUNT(*) FROM devices WHERE account_id = $1", account.id).await, 1);
+    assert_eq!(
+        count(
+            vn.db(),
+            "SELECT COUNT(*) FROM devices WHERE account_id = $1",
+            account.id
+        )
+        .await,
+        1
+    );
 
     let (event_device, event_ip, event_source): (Option<Uuid>, Option<String>, Option<String>) =
         sqlx::query_as("SELECT device_id, ip, source FROM engine_events WHERE command_id = $1 AND state = 'received'")
@@ -1352,17 +1859,23 @@ async fn rec_b_kill_after_commit_keeps_one_tax_line() {
     use std::time::Duration;
 
     use backend::engine::MatchingEngine;
-    use backend::models::domain::{CommandBody, EngineEvent, EngineRequest, OrderType, PlaceCommand};
+    use backend::models::domain::{
+        CommandBody, EngineEvent, EngineRequest, OrderType, PlaceCommand,
+    };
     use tokio::io::AsyncBufReadExt;
     use tokio::sync::{broadcast, mpsc};
 
     let vn = setup_vn().await;
-    let seller = vn.approve_vn_individual("recb-seller", "079900000001").await;
+    let seller = vn
+        .approve_vn_individual("recb-seller", "079900000001")
+        .await;
     let buyer = vn.approve_vn_individual("recb-buyer", "079900000002").await;
     vn.credit(seller.id, BASE, 100).await;
     vn.credit(buyer.id, VND, 2_000_000).await;
     let buyer_token = vn.session("recb-buyer").await;
-    vn.place(&buyer_token, &vn.market.id, Side::Buy, 10_000, 100).await.ok();
+    vn.place(&buyer_token, &vn.market.id, Side::Buy, 10_000, 100)
+        .await
+        .ok();
 
     let postgres_url = vn.server.test_db.postgres_url.clone();
     let clickhouse_url = vn.server.test_db.clickhouse_url.clone();
@@ -1467,7 +1980,10 @@ async fn rec_b_kill_after_commit_keeps_one_tax_line() {
     }))
     .await
     .expect("replay send");
-    response_rx.await.expect("replay reply").expect("stored success");
+    response_rx
+        .await
+        .expect("replay reply")
+        .expect("stored success");
     assert_eq!(withholding_of(&db, *trade_id).await, (1, 1_000));
     assert_eq!(tax_lines_of(&db, *trade_id).await, (1, 1_000));
     assert_eq!(vn.balance(seller_id, VND).await.0, 998_000);

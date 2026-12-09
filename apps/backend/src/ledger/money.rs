@@ -77,7 +77,11 @@ pub fn ceil_div(n: u128, d: u128) -> Result<u128, ExchangeError> {
 }
 
 /// Withholding on one slice. Zero when the slice has no proceeds or the rate is zero.
-pub fn tax(quote_amount: u128, withholding_bps: i32, rounding: Rounding) -> Result<u128, ExchangeError> {
+pub fn tax(
+    quote_amount: u128,
+    withholding_bps: i32,
+    rounding: Rounding,
+) -> Result<u128, ExchangeError> {
     let scaled = apply_bps(quote_amount, withholding_bps)?;
     match rounding {
         Rounding::Up => ceil_div(scaled, BPS_DENOMINATOR),
@@ -85,7 +89,12 @@ pub fn tax(quote_amount: u128, withholding_bps: i32, rounding: Rounding) -> Resu
     }
 }
 
-pub fn seller_net(quote_amount: u128, seller_fee: u128, seller_vat: u128, tax: u128) -> Result<u128, ExchangeError> {
+pub fn seller_net(
+    quote_amount: u128,
+    seller_fee: u128,
+    seller_vat: u128,
+    tax: u128,
+) -> Result<u128, ExchangeError> {
     quote_amount
         .checked_sub(seller_fee)
         .and_then(|rest| rest.checked_sub(seller_vat))
@@ -136,7 +145,12 @@ impl FillAmounts {
 }
 
 /// Every amount of one slice at `price` for `size` base atoms.
-pub fn fill_amounts(price: u128, size: u128, base_decimals: u8, rates: FillRates) -> Result<FillAmounts, ExchangeError> {
+pub fn fill_amounts(
+    price: u128,
+    size: u128,
+    base_decimals: u8,
+    rates: FillRates,
+) -> Result<FillAmounts, ExchangeError> {
     let pay = quote_amount(price, size, base_decimals)?;
     let buyer_fee = fee(size, rates.buyer_fee_bps)?;
     let buyer_vat = vat(buyer_fee, rates.vat_bps)?;
@@ -185,7 +199,11 @@ pub struct Disposal {
 /// FIFO disposal of `fill_size` against `lots` (already in `created_at, id` order).
 /// Uncovered size gets one disposal without a lot or cost. Proceeds split by size,
 /// floor on each line except the last, which takes the remainder.
-pub fn allocate_disposals(lots: &[OpenLot], fill_size: u128, proceeds: u128) -> Result<Vec<Disposal>, ExchangeError> {
+pub fn allocate_disposals(
+    lots: &[OpenLot],
+    fill_size: u128,
+    proceeds: u128,
+) -> Result<Vec<Disposal>, ExchangeError> {
     let mut disposals = Vec::new();
     let mut remaining = fill_size;
     for lot in lots {
@@ -254,7 +272,10 @@ mod tests {
             buyer_fee_bps: 10,
             seller_fee_bps: 10,
             vat_bps: 0,
-            withholding: Some(Withholding { bps: 10, rounding: Rounding::Up }),
+            withholding: Some(Withholding {
+                bps: 10,
+                rounding: Rounding::Up,
+            }),
         }
     }
 
@@ -309,9 +330,15 @@ mod tests {
             buyer_fee_bps: 0,
             seller_fee_bps: 10_000,
             vat_bps: 0,
-            withholding: Some(Withholding { bps: 10, rounding: Rounding::Up }),
+            withholding: Some(Withholding {
+                bps: 10,
+                rounding: Rounding::Up,
+            }),
         };
-        assert!(matches!(fill_amounts(1_000, 1, 0, rates), Err(ExchangeError::TaxExceedsProceeds)));
+        assert!(matches!(
+            fill_amounts(1_000, 1, 0, rates),
+            Err(ExchangeError::TaxExceedsProceeds)
+        ));
     }
 
     #[test]
@@ -333,7 +360,10 @@ mod tests {
 
     #[test]
     fn overflow_is_invalid_parameter() {
-        assert!(matches!(quote_amount(u128::MAX, 2, 0), Err(ExchangeError::InvalidParameter { .. })));
+        assert!(matches!(
+            quote_amount(u128::MAX, 2, 0),
+            Err(ExchangeError::InvalidParameter { .. })
+        ));
     }
 
     #[test]
@@ -341,21 +371,65 @@ mod tests {
         let a = Uuid::new_v4();
         let b = Uuid::new_v4();
         let lots = [
-            OpenLot { id: a, size_remaining: 30, cost_remaining: Some(300) },
-            OpenLot { id: b, size_remaining: 50, cost_remaining: Some(1_000) },
+            OpenLot {
+                id: a,
+                size_remaining: 30,
+                cost_remaining: Some(300),
+            },
+            OpenLot {
+                id: b,
+                size_remaining: 50,
+                cost_remaining: Some(1_000),
+            },
         ];
         let disposals = allocate_disposals(&lots, 100, 1_001).unwrap();
         assert_eq!(disposals.len(), 3);
-        assert_eq!(disposals[0], Disposal { lot_id: Some(a), size: 30, cost_quote: Some(300), proceeds_quote: 300 });
-        assert_eq!(disposals[1], Disposal { lot_id: Some(b), size: 50, cost_quote: Some(1_000), proceeds_quote: 500 });
-        assert_eq!(disposals[2], Disposal { lot_id: None, size: 20, cost_quote: None, proceeds_quote: 201 });
+        assert_eq!(
+            disposals[0],
+            Disposal {
+                lot_id: Some(a),
+                size: 30,
+                cost_quote: Some(300),
+                proceeds_quote: 300
+            }
+        );
+        assert_eq!(
+            disposals[1],
+            Disposal {
+                lot_id: Some(b),
+                size: 50,
+                cost_quote: Some(1_000),
+                proceeds_quote: 500
+            }
+        );
+        assert_eq!(
+            disposals[2],
+            Disposal {
+                lot_id: None,
+                size: 20,
+                cost_quote: None,
+                proceeds_quote: 201
+            }
+        );
     }
 
     #[test]
     fn partial_lot_prorates_cost() {
         let a = Uuid::new_v4();
-        let lots = [OpenLot { id: a, size_remaining: 3, cost_remaining: Some(100) }];
+        let lots = [OpenLot {
+            id: a,
+            size_remaining: 3,
+            cost_remaining: Some(100),
+        }];
         let disposals = allocate_disposals(&lots, 1, 50).unwrap();
-        assert_eq!(disposals, vec![Disposal { lot_id: Some(a), size: 1, cost_quote: Some(33), proceeds_quote: 50 }]);
+        assert_eq!(
+            disposals,
+            vec![Disposal {
+                lot_id: Some(a),
+                size: 1,
+                cost_quote: Some(33),
+                proceeds_quote: 50
+            }]
+        );
     }
 }

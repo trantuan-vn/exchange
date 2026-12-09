@@ -19,8 +19,8 @@ use crate::db::Db;
 use crate::errors::ExchangeError;
 use crate::metrics;
 use crate::models::domain::{
-    CancelAllCommand, CancelCommand, CommandBody, EngineEvent, EngineRequest, OrderStatus, OrderType,
-    PlaceCommand, Side,
+    CancelAllCommand, CancelCommand, CommandBody, EngineEvent, EngineRequest, OrderStatus,
+    OrderType, PlaceCommand, Side,
 };
 
 use orderbook::Orderbooks;
@@ -68,10 +68,16 @@ impl MatchingEngine {
                 let observed = match request {
                     EngineRequest::Place(command) => self.handle_place(command, false).await,
                     EngineRequest::Cancel(command) => self.handle_cancel(command, false).await,
-                    EngineRequest::CancelAll(command) => self.handle_cancel_all(command, false).await,
+                    EngineRequest::CancelAll(command) => {
+                        self.handle_cancel_all(command, false).await
+                    }
                 };
                 if let Some(result) = observed {
-                    metrics::observe_command(kind, result_name(result), started.elapsed().as_secs_f64());
+                    metrics::observe_command(
+                        kind,
+                        result_name(result),
+                        started.elapsed().as_secs_f64(),
+                    );
                 }
                 self.record_depth().await;
                 while let Ok(request) = self.engine_rx.try_recv() {
@@ -101,7 +107,10 @@ impl MatchingEngine {
         let mut books = self.orderbooks.write().await;
         for mut order in orders {
             order.lock_price = order.price;
-            order.match_keys = match_keys.get(&order.account_id).cloned().unwrap_or_default();
+            order.match_keys = match_keys
+                .get(&order.account_id)
+                .cloned()
+                .unwrap_or_default();
             if order.side == Side::Buy {
                 let market = self.db.get_market(&order.market_id).await?;
                 let base = self.db.get_token(&market.base_ticker).await?;
@@ -111,7 +120,9 @@ impl MatchingEngine {
                     .map(|sizes| {
                         sizes
                             .iter()
-                            .map(|size| math::quote_amount(order.price, *size, base.decimals).unwrap_or(0))
+                            .map(|size| {
+                                math::quote_amount(order.price, *size, base.decimals).unwrap_or(0)
+                            })
                             .sum()
                     })
                     .unwrap_or(0);
@@ -253,7 +264,9 @@ impl MatchingEngine {
                     books.snapshots()
                 };
                 for snapshot in snapshots {
-                    let _ = event_tx.send(EngineEvent::OrderbookSnapshot { orderbook: snapshot });
+                    let _ = event_tx.send(EngineEvent::OrderbookSnapshot {
+                        orderbook: snapshot,
+                    });
                 }
             }
         })

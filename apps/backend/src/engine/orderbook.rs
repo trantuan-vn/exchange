@@ -230,13 +230,23 @@ impl Orderbook {
                 .bids
                 .iter()
                 .rev()
-                .map(|(_, orders)| orders.iter().map(|order| order.size - order.filled_size).sum())
+                .map(|(_, orders)| {
+                    orders
+                        .iter()
+                        .map(|order| order.size - order.filled_size)
+                        .sum()
+                })
                 .filter(|size: &u128| *size > 0)
                 .collect(),
             Side::Sell => self
                 .asks
                 .iter()
-                .map(|(_, orders)| orders.iter().map(|order| order.size - order.filled_size).sum())
+                .map(|(_, orders)| {
+                    orders
+                        .iter()
+                        .map(|order| order.size - order.filled_size)
+                        .sum()
+                })
                 .filter(|size: &u128| *size > 0)
                 .collect(),
         }

@@ -18,7 +18,14 @@ use tokio::sync::{broadcast, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
-fn place_request(account_id: Uuid, market_id: &str, side: Side, order_type: OrderType, price: u128, size: u128) -> (Uuid, EngineRequest) {
+fn place_request(
+    account_id: Uuid,
+    market_id: &str,
+    side: Side,
+    order_type: OrderType,
+    price: u128,
+    size: u128,
+) -> (Uuid, EngineRequest) {
     let command_id = Uuid::new_v4();
     let request = CommandBody::Place {
         market_id: market_id.to_string(),
@@ -61,32 +68,70 @@ fn cancel_priority_does_not_jump_another_account() {
     let account_a = Uuid::new_v4();
     let account_b = Uuid::new_v4();
     let mut scheduler = Scheduler::default();
-    let (_, place_a) = place_request(account_a, "placeA", Side::Buy, OrderType::Limit, 1000, 1_000_000);
-    let (_, place_b) = place_request(account_b, "placeB", Side::Buy, OrderType::Limit, 1000, 1_000_000);
+    let (_, place_a) = place_request(
+        account_a,
+        "placeA",
+        Side::Buy,
+        OrderType::Limit,
+        1000,
+        1_000_000,
+    );
+    let (_, place_b) = place_request(
+        account_b,
+        "placeB",
+        Side::Buy,
+        OrderType::Limit,
+        1000,
+        1_000_000,
+    );
     scheduler.push(place_a);
     scheduler.push(place_b);
-    scheduler.push(EngineRequest::Cancel(backend::models::domain::CancelCommand {
-        command_id: Uuid::new_v4(),
-        account_id: account_a,
-        order_id: Uuid::new_v4(),
-        request: CommandBody::Cancel { order_id: "cancelA".to_string() },
-        ip: None,
-        device_id: None,
-        response_tx: None,
-    }));
-    let got: Vec<String> = std::iter::from_fn(|| scheduler.pop()).map(|request| tag_of(&request).to_string()).collect();
-    assert_eq!(got, vec!["placeB".to_string(), "cancelA".to_string(), "placeA".to_string()]);
+    scheduler.push(EngineRequest::Cancel(
+        backend::models::domain::CancelCommand {
+            command_id: Uuid::new_v4(),
+            account_id: account_a,
+            order_id: Uuid::new_v4(),
+            request: CommandBody::Cancel {
+                order_id: "cancelA".to_string(),
+            },
+            ip: None,
+            device_id: None,
+            response_tx: None,
+        },
+    ));
+    let got: Vec<String> = std::iter::from_fn(|| scheduler.pop())
+        .map(|request| tag_of(&request).to_string())
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            "placeB".to_string(),
+            "cancelA".to_string(),
+            "placeA".to_string()
+        ]
+    );
 }
 
 #[tokio::test]
 async fn cancel_already_queued_frees_balance_before_the_later_place() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "PRI", "USDC").await.expect("market");
+    let market = helpers::create_market_with_tokens(&test_db, "PRI", "USDC")
+        .await
+        .expect("market");
     let engine = TestEngine::new_with_users(&test_db, false).await;
-    helpers::credit(&test_db.db, "tight", "USDC", 15).await.expect("credit");
+    helpers::credit(&test_db.db, "tight", "USDC", 15)
+        .await
+        .expect("credit");
     let account = account_id_for("tight");
 
-    let resting = TestEngine::create_order("tight", &market.id, Side::Buy, OrderType::Limit, 1000, 1_000_000);
+    let resting = TestEngine::create_order(
+        "tight",
+        &market.id,
+        Side::Buy,
+        OrderType::Limit,
+        1000,
+        1_000_000,
+    );
     let resting_id = resting.id;
     engine.place_order(resting).await.expect("resting buy");
 
@@ -120,35 +165,67 @@ async fn cancel_already_queued_frees_balance_before_the_later_place() {
         .expect("queue place");
     engine
         .engine_tx
-        .try_send(EngineRequest::Cancel(backend::models::domain::CancelCommand {
-            command_id: Uuid::new_v4(),
-            account_id: account,
-            order_id: resting_id,
-            request: CommandBody::Cancel { order_id: resting_id.to_string() },
-            ip: None,
-            device_id: None,
-            response_tx: Some(cancel_tx),
-        }))
+        .try_send(EngineRequest::Cancel(
+            backend::models::domain::CancelCommand {
+                command_id: Uuid::new_v4(),
+                account_id: account,
+                order_id: resting_id,
+                request: CommandBody::Cancel {
+                    order_id: resting_id.to_string(),
+                },
+                ip: None,
+                device_id: None,
+                response_tx: Some(cancel_tx),
+            },
+        ))
         .expect("queue cancel");
 
-    cancel_rx.await.expect("cancel reply").expect("cancel should run first");
-    place_rx.await.expect("place reply").expect("later place uses the unlocked balance");
+    cancel_rx
+        .await
+        .expect("cancel reply")
+        .expect("cancel should run first");
+    place_rx
+        .await
+        .expect("place reply")
+        .expect("later place uses the unlocked balance");
 }
 
 #[tokio::test]
 async fn market_buy_stops_at_the_slippage_cap() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "CAP", "USDC").await.expect("market");
+    let market = helpers::create_market_with_tokens(&test_db, "CAP", "USDC")
+        .await
+        .expect("market");
     let engine = TestEngine::new(&test_db).await;
-    helpers::credit(&test_db.db, "seller1", "CAP", 20_000_000).await.expect("seller1");
-    helpers::credit(&test_db.db, "seller2", "CAP", 20_000_000).await.expect("seller2");
-    helpers::credit(&test_db.db, "buyer", "USDC", 1_000_000_000).await.expect("buyer");
+    helpers::credit(&test_db.db, "seller1", "CAP", 20_000_000)
+        .await
+        .expect("seller1");
+    helpers::credit(&test_db.db, "seller2", "CAP", 20_000_000)
+        .await
+        .expect("seller2");
+    helpers::credit(&test_db.db, "buyer", "USDC", 1_000_000_000)
+        .await
+        .expect("buyer");
     engine
-        .place_order(TestEngine::create_order("seller1", &market.id, Side::Sell, OrderType::Limit, 1_000_000, 10_000_000))
+        .place_order(TestEngine::create_order(
+            "seller1",
+            &market.id,
+            Side::Sell,
+            OrderType::Limit,
+            1_000_000,
+            10_000_000,
+        ))
         .await
         .expect("inside");
     engine
-        .place_order(TestEngine::create_order("seller2", &market.id, Side::Sell, OrderType::Limit, 1_100_000, 10_000_000))
+        .place_order(TestEngine::create_order(
+            "seller2",
+            &market.id,
+            Side::Sell,
+            OrderType::Limit,
+            1_100_000,
+            10_000_000,
+        ))
         .await
         .expect("outside");
     let placed = engine
@@ -166,30 +243,59 @@ async fn market_buy_stops_at_the_slippage_cap() {
     assert_eq!(placed.trades[0].price, "1000000");
     assert_eq!(placed.order.status, OrderStatus::Filled);
     let open = test_db.db.list_open_orders().await.expect("open");
-    assert!(open.iter().all(|order| order.order_type != OrderType::Market));
-    assert!(open.iter().any(|order| order.account_id == account_id_for("seller2")));
-    let buyer = test_db.db.get_balance(account_id_for("buyer"), "USDC").await.expect("balance");
+    assert!(open
+        .iter()
+        .all(|order| order.order_type != OrderType::Market));
+    assert!(open
+        .iter()
+        .any(|order| order.account_id == account_id_for("seller2")));
+    let buyer = test_db
+        .db
+        .get_balance(account_id_for("buyer"), "USDC")
+        .await
+        .expect("balance");
     assert_eq!(buyer.locked, 0);
 }
 
 #[tokio::test]
 async fn ledger_stays_balanced_and_a_better_price_refunds_quote() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "LED", "USDC").await.expect("market");
+    let market = helpers::create_market_with_tokens(&test_db, "LED", "USDC")
+        .await
+        .expect("market");
     let engine = TestEngine::new(&test_db).await;
-    helpers::credit(&test_db.db, "seller", "LED", 1_000_000).await.expect("seller base");
+    helpers::credit(&test_db.db, "seller", "LED", 1_000_000)
+        .await
+        .expect("seller base");
     let seller = account_id_for("seller");
     let buyer = account_id_for("buyer");
     let before = test_db.db.get_balance(buyer, "USDC").await.expect("before");
     engine
-        .place_order(TestEngine::create_order("seller", &market.id, Side::Sell, OrderType::Limit, 1_000_000, 1_000_000))
+        .place_order(TestEngine::create_order(
+            "seller",
+            &market.id,
+            Side::Sell,
+            OrderType::Limit,
+            1_000_000,
+            1_000_000,
+        ))
         .await
         .expect("ask");
     engine
-        .place_order(TestEngine::create_order("buyer", &market.id, Side::Buy, OrderType::Limit, 2_000_000, 1_000_000))
+        .place_order(TestEngine::create_order(
+            "buyer",
+            &market.id,
+            Side::Buy,
+            OrderType::Limit,
+            2_000_000,
+            1_000_000,
+        ))
         .await
         .expect("bid");
-    assert!(invariant_rows(&test_db.db).await.expect("invariants").is_empty());
+    assert!(invariant_rows(&test_db.db)
+        .await
+        .expect("invariants")
+        .is_empty());
     let after = test_db.db.get_balance(buyer, "USDC").await.expect("after");
     let pay = 1_000_000u128 * 1_000_000 / 100_000_000;
     assert_eq!(after.locked, 0);
@@ -207,32 +313,56 @@ async fn ledger_stays_balanced_and_a_better_price_refunds_quote() {
         .await
         .expect("delete");
     let broken = invariant_rows(&test_db.db).await.expect("invariants");
-    assert!(!broken.is_empty(), "deleting a line must show up in the invariant query");
+    assert!(
+        !broken.is_empty(),
+        "deleting a line must show up in the invariant query"
+    );
 }
 
 #[tokio::test]
 async fn orderbook_best_size_matches_the_resting_order() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "DEP", "USDC").await.expect("market");
+    let market = helpers::create_market_with_tokens(&test_db, "DEP", "USDC")
+        .await
+        .expect("market");
     let engine = TestEngine::new(&test_db).await;
-    helpers::credit(&test_db.db, "seller", "DEP", 4_000_000).await.expect("seller base");
+    helpers::credit(&test_db.db, "seller", "DEP", 4_000_000)
+        .await
+        .expect("seller base");
     engine
-        .place_order(TestEngine::create_order("seller", &market.id, Side::Sell, OrderType::Limit, 1_000_000, 4_000_000))
+        .place_order(TestEngine::create_order(
+            "seller",
+            &market.id,
+            Side::Sell,
+            OrderType::Limit,
+            1_000_000,
+            4_000_000,
+        ))
         .await
         .expect("rest");
     let body = backend::metrics::encode();
     let line = body
         .lines()
-        .find(|line| line.starts_with("orderbook_best_size") && line.contains("DEP/USDC") && line.contains("sell"))
+        .find(|line| {
+            line.starts_with("orderbook_best_size")
+                && line.contains("DEP/USDC")
+                && line.contains("sell")
+        })
         .unwrap_or_else(|| panic!("missing gauge in {body}"));
-    let value = line.split_whitespace().last().unwrap().parse::<f64>().unwrap();
+    let value = line
+        .split_whitespace()
+        .last()
+        .unwrap()
+        .parse::<f64>()
+        .unwrap();
     assert_eq!(value, 4_000_000.0);
 }
 
 #[tokio::test]
 async fn personal_sign_opens_a_session_and_a_bad_byte_is_rejected() {
     let server = TestServer::start().await.expect("server");
-    let secret = hex::decode("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap();
+    let secret =
+        hex::decode("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap();
     let (address, _) = sign_personal(&secret, "address").unwrap();
     let nonce = Uuid::new_v4().to_string();
     let issued_at = chrono::Utc::now().timestamp_millis();
@@ -250,7 +380,12 @@ async fn personal_sign_opens_a_session_and_a_bad_byte_is_rejected() {
         .send()
         .await
         .expect("session");
-    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap_or_default());
+    assert_eq!(
+        response.status(),
+        200,
+        "{}",
+        response.text().await.unwrap_or_default()
+    );
 
     let mut bad = signature.clone();
     let flipped = if bad.ends_with('0') { '1' } else { '0' };
@@ -275,11 +410,21 @@ async fn personal_sign_opens_a_session_and_a_bad_byte_is_rejected() {
 #[tokio::test]
 async fn two_accounts_cannot_read_each_other_and_the_public_tape_has_no_ids() {
     let server = TestServer::start().await.expect("server");
-    let market = helpers::create_market_with_tokens(&server.test_db, "ISO", "USDC").await.expect("market");
-    helpers::credit(server.db(), "alice", "USDC", 1_000_000_000_000).await.expect("alice");
-    helpers::credit(server.db(), "bob", "ISO", 10_000_000).await.expect("bob");
-    let alice = helpers::open_session(server.db(), "alice").await.expect("alice session");
-    let bob = helpers::open_session(server.db(), "bob").await.expect("bob session");
+    let market = helpers::create_market_with_tokens(&server.test_db, "ISO", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(server.db(), "alice", "USDC", 1_000_000_000_000)
+        .await
+        .expect("alice");
+    helpers::credit(server.db(), "bob", "ISO", 10_000_000)
+        .await
+        .expect("bob");
+    let alice = helpers::open_session(server.db(), "alice")
+        .await
+        .expect("alice session");
+    let bob = helpers::open_session(server.db(), "bob")
+        .await
+        .expect("bob session");
     let client = reqwest::Client::new();
 
     let ok = client
@@ -302,9 +447,15 @@ async fn two_accounts_cannot_read_each_other_and_the_public_tape_has_no_ids() {
     let body: serde_json::Value = forbidden.json().await.expect("forbidden json");
     assert_eq!(body["code"], "FORBIDDEN");
 
-    let (mut socket, _) = tokio_tungstenite::connect_async(&server.ws_url).await.expect("ws");
+    let (mut socket, _) = tokio_tungstenite::connect_async(&server.ws_url)
+        .await
+        .expect("ws");
     socket
-        .send(Message::Text(json!({"type": "auth", "token": bob.token}).to_string().into()))
+        .send(Message::Text(
+            json!({"type": "auth", "token": bob.token})
+                .to_string()
+                .into(),
+        ))
         .await
         .expect("auth");
     socket
@@ -321,7 +472,11 @@ async fn two_accounts_cannot_read_each_other_and_the_public_tape_has_no_ids() {
         .expect("subscribe");
     let mut saw_forbidden = false;
     for _ in 0..4 {
-        let message = tokio::time::timeout(Duration::from_secs(2), socket.next()).await.expect("timeout").expect("closed").expect("ws");
+        let message = tokio::time::timeout(Duration::from_secs(2), socket.next())
+            .await
+            .expect("timeout")
+            .expect("closed")
+            .expect("ws");
         if let Message::Text(text) = message {
             let value: serde_json::Value = serde_json::from_str(&text).expect("json");
             if value["code"] == "FORBIDDEN" {
@@ -330,11 +485,18 @@ async fn two_accounts_cannot_read_each_other_and_the_public_tape_has_no_ids() {
             }
         }
     }
-    assert!(saw_forbidden, "subscribing to another account must be forbidden");
+    assert!(
+        saw_forbidden,
+        "subscribing to another account must be forbidden"
+    );
 
-    let (mut tape, _) = tokio_tungstenite::connect_async(&server.ws_url).await.expect("tape");
+    let (mut tape, _) = tokio_tungstenite::connect_async(&server.ws_url)
+        .await
+        .expect("tape");
     tape.send(Message::Text(
-        json!({"type": "subscribe", "channel": "trades", "market_id": market.id}).to_string().into(),
+        json!({"type": "subscribe", "channel": "trades", "market_id": market.id})
+            .to_string()
+            .into(),
     ))
     .await
     .expect("tape subscribe");
@@ -380,7 +542,11 @@ async fn two_accounts_cannot_read_each_other_and_the_public_tape_has_no_ids() {
 
     let mut public_trade = None;
     for _ in 0..8 {
-        let message = tokio::time::timeout(Duration::from_secs(2), tape.next()).await.expect("timeout").expect("closed").expect("ws");
+        let message = tokio::time::timeout(Duration::from_secs(2), tape.next())
+            .await
+            .expect("timeout")
+            .expect("closed")
+            .expect("ws");
         if let Message::Text(text) = message {
             let value: serde_json::Value = serde_json::from_str(&text).expect("json");
             if value["type"] == "trade" {
@@ -415,7 +581,9 @@ async fn production_router_has_no_faucet() {
 #[tokio::test]
 async fn faucet_credits_available_against_opening() {
     let server = TestServer::start().await.expect("server");
-    helpers::create_token(&server.test_db, "USDC", 6, "USD Coin").await.expect("token");
+    helpers::create_token(&server.test_db, "USDC", 6, "USD Coin")
+        .await
+        .expect("token");
     let client = reqwest::Client::new();
     let response = client
         .post(server.url("/api/admin"))
@@ -428,7 +596,12 @@ async fn faucet_credits_available_against_opening() {
         .send()
         .await
         .expect("faucet");
-    assert_eq!(response.status(), 200, "{}", response.text().await.unwrap_or_default());
+    assert_eq!(
+        response.status(),
+        200,
+        "{}",
+        response.text().await.unwrap_or_default()
+    );
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         r#"
         SELECT account::text, debit::text, credit::text
@@ -441,12 +614,24 @@ async fn faucet_credits_available_against_opening() {
     .await
     .expect("lines");
     assert_eq!(rows.len(), 2);
-    let debits: i128 = rows.iter().map(|(_, debit, _)| debit.parse::<i128>().unwrap()).sum();
-    let credits: i128 = rows.iter().map(|(_, _, credit)| credit.parse::<i128>().unwrap()).sum();
+    let debits: i128 = rows
+        .iter()
+        .map(|(_, debit, _)| debit.parse::<i128>().unwrap())
+        .sum();
+    let credits: i128 = rows
+        .iter()
+        .map(|(_, _, credit)| credit.parse::<i128>().unwrap())
+        .sum();
     assert_eq!(debits, credits);
     assert!(rows.iter().any(|(account, _, _)| account == "opening"));
-    assert!(rows.iter().any(|(account, _, _)| account == "client_available"));
-    let balance = server.db().get_balance(account_id_for("faucet-user"), "USDC").await.expect("balance");
+    assert!(rows
+        .iter()
+        .any(|(account, _, _)| account == "client_available"));
+    let balance = server
+        .db()
+        .get_balance(account_id_for("faucet-user"), "USDC")
+        .await
+        .expect("balance");
     assert_eq!(balance.available, 42);
     assert_eq!(balance.locked, 0);
 }
@@ -499,12 +684,25 @@ async fn command_lines(db: &backend::db::Db, command_id: Uuid) -> i64 {
 #[tokio::test]
 async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "KIL", "USDC").await.expect("market");
-    helpers::credit(&test_db.db, "maker", "KIL", 10_000_000).await.expect("maker");
-    helpers::credit(&test_db.db, "taker", "USDC", 5_000_000_000).await.expect("taker");
+    let market = helpers::create_market_with_tokens(&test_db, "KIL", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(&test_db.db, "maker", "KIL", 10_000_000)
+        .await
+        .expect("maker");
+    helpers::credit(&test_db.db, "taker", "USDC", 5_000_000_000)
+        .await
+        .expect("taker");
     let tx = start_engine(test_db.db.clone()).await;
     let (response_tx, response_rx) = tokio::sync::oneshot::channel();
-    let (_, mut request) = place_request(account_id_for("maker"), &market.id, Side::Sell, OrderType::Limit, 50_000_000_000, 10_000_000);
+    let (_, mut request) = place_request(
+        account_id_for("maker"),
+        &market.id,
+        Side::Sell,
+        OrderType::Limit,
+        50_000_000_000,
+        10_000_000,
+    );
     if let EngineRequest::Place(command) = &mut request {
         command.response_tx = Some(response_tx);
     }
@@ -519,7 +717,12 @@ async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
     let client = reqwest::Client::new();
     let _ = client
         .post(format!("{base}/api/trade"))
-        .bearer_auth(helpers::open_session(&test_db.db, "taker").await.expect("session").token)
+        .bearer_auth(
+            helpers::open_session(&test_db.db, "taker")
+                .await
+                .expect("session")
+                .token,
+        )
         .json(&json!({
             "type": "place_order",
             "command_id": command_id,
@@ -531,13 +734,24 @@ async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
         }))
         .send()
         .await;
-    let status = tokio::time::timeout(Duration::from_secs(10), child.wait()).await.expect("child stayed up").expect("wait");
+    let status = tokio::time::timeout(Duration::from_secs(10), child.wait())
+        .await
+        .expect("child stayed up")
+        .expect("wait");
     assert!(!status.success());
 
-    let sell = test_db.db.find_order(resting_id).await.expect("order").expect("row");
+    let sell = test_db
+        .db
+        .find_order(resting_id)
+        .await
+        .expect("order")
+        .expect("row");
     assert_eq!(sell.filled_size, 4_000_000);
     assert_eq!(sell.status, OrderStatus::PartiallyFilled);
-    assert!(invariant_rows(&test_db.db).await.expect("invariants").is_empty());
+    assert!(invariant_rows(&test_db.db)
+        .await
+        .expect("invariants")
+        .is_empty());
     let lines = command_lines(&test_db.db, command_id).await;
     assert!(lines > 0);
 
@@ -566,9 +780,17 @@ async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
     }))
     .await
     .expect("replay send");
-    response_rx.await.expect("replay reply").expect("stored success");
+    response_rx
+        .await
+        .expect("replay reply")
+        .expect("stored success");
     assert_eq!(command_lines(&test_db.db, command_id).await, lines);
-    let again = test_db.db.find_order(resting_id).await.expect("order").expect("row");
+    let again = test_db
+        .db
+        .find_order(resting_id)
+        .await
+        .expect("order")
+        .expect("row");
     assert_eq!(again.filled_size, 4_000_000);
 }
 
@@ -576,14 +798,23 @@ async fn kill_after_commit_keeps_the_fill_and_replay_is_idempotent() {
 #[tokio::test]
 async fn kill_after_received_replays_once() {
     let test_db = TestDb::setup().await.expect("db");
-    let market = helpers::create_market_with_tokens(&test_db, "RCV", "USDC").await.expect("market");
-    helpers::credit(&test_db.db, "buyer", "USDC", 5_000_000_000).await.expect("credit");
+    let market = helpers::create_market_with_tokens(&test_db, "RCV", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(&test_db.db, "buyer", "USDC", 5_000_000_000)
+        .await
+        .expect("credit");
     let (mut child, base) = spawn_fault_child(&test_db, "after_received").await;
     let command_id = Uuid::new_v4();
     let client = reqwest::Client::new();
     let _ = client
         .post(format!("{base}/api/trade"))
-        .bearer_auth(helpers::open_session(&test_db.db, "buyer").await.expect("session").token)
+        .bearer_auth(
+            helpers::open_session(&test_db.db, "buyer")
+                .await
+                .expect("session")
+                .token,
+        )
         .json(&json!({
             "type": "place_order",
             "command_id": command_id,
@@ -595,14 +826,21 @@ async fn kill_after_received_replays_once() {
         }))
         .send()
         .await;
-    let status = tokio::time::timeout(Duration::from_secs(10), child.wait()).await.expect("child stayed up").expect("wait");
+    let status = tokio::time::timeout(Duration::from_secs(10), child.wait())
+        .await
+        .expect("child stayed up")
+        .expect("wait");
     assert!(!status.success());
     assert_eq!(command_lines(&test_db.db, command_id).await, 0);
 
     let tx = start_engine(test_db.db.clone()).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let buyer = account_id_for("buyer");
-    let balance = test_db.db.get_balance(buyer, "USDC").await.expect("balance");
+    let balance = test_db
+        .db
+        .get_balance(buyer, "USDC")
+        .await
+        .expect("balance");
     let reserve = 50_000_000_000u128 * 1_000_000 / 100_000_000;
     assert_eq!(balance.locked, reserve);
     let lines = command_lines(&test_db.db, command_id).await;

@@ -22,7 +22,10 @@ impl BookCache {
             loop {
                 match events.recv().await {
                     Ok(EngineEvent::OrderbookSnapshot { orderbook }) => {
-                        snapshots.write().await.insert(orderbook.market_id.clone(), orderbook);
+                        snapshots
+                            .write()
+                            .await
+                            .insert(orderbook.market_id.clone(), orderbook);
                     }
                     Ok(_) | Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => break,

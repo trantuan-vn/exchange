@@ -23,11 +23,8 @@ async fn main() -> anyhow::Result<()> {
 
     let material = backend::secrets::open(backend::secrets::Workload::Backend).await?;
     if backend::venue::is_vn() {
-        let (seal, hmac) = material
-            .pii()
-            .context("VENUE_ID=vn needs pii keys in Vault")?;
-        backend::kyc::crypto::PiiKeys::install_process_keys(seal.expose(), hmac.expose())
-            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn pii keys: {error}"))?;
+        backend::kyc::crypto::PiiKeys::install_from_material(&material)
+            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn pii: {error}"))?;
         backend::kyc::store_root()
             .map_err(|error| anyhow::anyhow!("VENUE_ID=vn needs KYC_STORE: {error}"))?;
     }

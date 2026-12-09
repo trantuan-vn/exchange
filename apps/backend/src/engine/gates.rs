@@ -4,7 +4,9 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use crate::errors::ExchangeError;
-use crate::models::domain::{Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus};
+use crate::models::domain::{
+    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus,
+};
 use crate::venue;
 
 use super::MatchingEngine;
@@ -45,7 +47,9 @@ pub fn market_open(market: &Market) -> Result<(), ExchangeError> {
 pub fn investor_scope(market: &Market, account: &Account) -> Result<(), ExchangeError> {
     match market.investor_scope {
         InvestorScope::AnyVerified => Ok(()),
-        InvestorScope::ForeignOnly if account.investor_class == Some(InvestorClass::Foreign) => Ok(()),
+        InvestorScope::ForeignOnly if account.investor_class == Some(InvestorClass::Foreign) => {
+            Ok(())
+        }
         InvestorScope::ForeignOnly => Err(ExchangeError::InvestorScope),
     }
 }
@@ -69,7 +73,11 @@ impl MatchingEngine {
     }
 
     /// Account status, market venue and status, and investor scope for a place.
-    pub(super) async fn gate_place(&self, account_id: Uuid, market_id: &str) -> Result<(Account, Market), ExchangeError> {
+    pub(super) async fn gate_place(
+        &self,
+        account_id: Uuid,
+        market_id: &str,
+    ) -> Result<(Account, Market), ExchangeError> {
         let account = self.gate_account(account_id).await?;
         place_status(&account)?;
         let market = self.db.get_market(market_id).await?;
@@ -83,7 +91,11 @@ impl MatchingEngine {
         if !venue::is_vn() {
             return Ok(());
         }
-        match self.db.effective_fee_schedule(venue::id(), &market.id, Utc::now()).await? {
+        match self
+            .db
+            .effective_fee_schedule(venue::id(), &market.id, Utc::now())
+            .await?
+        {
             Some(_) => Ok(()),
             None => Err(ExchangeError::FeeScheduleMissing),
         }
@@ -190,7 +202,11 @@ mod tests {
                 Err(ExchangeError::AccountNotApproved)
             ));
         }
-        for status in [AccountStatus::Approved, AccountStatus::Restricted, AccountStatus::Suspended] {
+        for status in [
+            AccountStatus::Approved,
+            AccountStatus::Restricted,
+            AccountStatus::Suspended,
+        ] {
             assert!(cancel_status(&account(status, None)).is_ok());
         }
     }
@@ -212,17 +228,28 @@ mod tests {
         }
         let mut other = market(InvestorScope::AnyVerified, MarketStatus::Trading);
         other.venue_id = "elsewhere".to_string();
-        assert!(matches!(market_open(&other), Err(ExchangeError::MarketNotFound { .. })));
+        assert!(matches!(
+            market_open(&other),
+            Err(ExchangeError::MarketNotFound { .. })
+        ));
     }
 
     #[test]
     fn foreign_only_needs_foreign_class() {
         let any = market(InvestorScope::AnyVerified, MarketStatus::Trading);
         let foreign_only = market(InvestorScope::ForeignOnly, MarketStatus::Trading);
-        for class in [None, Some(InvestorClass::Domestic), Some(InvestorClass::Foreign)] {
+        for class in [
+            None,
+            Some(InvestorClass::Domestic),
+            Some(InvestorClass::Foreign),
+        ] {
             assert!(investor_scope(&any, &account(AccountStatus::Approved, class)).is_ok());
         }
-        assert!(investor_scope(&foreign_only, &account(AccountStatus::Approved, Some(InvestorClass::Foreign))).is_ok());
+        assert!(investor_scope(
+            &foreign_only,
+            &account(AccountStatus::Approved, Some(InvestorClass::Foreign))
+        )
+        .is_ok());
         for class in [None, Some(InvestorClass::Domestic)] {
             assert!(matches!(
                 investor_scope(&foreign_only, &account(AccountStatus::Approved, class)),

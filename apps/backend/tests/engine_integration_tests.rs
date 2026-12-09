@@ -51,8 +51,14 @@ async fn test_basic_limit_order_matching() {
 
     // Verify trade details
     let trade = &placed.trades[0];
-    assert_eq!(trade.buyer_account_id, backend::db::account_id_for("buyer").to_string());
-    assert_eq!(trade.seller_account_id, backend::db::account_id_for("seller").to_string());
+    assert_eq!(
+        trade.buyer_account_id,
+        backend::db::account_id_for("buyer").to_string()
+    );
+    assert_eq!(
+        trade.seller_account_id,
+        backend::db::account_id_for("seller").to_string()
+    );
     assert_eq!(trade.price, "50000000000"); // Match at maker's price
     assert_eq!(trade.size, "1000000");
 }

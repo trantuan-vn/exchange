@@ -21,13 +21,13 @@ Mount được tạo lúc bootstrap, không ghi giá trị vào git:
 | `kv/` (v2) | Secret tĩnh |
 | `database/` | Role động sau này. Chưa cấu hình plugin |
 | `pki/` | Mount trống. Chưa có CA |
-| `transit/` | Mount trống. Bảo mật 2 dùng `transit/pii-field-encryption` |
+| `transit/` | KEK envelope. Bảo mật 2 tạo `pii-field-encryption` và `totp-seed-encryption`, `exportable=false` |
 
 Giá trị database và PII, khi có, nằm ở logical path:
 
 - `kv/cex/infrastructure/postgres` — `username`, `password`, `database`
 - `kv/cex/infrastructure/clickhouse` — cùng các field, `database` phải là `exchange`
-- `kv/cex/iam/pii` — `seal_key`, `hmac_key` (hex). Đây là chỗ giữ tạm đến Bảo mật 2, không phải KMS
+- `kv/cex/iam/pii` — `hmac_key` (hex) là khóa HMAC định danh, không phải DEK. `seal_key` chỉ còn để mở bản `0x01` khi `PII_LEGACY_READ=1`. Khóa mã hóa trường nằm ở Transit, xem [Bảo mật 2](adr-bao-mat-2-envelope.md)
 
 API KV v2 thêm đoạn `data`: policy và code dùng `kv/data/cex/...`.
 
@@ -79,7 +79,7 @@ Log process dùng cùng một dòng đó. `Debug` của credential in `<redacted
 
 ## 7. Chưa làm
 
-- Không dựng KMS, HSM, MPC.
+- Không dựng HSM, MPC. KMS envelope cho PII là [Bảo mật 2](adr-bao-mat-2-envelope.md).
 - Không gỡ Turnkey.
 - Chưa nối plugin database của Vault để cấp user động và chưa nối lại pool khi lease hết. Path và policy đã chừa chỗ. Credential hiện tại là static KV, đổi bằng cách ghi lại Vault rồi khởi động lại process.
 - Unseal một key và TLS tắt chỉ đúng với giả lập local.

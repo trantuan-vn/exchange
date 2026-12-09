@@ -72,10 +72,7 @@ pub fn init() {
 /// Connect to PostgreSQL only and check the actor is staff of the process venue.
 pub async fn connect_as_staff(actor: Uuid) -> Result<Db> {
     let material = crate::secrets::open(crate::secrets::Workload::Staff).await?;
-    if let Some((seal, hmac)) = material.pii() {
-        crate::kyc::crypto::PiiKeys::install_process_keys(seal.expose(), hmac.expose())
-            .map_err(coded)?;
-    }
+    crate::kyc::crypto::PiiKeys::install_from_material(&material).map_err(coded)?;
     let db = Db::connect_material(&material).await?;
     if !db.staff_on_venue(actor).await? {
         bail!(

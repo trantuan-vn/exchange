@@ -24,7 +24,9 @@ use backend::errors::ExchangeError;
 use backend::fiat::{self, StatementLine};
 use backend::kyc::{self, applications, documents, PiiKeys};
 use backend::models::api::{KycApplicationRequest, KycBeneficialOwner, KycIdKind};
-use backend::models::domain::{Account, AccountStatus, InvestorScope, Market, MarketStatus, PartyKind, Side};
+use backend::models::domain::{
+    Account, AccountStatus, InvestorScope, Market, MarketStatus, PartyKind, Side,
+};
 use backend::venue;
 use chrono::{Duration, Utc};
 use exchange_test_utils::{helpers, TestServer};
@@ -64,10 +66,17 @@ fn ensure_vn_env() {
         std::env::set_var("VENUE_ID", venue::VN);
         std::env::set_var("PII_KEY", "11".repeat(32));
         std::env::set_var("PII_HMAC_KEY", "22".repeat(32));
-        std::env::set_var("KYC_STORE", std::env::temp_dir().join("exchange-kyc-phase-c"));
+        std::env::set_var(
+            "KYC_STORE",
+            std::env::temp_dir().join("exchange-kyc-phase-c"),
+        );
         std::env::remove_var("TRUST_PROXY");
     });
-    assert_eq!(venue::id(), venue::VN, "venue was read before ensure_vn_env");
+    assert_eq!(
+        venue::id(),
+        venue::VN,
+        "venue was read before ensure_vn_env"
+    );
 }
 
 struct TempStore(PathBuf);
@@ -166,18 +175,35 @@ fn base_policy(token: &str, staff: Uuid, requires_memo: bool) -> NewAssetPolicy 
 }
 
 /// Policy, two sources, operating addresses and `enable_custody` for one chain asset.
-async fn chain_asset(db: &Db, token: &str, staff: Uuid, requires_memo: bool) -> (String, String, String) {
-    policy::insert_asset_policy(db, &base_policy(token, staff, requires_memo)).await.expect("policy");
+async fn chain_asset(
+    db: &Db,
+    token: &str,
+    staff: Uuid,
+    requires_memo: bool,
+) -> (String, String, String) {
+    policy::insert_asset_policy(db, &base_policy(token, staff, requires_memo))
+        .await
+        .expect("policy");
     for source in SOURCES {
-        policy::insert_chain_source(db, token, source).await.expect("source");
+        policy::insert_chain_source(db, token, source)
+            .await
+            .expect("source");
     }
     let hot = sim_address();
     let cold = sim_address();
     let treasury = sim_address();
-    policy::insert_operating_address(db, token, "hot", &hot).await.expect("hot");
-    policy::insert_operating_address(db, token, "cold", &cold).await.expect("cold");
-    policy::insert_operating_address(db, token, "treasury", &treasury).await.expect("treasury");
-    policy::enable_custody(db, token, staff).await.expect("enable custody");
+    policy::insert_operating_address(db, token, "hot", &hot)
+        .await
+        .expect("hot");
+    policy::insert_operating_address(db, token, "cold", &cold)
+        .await
+        .expect("cold");
+    policy::insert_operating_address(db, token, "treasury", &treasury)
+        .await
+        .expect("treasury");
+    policy::enable_custody(db, token, staff)
+        .await
+        .expect("enable custody");
     (hot, cold, treasury)
 }
 
@@ -185,10 +211,20 @@ async fn setup_vn() -> Vn {
     ensure_vn_env();
     let server = TestServer::start().await.expect("server");
     let db = server.db().clone();
-    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string()).await.expect("VND");
-    db.create_token(BASE.to_string(), 0, "Base Token".to_string()).await.expect("BASE");
-    let staff = db.insert_staff_member(venue::VN, "Phase C reviewer", None).await.expect("staff");
-    let staff_b = db.insert_staff_member(venue::VN, "Phase C second reviewer", None).await.expect("staff b");
+    db.create_token(VND.to_string(), 0, "Vietnamese Dong".to_string())
+        .await
+        .expect("VND");
+    db.create_token(BASE.to_string(), 0, "Base Token".to_string())
+        .await
+        .expect("BASE");
+    let staff = db
+        .insert_staff_member(venue::VN, "Phase C reviewer", None)
+        .await
+        .expect("staff");
+    let staff_b = db
+        .insert_staff_member(venue::VN, "Phase C second reviewer", None)
+        .await
+        .expect("staff b");
 
     let opened = Utc::now() - Duration::hours(1);
     db.insert_fee_schedule(&NewFeeSchedule {
@@ -212,14 +248,32 @@ async fn setup_vn() -> Vn {
     .await
     .expect("tax parameter");
     let market = db
-        .create_market(BASE.to_string(), VND.to_string(), 1, 1, 1, 50, 50, 500, Some(InvestorScope::AnyVerified))
+        .create_market(
+            BASE.to_string(),
+            VND.to_string(),
+            1,
+            1,
+            1,
+            50,
+            50,
+            500,
+            Some(InvestorScope::AnyVerified),
+        )
         .await
         .expect("market");
-    db.insert_listing_notice(&market.id, &format!("CV-{}", market.id)).await.expect("notice");
-    let market = db.set_market_status(&market.id, MarketStatus::Trading).await.expect("trading");
+    db.insert_listing_notice(&market.id, &format!("CV-{}", market.id))
+        .await
+        .expect("notice");
+    let market = db
+        .set_market_status(&market.id, MarketStatus::Trading)
+        .await
+        .expect("trading");
 
     let (hot, cold, treasury) = chain_asset(&db, BASE, staff, false).await;
-    let client = reqwest::Client::builder().user_agent(USER_AGENT).build().expect("client");
+    let client = reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .build()
+        .expect("client");
     let vn = Vn {
         server,
         client,
@@ -237,7 +291,10 @@ async fn setup_vn() -> Vn {
     let (_, height) = vn.deposit_to(BASE, &treasury, TREASURY_FLOAT, None).await;
     vn.advance_to(height + CREDIT_DEPTH - 1).await;
     vn.tick().await;
-    assert_eq!(vn.status_of_output(&treasury).await.as_deref(), Some("credited"));
+    assert_eq!(
+        vn.status_of_output(&treasury).await.as_deref(),
+        Some("credited")
+    );
     vn
 }
 
@@ -287,7 +344,11 @@ fn foreign_individual_request(passport: &str, document_ids: Vec<Uuid>) -> KycApp
     }
 }
 
-fn vn_organization_request(registration: &str, owner_national_id: &str, document_ids: Vec<Uuid>) -> KycApplicationRequest {
+fn vn_organization_request(
+    registration: &str,
+    owner_national_id: &str,
+    document_ids: Vec<Uuid>,
+) -> KycApplicationRequest {
     KycApplicationRequest {
         legal_name: Some(format!("Cong ty {registration}")),
         registration_number: Some(registration.to_string()),
@@ -333,11 +394,21 @@ async fn net_credit(db: &Db, account: &str, token: &str) -> i128 {
 }
 
 async fn engine_events_for(db: &Db, command_id: Uuid) -> i64 {
-    scalar_i64(db, "SELECT COUNT(*) FROM engine_events WHERE command_id = $1", command_id).await
+    scalar_i64(
+        db,
+        "SELECT COUNT(*) FROM engine_events WHERE command_id = $1",
+        command_id,
+    )
+    .await
 }
 
 async fn ledger_lines_of(db: &Db, account_id: Uuid) -> i64 {
-    scalar_i64(db, "SELECT COUNT(*) FROM ledger_entries WHERE owner_account_id = $1", account_id).await
+    scalar_i64(
+        db,
+        "SELECT COUNT(*) FROM ledger_entries WHERE owner_account_id = $1",
+        account_id,
+    )
+    .await
 }
 
 async fn signatures_of(db: &Db, withdrawal_id: Uuid) -> i64 {
@@ -367,17 +438,34 @@ impl Vn {
         kinds: &[&str],
         build: impl FnOnce(Vec<Uuid>) -> KycApplicationRequest,
     ) -> Account {
-        let (account, _) = self.db().get_or_create_account(address).await.expect("account");
+        let (account, _) = self
+            .db()
+            .get_or_create_account(address)
+            .await
+            .expect("account");
         let mut document_ids = Vec::new();
         for kind in kinds {
-            let stored = documents::store_document(self.db(), &self.keys, self.store.path(), account.id, kind, &JPEG)
-                .await
-                .expect("store document");
+            let stored = documents::store_document(
+                self.db(),
+                &self.keys,
+                self.store.path(),
+                account.id,
+                kind,
+                &JPEG,
+            )
+            .await
+            .expect("store document");
             document_ids.push(stored.id);
         }
-        let application_id = applications::submit(self.db(), &self.keys, &account, &build(document_ids), Some(LOCALHOST))
-            .await
-            .expect("submit");
+        let application_id = applications::submit(
+            self.db(),
+            &self.keys,
+            &account,
+            &build(document_ids),
+            Some(LOCALHOST),
+        )
+        .await
+        .expect("submit");
         self.db()
             .insert_screening_result(&NewScreeningResult {
                 application_id,
@@ -394,16 +482,25 @@ impl Vn {
     }
 
     async fn approve_vn_individual(&self, address: &str, national_id: &str) -> Account {
-        self.approve_with(address, &VN_INDIVIDUAL_DOCS, |docs| vn_individual_request(national_id, docs))
-            .await
+        self.approve_with(address, &VN_INDIVIDUAL_DOCS, |docs| {
+            vn_individual_request(national_id, docs)
+        })
+        .await
     }
 
     async fn approve_foreign_individual(&self, address: &str, passport: &str) -> Account {
-        self.approve_with(address, &FOREIGN_INDIVIDUAL_DOCS, |docs| foreign_individual_request(passport, docs))
-            .await
+        self.approve_with(address, &FOREIGN_INDIVIDUAL_DOCS, |docs| {
+            foreign_individual_request(passport, docs)
+        })
+        .await
     }
 
-    async fn approve_vn_organization(&self, address: &str, registration: &str, owner_national_id: &str) -> Account {
+    async fn approve_vn_organization(
+        &self,
+        address: &str,
+        registration: &str,
+        owner_national_id: &str,
+    ) -> Account {
         self.approve_with(address, &ORGANIZATION_DOCS, |docs| {
             vn_organization_request(registration, owner_national_id, docs)
         })
@@ -418,7 +515,10 @@ impl Vn {
     }
 
     async fn session(&self, address: &str) -> String {
-        helpers::open_session(self.db(), address).await.expect("session").token
+        helpers::open_session(self.db(), address)
+            .await
+            .expect("session")
+            .token
     }
 
     async fn balance(&self, account_id: Uuid, token: &str) -> (u128, u128, u128) {
@@ -435,7 +535,9 @@ impl Vn {
     // ---- sim chain ----------------------------------------------------------------
 
     async fn tick(&self) -> Vec<ChainRecon> {
-        backend::custody::tick(self.db(), &SimChain).await.expect("custody tick")
+        backend::custody::tick(self.db(), &SimChain)
+            .await
+            .expect("custody tick")
     }
 
     async fn recon(&self, token: &str) -> ChainRecon {
@@ -453,13 +555,29 @@ impl Vn {
     async fn advance_to(&self, tip: i32) {
         self.tip.fetch_max(tip, Ordering::SeqCst);
         for token in [BASE, MEMO] {
-            if policy::effective_policy(&self.db().postgres, venue::VN, token).await.expect("policy").is_some() {
-                sim::sim_advance(self.db(), token, tip).await.expect("advance");
+            if policy::effective_policy(&self.db().postgres, venue::VN, token)
+                .await
+                .expect("policy")
+                .is_some()
+            {
+                sim::sim_advance(self.db(), token, tip)
+                    .await
+                    .expect("advance");
             }
         }
     }
 
-    async fn observe(&self, source: &str, token: &str, tx_hash: &str, address: &str, amount: u128, memo: Option<&str>, height: i32, block_hash: &str) {
+    async fn observe(
+        &self,
+        source: &str,
+        token: &str,
+        tx_hash: &str,
+        address: &str,
+        amount: u128,
+        memo: Option<&str>,
+        height: i32,
+        block_hash: &str,
+    ) {
         sim::sim_observe(
             self.db(),
             &SimObservation {
@@ -480,26 +598,49 @@ impl Vn {
     }
 
     /// Both sources see one output in a new block. Returns `(tx_hash, height)`.
-    async fn deposit_to(&self, token: &str, address: &str, amount: u128, memo: Option<&str>) -> (String, i32) {
+    async fn deposit_to(
+        &self,
+        token: &str,
+        address: &str,
+        amount: u128,
+        memo: Option<&str>,
+    ) -> (String, i32) {
         let height = self.next_height();
         let tx_hash = format!("dep-{}", Uuid::new_v4().simple());
         for source in SOURCES {
-            self.observe(source, token, &tx_hash, address, amount, memo, height, &block(height)).await;
+            self.observe(
+                source,
+                token,
+                &tx_hash,
+                address,
+                amount,
+                memo,
+                height,
+                &block(height),
+            )
+            .await;
         }
         (tx_hash, height)
     }
 
     async fn deposit_address(&self, account: &Account, token: &str) -> addresses::CustodyAddress {
-        addresses::deposit_address(self.db(), account, token).await.expect("deposit address")
+        addresses::deposit_address(self.db(), account, token)
+            .await
+            .expect("deposit address")
     }
 
     /// Deposit to the owner's address and bury it to credit depth. Returns `(tx_hash, height)`.
     async fn credit_deposit(&self, account: &Account, amount: u128) -> (String, i32) {
         let address = self.deposit_address(account, BASE).await;
-        let (tx_hash, height) = self.deposit_to(BASE, &address.address, amount, address.memo.as_deref()).await;
+        let (tx_hash, height) = self
+            .deposit_to(BASE, &address.address, amount, address.memo.as_deref())
+            .await;
         self.advance_to(height + CREDIT_DEPTH - 1).await;
         self.tick().await;
-        assert_eq!(self.transfer_status(&tx_hash).await.as_deref(), Some("credited"));
+        assert_eq!(
+            self.transfer_status(&tx_hash).await.as_deref(),
+            Some("credited")
+        );
         (tx_hash, height)
     }
 
@@ -557,9 +698,17 @@ impl Vn {
     }
 
     async fn screen_clear(&self, destination: &str) {
-        withdrawals::screen_address(self.db(), self.staff, BASE, destination, "sanctions", "2026-12", "clear")
-            .await
-            .expect("screening");
+        withdrawals::screen_address(
+            self.db(),
+            self.staff,
+            BASE,
+            destination,
+            "sanctions",
+            "2026-12",
+            "clear",
+        )
+        .await
+        .expect("screening");
     }
 
     // ---- HTTP ---------------------------------------------------------------------
@@ -615,7 +764,13 @@ impl Vn {
         (command_id, reply)
     }
 
-    fn withdrawal_body(&self, command_id: Uuid, amount: u128, destination: &str, beneficiary: bool) -> Value {
+    fn withdrawal_body(
+        &self,
+        command_id: Uuid,
+        amount: u128,
+        destination: &str,
+        beneficiary: bool,
+    ) -> Value {
         let mut body = json!({
             "command_id": command_id,
             "token": BASE,
@@ -638,19 +793,37 @@ impl Vn {
     }
 
     async fn withdrawal_status(&self, id: Uuid) -> String {
-        withdrawals::get(self.db(), id).await.expect("get").expect("withdrawal").status
+        withdrawals::get(self.db(), id)
+            .await
+            .expect("get")
+            .expect("withdrawal")
+            .status
     }
 
     // ---- VND gateway --------------------------------------------------------------
 
     async fn enable_fiat(&self) {
-        for (purpose, number) in [("client", "1100110011"), ("fee_tax", "2200220022"), ("house", "3300330033")] {
-            fiat::insert_venue_bank_account(self.db(), &self.keys, purpose, number).await.expect("venue bank account");
+        for (purpose, number) in [
+            ("client", "1100110011"),
+            ("fee_tax", "2200220022"),
+            ("house", "3300330033"),
+        ] {
+            fiat::insert_venue_bank_account(self.db(), &self.keys, purpose, number)
+                .await
+                .expect("venue bank account");
         }
-        policy::enable_fiat(self.db(), self.staff).await.expect("enable fiat");
+        policy::enable_fiat(self.db(), self.staff)
+            .await
+            .expect("enable fiat");
     }
 
-    async fn statement(&self, amount: i128, narrative: &str, account: Option<&str>, name: Option<&str>) -> fiat::Imported {
+    async fn statement(
+        &self,
+        amount: i128,
+        narrative: &str,
+        account: Option<&str>,
+        name: Option<&str>,
+    ) -> fiat::Imported {
         fiat::sim_statement(
             self.db(),
             &self.keys,
@@ -687,7 +860,10 @@ async fn parallel_withdrawals_lock_one_balance() {
     vn.credit_deposit(&account, 1_000).await;
     let token = vn.session("par-a").await;
     let destination = sim_address();
-    let (first, second) = tokio::join!(vn.withdraw(&token, 700, &destination), vn.withdraw(&token, 700, &destination));
+    let (first, second) = tokio::join!(
+        vn.withdraw(&token, 700, &destination),
+        vn.withdraw(&token, 700, &destination)
+    );
     let statuses = [first.status, second.status];
     assert!(statuses.contains(&200), "{first:?} {second:?}");
     let refused = if first.status == 200 { &second } else { &first };
@@ -695,7 +871,12 @@ async fn parallel_withdrawals_lock_one_balance() {
     let (available, locked, _) = vn.balance(account.id, BASE).await;
     assert_eq!((available, locked), (300, 700));
     assert_eq!(
-        scalar_i64(vn.db(), "SELECT COUNT(*) FROM withdrawal_requests WHERE account_id = $1", account.id).await,
+        scalar_i64(
+            vn.db(),
+            "SELECT COUNT(*) FROM withdrawal_requests WHERE account_id = $1",
+            account.id
+        )
+        .await,
         1
     );
     vn.assert_invariants().await;
@@ -712,7 +893,9 @@ async fn wal1_deposit_credits_at_depth_and_trades() {
     let vn = setup_vn().await;
     let account = vn.approve_vn_individual("wal1", "001090000011").await;
     let address = vn.deposit_address(&account, BASE).await;
-    let (tx_hash, height) = vn.deposit_to(BASE, &address.address, 100_000_000, None).await;
+    let (tx_hash, height) = vn
+        .deposit_to(BASE, &address.address, 100_000_000, None)
+        .await;
     vn.advance_to(height + CREDIT_DEPTH - 2).await;
     vn.tick().await;
     assert_eq!(vn.suspense_of(&tx_hash).await, 100_000_000);
@@ -723,7 +906,10 @@ async fn wal1_deposit_credits_at_depth_and_trades() {
     vn.tick().await;
     assert_eq!(vn.suspense_of(&tx_hash).await, 0);
     assert_eq!(vn.available(account.id, BASE).await, 100_000_000);
-    assert_eq!(vn.transfer_status(&tx_hash).await.as_deref(), Some("credited"));
+    assert_eq!(
+        vn.transfer_status(&tx_hash).await.as_deref(),
+        Some("credited")
+    );
 
     let token = vn.session("wal1").await;
     let (_, reply) = vn.place(&token, Side::Sell, PRICE, 100_000_000).await;
@@ -743,7 +929,9 @@ async fn wal2_pending_deposit_cannot_trade() {
     let vn = setup_vn().await;
     let account = vn.approve_vn_individual("wal2", "001090000021").await;
     let address = vn.deposit_address(&account, BASE).await;
-    let (tx_hash, height) = vn.deposit_to(BASE, &address.address, 100_000_000, None).await;
+    let (tx_hash, height) = vn
+        .deposit_to(BASE, &address.address, 100_000_000, None)
+        .await;
     vn.advance_to(height).await;
     vn.tick().await;
     assert_eq!(vn.suspense_of(&tx_hash).await, 100_000_000);
@@ -753,7 +941,12 @@ async fn wal2_pending_deposit_cannot_trade() {
     assert_eq!(reply.body["code"], "INSUFFICIENT_BALANCE", "{}", reply.body);
     assert_eq!(engine_events_for(vn.db(), command_id).await, 0);
     assert_eq!(
-        scalar_i64(vn.db(), "SELECT COUNT(*) FROM orders WHERE account_id = $1", account.id).await,
+        scalar_i64(
+            vn.db(),
+            "SELECT COUNT(*) FROM orders WHERE account_id = $1",
+            account.id
+        )
+        .await,
         0
     );
     vn.assert_invariants().await;
@@ -821,7 +1014,17 @@ async fn src1_single_source_writes_no_ledger() {
     let address = vn.deposit_address(&account, BASE).await;
     let height = vn.next_height();
     let tx_hash = format!("dep-{}", Uuid::new_v4().simple());
-    vn.observe("alpha", BASE, &tx_hash, &address.address, 10_000, None, height, &block(height)).await;
+    vn.observe(
+        "alpha",
+        BASE,
+        &tx_hash,
+        &address.address,
+        10_000,
+        None,
+        height,
+        &block(height),
+    )
+    .await;
     vn.advance_to(height + FINAL_DEPTH).await;
     vn.tick().await;
     assert_eq!(vn.lines_of_hash(&tx_hash).await, 0);
@@ -837,13 +1040,43 @@ async fn src2_sources_disagree_halts_withdrawals() {
     let address = vn.deposit_address(&account, BASE).await;
     let height = vn.next_height();
     let tx_hash = format!("dep-{}", Uuid::new_v4().simple());
-    vn.observe("alpha", BASE, &tx_hash, &address.address, 10_000, None, height, "fork-a").await;
-    vn.observe("beta", BASE, &tx_hash, &address.address, 10_000, None, height, "fork-b").await;
+    vn.observe(
+        "alpha",
+        BASE,
+        &tx_hash,
+        &address.address,
+        10_000,
+        None,
+        height,
+        "fork-a",
+    )
+    .await;
+    vn.observe(
+        "beta",
+        BASE,
+        &tx_hash,
+        &address.address,
+        10_000,
+        None,
+        height,
+        "fork-b",
+    )
+    .await;
     vn.advance_to(height + FINAL_DEPTH).await;
     let recon = vn.recon(BASE).await;
-    assert_eq!(vn.transfer_status(&tx_hash).await.as_deref(), Some("review"));
+    assert_eq!(
+        vn.transfer_status(&tx_hash).await.as_deref(),
+        Some("review")
+    );
     assert!(!recon.clean);
-    assert!(recon.reason.as_deref().unwrap_or_default().contains("sources_disagree"), "{recon:?}");
+    assert!(
+        recon
+            .reason
+            .as_deref()
+            .unwrap_or_default()
+            .contains("sources_disagree"),
+        "{recon:?}"
+    );
     assert!(!vn.controls(BASE).await.withdrawals_enabled);
     assert_eq!(vn.lines_of_hash(&tx_hash).await, 0);
 }
@@ -852,18 +1085,25 @@ async fn src2_sources_disagree_halts_withdrawals() {
 #[tokio::test]
 async fn wal3_wrong_memo_is_held() {
     let vn = setup_vn().await;
-    vn.db().create_token(MEMO.to_string(), 0, "Memo Token".to_string()).await.expect("MEMO");
+    vn.db()
+        .create_token(MEMO.to_string(), 0, "Memo Token".to_string())
+        .await
+        .expect("MEMO");
     chain_asset(vn.db(), MEMO, vn.staff, true).await;
     let account = vn.approve_vn_individual("wal3-memo", "001090000071").await;
     let address = vn.deposit_address(&account, MEMO).await;
     let memo = address.memo.clone().expect("memo");
-    let (tx_hash, height) = vn.deposit_to(MEMO, &address.address, 10_000, Some("not-the-memo")).await;
+    let (tx_hash, height) = vn
+        .deposit_to(MEMO, &address.address, 10_000, Some("not-the-memo"))
+        .await;
     vn.advance_to(height + FINAL_DEPTH).await;
     vn.tick().await;
     assert_eq!(vn.transfer_status(&tx_hash).await.as_deref(), Some("held"));
     assert_eq!(vn.available(account.id, MEMO).await, 0);
 
-    let (good, height) = vn.deposit_to(MEMO, &address.address, 10_000, Some(&memo)).await;
+    let (good, height) = vn
+        .deposit_to(MEMO, &address.address, 10_000, Some(&memo))
+        .await;
     vn.advance_to(height + CREDIT_DEPTH).await;
     vn.tick().await;
     assert_eq!(vn.transfer_status(&good).await.as_deref(), Some("credited"));
@@ -876,9 +1116,14 @@ async fn wal3_wrong_memo_is_held() {
 #[tokio::test]
 async fn wal4_reorg_after_credit_opens_shortfall_and_restricts() {
     let vn = setup_vn().await;
-    let seller = vn.approve_vn_individual("wal4-seller", "001090000081").await;
+    let seller = vn
+        .approve_vn_individual("wal4-seller", "001090000081")
+        .await;
     let buyer = vn.approve_vn_individual("wal4-buyer", "001090000082").await;
-    vn.db().credit_opening(buyer.id, VND, 10_000_000).await.expect("vnd faucet");
+    vn.db()
+        .credit_opening(buyer.id, VND, 10_000_000)
+        .await
+        .expect("vnd faucet");
     let (tx_hash, height) = vn.credit_deposit(&seller, 100).await;
 
     let buyer_token = vn.session("wal4-buyer").await;
@@ -890,17 +1135,30 @@ async fn wal4_reorg_after_credit_opens_shortfall_and_restricts() {
     let custody_before = -net_credit(vn.db(), "client_custody", BASE).await;
 
     for source in SOURCES {
-        sim::sim_reorg(vn.db(), source, BASE, height, &format!("reorg-{height}")).await.expect("reorg");
+        sim::sim_reorg(vn.db(), source, BASE, height, &format!("reorg-{height}"))
+            .await
+            .expect("reorg");
     }
     vn.tick().await;
-    assert_eq!(vn.transfer_status(&tx_hash).await.as_deref(), Some("reversed"));
+    assert_eq!(
+        vn.transfer_status(&tx_hash).await.as_deref(),
+        Some("reversed")
+    );
     assert_eq!(vn.balance(seller.id, BASE).await, (0, 0, 0));
     assert_eq!(-net_credit(vn.db(), "shortfall", BASE).await, 70);
-    assert_eq!(custody_before - (-net_credit(vn.db(), "client_custody", BASE).await), 100);
-    assert_eq!(vn.account(seller.id).await.status, AccountStatus::Restricted);
+    assert_eq!(
+        custody_before - (-net_credit(vn.db(), "client_custody", BASE).await),
+        100
+    );
+    assert_eq!(
+        vn.account(seller.id).await.status,
+        AccountStatus::Restricted
+    );
     assert_eq!(vn.balance(buyer.id, BASE).await, buyer_before);
 
-    vn.withdraw(&seller_token, 1, &sim_address()).await.rejected(403, "ACCOUNT_NOT_APPROVED");
+    vn.withdraw(&seller_token, 1, &sim_address())
+        .await
+        .rejected(403, "ACCOUNT_NOT_APPROVED");
     vn.assert_invariants().await;
 }
 
@@ -926,16 +1184,26 @@ async fn rec_c_lock_survives_restart_and_cancel_releases() {
     let fresh = Db::connect_postgres_only(Some(vn.server.test_db.postgres_url.clone()))
         .await
         .expect("fresh process");
-    assert_eq!(withdrawals::list(&fresh, account.id).await.expect("list").len(), 1);
+    assert_eq!(
+        withdrawals::list(&fresh, account.id)
+            .await
+            .expect("list")
+            .len(),
+        1
+    );
     let replay = vn.post(&token, "/api/withdrawals", body).await;
     replay.ok();
     assert_eq!(replay.id(), id);
     assert_eq!(vn.balance(account.id, BASE).await, (6_000, 4_000, 0));
 
     let conflicting = vn.withdrawal_body(command_id, 4_001, &destination, true);
-    vn.post(&token, "/api/withdrawals", conflicting).await.rejected(409, "COMMAND_CONFLICT");
+    vn.post(&token, "/api/withdrawals", conflicting)
+        .await
+        .rejected(409, "COMMAND_CONFLICT");
 
-    let cancelled = vn.post(&token, &format!("/api/withdrawals/{id}/cancel"), json!({})).await;
+    let cancelled = vn
+        .post(&token, &format!("/api/withdrawals/{id}/cancel"), json!({}))
+        .await;
     cancelled.ok();
     assert_eq!(cancelled.body["status"], "cancelled");
     assert_eq!(vn.balance(account.id, BASE).await, (10_000, 0, 0));
@@ -953,10 +1221,16 @@ async fn ben1_beneficiary_threshold_uses_rate_and_mark() {
     let destination = sim_address();
 
     let bare = vn.withdrawal_body(Uuid::new_v4(), 1, &destination, false);
-    vn.post(&token, "/api/withdrawals", bare).await.rejected(400, "BENEFICIARY_REQUIRED");
+    vn.post(&token, "/api/withdrawals", bare)
+        .await
+        .rejected(400, "BENEFICIARY_REQUIRED");
     assert_eq!(vn.available(account.id, BASE).await, 10_000);
     let preview = vn
-        .post(&token, "/api/withdrawals/preview", json!({ "token": BASE, "amount": "1" }))
+        .post(
+            &token,
+            "/api/withdrawals/preview",
+            json!({ "token": BASE, "amount": "1" }),
+        )
         .await;
     preview.ok();
     assert_eq!(preview.body["beneficiary_required"], true);
@@ -964,15 +1238,37 @@ async fn ben1_beneficiary_threshold_uses_rate_and_mark() {
 
     // Threshold: 100_000 cents at 25_000 VND/USD = 25_000_000 VND.
     let now = Utc::now();
-    insert_fx_rate(vn.db(), 25_000, 1, now - Duration::seconds(30)).await.expect("fx");
-    insert_price_mark(vn.db(), BASE, 24_999_999, 1, now - Duration::seconds(30), vn.staff).await.expect("mark");
+    insert_fx_rate(vn.db(), 25_000, 1, now - Duration::seconds(30))
+        .await
+        .expect("fx");
+    insert_price_mark(
+        vn.db(),
+        BASE,
+        24_999_999,
+        1,
+        now - Duration::seconds(30),
+        vn.staff,
+    )
+    .await
+    .expect("mark");
     let under = vn.withdrawal_body(Uuid::new_v4(), 1, &destination, false);
     vn.post(&token, "/api/withdrawals", under).await.ok();
     assert_eq!(vn.balance(account.id, BASE).await.1, 1);
 
-    insert_price_mark(vn.db(), BASE, 25_000_000, 1, now - Duration::seconds(10), vn.staff).await.expect("mark");
+    insert_price_mark(
+        vn.db(),
+        BASE,
+        25_000_000,
+        1,
+        now - Duration::seconds(10),
+        vn.staff,
+    )
+    .await
+    .expect("mark");
     let at = vn.withdrawal_body(Uuid::new_v4(), 1, &destination, false);
-    vn.post(&token, "/api/withdrawals", at).await.rejected(400, "BENEFICIARY_REQUIRED");
+    vn.post(&token, "/api/withdrawals", at)
+        .await
+        .rejected(400, "BENEFICIARY_REQUIRED");
     assert_eq!(vn.balance(account.id, BASE).await, (9_999, 1, 0));
     vn.assert_invariants().await;
 }
@@ -984,18 +1280,30 @@ async fn withdrawal_gates_and_sanctions_release() {
     let account = vn.approve_vn_individual("gates", "001090000111").await;
     vn.credit_deposit(&account, 10_000).await;
     let token = vn.session("gates").await;
-    vn.withdraw(&token, 1_000, "not-an-address").await.rejected(400, "ADDRESS_INVALID");
+    vn.withdraw(&token, 1_000, "not-an-address")
+        .await
+        .rejected(400, "ADDRESS_INVALID");
     let own = vn.hot.clone();
-    vn.withdraw(&token, 1_000, &own).await.rejected(400, "ADDRESS_BLOCKED");
+    vn.withdraw(&token, 1_000, &own)
+        .await
+        .rejected(400, "ADDRESS_BLOCKED");
     assert_eq!(vn.available(account.id, BASE).await, 10_000);
 
     let destination = sim_address();
     let reply = vn.withdraw(&token, 1_000, &destination).await;
     reply.ok();
     assert_eq!(reply.body["status"], "requested");
-    withdrawals::screen_address(vn.db(), vn.staff, BASE, &destination, "sanctions", "2026-12", "hit_sanctions")
-        .await
-        .expect("screen");
+    withdrawals::screen_address(
+        vn.db(),
+        vn.staff,
+        BASE,
+        &destination,
+        "sanctions",
+        "2026-12",
+        "hit_sanctions",
+    )
+    .await
+    .expect("screen");
     vn.tick().await;
     assert_eq!(vn.withdrawal_status(reply.id()).await, "rejected");
     assert_eq!(vn.balance(account.id, BASE).await, (10_000, 0, 0));
@@ -1019,8 +1327,13 @@ async fn iso_c_owner_only_transfer_lists() {
         let reply = vn.get(&b_token, path).await;
         reply.ok();
         let text = reply.body.to_string();
-        assert!(!text.contains(&tx_hash) && !text.contains(&a_address) && !text.contains(&destination), "{text}");
-        vn.get(&b_token, &format!("{path}?account_id={}", a.id)).await.rejected(403, "FORBIDDEN");
+        assert!(
+            !text.contains(&tx_hash) && !text.contains(&a_address) && !text.contains(&destination),
+            "{text}"
+        );
+        vn.get(&b_token, &format!("{path}?account_id={}", a.id))
+            .await
+            .rejected(403, "FORBIDDEN");
     }
     let mine = vn.get(&a_token, "/api/deposits").await;
     assert!(mine.body.to_string().contains(&tx_hash));
@@ -1033,9 +1346,16 @@ async fn faucet_c_refuses_custody_assets() {
     let account = vn.approve_vn_individual("faucet", "001090000131").await;
     let before = ledger_lines_of(vn.db(), account.id).await;
     let refused = vn.db().credit_opening(account.id, BASE, 1_000).await;
-    assert!(matches!(refused, Err(ExchangeError::CustodyAsset)), "{refused:?}");
+    assert!(
+        matches!(refused, Err(ExchangeError::CustodyAsset)),
+        "{refused:?}"
+    );
     assert_eq!(ledger_lines_of(vn.db(), account.id).await, before);
-    let balance = vn.db().credit_opening(account.id, VND, 1_000).await.expect("vnd faucet");
+    let balance = vn
+        .db()
+        .credit_opening(account.id, VND, 1_000)
+        .await
+        .expect("vnd faucet");
     assert_eq!(balance.available, 1_000);
 }
 
@@ -1061,9 +1381,14 @@ async fn transfer_policy_is_public_and_limited() {
 #[tokio::test]
 async fn lot1_deposit_opens_lot_with_null_cost() {
     let vn = setup_vn().await;
-    let org = vn.approve_vn_organization("lot1-org", "0101234567", "001090000141").await;
+    let org = vn
+        .approve_vn_organization("lot1-org", "0101234567", "001090000141")
+        .await;
     let buyer = vn.approve_vn_individual("lot1-buyer", "001090000142").await;
-    vn.db().credit_opening(buyer.id, VND, 100_000_000).await.expect("vnd faucet");
+    vn.db()
+        .credit_opening(buyer.id, VND, 100_000_000)
+        .await
+        .expect("vnd faucet");
     let (tx_hash, _) = vn.credit_deposit(&org, 500).await;
     let transfer_id = vn.transfer_id(&tx_hash).await;
     let lot: (Uuid, String, Option<String>, Option<Uuid>) = sqlx::query_as(
@@ -1081,12 +1406,13 @@ async fn lot1_deposit_opens_lot_with_null_cost() {
     let org_token = vn.session("lot1-org").await;
     vn.place(&buyer_token, Side::Buy, PRICE, 500).await.1.ok();
     vn.place(&org_token, Side::Sell, PRICE, 500).await.1.ok();
-    let disposal: (Option<Uuid>, Option<String>) =
-        sqlx::query_as("SELECT open_lot_id, cost_quote::TEXT FROM tax_lot_disposals WHERE open_lot_id = $1")
-            .bind(lot.0)
-            .fetch_one(&vn.db().postgres)
-            .await
-            .expect("disposal");
+    let disposal: (Option<Uuid>, Option<String>) = sqlx::query_as(
+        "SELECT open_lot_id, cost_quote::TEXT FROM tax_lot_disposals WHERE open_lot_id = $1",
+    )
+    .bind(lot.0)
+    .fetch_one(&vn.db().postgres)
+    .await
+    .expect("disposal");
     assert_eq!(disposal, (Some(lot.0), None));
     vn.assert_invariants().await;
 }
@@ -1097,7 +1423,13 @@ async fn lot1_deposit_opens_lot_with_null_cost() {
 async fn sig_link_api_has_no_signing_route() {
     let vn = setup_vn().await;
     for path in ["/api/sign", "/api/withdrawals/sign", "/api/signer"] {
-        let response = vn.client.post(vn.server.url(path)).json(&json!({})).send().await.expect("post");
+        let response = vn
+            .client
+            .post(vn.server.url(path))
+            .json(&json!({}))
+            .send()
+            .await
+            .expect("post");
         assert_eq!(response.status().as_u16(), 404, "{path}");
     }
     let openapi: Value = vn
@@ -1110,7 +1442,13 @@ async fn sig_link_api_has_no_signing_route() {
         .await
         .expect("json");
     let paths = openapi["paths"].as_object().expect("paths");
-    assert!(paths.keys().all(|path| !path.contains("sign") || path.contains("session")), "{:?}", paths.keys());
+    assert!(
+        paths
+            .keys()
+            .all(|path| !path.contains("sign") || path.contains("session")),
+        "{:?}",
+        paths.keys()
+    );
 }
 
 // ============================================================================
@@ -1132,22 +1470,56 @@ async fn wal3_unmatched_bank_lines_are_not_credited() {
     )
     .await
     .ok();
-    let code = vn.get(&token, "/api/fiat/reference").await.body["code"].as_str().expect("code").to_string();
+    let code = vn.get(&token, "/api/fiat/reference").await.body["code"]
+        .as_str()
+        .expect("code")
+        .to_string();
 
-    let wrong_ref = vn.statement(1_000_000, "nap tien EXWRONGCODE1", Some(LINKED), Some("Nguyen Van A")).await;
+    let wrong_ref = vn
+        .statement(
+            1_000_000,
+            "nap tien EXWRONGCODE1",
+            Some(LINKED),
+            Some("Nguyen Van A"),
+        )
+        .await;
     assert_eq!(wrong_ref.status, "unmatched");
-    let wrong_name = vn.statement(1_000_000, &format!("nap tien {code}"), Some(LINKED), Some("Tran Thi B")).await;
+    let wrong_name = vn
+        .statement(
+            1_000_000,
+            &format!("nap tien {code}"),
+            Some(LINKED),
+            Some("Tran Thi B"),
+        )
+        .await;
     assert_eq!(wrong_name.status, "unmatched");
-    let wrong_account = vn.statement(1_000_000, &format!("nap tien {code}"), Some("5555666677"), Some("Nguyen Van A")).await;
+    let wrong_account = vn
+        .statement(
+            1_000_000,
+            &format!("nap tien {code}"),
+            Some("5555666677"),
+            Some("Nguyen Van A"),
+        )
+        .await;
     assert_eq!(wrong_account.status, "unmatched");
     assert_eq!(-net_credit(vn.db(), "bank_client", VND).await, 3_000_000);
     assert_eq!(net_credit(vn.db(), "suspense", VND).await, 3_000_000);
     assert_eq!(vn.available(account.id, VND).await, 0);
 
-    let good = vn.statement(1_000_000, &format!("nap tien {}", code.to_lowercase()), Some(LINKED), Some("nguyễn văn a")).await;
+    let good = vn
+        .statement(
+            1_000_000,
+            &format!("nap tien {}", code.to_lowercase()),
+            Some(LINKED),
+            Some("nguyễn văn a"),
+        )
+        .await;
     assert_eq!(good.status, "credited");
     assert_eq!(vn.available(account.id, VND).await, 1_000_000);
-    let recon = fiat::reconcile(vn.db()).await.expect("recon").expect("vnd recon");
+    let recon = fiat::reconcile(vn.db())
+        .await
+        .expect("recon")
+        .expect("vnd recon");
     assert_eq!(recon.bank_gap, 0);
     vn.assert_invariants().await;
 }
@@ -1160,7 +1532,10 @@ async fn frn1_foreign_customer_uses_dedicated_account_only() {
     vn.enable_fiat().await;
     let account = vn.approve_foreign_individual("frn1", "P9000001").await;
     let token = vn.session("frn1").await;
-    let code = vn.get(&token, "/api/fiat/reference").await.body["code"].as_str().expect("code").to_string();
+    let code = vn.get(&token, "/api/fiat/reference").await.body["code"]
+        .as_str()
+        .expect("code")
+        .to_string();
     vn.post(
         &token,
         "/api/fiat/bank-accounts",
@@ -1169,10 +1544,24 @@ async fn frn1_foreign_customer_uses_dedicated_account_only() {
     .await
     .rejected(400, "DEDICATED_ACCOUNT_INVALID");
 
-    let elsewhere = vn.statement(2_000_000, &format!("deposit {code}"), Some(LINKED), Some("John Smith")).await;
+    let elsewhere = vn
+        .statement(
+            2_000_000,
+            &format!("deposit {code}"),
+            Some(LINKED),
+            Some("John Smith"),
+        )
+        .await;
     assert_eq!(elsewhere.status, "unmatched");
     assert_eq!(vn.available(account.id, VND).await, 0);
-    let dedicated = vn.statement(2_000_000, &format!("deposit {code}"), Some(DEDICATED), Some("JOHN SMITH")).await;
+    let dedicated = vn
+        .statement(
+            2_000_000,
+            &format!("deposit {code}"),
+            Some(DEDICATED),
+            Some("JOHN SMITH"),
+        )
+        .await;
     assert_eq!(dedicated.status, "credited");
     assert_eq!(vn.available(account.id, VND).await, 2_000_000);
 
@@ -1184,7 +1573,9 @@ async fn frn1_foreign_customer_uses_dedicated_account_only() {
         "purpose": "tra tien hang",
         "beneficiary": { "full_name": "John Smith", "address": "1 Main St", "account_number": LINKED },
     });
-    vn.post(&token, "/api/withdrawals", body).await.rejected(400, "DEDICATED_ACCOUNT_INVALID");
+    vn.post(&token, "/api/withdrawals", body)
+        .await
+        .rejected(400, "DEDICATED_ACCOUNT_INVALID");
     assert_eq!(vn.balance(account.id, VND).await, (2_000_000, 0, 0));
     vn.assert_invariants().await;
 }
@@ -1203,8 +1594,12 @@ async fn vnd_withdrawal_settles_from_statement() {
     )
     .await
     .ok();
-    let code = vn.get(&token, "/api/fiat/reference").await.body["code"].as_str().expect("code").to_string();
-    vn.statement(3_000_000, &code, Some(LINKED), Some("Nguyen Van A")).await;
+    let code = vn.get(&token, "/api/fiat/reference").await.body["code"]
+        .as_str()
+        .expect("code")
+        .to_string();
+    vn.statement(3_000_000, &code, Some(LINKED), Some("Nguyen Van A"))
+        .await;
     assert_eq!(vn.available(account.id, VND).await, 3_000_000);
 
     let body = json!({
@@ -1222,12 +1617,20 @@ async fn vnd_withdrawal_settles_from_statement() {
     assert_eq!(vn.balance(account.id, VND).await, (2_000_000, 1_000_000, 0));
 
     let paid = vn
-        .statement(-1_000_000, &format!("chi tra {}", withdrawals::payment_code(id)), Some(LINKED), None)
+        .statement(
+            -1_000_000,
+            &format!("chi tra {}", withdrawals::payment_code(id)),
+            Some(LINKED),
+            None,
+        )
         .await;
     assert_eq!(paid.status, "settled");
     assert_eq!(vn.withdrawal_status(id).await, "final");
     assert_eq!(vn.balance(account.id, VND).await, (2_000_000, 0, 0));
-    let recon = fiat::reconcile(vn.db()).await.expect("recon").expect("vnd recon");
+    let recon = fiat::reconcile(vn.db())
+        .await
+        .expect("recon")
+        .expect("vnd recon");
     assert!(recon.clean, "{recon:?}");
     vn.assert_invariants().await;
 }
@@ -1238,7 +1641,9 @@ async fn vnd_withdrawal_settles_from_statement() {
 async fn wal7_custody_and_bank_balances_match_ledger() {
     let vn = setup_vn().await;
     vn.enable_fiat().await;
-    let seller = vn.approve_vn_individual("wal7-seller", "001090000171").await;
+    let seller = vn
+        .approve_vn_individual("wal7-seller", "001090000171")
+        .await;
     let buyer = vn.approve_vn_individual("wal7-buyer", "001090000172").await;
     let (_, height) = vn.credit_deposit(&seller, 1_000).await;
 
@@ -1250,23 +1655,40 @@ async fn wal7_custody_and_bank_balances_match_ledger() {
     )
     .await
     .ok();
-    let code = vn.get(&buyer_token, "/api/fiat/reference").await.body["code"].as_str().expect("code").to_string();
-    assert_eq!(vn.statement(20_000_000, &code, Some(LINKED), Some("Nguyen Van A")).await.status, "credited");
+    let code = vn.get(&buyer_token, "/api/fiat/reference").await.body["code"]
+        .as_str()
+        .expect("code")
+        .to_string();
+    assert_eq!(
+        vn.statement(20_000_000, &code, Some(LINKED), Some("Nguyen Van A"))
+            .await
+            .status,
+        "credited"
+    );
     assert_eq!(vn.available(buyer.id, VND).await, 20_000_000);
 
     vn.advance_to(height + FINAL_DEPTH).await;
     let recon = vn.recon(BASE).await;
     assert!(recon.clean, "{recon:?}");
     assert_eq!(recon.chain_gap, 0);
-    let bank = fiat::reconcile(vn.db()).await.expect("recon").expect("vnd recon");
+    let bank = fiat::reconcile(vn.db())
+        .await
+        .expect("recon")
+        .expect("vnd recon");
     assert_eq!(bank.bank_gap, 0);
     assert!(bank.clean, "{bank:?}");
 
     let seller_token = vn.session("wal7-seller").await;
     vn.place(&buyer_token, Side::Buy, PRICE, 1_000).await.1.ok();
-    vn.place(&seller_token, Side::Sell, PRICE, 1_000).await.1.ok();
+    vn.place(&seller_token, Side::Sell, PRICE, 1_000)
+        .await
+        .1
+        .ok();
     assert!(net_credit(vn.db(), "fee", VND).await > 0);
-    let bank = fiat::reconcile(vn.db()).await.expect("recon").expect("vnd recon");
+    let bank = fiat::reconcile(vn.db())
+        .await
+        .expect("recon")
+        .expect("vnd recon");
     assert_eq!(bank.bank_gap, 0);
     assert!(bank.clean, "{bank:?}");
     assert_eq!(vn.recon(BASE).await.chain_gap, 0);
@@ -1285,7 +1707,10 @@ mod signing {
 
     impl Vn {
         async fn sign_ready(&self) -> usize {
-            signer::sign_ready(self.db(), &SimSigner).await.expect("sign ready").len()
+            signer::sign_ready(self.db(), &SimSigner)
+                .await
+                .expect("sign ready")
+                .len()
         }
 
         async fn attempt_hash(&self, withdrawal_id: Uuid) -> Option<String> {
@@ -1301,7 +1726,9 @@ mod signing {
         /// Mine a broadcast hash on both sources and bury it to final depth.
         async fn mine_final(&self, tx_hash: &str) -> i32 {
             let height = self.next_height();
-            sim::sim_mine(self.db(), BASE, tx_hash, &SOURCES, height, &block(height)).await.expect("mine");
+            sim::sim_mine(self.db(), BASE, tx_hash, &SOURCES, height, &block(height))
+                .await
+                .expect("mine");
             self.advance_to(height + FINAL_DEPTH - 1).await;
             height
         }
@@ -1333,10 +1760,18 @@ mod signing {
         let (id, hash) = vn.hot_broadcast(&token, 5_000).await;
         assert_eq!(vn.balance(account.id, BASE).await, (95_000, 0, 5_000));
 
-        let again = signer::sign_withdrawal(vn.db(), &SimSigner, id).await.expect("sign again").expect("attempt");
+        let again = signer::sign_withdrawal(vn.db(), &SimSigner, id)
+            .await
+            .expect("sign again")
+            .expect("attempt");
         assert_eq!(SimChain_hash(&again.tx_body), hash);
         assert_eq!(
-            scalar_i64(vn.db(), "SELECT COUNT(*) FROM withdrawal_attempts WHERE withdrawal_id = $1", id).await,
+            scalar_i64(
+                vn.db(),
+                "SELECT COUNT(*) FROM withdrawal_attempts WHERE withdrawal_id = $1",
+                id
+            )
+            .await,
             1
         );
         vn.tick().await;
@@ -1389,14 +1824,33 @@ mod signing {
         assert_eq!(warm.body["status"], "awaiting_approval");
         assert_eq!(warm.body["tier"], "warm");
         vn.tick().await;
-        assert!(signer::sign_withdrawal(vn.db(), &SimSigner, warm_id).await.expect("sign").is_none());
-        assert_eq!(withdrawals::approve(vn.db(), warm_id, vn.staff).await.expect("first"), "awaiting_approval");
+        assert!(signer::sign_withdrawal(vn.db(), &SimSigner, warm_id)
+            .await
+            .expect("sign")
+            .is_none());
+        assert_eq!(
+            withdrawals::approve(vn.db(), warm_id, vn.staff)
+                .await
+                .expect("first"),
+            "awaiting_approval"
+        );
         let twice = withdrawals::approve(vn.db(), warm_id, vn.staff).await;
-        assert!(matches!(twice, Err(ExchangeError::SelfApproval)), "{twice:?}");
+        assert!(
+            matches!(twice, Err(ExchangeError::SelfApproval)),
+            "{twice:?}"
+        );
         assert_eq!(signatures_of(vn.db(), warm_id).await, 0);
-        assert_eq!(withdrawals::approve(vn.db(), warm_id, vn.staff_b).await.expect("second"), "approved");
+        assert_eq!(
+            withdrawals::approve(vn.db(), warm_id, vn.staff_b)
+                .await
+                .expect("second"),
+            "approved"
+        );
         vn.tick().await;
-        assert!(signer::sign_withdrawal(vn.db(), &SimSigner, warm_id).await.expect("sign").is_some());
+        assert!(signer::sign_withdrawal(vn.db(), &SimSigner, warm_id)
+            .await
+            .expect("sign")
+            .is_some());
         assert_eq!(vn.withdrawal_status(warm_id).await, "signed");
 
         let cold = vn.withdraw(&token, WARM_PER_TX + 1, &destination).await;
@@ -1404,7 +1858,10 @@ mod signing {
         let cold_id = cold.id();
         assert_eq!(cold.body["status"], "needs_cold");
         let refused = signer::sign_withdrawal(vn.db(), &SimSigner, cold_id).await;
-        assert!(matches!(refused, Err(ExchangeError::ColdRequired)), "{refused:?}");
+        assert!(
+            matches!(refused, Err(ExchangeError::ColdRequired)),
+            "{refused:?}"
+        );
         assert_eq!(signatures_of(vn.db(), cold_id).await, 0);
         vn.assert_invariants().await;
     }
@@ -1425,7 +1882,9 @@ mod signing {
         assert_eq!(reply.body["status"], "approved");
 
         for source in SOURCES {
-            sim::sim_external_spend(vn.db(), source, BASE, &vn.treasury, 1, 1, &block(1)).await.expect("spend");
+            sim::sim_external_spend(vn.db(), source, BASE, &vn.treasury, 1, 1, &block(1))
+                .await
+                .expect("spend");
         }
         let recon = vn.recon(BASE).await;
         assert!(!recon.clean);
@@ -1451,11 +1910,28 @@ mod signing {
         assert_eq!(before.chain_gap, 0);
         let available_before = vn.available(account.id, BASE).await;
 
-        let same = transfers::create_wallet_transfer(vn.db(), BASE, &vn.hot, &vn.cold, 1_000, vn.staff, vn.staff).await;
+        let same = transfers::create_wallet_transfer(
+            vn.db(),
+            BASE,
+            &vn.hot,
+            &vn.cold,
+            1_000,
+            vn.staff,
+            vn.staff,
+        )
+        .await;
         assert!(matches!(same, Err(ExchangeError::SelfApproval)), "{same:?}");
-        let id = transfers::create_wallet_transfer(vn.db(), BASE, &vn.hot, &vn.cold, 1_000, vn.staff, vn.staff_b)
-            .await
-            .expect("transfer");
+        let id = transfers::create_wallet_transfer(
+            vn.db(),
+            BASE,
+            &vn.hot,
+            &vn.cold,
+            1_000,
+            vn.staff,
+            vn.staff_b,
+        )
+        .await
+        .expect("transfer");
         vn.tick().await;
         vn.sign_ready().await;
         vn.tick().await;
@@ -1478,7 +1954,9 @@ mod signing {
     #[tokio::test]
     async fn reorg_of_final_withdrawal_reverses_and_halts() {
         let vn = setup_vn().await;
-        let account = vn.approve_vn_individual("reorg-final", "001090000251").await;
+        let account = vn
+            .approve_vn_individual("reorg-final", "001090000251")
+            .await;
         vn.credit_deposit(&account, 100_000).await;
         let token = vn.session("reorg-final").await;
         let (id, hash) = vn.hot_broadcast(&token, 5_000).await;
@@ -1487,7 +1965,9 @@ mod signing {
         assert_eq!(vn.withdrawal_status(id).await, "final");
 
         for source in SOURCES {
-            sim::sim_reorg(vn.db(), source, BASE, height, &format!("reorg-{height}")).await.expect("reorg");
+            sim::sim_reorg(vn.db(), source, BASE, height, &format!("reorg-{height}"))
+                .await
+                .expect("reorg");
         }
         vn.tick().await;
         assert_eq!(vn.withdrawal_status(id).await, "dead");

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use backend::db::Db;
 use backend::kyc::cli;
 
@@ -16,9 +16,7 @@ async fn main() -> Result<()> {
         bail!("fiatd runs on venue vn only");
     }
     let material = backend::secrets::open(backend::secrets::Workload::Fiatd).await?;
-    let (seal, hmac) = material.pii().context("fiatd needs pii keys in Vault")?;
-    backend::kyc::crypto::PiiKeys::install_process_keys(seal.expose(), hmac.expose())
-        .map_err(cli::coded)?;
+    backend::kyc::crypto::PiiKeys::install_from_material(&material).map_err(cli::coded)?;
     let keys = backend::kyc::keys().map_err(cli::coded)?;
     let every = Duration::from_millis(
         std::env::var("FIAT_TICK_MS")

@@ -56,8 +56,8 @@ impl VaultClient {
         Ok(client)
     }
 
-    pub(crate) fn spawn_renewal(self) {
-        let client = std::sync::Arc::new(self);
+    pub(crate) fn spawn_renewal(self: &std::sync::Arc<Self>) {
+        let client = std::sync::Arc::clone(self);
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(60)).await;
@@ -183,6 +183,117 @@ impl VaultClient {
         }
         Ok(token)
     }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(addr: String, token: String) -> Self {
+        Self {
+            http: reqwest::Client::new(),
+            addr,
+            state: Mutex::new(TokenState {
+                token,
+                renew_at: Instant::now() + Duration::from_secs(3600),
+                dead: false,
+            }),
+        }
+    }
+
+    pub(crate) async fn transit_encrypt(
+        &self,
+        key_id: &str,
+        dek: &[u8; 32],
+    ) -> Result<(u32, String), Error> {
+        self.transit_key(key_id)?;
+        let token = self.ensure_token().await?;
+        let response = self
+            .http
+            .post(format!("{}/v1/transit/encrypt/{key_id}", self.addr))
+            .header("X-Vault-Token", &token)
+            .json(&serde_json::json!({
+                "plaintext": crate::kms::b64_encode(dek),
+            }))
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        self.transit_body(
+            response,
+            &format!("transit/encrypt/{key_id}"),
+            parse_transit_encrypt,
+        )
+        .await
+    }
+
+    pub(crate) async fn transit_decrypt(
+        &self,
+        key_id: &str,
+        ciphertext: &str,
+    ) -> Result<Vec<u8>, Error> {
+        self.transit_key(key_id)?;
+        let token = self.ensure_token().await?;
+        let response = self
+            .http
+            .post(format!("{}/v1/transit/decrypt/{key_id}", self.addr))
+            .header("X-Vault-Token", &token)
+            .json(&serde_json::json!({ "ciphertext": ciphertext }))
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        self.transit_body(
+            response,
+            &format!("transit/decrypt/{key_id}"),
+            parse_transit_decrypt,
+        )
+        .await
+    }
+
+    pub(crate) async fn transit_rotate(&self, key_id: &str) -> Result<u32, Error> {
+        self.transit_key(key_id)?;
+        let token = self.ensure_token().await?;
+        let response = self
+            .http
+            .post(format!("{}/v1/transit/keys/{key_id}/rotate", self.addr))
+            .header("X-Vault-Token", &token)
+            .json(&serde_json::json!({}))
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        self.transit_body(
+            response,
+            &format!("transit/keys/{key_id}/rotate"),
+            parse_transit_rotate,
+        )
+        .await
+    }
+
+    fn transit_key(&self, key_id: &str) -> Result<(), Error> {
+        if crate::kms::allowed_key(key_id) {
+            Ok(())
+        } else {
+            Err(Error::Denied {
+                path: "transit".to_string(),
+            })
+        }
+    }
+
+    async fn transit_body<T>(
+        &self,
+        response: reqwest::Response,
+        path: &str,
+        parse: fn(&[u8]) -> Option<T>,
+    ) -> Result<T, Error> {
+        let status = response.status();
+        if status == reqwest::StatusCode::FORBIDDEN {
+            let _ = response.bytes().await;
+            return Err(Error::Denied {
+                path: path.to_string(),
+            });
+        }
+        if !status.is_success() {
+            let _ = response.bytes().await;
+            return Err(Error::Unavailable);
+        }
+        let bytes = response.bytes().await.map_err(|_| Error::Unavailable)?;
+        parse(&bytes).ok_or(Error::Unavailable)
+    }
 }
 
 impl SecretRead for VaultClient {
@@ -204,8 +315,7 @@ impl SecretRead for VaultClient {
             });
         }
         if status == reqwest::StatusCode::NOT_FOUND
-            || (status == reqwest::StatusCode::BAD_REQUEST
-                && path.starts_with("database/creds/"))
+            || (status == reqwest::StatusCode::BAD_REQUEST && path.starts_with("database/creds/"))
         {
             // Database engine returns 400 "unknown role" when the role is not
             // configured. Treat that like a missing optional overlay.
@@ -308,6 +418,41 @@ fn parse_ttl(bytes: &[u8]) -> Option<u64> {
         })
 }
 
+fn parse_transit_encrypt(bytes: &[u8]) -> Option<(u32, String)> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let data = value.get("data")?;
+    let ciphertext = data.get("ciphertext")?.as_str()?.to_string();
+    let version = u32::try_from(data.get("key_version")?.as_u64()?).ok()?;
+    if version == 0 || ciphertext.len() > 4096 {
+        return None;
+    }
+    if crate::kms::vault_ciphertext_version(&ciphertext)? != version {
+        return None;
+    }
+    Some((version, ciphertext))
+}
+
+fn parse_transit_decrypt(bytes: &[u8]) -> Option<Vec<u8>> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let text = value.pointer("/data/plaintext")?.as_str()?;
+    let dek = crate::kms::b64_decode(text)?;
+    if dek.len() == 32 {
+        Some(dek)
+    } else {
+        None
+    }
+}
+
+fn parse_transit_rotate(bytes: &[u8]) -> Option<u32> {
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let version = u32::try_from(value.pointer("/data/latest_version")?.as_u64()?).ok()?;
+    if version == 0 {
+        None
+    } else {
+        Some(version)
+    }
+}
+
 fn parse_secret(bytes: &[u8]) -> Option<HashMap<String, String>> {
     let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let data = value.get("data")?;
@@ -326,6 +471,29 @@ fn parse_secret(bytes: &[u8]) -> Option<HashMap<String, String>> {
 mod tests {
     use super::super::SecretRead;
     use super::*;
+
+    #[test]
+    fn transit_ciphertext_must_carry_the_same_version() {
+        let ok = br#"{"data":{"ciphertext":"vault:v2:YQ==","key_version":2}}"#;
+        assert_eq!(
+            parse_transit_encrypt(ok)
+                .as_ref()
+                .map(|(version, text)| (*version, text.as_str())),
+            Some((2, "vault:v2:YQ=="))
+        );
+        let mismatch = br#"{"data":{"ciphertext":"vault:v1:YQ==","key_version":2}}"#;
+        assert!(parse_transit_encrypt(mismatch).is_none());
+        let encoded = crate::kms::b64_encode(&[1u8; 32]);
+        let body = format!(r#"{{"data":{{"plaintext":"{encoded}"}}}}"#);
+        assert_eq!(
+            parse_transit_decrypt(body.as_bytes()).unwrap(),
+            vec![1u8; 32]
+        );
+        assert_eq!(
+            parse_transit_rotate(br#"{"data":{"latest_version":3}}"#),
+            Some(3)
+        );
+    }
 
     #[test]
     fn parses_kv_v2_without_keeping_unknown_shapes() {

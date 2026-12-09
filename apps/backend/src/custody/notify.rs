@@ -22,7 +22,14 @@ struct Payload {
     transfer: TransferEvent,
 }
 
-pub fn event(kind: &str, id: Uuid, token: &str, amount: u128, status: &str, tx_hash: Option<&str>) -> TransferEvent {
+pub fn event(
+    kind: &str,
+    id: Uuid,
+    token: &str,
+    amount: u128,
+    status: &str,
+    tx_hash: Option<&str>,
+) -> TransferEvent {
     TransferEvent {
         kind: kind.to_string(),
         id,
@@ -33,13 +40,18 @@ pub fn event(kind: &str, id: Uuid, token: &str, amount: u128, status: &str, tx_h
     }
 }
 
-pub async fn notify(tx: &mut Transaction<'_, Postgres>, account_id: Uuid, transfer: TransferEvent) -> Result<()> {
+pub async fn notify(
+    tx: &mut Transaction<'_, Postgres>,
+    account_id: Uuid,
+    transfer: TransferEvent,
+) -> Result<()> {
     let payload = Payload {
         venue_id: crate::venue::id().to_string(),
         account_id,
         transfer,
     };
-    let text = serde_json::to_string(&payload).map_err(|error| ExchangeError::Internal(error.to_string()))?;
+    let text = serde_json::to_string(&payload)
+        .map_err(|error| ExchangeError::Internal(error.to_string()))?;
     sqlx::query("SELECT pg_notify($1, $2)")
         .bind(CHANNEL)
         .bind(text)

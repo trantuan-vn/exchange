@@ -89,7 +89,8 @@ pub fn recover_address(message: &str, signature_hex: &str) -> Result<String, Exc
         27 | 28 => bytes[64] - 27,
         _ => return Err(ExchangeError::BadSignature),
     };
-    let recovery_id = RecoveryId::try_from(recovery_byte).map_err(|_| ExchangeError::BadSignature)?;
+    let recovery_id =
+        RecoveryId::try_from(recovery_byte).map_err(|_| ExchangeError::BadSignature)?;
     let hash = personal_hash(message);
     let key = VerifyingKey::recover_from_prehash(&hash, &signature, recovery_id)
         .map_err(|_| ExchangeError::BadSignature)?;
@@ -147,11 +148,18 @@ pub async fn open_session(
     }
     let (account, _) = db.get_or_create_account(&request.signing_address).await?;
     let now = Utc::now();
-    db.claim_nonce(&request.nonce, account.id, nonce_expiry(now)).await?;
+    db.claim_nonce(&request.nonce, account.id, nonce_expiry(now))
+        .await?;
     let token = new_token();
     let expires_at = session_expiry(now);
-    db.create_session(account.id, &sha256_bytes(&token), expires_at, ip, user_agent)
-        .await?;
+    db.create_session(
+        account.id,
+        &sha256_bytes(&token),
+        expires_at,
+        ip,
+        user_agent,
+    )
+    .await?;
     Ok(SessionResponse {
         token,
         account_id: account.id,
@@ -221,8 +229,14 @@ pub async fn authenticate_command_with_source(
             .get("signing_address")
             .and_then(|value| value.as_str())
             .ok_or(ExchangeError::BadSignature)?;
-        let nonce = body.get("nonce").and_then(|value| value.as_str()).ok_or(ExchangeError::BadSignature)?;
-        let issued_at = body.get("issued_at").and_then(|value| value.as_i64()).ok_or(ExchangeError::BadSignature)?;
+        let nonce = body
+            .get("nonce")
+            .and_then(|value| value.as_str())
+            .ok_or(ExchangeError::BadSignature)?;
+        let issued_at = body
+            .get("issued_at")
+            .and_then(|value| value.as_i64())
+            .ok_or(ExchangeError::BadSignature)?;
         let command_id = match body.get("command_id") {
             None => PREVIEW_COMMAND_ID,
             Some(value) => value.as_str().ok_or(ExchangeError::BadSignature)?,
@@ -242,7 +256,8 @@ pub async fn authenticate_command_with_source(
                 .await?
                 .ok_or(ExchangeError::Unauthenticated)?,
         )?;
-        db.claim_nonce(nonce, account.id, nonce_expiry(Utc::now())).await?;
+        db.claim_nonce(nonce, account.id, nonce_expiry(Utc::now()))
+            .await?;
         Some(account)
     } else {
         None
@@ -290,14 +305,22 @@ impl<S: Send + Sync> FromRequestParts<S> for PeerIp {
 }
 
 pub fn bearer(headers: &HeaderMap) -> Option<String> {
-    let value = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let value = headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
     value.strip_prefix("Bearer ").map(str::to_string)
 }
 
 /// `TRUST_PROXY` is off unless set to `1`, `true`, or `yes`.
 pub fn trust_proxy() -> bool {
     std::env::var("TRUST_PROXY")
-        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
         .unwrap_or(false)
 }
 
@@ -355,7 +378,9 @@ mod tests {
 
     #[test]
     fn personal_sign_round_trip() {
-        let secret = hex::decode("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap();
+        let secret =
+            hex::decode("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+                .unwrap();
         let (address, _) = sign_personal(&secret, "address").unwrap();
         let message = session_message(&address, "nonce-1", 1_700_000_000_000);
         let (_, signature) = sign_personal(&secret, &message).unwrap();

@@ -101,7 +101,12 @@ mod tests {
         let other = order(Side::Sell, 101, 10, vec![b"owner-b".to_vec()]);
         book.add_order(related.clone());
         book.add_order(other.clone());
-        let taker = order(Side::Buy, 101, 10, vec![b"owner-c".to_vec(), b"owner-a".to_vec()]);
+        let taker = order(
+            Side::Buy,
+            101,
+            10,
+            vec![b"owner-c".to_vec(), b"owner-a".to_vec()],
+        );
 
         let matches = Matcher::match_order(&taker, &book, 101);
         assert_eq!(matches.len(), 1);

@@ -12,7 +12,9 @@ use chrono::{DateTime, Utc};
 
 fn bps(flags: &Flags, name: &str, default: Option<i32>) -> Result<i32> {
     let value = match (flags.optional(name), default) {
-        (Some(value), _) => value.parse().with_context(|| format!("--{name} must be an integer"))?,
+        (Some(value), _) => value
+            .parse()
+            .with_context(|| format!("--{name} must be an integer"))?,
         (None, Some(default)) => default,
         (None, None) => bail!("missing --{name}"),
     };
@@ -47,7 +49,10 @@ async fn main() -> Result<()> {
         "opening",
     ])?;
     let actor = flags.uuid("actor")?;
-    let market_id = flags.optional("market").map(str::trim).filter(|id| !id.is_empty());
+    let market_id = flags
+        .optional("market")
+        .map(str::trim)
+        .filter(|id| !id.is_empty());
     let maker_fee_bps = bps(&flags, "maker", None)?;
     let taker_fee_bps = bps(&flags, "taker", None)?;
     let vat_bps = bps(&flags, "vat", Some(0))?;
