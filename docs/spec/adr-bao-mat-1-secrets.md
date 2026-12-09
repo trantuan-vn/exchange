@@ -79,7 +79,7 @@ Log process dùng cùng một dòng đó. `Debug` của credential in `<redacted
 
 ## 7. Chưa làm
 
-- Không dựng HSM, MPC. KMS envelope cho PII là [Bảo mật 2](adr-bao-mat-2-envelope.md).
+- Chưa gắn thiết bị HSM, chưa làm MPC. KMS envelope cho PII là [Bảo mật 2](adr-bao-mat-2-envelope.md). Ranh giới HSM là [Bảo mật 3](adr-bao-mat-3-hsm.md).
 - Không gỡ Turnkey.
 - Chưa nối plugin database của Vault để cấp user động và chưa nối lại pool khi lease hết. Path và policy đã chừa chỗ. Credential hiện tại là static KV, đổi bằng cách ghi lại Vault rồi khởi động lại process.
 - Unseal một key và TLS tắt chỉ đúng với giả lập local.

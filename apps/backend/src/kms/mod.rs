@@ -514,6 +514,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn hsm_module_has_no_admin_or_disk_api() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/hsm");
+        for entry in std::fs::read_dir(&root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            for needle in [
+                "File::create",
+                "OpenOptions",
+                "std::fs::write",
+                "fn backup",
+                "fn restore",
+                "fn import",
+            ] {
+                assert!(
+                    !text.contains(needle),
+                    "{} contains {needle}",
+                    path.display()
+                );
+            }
+        }
+    }
+
     struct Recording {
         inner: LocalKms,
         seen: Arc<Mutex<Vec<Vec<u8>>>>,

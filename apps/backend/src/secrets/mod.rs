@@ -355,8 +355,18 @@ pub async fn open(workload: Workload) -> Result<Material, Error> {
         let provider = std::env::var("KMS_PROVIDER").ok();
         crate::kms::require_onshore_kms(region.as_deref(), provider.as_deref())
             .map_err(|message| Error::Config { message })?;
-        material.set_kms(Arc::new(transit::TransitKms::new(Arc::clone(&client))));
-        log::info!("kms attached keys=pii-field-encryption,totp-seed-encryption");
+        let hsm = crate::hsm::from_env().map_err(|message| Error::Config { message })?;
+        if hsm.label == "fake" {
+            log::warn!("hsm boundary is the in-process harness, not a production device");
+        }
+        log::info!(
+            "kms attached keys=pii-field-encryption,totp-seed-encryption hsm={}",
+            hsm.label
+        );
+        material.set_kms(Arc::new(crate::hsm::HsmBoundKms::new(
+            transit::TransitKms::new(Arc::clone(&client)),
+            hsm.client,
+        )));
     }
     client.spawn_renewal();
     log::info!("secrets loaded workload={}", workload.as_str());

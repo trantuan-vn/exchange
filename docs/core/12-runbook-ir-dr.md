@@ -90,6 +90,34 @@ Ngắt rút VND. Tiền chưa khớp tên, số tài khoản và mã tham chiế
 
 Tuân thủ có thể chuyển tài khoản sang `restricted` và chặn rút. Không hủy lịch sử khớp. Không thông báo cho khách nội dung báo cáo giao dịch đáng ngờ.
 
+### 4.8 HSM không làm được phép toán khóa, hoặc mất quorum
+
+Phạm vi là KEK của `pii-field-encryption` và `totp-seed-encryption`. Đây không phải khóa ký rút. Khóa ký rút thuộc cụm MPC, làm ở bước sau. Frontend không gọi HSM. Process `backend` không có quyền quản trị HSM: không backup, không restore, không import khóa, không tạo partition.
+
+Khi wrap, unwrap hoặc sign trả lỗi vì HSM không có mặt:
+
+1. Giữ thao tác hồ sơ cần KEK ở trạng thái fail đóng. Ciphertext đã ghi vẫn để nguyên.
+2. Không ghi KEK, DEK, hoặc PIN PKCS#11 ra đĩa ứng dụng, ticket, log, hay biến môi trường để chạy tạm.
+3. Không đặt `HSM_KEY_FILE`, `HSM_TOKEN_DIR`, `HSM_PIN_FILE`, `HSM_PIN`, `PKCS11_PIN`. Không chuyển `HSM_PROVIDER` sang SoftHSM, file token, hay HSM cloud ngoài Việt Nam.
+4. Không sửa sổ cái và không nới hạn mức nóng để né lỗi này. Sổ cái không dùng KEK hồ sơ.
+5. Nếu hàng rút đang chờ đối soát danh tính mà hồ sơ không mở được, ngắt rút theo mục 3.
+6. Gọi người giữ mảnh thứ hai. Một người không đủ quorum.
+
+Dual control, chưa có UI, làm bằng quy trình của hai người giữ mảnh:
+
+| Việc | Số người | Điều kiện |
+| --- | --- | --- |
+| Backup vật liệu khóa HSM | 2 | Media ở lại Việt Nam. File backup không vào git |
+| Restore | 2 | Chỉ lên thiết bị onshore đã kiểm soát. Không restore vào đĩa của `backend`, `signer`, hay `custodyd` |
+| Tạo partition, import, xóa khóa, đổi policy | 2 | Đủ quorum 2 người được chỉ định. Thiếu một người thì dừng |
+| Wrap và unwrap hàng ngày | 0 người trực tiếp trên HSM | Process gọi qua KMS bằng workload identity. Tài khoản quản trị không nằm trong process |
+
+Mất quorum thì phép toán khóa giữ fail đóng cho đến khi đủ hai người trên đúng thiết bị trong lãnh thổ. Không dựng thiết bị vùng khác để thay.
+
+`HSM_ENV=dev`, `test`, hoặc `staging` với `HSM_PROVIDER=fake` là harness trong process, cùng giao diện với thiết bị. Harness không giữ khóa production. `HSM_ENV=production` từ chối `fake`. `HSM_PROVIDER=pkcs11` khi chưa có thiết bị cũng fail đóng. Bước này chưa gắn thiết bị, nên chưa ghi nhận nghiệm thu production là đã có HSM.
+
+Khi đã có cụm HA, chỉ chuyển sang node DR đã diễn tập trong lãnh thổ. Chưa có diễn tập đó thì không chuyển, và không export khóa ra để “cứu” ciphertext.
+
 ## 5. Nhật ký sự cố
 
 Mỗi sự cố S1 và S2 có một mã, giờ bắt đầu, người trực, mức ngắt đã bật, kết quả đối soát, quyết định, giờ mở lại, và đường dẫn bản công bố nếu có. Nhật ký này chỉ chèn.
@@ -109,6 +137,8 @@ Sau sự cố, trong 5 ngày làm việc: viết việc gì đã chặn được
 `scripts/postgres/backup.sh` và `scripts/postgres/restore_drill.sh` là đường diễn tập database của giai đoạn A, gọi bằng `just drill-restore`. Script không ghi bí mật vào git. Lưu giữ mười năm và lưu trú tại Việt Nam áp dụng cho bản sao của sổ vận hành, không áp cho database máy cá nhân.
 
 Diễn tập không dùng khóa thật và không dùng dữ liệu KYC thật. Dùng bản sao đã được phép hoặc dữ liệu giả.
+
+Backup và restore HSM chưa diễn tập ở bước gắn giao diện. Chưa có thiết bị. Quy trình quorum nằm ở mục 4.8. Diễn tập database không chứng minh HSM khôi phục được.
 
 ## 7. Công bố
 

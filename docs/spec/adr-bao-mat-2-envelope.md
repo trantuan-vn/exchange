@@ -49,7 +49,7 @@ Xoay: tạo phiên bản KEK mới. Ghi mới mang version mới. Bản cũ mở
 
 ## 4. Chưa làm
 
-- Không có HSM. Bảo mật 3 mới đưa KEK qua ranh giới phần cứng.
+- KEK production chưa nằm trong thiết bị HSM. Giao diện, harness và runbook là [Bảo mật 3](adr-bao-mat-3-hsm.md).
 - Không có job seal lại hàng loạt. Trước khi tắt `PII_LEGACY_READ` phải đọc và ghi lại bản `0x01` còn lại.
 - Chưa có cột TOTP. Key id đã tách sẵn.
 - `hmac_key` vẫn nằm ở KV. Không bọc nó bằng KEK hồ sơ, vì đó là mục đích mật mã khác và đổi nó làm đổi `id_hmac`.
