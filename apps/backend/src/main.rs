@@ -21,6 +21,11 @@ async fn main() -> anyhow::Result<()> {
 
     env_logger::init();
 
+    if let Err(error) = backend::ops::reject_vn_test_tools() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+
     let material = backend::secrets::open(backend::secrets::Workload::Backend).await?;
     if backend::venue::is_vn() {
         backend::kyc::crypto::PiiKeys::install_from_material(&material)
@@ -79,18 +84,50 @@ async fn main() -> anyhow::Result<()> {
 
     let rest = rest::create_rest();
     let ws = ws::create_ws();
+    let ops = rest::create_ops();
+    let books = backend::api::book_cache::BookCache::follow(&event_tx);
     let state = AppState {
-        db,
+        db: db.clone(),
         engine_tx,
-        books: backend::api::book_cache::BookCache::follow(&event_tx),
+        books: books.clone(),
         event_tx,
     };
+
+    let ops_addr = std::env::var("OPS_ADDR").unwrap_or_else(|_| "127.0.0.1:8002".to_string());
+    if backend::venue::is_vn() {
+        let socket: SocketAddr = ops_addr
+            .parse()
+            .context("OPS_ADDR is not a socket address")?;
+        if !socket.ip().is_loopback() {
+            anyhow::bail!("VENUE_ID=vn requires a loopback OPS_ADDR");
+        }
+        let scan_db = db.clone();
+        let scan_books = books.clone();
+        tokio::spawn(async move {
+            backend::ops::run_surveillance(scan_db, scan_books).await;
+        });
+    }
 
     let app = Router::new()
         .merge(rest)
         .merge(ws)
-        .with_state(state)
+        .with_state(state.clone())
         .layer(CorsLayer::permissive());
+    let ops_app = ops.with_state(state).layer(CorsLayer::permissive());
+    let ops_listener = tokio::net::TcpListener::bind(&ops_addr)
+        .await
+        .context(format!("Failed to bind ops to {ops_addr}"))?;
+    tokio::spawn(async move {
+        if let Err(error) = axum::serve(
+            ops_listener,
+            ops_app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        {
+            log::error!("ops server stopped: {error}");
+        }
+    });
+    println!("ops listening on http://{ops_addr}");
 
     // ===============================
     // Start server

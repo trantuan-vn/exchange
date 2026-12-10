@@ -1,7 +1,7 @@
 use std::fs;
 use utoipa::OpenApi;
 
-use backend::api::rest::ApiDoc;
+use backend::api::rest::{ApiDoc, OpsApiDoc};
 
 fn main() {
     println!("Generating OpenAPI specification...");
@@ -24,4 +24,15 @@ fn main() {
 
     println!("✅ Generated {}", output_path);
     println!("📄 {} bytes written", openapi_json.len());
+
+    let ops_spec = OpsApiDoc::openapi();
+    let ops_json =
+        serde_json::to_string_pretty(&ops_spec).expect("Failed to serialize ops OpenAPI");
+    let ops_path = "../../packages/shared/ops.openapi.json";
+    if ops_json.contains("/api/drip") || ops_json.contains("/api/admin") {
+        eprintln!("ops OpenAPI must not list the faucet");
+        std::process::exit(1);
+    }
+    fs::write(ops_path, &ops_json).expect("write ops openapi");
+    println!("✅ Generated {ops_path}");
 }

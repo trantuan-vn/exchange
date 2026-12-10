@@ -23,7 +23,11 @@ async fn test_admin_create_token() {
         }),
     )
     .await;
-    assert!(response.status().is_success(), "{}", response.text().await.unwrap());
+    assert!(
+        response.status().is_success(),
+        "{}",
+        response.text().await.unwrap()
+    );
 }
 
 #[tokio::test]
@@ -40,7 +44,11 @@ async fn test_admin_create_market() {
             }),
         )
         .await;
-        assert!(response.status().is_success(), "{}", response.text().await.unwrap());
+        assert!(
+            response.status().is_success(),
+            "{}",
+            response.text().await.unwrap()
+        );
     }
 
     let response = post_admin(
@@ -57,5 +65,9 @@ async fn test_admin_create_market() {
         }),
     )
     .await;
-    assert!(response.status().is_success(), "{}", response.text().await.unwrap());
+    assert!(
+        response.status().is_success(),
+        "{}",
+        response.text().await.unwrap()
+    );
 }

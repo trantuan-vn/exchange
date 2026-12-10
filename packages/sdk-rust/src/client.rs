@@ -269,14 +269,8 @@ impl ExchangeClient {
         }
 
         // Place order with rounded size
-        self.place_order(
-            market_id,
-            side,
-            order_type,
-            price,
-            rounded_size.to_string(),
-        )
-        .await
+        self.place_order(market_id, side, order_type, price, rounded_size.to_string())
+            .await
     }
 
     /// Place an order with human-readable decimal values (e.g., "0.5" BTC, "110000" USDC)
@@ -398,10 +392,7 @@ impl ExchangeClient {
     }
 
     /// Cancel all orders for the authenticated account, optionally filtered by market
-    pub async fn cancel_all_orders(
-        &self,
-        market_id: Option<String>,
-    ) -> SdkResult<OrdersCancelled> {
+    pub async fn cancel_all_orders(&self, market_id: Option<String>) -> SdkResult<OrdersCancelled> {
         let request = TradeRequest::CancelAllOrders {
             command_id: Uuid::new_v4(),
             market_id,
@@ -455,10 +446,9 @@ impl ExchangeClient {
 
     fn authed(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.bearer.read().expect("session lock").clone() {
-            Some(token) => builder.header(
-                reqwest::header::AUTHORIZATION,
-                format!("Bearer {token}"),
-            ),
+            Some(token) => {
+                builder.header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
+            }
             None => builder,
         }
     }

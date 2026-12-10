@@ -47,6 +47,95 @@
         }
       }
     },
+    "/api/complaints": {
+      "get": {
+        "tags": [
+          "complaints"
+        ],
+        "operationId": "list_complaints",
+        "responses": {
+          "200": {
+            "description": "Own complaints"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "complaints"
+        ],
+        "operationId": "open_complaint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Complaint opened"
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/complaints/{id}": {
+      "get": {
+        "tags": [
+          "complaints"
+        ],
+        "operationId": "get_complaint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Complaint id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Own complaint"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/deposits": {
       "get": {
         "tags": [
@@ -157,6 +246,54 @@
           },
           "503": {
             "description": "No asset policy in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/disclosures": {
+      "get": {
+        "tags": [
+          "disclosures"
+        ],
+        "operationId": "list_disclosures",
+        "responses": {
+          "200": {
+            "description": "Published disclosures"
+          }
+        }
+      }
+    },
+    "/api/disclosures/{id}": {
+      "get": {
+        "tags": [
+          "disclosures"
+        ],
+        "operationId": "get_disclosure",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Disclosure id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One published disclosure"
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -860,6 +997,53 @@
           },
           "404": {
             "description": "Market not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/procedures": {
+      "get": {
+        "tags": [
+          "procedures"
+        ],
+        "operationId": "list_procedures",
+        "responses": {
+          "200": {
+            "description": "Issued public procedures"
+          }
+        }
+      }
+    },
+    "/api/procedures/{code}": {
+      "get": {
+        "tags": [
+          "procedures"
+        ],
+        "operationId": "get_procedure",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "Procedure code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issued markdown"
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2034,6 +2218,21 @@
             "items": {
               "$ref": "#/components/schemas/ApiCandle"
             }
+          }
+        }
+      },
+      "ComplaintRequest": {
+        "type": "object",
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
           }
         }
       },

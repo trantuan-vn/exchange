@@ -35,10 +35,7 @@ async fn test_websocket_trade_events() {
         .expect("Failed to connect to WebSocket");
 
     ws_handle
-        .subscribe(
-            SubscriptionChannel::Trades,
-            Some(fixture.market_id.clone()),
-        )
+        .subscribe(SubscriptionChannel::Trades, Some(fixture.market_id.clone()))
         .expect("Failed to subscribe to trades");
 
     // Wait for subscription confirmation
@@ -448,10 +445,7 @@ async fn test_websocket_multiple_subscriptions() {
         .expect("trader websocket auth");
 
     ws_handle
-        .subscribe(
-            SubscriptionChannel::Trades,
-            Some(fixture.market_id.clone()),
-        )
+        .subscribe(SubscriptionChannel::Trades, Some(fixture.market_id.clone()))
         .expect("Failed to subscribe to trades");
 
     ws_handle
@@ -502,20 +496,14 @@ async fn test_websocket_unsubscribe() {
 
     // Subscribe
     ws_handle
-        .subscribe(
-            SubscriptionChannel::Trades,
-            Some(fixture.market_id.clone()),
-        )
+        .subscribe(SubscriptionChannel::Trades, Some(fixture.market_id.clone()))
         .expect("Failed to subscribe");
 
     tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
 
     // Unsubscribe
     ws_handle
-        .unsubscribe(
-            SubscriptionChannel::Trades,
-            Some(fixture.market_id.clone()),
-        )
+        .unsubscribe(SubscriptionChannel::Trades, Some(fixture.market_id.clone()))
         .expect("Failed to unsubscribe");
 
     // Wait for unsubscribe confirmation

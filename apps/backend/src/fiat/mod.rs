@@ -832,5 +832,6 @@ pub async fn tick<F: BankFeed>(db: &Db, keys: &PiiKeys, feed: &F) -> Result<Opti
     for (purpose, line) in feed.fetch(db).await? {
         import_line(db, keys, &purpose, &line).await?;
     }
+    crate::ops::post_ready(db).await?;
     reconcile(db).await
 }

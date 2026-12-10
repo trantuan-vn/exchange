@@ -169,8 +169,16 @@ async fn test_bot_order_with_proper_rounding() {
     let size = size_scaled.to_u128().unwrap().to_string();
 
     // Place order using bot's rounding helper
-    let result = place_as(&client, &user_address.clone(), market_id, Side::Buy, OrderType::Limit, price, size)
-        .await;
+    let result = place_as(
+        &client,
+        &user_address.clone(),
+        market_id,
+        Side::Buy,
+        OrderType::Limit,
+        price,
+        size,
+    )
+    .await;
 
     assert!(
         result.is_ok(),
@@ -219,8 +227,16 @@ async fn test_bot_order_below_min_size_rounded_to_zero() {
 
     let price = "95000000000".to_string(); // $95,000
 
-    let result = place_as(&client, &user_address, market_id, Side::Buy, OrderType::Limit, price, size)
-        .await;
+    let result = place_as(
+        &client,
+        &user_address,
+        market_id,
+        Side::Buy,
+        OrderType::Limit,
+        price,
+        size,
+    )
+    .await;
 
     // Order should either be rejected OR rounded to 0
     match result {
@@ -264,8 +280,16 @@ async fn test_bot_order_displays_correctly() {
     let price = "95000000000".to_string(); // $95,000
     let size = "10000".to_string(); // 0.01 BTC
 
-    let result = place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price, size)
-        .await;
+    let result = place_as(
+        &client,
+        &user_address.clone(),
+        market_id.clone(),
+        Side::Buy,
+        OrderType::Limit,
+        price,
+        size,
+    )
+    .await;
 
     assert!(result.is_ok(), "Failed to place order: {:?}", result);
     let placed = result.unwrap();
@@ -338,8 +362,16 @@ async fn test_bot_order_with_fractional_price() {
 
     let size = "10000".to_string(); // 0.01 BTC
 
-    let result = place_as(&client, &user_address, market_id, Side::Buy, OrderType::Limit, price, size)
-        .await;
+    let result = place_as(
+        &client,
+        &user_address,
+        market_id,
+        Side::Buy,
+        OrderType::Limit,
+        price,
+        size,
+    )
+    .await;
 
     // Should succeed with pre-rounded price
     assert!(
@@ -401,8 +433,16 @@ async fn test_bot_multiple_orders() {
     ];
 
     for (price, size) in orders {
-        let result = place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price.to_string(), size.to_string())
-            .await;
+        let result = place_as(
+            &client,
+            &user_address.clone(),
+            market_id.clone(),
+            Side::Buy,
+            OrderType::Limit,
+            price.to_string(),
+            size.to_string(),
+        )
+        .await;
 
         assert!(
             result.is_ok(),
@@ -473,9 +513,17 @@ async fn test_bot_cancel_all_orders() {
         let price = format!("{}", 95000000000u128 + (i * 1000000)); // $95,000 + $1 increments
         let size = "5000".to_string(); // 0.005 BTC
 
-        place_as(&client, &user_address.clone(), market_id.clone(), Side::Buy, OrderType::Limit, price, size)
-            .await
-            .expect("Failed to place order");
+        place_as(
+            &client,
+            &user_address.clone(),
+            market_id.clone(),
+            Side::Buy,
+            OrderType::Limit,
+            price,
+            size,
+        )
+        .await
+        .expect("Failed to place order");
     }
 
     // Verify orders were placed

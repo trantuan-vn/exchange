@@ -180,6 +180,57 @@ pub enum ExchangeError {
     #[error("No VND price or exchange rate is in effect")]
     NoVndPrice,
 
+    #[error("Approval needs a second person")]
+    ApprovalNeedsSecond,
+
+    #[error("Screening blocks approval")]
+    ScreeningBlocked,
+
+    #[error("Role does not allow this action")]
+    RoleForbidden,
+
+    #[error("KYC view is not allowed")]
+    KycForbidden,
+
+    #[error("Fee schedule is inside the 30 day window")]
+    FeeWindow,
+
+    #[error("Listing file is incomplete")]
+    ListingIncomplete,
+
+    #[error("Market is not halted")]
+    MarketNotHalted,
+
+    #[error("Disclosure is late")]
+    DisclosureLate,
+
+    #[error("Order does not close the position")]
+    OrderNotClosing,
+
+    #[error("Sweep amount exceeds the unswept balance")]
+    SweepExceeds,
+
+    #[error("Not found")]
+    NotFound,
+
+    #[error("Complaint not found")]
+    ComplaintNotFound,
+
+    #[error("Staff member is named in the complaint")]
+    ComplaintConflict,
+
+    #[error("Issuance is disabled")]
+    IssuanceDisabled,
+
+    #[error("House trading is disabled")]
+    HouseDisabled,
+
+    #[error("Audit detail contains a personal number")]
+    PiiInAudit,
+
+    #[error("Staff are already bootstrapped")]
+    StaffBootstrapped,
+
     // Infrastructure errors (5xx). The message is logged, never returned.
     #[error("Internal error: {0}")]
     Internal(String),
@@ -245,6 +296,22 @@ impl ExchangeError {
             "PREVIOUS_ATTEMPT_LIVE" => ExchangeError::PreviousAttemptLive,
             "COLD_REQUIRED" => ExchangeError::ColdRequired,
             "NO_VND_PRICE" => ExchangeError::NoVndPrice,
+            "APPROVAL_NEEDS_SECOND" => ExchangeError::ApprovalNeedsSecond,
+            "SCREENING_BLOCKED" => ExchangeError::ScreeningBlocked,
+            "ROLE_FORBIDDEN" => ExchangeError::RoleForbidden,
+            "KYC_FORBIDDEN" => ExchangeError::KycForbidden,
+            "FEE_WINDOW" => ExchangeError::FeeWindow,
+            "LISTING_INCOMPLETE" => ExchangeError::ListingIncomplete,
+            "MARKET_NOT_HALTED" => ExchangeError::MarketNotHalted,
+            "DISCLOSURE_LATE" => ExchangeError::DisclosureLate,
+            "ORDER_NOT_CLOSING" => ExchangeError::OrderNotClosing,
+            "SWEEP_EXCEEDS" => ExchangeError::SweepExceeds,
+            "COMPLAINT_NOT_FOUND" => ExchangeError::ComplaintNotFound,
+            "COMPLAINT_CONFLICT" => ExchangeError::ComplaintConflict,
+            "ISSUANCE_DISABLED" => ExchangeError::IssuanceDisabled,
+            "HOUSE_DISABLED" => ExchangeError::HouseDisabled,
+            "PII_IN_AUDIT" => ExchangeError::PiiInAudit,
+            "STAFF_BOOTSTRAPPED" => ExchangeError::StaffBootstrapped,
             _ => ExchangeError::Database(error),
         }
     }
@@ -308,6 +375,23 @@ impl ExchangeError {
             ExchangeError::PreviousAttemptLive => "PREVIOUS_ATTEMPT_LIVE".to_string(),
             ExchangeError::ColdRequired => "COLD_REQUIRED".to_string(),
             ExchangeError::NoVndPrice => "NO_VND_PRICE".to_string(),
+            ExchangeError::ApprovalNeedsSecond => "APPROVAL_NEEDS_SECOND".to_string(),
+            ExchangeError::ScreeningBlocked => "SCREENING_BLOCKED".to_string(),
+            ExchangeError::RoleForbidden => "ROLE_FORBIDDEN".to_string(),
+            ExchangeError::KycForbidden => "KYC_FORBIDDEN".to_string(),
+            ExchangeError::FeeWindow => "FEE_WINDOW".to_string(),
+            ExchangeError::ListingIncomplete => "LISTING_INCOMPLETE".to_string(),
+            ExchangeError::MarketNotHalted => "MARKET_NOT_HALTED".to_string(),
+            ExchangeError::DisclosureLate => "DISCLOSURE_LATE".to_string(),
+            ExchangeError::OrderNotClosing => "ORDER_NOT_CLOSING".to_string(),
+            ExchangeError::SweepExceeds => "SWEEP_EXCEEDS".to_string(),
+            ExchangeError::NotFound => "NOT_FOUND".to_string(),
+            ExchangeError::ComplaintNotFound => "COMPLAINT_NOT_FOUND".to_string(),
+            ExchangeError::ComplaintConflict => "COMPLAINT_CONFLICT".to_string(),
+            ExchangeError::IssuanceDisabled => "ISSUANCE_DISABLED".to_string(),
+            ExchangeError::HouseDisabled => "HOUSE_DISABLED".to_string(),
+            ExchangeError::PiiInAudit => "PII_IN_AUDIT".to_string(),
+            ExchangeError::StaffBootstrapped => "STAFF_BOOTSTRAPPED".to_string(),
             ExchangeError::Internal(_) => "INTERNAL_ERROR".to_string(),
             ExchangeError::Database(_) => "DATABASE_ERROR".to_string(),
             ExchangeError::ClickHouse(_) => "CLICKHOUSE_ERROR".to_string(),
@@ -394,6 +478,22 @@ impl ExchangeError {
             ExchangeError::PreviousAttemptLive => StatusCode::CONFLICT,
             ExchangeError::ColdRequired => StatusCode::CONFLICT,
             ExchangeError::NoVndPrice => StatusCode::BAD_REQUEST,
+            ExchangeError::ApprovalNeedsSecond => StatusCode::CONFLICT,
+            ExchangeError::ScreeningBlocked => StatusCode::CONFLICT,
+            ExchangeError::RoleForbidden => StatusCode::FORBIDDEN,
+            ExchangeError::KycForbidden => StatusCode::FORBIDDEN,
+            ExchangeError::FeeWindow => StatusCode::BAD_REQUEST,
+            ExchangeError::ListingIncomplete => StatusCode::CONFLICT,
+            ExchangeError::MarketNotHalted => StatusCode::CONFLICT,
+            ExchangeError::DisclosureLate => StatusCode::CONFLICT,
+            ExchangeError::OrderNotClosing => StatusCode::BAD_REQUEST,
+            ExchangeError::SweepExceeds => StatusCode::BAD_REQUEST,
+            ExchangeError::NotFound | ExchangeError::ComplaintNotFound => StatusCode::NOT_FOUND,
+            ExchangeError::ComplaintConflict => StatusCode::CONFLICT,
+            ExchangeError::IssuanceDisabled => StatusCode::CONFLICT,
+            ExchangeError::HouseDisabled => StatusCode::CONFLICT,
+            ExchangeError::PiiInAudit => StatusCode::BAD_REQUEST,
+            ExchangeError::StaffBootstrapped => StatusCode::CONFLICT,
             ExchangeError::ParseError(_) => StatusCode::BAD_REQUEST,
             ExchangeError::UuidParseError(_) => StatusCode::BAD_REQUEST,
             // Server errors

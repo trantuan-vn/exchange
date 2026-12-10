@@ -262,11 +262,14 @@ pub async fn enable_fiat(db: &Db, actor: Uuid) -> Result<()> {
 }
 
 /// `halt_clear`: needs a clean reconciliation newer than the halt and a non-system actor.
-pub async fn halt_clear(db: &Db, token: &str, actor: Uuid) -> Result<()> {
-    sqlx::query("SELECT halt_clear($1, $2, $3)")
+/// Two reconciliation staff. The one-actor SQL function stays for the database superuser
+/// and is not granted to `exchange_ops`.
+pub async fn halt_clear(db: &Db, token: &str, actor_a: Uuid, actor_b: Uuid) -> Result<()> {
+    sqlx::query("SELECT halt_clear($1, $2, $3, $4)")
         .bind(crate::venue::id())
         .bind(token)
-        .bind(actor)
+        .bind(actor_a)
+        .bind(actor_b)
         .execute(&db.postgres)
         .await
         .map_err(ExchangeError::from_raised)?;

@@ -122,6 +122,20 @@ impl Reply {
     }
 }
 
+async fn grant_role(db: &Db, staff: Uuid, other: Uuid, role: &str) {
+    sqlx::query(
+        "INSERT INTO staff_role_events (staff_id, role, action, actor_a, actor_b)
+         VALUES ($1, $2::staff_role, 'grant', $3, $4)",
+    )
+    .bind(staff)
+    .bind(role)
+    .bind(other)
+    .bind(staff)
+    .execute(&db.postgres)
+    .await
+    .expect("grant role");
+}
+
 fn sim_address() -> String {
     format!("sim1{}", Uuid::new_v4().simple())
 }
@@ -1893,7 +1907,9 @@ mod signing {
         assert_eq!(vn.sign_ready().await, 0);
         assert_eq!(signatures_of(vn.db(), reply.id()).await, 0);
         assert_eq!(vn.attempt_hash(reply.id()).await, None);
-        let halt = policy::halt_clear(vn.db(), BASE, vn.staff).await;
+        grant_role(vn.db(), vn.staff, vn.staff_b, "reconciliation").await;
+        grant_role(vn.db(), vn.staff_b, vn.staff, "reconciliation").await;
+        let halt = policy::halt_clear(vn.db(), BASE, vn.staff, vn.staff_b).await;
         assert!(matches!(halt, Err(ExchangeError::ReconHalt)), "{halt:?}");
     }
 

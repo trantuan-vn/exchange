@@ -135,6 +135,41 @@ fn record_side(metrics: &Instruments, market: &str, side: &str, sizes: &[u128]) 
     }
 }
 
+fn ops_gauges() -> &'static (GaugeVec, GaugeVec) {
+    static GAUGES: OnceLock<(GaugeVec, GaugeVec)> = OnceLock::new();
+    GAUGES.get_or_init(|| {
+        let open = GaugeVec::new(
+            Opts::new("surveillance_open", "Open surveillance alerts by rule"),
+            &["rule"],
+        )
+        .expect("surveillance gauge");
+        let due = GaugeVec::new(
+            Opts::new(
+                "incident_disclosure_due_seconds",
+                "Seconds until the 24 hour disclosure deadline",
+            ),
+            &["incident_id"],
+        )
+        .expect("disclosure gauge");
+        let registry = prometheus::default_registry();
+        register(registry, Box::new(open.clone()));
+        register(registry, Box::new(due.clone()));
+        (open, due)
+    })
+}
+
+pub fn set_ops_gauges(open: &[(String, i64)], due: &[(String, f64)]) {
+    let (open_gauge, due_gauge) = ops_gauges();
+    open_gauge.reset();
+    due_gauge.reset();
+    for (rule, count) in open {
+        open_gauge.with_label_values(&[rule]).set(*count as f64);
+    }
+    for (incident_id, seconds) in due {
+        due_gauge.with_label_values(&[incident_id]).set(*seconds);
+    }
+}
+
 pub fn encode() -> String {
     let _ = instruments();
     let metric_families = prometheus::gather();

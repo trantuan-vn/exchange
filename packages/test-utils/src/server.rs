@@ -15,9 +15,11 @@ pub struct TestServer {
     pub ws_url: String,
     /// Alias for base_url for backwards compatibility with backend tests
     pub address: String,
+    pub ops_url: String,
     pub test_db: TestDb,
     pub test_engine: TestEngine,
     _shutdown_tx: tokio::sync::oneshot::Sender<()>,
+    _ops_shutdown: tokio::sync::oneshot::Sender<()>,
 }
 
 #[allow(dead_code)]
@@ -31,15 +33,18 @@ impl TestServer {
     ///
     /// The server runs in the background and will shutdown when dropped.
     pub async fn start() -> anyhow::Result<Self> {
-        // Setup database
-        let test_db = TestDb::setup().await?;
+        Self::boot(rest::create_rest()).await
+    }
 
-        // Setup matching engine using TestEngine (without creating users)
-        // Integration tests will create their own users
+    /// Customer router without the faucet, plus the staff router. `DAY-1` uses this.
+    pub async fn start_day() -> anyhow::Result<Self> {
+        Self::boot(rest::create_customer()).await
+    }
+
+    async fn boot(rest: Router<AppState>) -> anyhow::Result<Self> {
+        let test_db = TestDb::setup().await?;
         let test_engine = TestEngine::new_with_users(&test_db, false).await;
 
-        // Create REST and WebSocket routes
-        let rest = rest::create_rest();
         let ws = ws::create_ws();
         let event_tx = test_engine.event_tx();
         backend::custody::notify::follow(test_engine.db.clone(), event_tx.clone());
@@ -52,44 +57,66 @@ impl TestServer {
         let app = Router::new()
             .merge(rest)
             .merge(ws)
+            .with_state(state.clone())
+            .layer(CorsLayer::permissive());
+        let ops = rest::create_ops()
             .with_state(state)
             .layer(CorsLayer::permissive());
 
-        // Bind to random available port
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| anyhow::anyhow!("Failed to bind test server: {}", e))?;
-
         let addr = listener
             .local_addr()
             .map_err(|e| anyhow::anyhow!("Failed to get local address: {}", e))?;
+        let ops_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to bind ops server: {}", e))?;
+        let ops_addr = ops_listener
+            .local_addr()
+            .map_err(|e| anyhow::anyhow!("Failed to get ops address: {}", e))?;
 
         let base_url = format!("http://{}", addr);
         let ws_url = format!("ws://{}/ws", addr);
+        let ops_url = format!("http://{ops_addr}");
 
-        // Create shutdown channel
         let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+        let (ops_shutdown, ops_rx) = tokio::sync::oneshot::channel::<()>();
 
-        // Spawn server in background
         tokio::spawn(async move {
-            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
-                .with_graceful_shutdown(async {
-                    shutdown_rx.await.ok();
-                })
-                .await
-                .expect("Server failed to start");
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(async {
+                shutdown_rx.await.ok();
+            })
+            .await
+            .expect("Server failed to start");
+        });
+        tokio::spawn(async move {
+            axum::serve(
+                ops_listener,
+                ops.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(async {
+                ops_rx.await.ok();
+            })
+            .await
+            .expect("Ops server failed to start");
         });
 
-        // Give server a moment to start
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
         Ok(Self {
             base_url: base_url.clone(),
             ws_url,
-            address: base_url, // Alias for backwards compatibility
+            address: base_url,
+            ops_url,
             test_db,
             test_engine,
             _shutdown_tx: shutdown_tx,
+            _ops_shutdown: ops_shutdown,
         })
     }
 

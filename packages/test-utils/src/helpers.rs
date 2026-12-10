@@ -28,7 +28,12 @@ pub async fn create_user(test_db: &TestDb, address: &str) -> anyhow::Result<Acco
 }
 
 /// Credit `client_available` through an opening ledger pair.
-pub async fn credit(db: &Db, signing_address: &str, token_ticker: &str, amount: u128) -> anyhow::Result<Uuid> {
+pub async fn credit(
+    db: &Db,
+    signing_address: &str,
+    token_ticker: &str,
+    amount: u128,
+) -> anyhow::Result<Uuid> {
     let (account, _) = db
         .get_or_create_account(signing_address)
         .await

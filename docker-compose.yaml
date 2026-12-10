@@ -89,7 +89,9 @@ services:
       context: .
       dockerfile: apps/backend/Dockerfile
       args:
-        CARGO_FEATURES: --features test-tools
+        # Venue vn exits if this binary includes test-tools. Set
+        # CARGO_FEATURES=--features test-tools only for an internal book.
+        CARGO_FEATURES: ${CARGO_FEATURES-}
     container_name: exchange-backend
     environment:
       HOST: 0.0.0.0
@@ -111,6 +113,9 @@ services:
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-localhost}
       PASSKEY_RP_NAME: ${PASSKEY_RP_NAME:-Sàn giao dịch}
       PASSKEY_ORIGIN: ${PASSKEY_ORIGIN:-http://localhost:3000}
+      # Loopback inside the container. The host reaches it only through the
+      # published 127.0.0.1 mapping below.
+      OPS_ADDR: 127.0.0.1:8002
     volumes:
       - ./data/kyc:/data/kyc
       - ./data/vault/tokens:/vault/tokens:ro
@@ -118,6 +123,9 @@ services:
       - ./apps/backend/config.vn.toml:/app/apps/backend/config.toml:ro
     ports:
       - "8888:8888"
+      # Socat in ops-proxy listens on 18002 in this network namespace and
+      # forwards to the loopback ops port. The host mapping stays on loopback.
+      - "127.0.0.1:8002:18002"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8888/api/health"]
       start_period: 180s
@@ -131,6 +139,33 @@ services:
         condition: service_healthy
       clickhouse:
         condition: service_healthy
+    networks:
+      - exchange-network
+    restart: unless-stopped
+
+  # Forwards the host's loopback ops port into the backend network namespace.
+  # The backend process itself keeps listening on 127.0.0.1:8002.
+  ops-proxy:
+    image: alpine/socat
+    container_name: exchange-ops-proxy
+    network_mode: service:backend
+    depends_on:
+      - backend
+    command: TCP-LISTEN:18002,fork,reuseaddr TCP:127.0.0.1:8002
+    restart: unless-stopped
+
+  # Staff portal. The browser calls the host loopback ops port.
+  frontend-admin:
+    build:
+      context: .
+      dockerfile: apps/frontend_admin/Dockerfile
+      args:
+        NEXT_PUBLIC_OPS_BASE_URL: http://127.0.0.1:8002
+    container_name: exchange-frontend-admin
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      - backend
     networks:
       - exchange-network
     restart: unless-stopped
@@ -158,7 +193,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8888}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8888/ws}
-        NEXT_PUBLIC_TEST_TOOLS: "1"
+        NEXT_PUBLIC_TEST_TOOLS: ${NEXT_PUBLIC_TEST_TOOLS-}
     container_name: exchange-frontend
     env_file:
       - path: ./apps/frontend/.env

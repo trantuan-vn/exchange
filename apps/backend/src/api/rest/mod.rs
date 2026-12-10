@@ -17,8 +17,11 @@ pub mod fees;
 pub mod health;
 pub mod info;
 pub mod kyc;
+pub mod ops;
 pub mod passkey;
+pub use ops::OpsApiDoc;
 pub mod preview;
+pub mod public_d;
 pub mod session;
 pub mod trade;
 pub mod transfers;
@@ -59,6 +62,13 @@ pub mod user;
         transfers::link_bank_account,
         transfers::list_bank_accounts,
         transfers::transfer_policy,
+        public_d::list_disclosures,
+        public_d::get_disclosure,
+        public_d::list_procedures,
+        public_d::get_procedure,
+        public_d::open_complaint,
+        public_d::list_complaints,
+        public_d::get_complaint,
     ),
     components(
         schemas(
@@ -128,6 +138,7 @@ pub mod user;
             crate::models::api::BankAccountsResponse,
             crate::models::api::TransferPolicyQuery,
             crate::models::api::TransferPolicyResponse,
+            public_d::ComplaintRequest,
             // Enums are shared between API and domain
             crate::models::domain::Side,
             crate::models::domain::OrderType,
@@ -184,6 +195,13 @@ pub struct ApiDoc;
         transfers::link_bank_account,
         transfers::list_bank_accounts,
         transfers::transfer_policy,
+        public_d::list_disclosures,
+        public_d::get_disclosure,
+        public_d::list_procedures,
+        public_d::get_procedure,
+        public_d::open_complaint,
+        public_d::list_complaints,
+        public_d::get_complaint,
     ),
     components(
         schemas(
@@ -249,6 +267,7 @@ pub struct ApiDoc;
             crate::models::api::BankAccountsResponse,
             crate::models::api::TransferPolicyQuery,
             crate::models::api::TransferPolicyResponse,
+            public_d::ComplaintRequest,
             crate::models::domain::Side,
             crate::models::domain::OrderType,
             crate::models::domain::OrderStatus,
@@ -269,8 +288,8 @@ pub struct ApiDoc;
 )]
 pub struct ApiDoc;
 
-pub fn create_rest() -> Router<crate::AppState> {
-    let router = Router::new()
+pub fn create_customer() -> Router<crate::AppState> {
+    Router::new()
         .route("/api/health", get(health::health_check))
         .route("/api/info", post(info::info))
         .route("/api/user", post(user::user))
@@ -315,10 +334,27 @@ pub fn create_rest() -> Router<crate::AppState> {
             post(transfers::link_bank_account).get(transfers::list_bank_accounts),
         )
         .route("/api/transfers/policy", get(transfers::transfer_policy))
+        .route("/api/disclosures", get(public_d::list_disclosures))
+        .route("/api/disclosures/{id}", get(public_d::get_disclosure))
+        .route("/api/procedures", get(public_d::list_procedures))
+        .route("/api/procedures/{code}", get(public_d::get_procedure))
+        .route(
+            "/api/complaints",
+            post(public_d::open_complaint).get(public_d::list_complaints),
+        )
+        .route("/api/complaints/{id}", get(public_d::get_complaint))
+}
+
+pub fn create_rest() -> Router<crate::AppState> {
+    let router = create_customer()
         .merge(SwaggerUi::new("/api/docs").url("/api/openapi.json", ApiDoc::openapi()));
     #[cfg(feature = "test-tools")]
     let router = router
         .route("/api/drip", post(drip::drip))
         .route("/api/admin", post(admin::admin_handler));
     router
+}
+
+pub fn create_ops() -> Router<crate::AppState> {
+    ops::router()
 }

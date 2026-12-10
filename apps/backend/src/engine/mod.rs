@@ -71,6 +71,17 @@ impl MatchingEngine {
                     EngineRequest::CancelAll(command) => {
                         self.handle_cancel_all(command, false).await
                     }
+                    EngineRequest::DropResting {
+                        market_id,
+                        order_ids,
+                    } => {
+                        let mut books = self.orderbooks.write().await;
+                        let book = books.get_or_create(&market_id);
+                        for order_id in order_ids {
+                            book.remove_order(order_id);
+                        }
+                        None
+                    }
                 };
                 if let Some(result) = observed {
                     metrics::observe_command(

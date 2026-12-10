@@ -203,3 +203,52 @@ WHERE le.venue_id = 'vn' AND le.account = 'bank_client'
 GROUP BY le.venue_id, le.token_ticker
 HAVING SUM(le.debit - le.credit) <> 0
    AND (SELECT COUNT(DISTINCT purpose) FROM venue_bank_accounts WHERE venue_id = 'vn') < 3
+UNION ALL
+-- Phase D 1: a VND sweep must not debit bank_fee_tax for more than the fee or tax account earned.
+SELECT 'sweep_exceeds_collected' AS check_name, venue_id, token_ticker
+FROM (
+    SELECT venue_id,
+           token_ticker,
+           SUM(CASE WHEN account = 'bank_fee_tax' AND business_code = 'fee_sweep' THEN debit - credit ELSE 0 END) AS fee_swept,
+           SUM(CASE WHEN account = 'fee' THEN credit - debit ELSE 0 END) AS fee_earned,
+           SUM(CASE WHEN account = 'bank_fee_tax' AND business_code = 'tax_sweep' THEN debit - credit ELSE 0 END) AS tax_swept,
+           SUM(CASE WHEN account = 'tax' THEN credit - debit ELSE 0 END) AS tax_earned
+    FROM ledger_entries
+    WHERE token_ticker = 'VND'
+    GROUP BY venue_id, token_ticker
+) totals
+WHERE fee_swept > fee_earned OR tax_swept > tax_earned
+UNION ALL
+-- Phase D 2: a posted sweep has one balanced ledger transaction for its amount.
+SELECT 'sweep_posted_unbalanced' AS check_name, r.id::text, r.amount::text
+FROM sweep_requests r
+WHERE r.status = 'posted'
+  AND (
+      r.tx_id IS NULL
+      OR NOT EXISTS (
+          SELECT 1
+          FROM ledger_entries e
+          WHERE e.tx_id = r.tx_id
+          GROUP BY e.tx_id
+          HAVING SUM(e.debit) = SUM(e.credit)
+             AND SUM(e.debit) = r.amount
+      )
+  )
+UNION ALL
+-- Phase D 3: close_only only while the account is restricted.
+SELECT 'close_only_status' AS check_name, id::text, status::text
+FROM accounts
+WHERE close_only AND status <> 'restricted'
+UNION ALL
+-- Phase D 4: a vn market that reached trading through apply_market_status has a listing notice.
+SELECT 'listing_without_notice' AS check_name, m.id, m.venue_id
+FROM markets m
+WHERE m.venue_id = 'vn'
+  AND m.status = 'trading'
+  AND EXISTS (SELECT 1 FROM market_status_events e WHERE e.market_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM listing_notices n WHERE n.market_id = m.id)
+UNION ALL
+-- Phase D 5: an issued procedure names the Ministry of Finance opinion.
+SELECT 'issued_without_mof' AS check_name, id::text, code
+FROM procedure_versions
+WHERE status = 'issued' AND mof_opinion_ref IS NULL

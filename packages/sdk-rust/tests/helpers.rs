@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use backend::models::domain::{Order, OrderType, Side, Trade};
 use backend::models::api::OrderCancelled;
+use backend::models::domain::{Order, OrderType, Side, Trade};
 use exchange_sdk::{ExchangeClient, OrderPlaced, WebSocketHandle};
 use exchange_test_utils::TestServer;
 use uuid::Uuid;
@@ -192,7 +192,10 @@ impl TestExchange {
         Ok(self.client.get_orders(market_id).await?)
     }
 
-    pub async fn balances(&self, address: &str) -> anyhow::Result<Vec<backend::models::domain::Balance>> {
+    pub async fn balances(
+        &self,
+        address: &str,
+    ) -> anyhow::Result<Vec<backend::models::domain::Balance>> {
         self.login(address).await?;
         Ok(self.client.get_balances().await?)
     }

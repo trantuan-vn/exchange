@@ -5,16 +5,27 @@ use uuid::Uuid;
 
 use crate::errors::ExchangeError;
 use crate::models::domain::{
-    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus,
+    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus, Side,
 };
 use crate::venue;
 
 use super::MatchingEngine;
 
-/// Only `approved` accounts place orders.
+/// Only `approved` accounts place orders. `restricted` with `close_only` is handled by
+/// [`place_admission`], which knows the side.
 pub fn place_status(account: &Account) -> Result<(), ExchangeError> {
     match account.status {
         AccountStatus::Approved => Ok(()),
+        _ => Err(ExchangeError::AccountNotApproved),
+    }
+}
+
+/// `restricted` without the flag never places. With the flag, only a sell enters the book.
+pub fn place_admission(account: &Account, side: Side) -> Result<(), ExchangeError> {
+    match (account.status, account.close_only, side) {
+        (AccountStatus::Approved, _, _) => Ok(()),
+        (AccountStatus::Restricted, true, Side::Sell) => Ok(()),
+        (AccountStatus::Restricted, true, Side::Buy) => Err(ExchangeError::OrderNotClosing),
         _ => Err(ExchangeError::AccountNotApproved),
     }
 }
@@ -77,9 +88,10 @@ impl MatchingEngine {
         &self,
         account_id: Uuid,
         market_id: &str,
+        side: Side,
     ) -> Result<(Account, Market), ExchangeError> {
         let account = self.gate_account(account_id).await?;
-        place_status(&account)?;
+        place_admission(&account, side)?;
         let market = self.db.get_market(market_id).await?;
         market_open(&market)?;
         investor_scope(&market, &account)?;
@@ -152,6 +164,7 @@ mod tests {
             status,
             party_id: None,
             investor_class,
+            close_only: false,
         }
     }
 

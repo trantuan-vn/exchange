@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+:root {
+  --canvas: #101412;
+  --surface: #171c19;
+  --surface-2: #1e2521;
+  --line: rgb(255 255 255 / 8%);
+  --text: #e8eee9;
+  --text-dim: #8e9992;
+  --brand: #d6b25e;
+  --up: #3ddc97;
+  --down: #e36a62;
+  --warn: #e0b15a;
+  --danger: #e36a62;
+  --ok: #3ddc97;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-text-dim: var(--text-dim);
+  --color-brand: var(--brand);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+}

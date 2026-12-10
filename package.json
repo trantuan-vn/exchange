@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "apps/frontend",
+    "apps/frontend_admin",
     "packages/sdk-typescript"
   ],
   "scripts": {

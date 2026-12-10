@@ -23,6 +23,7 @@ pub struct AccountRow {
     pub status: String, // 'account_status' selected as TEXT
     pub party_id: Option<Uuid>,
     pub investor_class: Option<String>, // 'investor_class' selected as TEXT
+    pub close_only: bool,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -196,6 +197,7 @@ impl From<AccountRow> for Account {
             status: row.status.parse().unwrap_or(AccountStatus::Draft),
             party_id: row.party_id,
             investor_class: row.investor_class.and_then(|value| value.parse().ok()),
+            close_only: row.close_only,
         }
     }
 }

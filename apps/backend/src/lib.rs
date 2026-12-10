@@ -13,6 +13,7 @@ pub mod kyc;
 pub mod ledger;
 pub mod metrics;
 pub mod models;
+pub mod ops;
 pub mod passkey;
 pub mod secrets;
 pub mod utils;

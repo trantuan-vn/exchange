@@ -1,0 +1,1240 @@
+//! Staff routes. This router is mounted only on `OPS_ADDR`.
+
+use std::net::SocketAddr;
+
+use axum::extract::{ConnectInfo, State};
+use axum::http::HeaderMap;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::Engine;
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use sqlx::Row;
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::errors::{ExchangeError, Result};
+use crate::kyc::{self, documents};
+use crate::ops::{self, StaffSession};
+use crate::AppState;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/ops/session",
+            post(open_session)
+                .delete(close_session)
+                .get(session_profile),
+        )
+        .route("/ops/kyc/queue", get(kyc_queue))
+        .route("/ops/kyc/view", post(kyc_view))
+        .route("/ops/kyc/decide", post(kyc_decide))
+        .route("/ops/withdrawals", get(list_withdrawals))
+        .route("/ops/withdrawals/approve", post(approve_withdrawal))
+        .route("/ops/markets", get(list_markets))
+        .route("/ops/markets/status", post(market_status))
+        .route("/ops/markets/cancel-open", post(cancel_open))
+        .route("/ops/book/halt", post(book_halt))
+        .route("/ops/book/resume", post(book_resume))
+        .route("/ops/halts/clear", post(halt_clear))
+        .route("/ops/fees", get(list_fees))
+        .route("/ops/fees/propose", post(fee_propose))
+        .route("/ops/fees/approve", post(fee_approve))
+        .route("/ops/sweeps", post(sweep).get(list_sweeps))
+        .route("/ops/surveillance", get(list_alerts))
+        .route("/ops/surveillance/disposition", post(dispose_alert))
+        .route("/ops/accounts/close-only", post(close_only))
+        .route("/ops/complaints", get(list_complaints))
+        .route("/ops/complaints/assign", post(assign_complaint))
+        .route("/ops/complaints/resolve", post(resolve_complaint))
+        .route(
+            "/ops/procedures",
+            post(insert_procedure).get(list_procedures),
+        )
+        .route(
+            "/ops/disclosures",
+            post(publish_disclosure).get(list_disclosures),
+        )
+        .route("/ops/incidents", post(open_incident).get(list_incidents))
+        .route("/ops/incidents/note", post(incident_note))
+        .route("/ops/reports/monthly", post(monthly_report))
+        .route("/ops/exports/retention", post(retention_export))
+        .route("/ops/exports/licensing", post(licensing_export))
+        .route("/ops/staff", get(list_staff).post(create_staff))
+        .route("/ops/staff/roles", post(grant_role))
+        .route("/ops/reconciliation", get(reconciliation))
+        .route("/ops/today", get(today))
+        .route("/ops/engineering", get(engineering))
+}
+
+fn raised(error: sqlx::Error) -> ExchangeError {
+    ExchangeError::from_raised(error)
+}
+
+fn profile(session: &StaffSession) -> serde_json::Value {
+    serde_json::json!({
+        "staff_id": session.staff_id,
+        "display_name": session.display_name,
+        "venue_id": session.venue_id,
+        "roles": session.roles,
+        "expires_at": session.expires_at,
+        "may_approve": session.may_approve,
+    })
+}
+
+async fn bearer(state: &AppState, headers: &HeaderMap) -> Result<StaffSession> {
+    ops::staff_from_bearer(&state.db, headers).await
+}
+
+async fn role(state: &AppState, headers: &HeaderMap, name: &str) -> Result<StaffSession> {
+    let session = bearer(state, headers).await?;
+    ops::require_role(&session, name)?;
+    Ok(session)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SessionRequest {
+    pub signing_address: String,
+    pub nonce: String,
+    pub issued_at: i64,
+    pub signature: String,
+}
+
+#[utoipa::path(post, path = "/ops/session", request_body = SessionRequest, responses((status = 200, description = "Staff session")), tag = "ops")]
+pub async fn open_session(
+    State(state): State<AppState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(request): Json<SessionRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = ops::open_staff_session(
+        &state.db,
+        &request.signing_address,
+        &request.nonce,
+        request.issued_at,
+        &request.signature,
+        Some(&addr.ip().to_string()),
+    )
+    .await?;
+    let mut body = profile(&session);
+    body["token"] = serde_json::Value::String(session.token);
+    Ok(Json(body))
+}
+
+#[utoipa::path(delete, path = "/ops/session", responses((status = 200, description = "Revoked")), tag = "ops")]
+pub async fn close_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    ops::revoke_staff_session(&state.db, &headers).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/session", responses((status = 200, description = "Current staff")), tag = "ops")]
+pub async fn session_profile(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    Ok(Json(profile(&bearer(&state, &headers).await?)))
+}
+
+#[utoipa::path(get, path = "/ops/kyc/queue", responses((status = 200, description = "In review")), tag = "ops")]
+pub async fn kyc_queue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "kyc").await?;
+    let rows = sqlx::query(
+        "SELECT a.id, p.kind::text AS kind, ka.submitted_at,
+                (SELECT sr.outcome::text FROM screening_results sr
+                 WHERE sr.application_id = ka.id ORDER BY sr.at DESC LIMIT 1) AS screening
+         FROM accounts a
+         LEFT JOIN parties p ON p.id = a.party_id
+         LEFT JOIN LATERAL (
+             SELECT id, submitted_at FROM kyc_applications
+             WHERE account_id = a.id ORDER BY submitted_at DESC LIMIT 1
+         ) ka ON TRUE
+         WHERE a.venue_id = $1 AND a.status = 'in_review'
+         ORDER BY ka.submitted_at NULLS LAST",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let queue: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            serde_json::json!({
+                "account_id": row.get::<Uuid, _>("id"),
+                "party_kind": row.get::<Option<String>, _>("kind"),
+                "submitted_at": row.get::<Option<DateTime<Utc>>, _>("submitted_at"),
+                "screening": row.get::<Option<String>, _>("screening"),
+            })
+        })
+        .collect();
+    Ok(Json(serde_json::json!({ "queue": queue })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AccountRequest {
+    pub account_id: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/kyc/view", request_body = AccountRequest, responses((status = 200, description = "Decrypted dossier")), tag = "ops")]
+pub async fn kyc_view(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<AccountRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "kyc").await?;
+    let account = state.db.get_account(request.account_id).await?;
+    if account.venue_id != crate::venue::id() {
+        return Err(ExchangeError::NotFound);
+    }
+    let docs = state.db.unattached_kyc_documents(account.id).await?;
+    let attached = match state.db.latest_kyc_application(account.id).await? {
+        Some(application) => {
+            state
+                .db
+                .kyc_documents_for_application(application.id)
+                .await?
+        }
+        None => Vec::new(),
+    };
+    let mut documents_out = Vec::new();
+    let keys = kyc::keys().ok();
+    let root = kyc::store_root().ok();
+    for document in docs.iter().chain(attached.iter()) {
+        let mut item = serde_json::json!({
+            "id": document.id,
+            "kind": document.kind,
+            "content_type": document.content_type,
+            "plaintext_sha256": hex::encode(&document.plaintext_sha256),
+        });
+        if let (Some(keys), Some(root)) = (keys.as_ref(), root.as_ref()) {
+            if let Ok(bytes) = documents::read_document(keys, root, account.id, document.id).await {
+                item["bytes_base64"] = serde_json::Value::String(
+                    base64::engine::general_purpose::STANDARD.encode(bytes),
+                );
+            }
+        }
+        documents_out.push(item);
+    }
+    let screening = if let Some(application) = state.db.latest_kyc_application(account.id).await? {
+        state.db.screening_results(application.id).await?
+    } else {
+        Vec::new()
+    };
+    sqlx::query(
+        "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'kyc_view', $2)",
+    )
+    .bind(session.staff_id)
+    .bind(serde_json::json!({
+        "account_id": account.id,
+        "documents": documents_out.iter().map(|item| item["plaintext_sha256"].clone()).collect::<Vec<_>>(),
+    }))
+    .execute(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({
+        "account_id": account.id,
+        "status": account.status,
+        "party_kind": account.investor_class,
+        "screening": screening.iter().map(|row| serde_json::json!({
+            "outcome": row.outcome,
+            "list_name": row.list_name,
+        })).collect::<Vec<_>>(),
+        "documents": documents_out,
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DecideRequest {
+    pub account_id: Uuid,
+    pub status: String,
+    pub reason: String,
+    pub actor_b: Option<Uuid>,
+}
+
+#[utoipa::path(post, path = "/ops/kyc/decide", request_body = DecideRequest, responses((status = 200, description = "Status applied")), tag = "ops")]
+pub async fn kyc_decide(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<DecideRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "kyc").await?;
+    if let Some(actor_b) = request.actor_b {
+        sqlx::query("SELECT apply_account_status_pair($1, $2::account_status, $3, $4, $5)")
+            .bind(request.account_id)
+            .bind(&request.status)
+            .bind(session.staff_id)
+            .bind(actor_b)
+            .bind(&request.reason)
+            .execute(&state.db.postgres)
+            .await
+            .map_err(raised)?;
+    } else {
+        sqlx::query("SELECT apply_account_status($1, $2::account_status, $3, $4)")
+            .bind(request.account_id)
+            .bind(&request.status)
+            .bind(session.staff_id)
+            .bind(&request.reason)
+            .execute(&state.db.postgres)
+            .await
+            .map_err(raised)?;
+    }
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/withdrawals", responses((status = 200, description = "Withdrawal queue")), tag = "ops")]
+pub async fn list_withdrawals(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "withdrawals").await?;
+    let rows = sqlx::query(
+        "SELECT id, token_ticker, amount::text AS amount, destination, status::text AS status, created_at
+         FROM withdrawal_requests WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 200",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "withdrawals": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "token": row.get::<String, _>("token_ticker"),
+            "amount": row.get::<String, _>("amount"),
+            "destination": row.get::<String, _>("destination"),
+            "status": row.get::<String, _>("status"),
+            "created_at": row.get::<DateTime<Utc>, _>("created_at"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct IdRequest {
+    pub id: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/withdrawals/approve", request_body = IdRequest, responses((status = 200, description = "Approval recorded")), tag = "ops")]
+pub async fn approve_withdrawal(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<IdRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "withdrawals").await?;
+    let status =
+        crate::custody::withdrawals::approve(&state.db, request.id, session.staff_id).await?;
+    Ok(Json(serde_json::json!({ "status": status })))
+}
+
+#[utoipa::path(get, path = "/ops/markets", responses((status = 200, description = "Markets")), tag = "ops")]
+pub async fn list_markets(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "market").await?;
+    let rows = sqlx::query(
+        "SELECT m.id, m.status::text AS status, m.investor_scope::text AS scope,
+                (SELECT actor_a FROM market_status_events e
+                 WHERE e.market_id = m.id AND e.status = 'halt' ORDER BY e.id DESC LIMIT 1) AS halter,
+                (SELECT COUNT(*) FROM orders o WHERE o.market_id = m.id AND o.status IN ('pending', 'partially_filled')) AS open_orders
+         FROM markets m WHERE m.venue_id = $1 ORDER BY m.id",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let halted: bool =
+        sqlx::query_scalar("SELECT trading_halted FROM venue_controls WHERE venue_id = $1")
+            .bind(crate::venue::id())
+            .fetch_one(&state.db.postgres)
+            .await?;
+    Ok(Json(serde_json::json!({
+        "trading_halted": halted,
+        "markets": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<String, _>("id"),
+            "status": row.get::<String, _>("status"),
+            "investor_scope": row.get::<String, _>("scope"),
+            "halted_by": row.get::<Option<Uuid>, _>("halter"),
+            "open_orders": row.get::<i64, _>("open_orders"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MarketStatusRequest {
+    pub market_id: String,
+    pub status: String,
+    pub reason: String,
+    pub actor_b: Option<Uuid>,
+}
+
+#[utoipa::path(post, path = "/ops/markets/status", request_body = MarketStatusRequest, responses((status = 200, description = "Market status")), tag = "ops")]
+pub async fn market_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MarketStatusRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    sqlx::query("SELECT apply_market_status($1, $2::market_status, $3, $4, $5)")
+        .bind(&request.market_id)
+        .bind(&request.status)
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(&request.reason)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CancelRequest {
+    pub market_id: String,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/markets/cancel-open", request_body = CancelRequest, responses((status = 200, description = "Open orders cancelled")), tag = "ops")]
+pub async fn cancel_open(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<CancelRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    let result = ops::cancel_open_orders(
+        &state.db,
+        &request.market_id,
+        session.staff_id,
+        request.actor_b,
+        Some(&state.engine_tx),
+    )
+    .await?;
+    Ok(Json(serde_json::json!({
+        "cancelled": result.cancelled,
+        "already_terminal": result.already_terminal,
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BookHaltRequest {
+    pub customer_impact: bool,
+    pub reason: String,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/book/halt", request_body = BookHaltRequest, responses((status = 200, description = "Book halted")), tag = "ops")]
+pub async fn book_halt(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<BookHaltRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    let id: Uuid = sqlx::query_scalar("SELECT book_halt($1, $2, $3, $4, $5)")
+        .bind(crate::venue::id())
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(request.customer_impact)
+        .bind(&request.reason)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "incident_id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BookResumeRequest {
+    pub actor_recon: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/book/resume", request_body = BookResumeRequest, responses((status = 200, description = "Book flag cleared")), tag = "ops")]
+pub async fn book_resume(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<BookResumeRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    sqlx::query("SELECT book_resume($1, $2, $3)")
+        .bind(crate::venue::id())
+        .bind(session.staff_id)
+        .bind(request.actor_recon)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct HaltClearRequest {
+    pub token: String,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/halts/clear", request_body = HaltClearRequest, responses((status = 200, description = "Halt cleared")), tag = "ops")]
+pub async fn halt_clear(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<HaltClearRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    crate::custody::policy::halt_clear(
+        &state.db,
+        &request.token,
+        session.staff_id,
+        request.actor_b,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/fees", responses((status = 200, description = "Fee proposals")), tag = "ops")]
+pub async fn list_fees(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "market").await?;
+    let rows = sqlx::query(
+        "SELECT id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, announced_at, effective_at, proposer_id, approver_id
+         FROM fee_proposals WHERE venue_id = $1 ORDER BY created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "proposals": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "market_id": row.get::<Option<String>, _>("market_id"),
+            "maker_fee_bps": row.get::<i32, _>("maker_fee_bps"),
+            "taker_fee_bps": row.get::<i32, _>("taker_fee_bps"),
+            "vat_bps": row.get::<i32, _>("vat_bps"),
+            "announced_at": row.get::<DateTime<Utc>, _>("announced_at"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            "proposer_id": row.get::<Uuid, _>("proposer_id"),
+            "approver_id": row.get::<Option<Uuid>, _>("approver_id"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct FeeProposeRequest {
+    pub market_id: Option<String>,
+    pub maker_fee_bps: i32,
+    pub taker_fee_bps: i32,
+    pub vat_bps: i32,
+    pub announced_at: String,
+    pub effective_at: String,
+}
+
+#[utoipa::path(post, path = "/ops/fees/propose", request_body = FeeProposeRequest, responses((status = 200, description = "Proposal stored")), tag = "ops")]
+pub async fn fee_propose(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<FeeProposeRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    let id: Uuid =
+        sqlx::query_scalar("SELECT fee_schedule_propose($1, $2, $3, $4, $5, $6, $7, $8)")
+            .bind(crate::venue::id())
+            .bind(&request.market_id)
+            .bind(request.maker_fee_bps)
+            .bind(request.taker_fee_bps)
+            .bind(request.vat_bps)
+            .bind(stamp(&request.announced_at)?)
+            .bind(stamp(&request.effective_at)?)
+            .bind(session.staff_id)
+            .fetch_one(&state.db.postgres)
+            .await
+            .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(post, path = "/ops/fees/approve", request_body = IdRequest, responses((status = 200, description = "Schedule published")), tag = "ops")]
+pub async fn fee_approve(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<IdRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    let id: Uuid = sqlx::query_scalar("SELECT fee_schedule_approve($1, $2)")
+        .bind(request.id)
+        .bind(session.staff_id)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "fee_schedule_id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SweepRequest {
+    pub kind: String,
+    pub amount: String,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/sweeps", request_body = SweepRequest, responses((status = 200, description = "Sweep requested")), tag = "ops")]
+pub async fn sweep(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<SweepRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    let amount: u128 = request
+        .amount
+        .parse()
+        .map_err(|_| ExchangeError::InvalidAmount)?;
+    let id = ops::request_sweep(
+        &state.db,
+        &request.kind,
+        amount,
+        session.staff_id,
+        request.actor_b,
+    )
+    .await?;
+    let status: String = sqlx::query_scalar("SELECT status FROM sweep_requests WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db.postgres)
+        .await?;
+    Ok(Json(serde_json::json!({ "id": id, "status": status })))
+}
+
+#[utoipa::path(get, path = "/ops/sweeps", responses((status = 200, description = "Sweep requests")), tag = "ops")]
+pub async fn list_sweeps(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "reconciliation").await?;
+    let rows = sqlx::query(
+        "SELECT id, kind, amount::text AS amount, reference, status, tx_id FROM sweep_requests WHERE venue_id = $1 ORDER BY created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "sweeps": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "kind": row.get::<String, _>("kind"),
+            "amount": row.get::<String, _>("amount"),
+            "reference": row.get::<String, _>("reference"),
+            "status": row.get::<String, _>("status"),
+            "tx_id": row.get::<Option<Uuid>, _>("tx_id"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[utoipa::path(get, path = "/ops/surveillance", responses((status = 200, description = "Alerts")), tag = "ops")]
+pub async fn list_alerts(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "compliance").await?;
+    let rows = sqlx::query(
+        "SELECT a.id, a.rule, a.window_start, a.created_at,
+                EXISTS (SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id) AS closed
+         FROM surveillance_alerts a WHERE a.venue_id = $1 ORDER BY a.created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "alerts": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "rule": row.get::<String, _>("rule"),
+            "window_start": row.get::<DateTime<Utc>, _>("window_start"),
+            "created_at": row.get::<DateTime<Utc>, _>("created_at"),
+            "closed": row.get::<bool, _>("closed"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DispositionRequest {
+    pub alert_id: Uuid,
+    pub outcome: String,
+    pub note: String,
+}
+
+#[utoipa::path(post, path = "/ops/surveillance/disposition", request_body = DispositionRequest, responses((status = 200, description = "Disposition stored")), tag = "ops")]
+pub async fn dispose_alert(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<DispositionRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "compliance").await?;
+    ops::dispose_alert(
+        &state.db,
+        request.alert_id,
+        &request.outcome,
+        &request.note,
+        session.staff_id,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CloseOnlyRequest {
+    pub account_id: Uuid,
+    pub enabled: bool,
+}
+
+#[utoipa::path(post, path = "/ops/accounts/close-only", request_body = CloseOnlyRequest, responses((status = 200, description = "Flag set")), tag = "ops")]
+pub async fn close_only(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<CloseOnlyRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "compliance").await?;
+    sqlx::query("SELECT set_close_only($1, $2, $3)")
+        .bind(request.account_id)
+        .bind(session.staff_id)
+        .bind(request.enabled)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/complaints", responses((status = 200, description = "Complaints")), tag = "ops")]
+pub async fn list_complaints(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "support").await?;
+    let rows = sqlx::query(
+        "SELECT c.id, c.code, c.subject, c.body, c.opened_at,
+                (SELECT kind FROM complaint_events e WHERE e.complaint_id = c.id ORDER BY id DESC LIMIT 1) AS kind
+         FROM complaints c WHERE c.venue_id = $1 ORDER BY c.opened_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "complaints": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "code": row.get::<String, _>("code"),
+            "subject": row.get::<String, _>("subject"),
+            "body": row.get::<String, _>("body"),
+            "opened_at": row.get::<DateTime<Utc>, _>("opened_at"),
+            "state": row.get::<Option<String>, _>("kind").unwrap_or_else(|| "open".into()),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[utoipa::path(post, path = "/ops/complaints/assign", request_body = IdRequest, responses((status = 200, description = "Assigned")), tag = "ops")]
+pub async fn assign_complaint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<IdRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "support").await?;
+    sqlx::query("SELECT complaint_assign($1, $2)")
+        .bind(request.id)
+        .bind(session.staff_id)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ResolveRequest {
+    pub id: Uuid,
+    pub outcome: String,
+    pub result: String,
+}
+
+#[utoipa::path(post, path = "/ops/complaints/resolve", request_body = ResolveRequest, responses((status = 200, description = "Resolved")), tag = "ops")]
+pub async fn resolve_complaint(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ResolveRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "support").await?;
+    sqlx::query("SELECT complaint_resolve($1, $2, $3, $4)")
+        .bind(request.id)
+        .bind(session.staff_id)
+        .bind(&request.outcome)
+        .bind(&request.result)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ProcedureRequest {
+    pub code: String,
+    pub status: String,
+    pub mof_opinion_ref: Option<String>,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/procedures", request_body = ProcedureRequest, responses((status = 200, description = "Version stored")), tag = "ops")]
+pub async fn insert_procedure(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ProcedureRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let body = ops::read_procedure(&request.code)?;
+    let id: Uuid = sqlx::query_scalar("SELECT procedure_insert($1, $2, $3, $4, $5, $6, $7)")
+        .bind(crate::venue::id())
+        .bind(&request.code)
+        .bind(ops::sha256(&body).as_slice())
+        .bind(&request.status)
+        .bind(request.mof_opinion_ref.unwrap_or_default())
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(get, path = "/ops/procedures", responses((status = 200, description = "Procedure versions")), tag = "ops")]
+pub async fn list_procedures(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (code) code, status, mof_opinion_ref, created_at
+         FROM procedure_versions WHERE venue_id = $1 ORDER BY code, created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "procedures": rows.iter().map(|row| serde_json::json!({
+            "code": row.get::<String, _>("code"),
+            "status": row.get::<String, _>("status"),
+            "mof_opinion_ref": row.get::<Option<String>, _>("mof_opinion_ref"),
+            "created_at": row.get::<DateTime<Utc>, _>("created_at"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DisclosureRequest {
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub listing_notice_id: Option<Uuid>,
+    pub incident_id: Option<Uuid>,
+    pub period: Option<String>,
+    pub signed_at: Option<String>,
+    pub actor_b: Option<Uuid>,
+}
+
+#[utoipa::path(post, path = "/ops/disclosures", request_body = DisclosureRequest, responses((status = 200, description = "Published")), tag = "ops")]
+pub async fn publish_disclosure(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<DisclosureRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    if request.kind == "listing" {
+        ops::require_role(&session, "market")?;
+    }
+    let signed = match &request.signed_at {
+        Some(value) => Some(stamp(value)?),
+        None => None,
+    };
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT disclosure_publish($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(crate::venue::id())
+    .bind(&request.kind)
+    .bind(&request.title)
+    .bind(&request.body)
+    .bind(ops::sha256(request.body.as_bytes()).as_slice())
+    .bind(request.listing_notice_id)
+    .bind(request.incident_id)
+    .bind(&request.period)
+    .bind(signed)
+    .bind(session.staff_id)
+    .bind(request.actor_b)
+    .fetch_one(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(get, path = "/ops/disclosures", responses((status = 200, description = "Disclosures")), tag = "ops")]
+pub async fn list_disclosures(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let rows = sqlx::query(
+        "SELECT id, kind, title, published_at, incident_id FROM disclosures WHERE venue_id = $1 ORDER BY created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "disclosures": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "kind": row.get::<String, _>("kind"),
+            "title": row.get::<Option<String>, _>("title"),
+            "published_at": row.get::<Option<DateTime<Utc>>, _>("published_at"),
+            "incident_id": row.get::<Option<Uuid>, _>("incident_id"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct IncidentRequest {
+    pub market_id: Option<String>,
+    pub level: String,
+    pub customer_impact: bool,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/incidents", request_body = IncidentRequest, responses((status = 200, description = "Incident opened")), tag = "ops")]
+pub async fn open_incident(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<IncidentRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    let id: Uuid = sqlx::query_scalar("SELECT incident_open($1, $2, $3, $4, $5, $6)")
+        .bind(crate::venue::id())
+        .bind(&request.market_id)
+        .bind(&request.level)
+        .bind(request.customer_impact)
+        .bind(&request.reason)
+        .bind(session.staff_id)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct IncidentNoteRequest {
+    pub id: Uuid,
+    pub kind: String,
+    pub note: String,
+}
+
+#[utoipa::path(post, path = "/ops/incidents/note", request_body = IncidentNoteRequest, responses((status = 200, description = "Note stored")), tag = "ops")]
+pub async fn incident_note(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<IncidentNoteRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let name = if request.kind == "below_threshold" {
+        "legal"
+    } else {
+        "market"
+    };
+    let session = role(&state, &headers, name).await?;
+    sqlx::query("SELECT incident_note($1, $2, $3, $4)")
+        .bind(request.id)
+        .bind(&request.kind)
+        .bind(&request.note)
+        .bind(session.staff_id)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/incidents", responses((status = 200, description = "Incidents")), tag = "ops")]
+pub async fn list_incidents(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !session
+        .roles
+        .iter()
+        .any(|role| role == "market" || role == "legal")
+    {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let rows = sqlx::query(
+        "SELECT id, level, customer_impact, reason, opened_at, market_id FROM incidents WHERE venue_id = $1 ORDER BY opened_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "incidents": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "level": row.get::<String, _>("level"),
+            "customer_impact": row.get::<bool, _>("customer_impact"),
+            "reason": row.get::<String, _>("reason"),
+            "opened_at": row.get::<DateTime<Utc>, _>("opened_at"),
+            "market_id": row.get::<Option<String>, _>("market_id"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MonthlyRequest {
+    pub month: String,
+    pub out: String,
+}
+
+#[utoipa::path(post, path = "/ops/reports/monthly", request_body = MonthlyRequest, responses((status = 200, description = "Report written")), tag = "ops")]
+pub async fn monthly_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MonthlyRequest>,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let body = ops::regulatory_report(
+        &state.db,
+        &request.month,
+        std::path::Path::new(&request.out),
+    )
+    .await?;
+    Ok(Json(body))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RetentionRequest {
+    pub from: String,
+    pub to: String,
+    pub out: String,
+}
+
+#[utoipa::path(post, path = "/ops/exports/retention", request_body = RetentionRequest, responses((status = 200, description = "Retention written")), tag = "ops")]
+pub async fn retention_export(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<RetentionRequest>,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let manifest = ops::retention_export(
+        &state.db,
+        stamp(&request.from)?,
+        stamp(&request.to)?,
+        std::path::Path::new(&request.out),
+    )
+    .await?;
+    Ok(Json(manifest))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct OutRequest {
+    pub out: String,
+}
+
+#[utoipa::path(post, path = "/ops/exports/licensing", request_body = OutRequest, responses((status = 200, description = "Pack written")), tag = "ops")]
+pub async fn licensing_export(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<OutRequest>,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    ops::licensing_pack(&state.db, std::path::Path::new(&request.out)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/staff", responses((status = 200, description = "Staff")), tag = "ops")]
+pub async fn list_staff(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let rows = sqlx::query(
+        "SELECT id, display_name, signing_address, disabled_at, is_system FROM staff_members WHERE venue_id = $1 ORDER BY created_at",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let mut staff = Vec::new();
+    for row in rows {
+        let id: Uuid = row.get("id");
+        let roles = ops::role_names(&state.db, id).await?;
+        staff.push(serde_json::json!({
+            "id": id,
+            "display_name": row.get::<String, _>("display_name"),
+            "signing_address": row.get::<Option<String>, _>("signing_address"),
+            "disabled_at": row.get::<Option<DateTime<Utc>>, _>("disabled_at"),
+            "is_system": row.get::<bool, _>("is_system"),
+            "roles": roles,
+        }));
+    }
+    Ok(Json(serde_json::json!({ "staff": staff })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct StaffRequest {
+    pub display_name: String,
+    pub signing_address: String,
+}
+
+#[utoipa::path(post, path = "/ops/staff", request_body = StaffRequest, responses((status = 200, description = "Staff created")), tag = "ops")]
+pub async fn create_staff(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<StaffRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id: Uuid = sqlx::query_scalar("SELECT staff_create($1, $2, $3, $4)")
+        .bind(crate::venue::id())
+        .bind(&request.display_name)
+        .bind(&request.signing_address)
+        .bind(session.staff_id)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RoleRequest {
+    pub staff_id: Uuid,
+    pub role: String,
+    pub action: String,
+    pub actor_b: Uuid,
+}
+
+#[utoipa::path(post, path = "/ops/staff/roles", request_body = RoleRequest, responses((status = 200, description = "Role event stored")), tag = "ops")]
+pub async fn grant_role(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<RoleRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    sqlx::query("SELECT staff_grant_role($1, $2::staff_role, $3, $4, $5)")
+        .bind(request.staff_id)
+        .bind(&request.role)
+        .bind(&request.action)
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(get, path = "/ops/reconciliation", responses((status = 200, description = "Latest reconciliation")), tag = "ops")]
+pub async fn reconciliation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "reconciliation").await?;
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (r.token_ticker) r.token_ticker, r.chain_or_bank_balance::text AS chain,
+                r.custody_or_bank_net::text AS book, r.claim_gap::text AS gap, r.clean, r.at,
+                c.withdrawals_enabled
+         FROM reconciliations r
+         LEFT JOIN asset_controls c ON c.venue_id = r.venue_id AND c.token_ticker = r.token_ticker
+         WHERE r.venue_id = $1
+         ORDER BY r.token_ticker, r.id DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "rows": rows.iter().map(|row| serde_json::json!({
+            "token": row.get::<String, _>("token_ticker"),
+            "chain_or_bank": row.get::<String, _>("chain"),
+            "book": row.get::<String, _>("book"),
+            "gap": row.get::<String, _>("gap"),
+            "clean": row.get::<bool, _>("clean"),
+            "at": row.get::<DateTime<Utc>, _>("at"),
+            "withdrawals_enabled": row.get::<Option<bool>, _>("withdrawals_enabled"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[utoipa::path(get, path = "/ops/today", responses((status = 200, description = "Work counts")), tag = "ops")]
+pub async fn today(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    let mut body = serde_json::Map::new();
+    if session.roles.iter().any(|role| role == "kyc") {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM accounts WHERE venue_id = $1 AND status = 'in_review'",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("kyc".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "withdrawals") {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM withdrawal_requests WHERE venue_id = $1 AND status::text IN ('requested', 'approved')",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("withdrawals".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "compliance") {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM surveillance_alerts a WHERE venue_id = $1 AND NOT EXISTS (
+                SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id)",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("alerts".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "support") {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM complaints c WHERE venue_id = $1 AND NOT EXISTS (
+                SELECT 1 FROM complaint_events e WHERE e.complaint_id = c.id AND e.kind = 'resolved')",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("complaints".into(), serde_json::json!(n));
+    }
+    Ok(Json(serde_json::Value::Object(body)))
+}
+
+#[utoipa::path(get, path = "/ops/engineering", responses((status = 200, description = "Technical log")), tag = "ops")]
+pub async fn engineering(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "engineering").await?;
+    let rows = sqlx::query(
+        "SELECT action, at FROM audit_log WHERE actor_staff_id IS NOT NULL ORDER BY id DESC LIMIT 50",
+    )
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "events": rows.iter().map(|row| serde_json::json!({
+            "action": row.get::<String, _>("action"),
+            "at": row.get::<DateTime<Utc>, _>("at"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+fn stamp(value: &str) -> Result<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|parsed| parsed.with_timezone(&Utc))
+        .map_err(|_| ExchangeError::InvalidParameter {
+            message: "timestamp".into(),
+        })
+}
+
+#[derive(utoipa::OpenApi)]
+#[openapi(
+    info(title = "Exchange operations", version = "0.1.0", description = "Staff portal"),
+    paths(
+        open_session, close_session, session_profile, kyc_queue, kyc_view, kyc_decide,
+        list_withdrawals, approve_withdrawal, list_markets, market_status, cancel_open,
+        book_halt, book_resume, halt_clear, list_fees, fee_propose, fee_approve, sweep,
+        list_sweeps, list_alerts, dispose_alert, close_only, list_complaints, assign_complaint,
+        resolve_complaint, insert_procedure, list_procedures, publish_disclosure, list_disclosures,
+        open_incident, incident_note, list_incidents, monthly_report, retention_export,
+        licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering
+    ),
+    components(schemas(
+        SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,
+        CancelRequest, BookHaltRequest, BookResumeRequest, HaltClearRequest, FeeProposeRequest,
+        SweepRequest, DispositionRequest, CloseOnlyRequest, ResolveRequest, ProcedureRequest,
+        DisclosureRequest, IncidentRequest, IncidentNoteRequest, MonthlyRequest, RetentionRequest,
+        OutRequest, StaffRequest, RoleRequest
+    )),
+    tags((name = "ops", description = "Staff operations"))
+)]
+pub struct OpsApiDoc;

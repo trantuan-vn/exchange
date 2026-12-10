@@ -164,17 +164,19 @@ impl TestEngine {
         let command_id = Uuid::new_v4();
 
         self.engine_tx
-            .send(EngineRequest::Cancel(backend::models::domain::CancelCommand {
-                command_id,
-                account_id,
-                order_id,
-                request: CommandBody::Cancel {
-                    order_id: order_id.to_string(),
+            .send(EngineRequest::Cancel(
+                backend::models::domain::CancelCommand {
+                    command_id,
+                    account_id,
+                    order_id,
+                    request: CommandBody::Cancel {
+                        order_id: order_id.to_string(),
+                    },
+                    ip: None,
+                    device_id: None,
+                    response_tx: Some(response_tx),
                 },
-                ip: None,
-                device_id: None,
-                response_tx: Some(response_tx),
-            }))
+            ))
             .await
             .map_err(|e| format!("Failed to send cancel request: {}", e))?;
 

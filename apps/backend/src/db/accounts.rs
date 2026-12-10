@@ -8,7 +8,7 @@ use crate::models::domain::{Account, AccountStatus};
 use crate::venue;
 
 const ACCOUNT_COLUMNS: &str =
-    "id, venue_id, signing_address, created_at, status::TEXT AS status, party_id, investor_class::TEXT AS investor_class";
+    "id, venue_id, signing_address, created_at, status::TEXT AS status, party_id, investor_class::TEXT AS investor_class, close_only";
 
 /// Stable id for a signing address on the process venue.
 pub fn account_id_for(signing_address: &str) -> Uuid {

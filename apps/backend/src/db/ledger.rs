@@ -22,6 +22,7 @@ pub enum LedgerAccount {
     Shortfall,
     NetworkFee,
     BankClient,
+    BankFeeTax,
 }
 
 /// Who may own a line of a ledger account (spec C 5.1 and section 14).
@@ -47,6 +48,7 @@ impl LedgerAccount {
             LedgerAccount::Shortfall => "shortfall",
             LedgerAccount::NetworkFee => "network_fee",
             LedgerAccount::BankClient => "bank_client",
+            LedgerAccount::BankFeeTax => "bank_fee_tax",
         }
     }
 
@@ -63,7 +65,8 @@ impl LedgerAccount {
             | LedgerAccount::ClientCustody
             | LedgerAccount::OperatingFloat
             | LedgerAccount::NetworkFee
-            | LedgerAccount::BankClient => Owner::Forbidden,
+            | LedgerAccount::BankClient
+            | LedgerAccount::BankFeeTax => Owner::Forbidden,
         }
     }
 

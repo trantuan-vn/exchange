@@ -136,6 +136,7 @@ async fn test_balance_events_on_limit_order_placement() {
             token_ticker,
             available: _,
             locked,
+            withdrawing: _,
             updated_at,
         } => {
             assert_eq!(account_id, backend::db::account_id_for(&user).to_string());
@@ -237,6 +238,7 @@ async fn test_balance_events_on_limit_order_fill() {
                 token_ticker,
                 available,
                 locked,
+                withdrawing: _,
                 updated_at,
             })) => {
                 assert_eq!(account_id, backend::db::account_id_for(&taker).to_string());
@@ -370,6 +372,7 @@ async fn test_balance_events_on_limit_order_cancellation() {
                 token_ticker,
                 available: _,
                 locked,
+                withdrawing: _,
                 updated_at,
             })) => {
                 if token_ticker == "USDC" {

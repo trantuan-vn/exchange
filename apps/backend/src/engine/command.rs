@@ -78,7 +78,7 @@ impl MatchingEngine {
                     .await;
             }
         }
-        let market = match self.gate_place(account_id, &market_id).await {
+        let market = match self.gate_place(account_id, &market_id, side).await {
             Ok((_, market)) => market,
             Err(error) => {
                 return self
@@ -319,6 +319,12 @@ impl MatchingEngine {
             Ok::<_, ExchangeError>(())
         }
         .await;
+
+        if commit.is_ok() && !plan.fills.is_empty() {
+            if let Err(error) = crate::ops::circuit_after_trade(&self.db, &market_id).await {
+                log::error!("circuit breaker: {error}");
+            }
+        }
 
         if let Err(error) = commit {
             if is_business_rejection(&error) {

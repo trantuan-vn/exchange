@@ -83,6 +83,22 @@ path = "src/bin/fx_rate_insert.rs"
 name = "fiat_release"
 path = "src/bin/fiat_release.rs"
 
+[[bin]]
+name = "procedures_check"
+path = "src/bin/procedures_check.rs"
+
+[[bin]]
+name = "regulatory_report_build"
+path = "src/bin/regulatory_report_build.rs"
+
+[[bin]]
+name = "retention_export"
+path = "src/bin/retention_export.rs"
+
+[[bin]]
+name = "licensing_pack"
+path = "src/bin/licensing_pack.rs"
+
 [features]
 default = []
 test-tools = []

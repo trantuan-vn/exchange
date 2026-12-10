@@ -60,6 +60,7 @@ fn tag_of(request: &EngineRequest) -> &str {
             _ => "",
         },
         EngineRequest::CancelAll(_) => "cancel_all",
+        EngineRequest::DropResting { .. } => "drop_resting",
     }
 }
 

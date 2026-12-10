@@ -1,0 +1,1277 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Exchange operations",
+    "description": "Staff portal",
+    "license": {
+      "name": ""
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/ops/accounts/close-only": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "close_only",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseOnlyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Flag set"
+          }
+        }
+      }
+    },
+    "/ops/book/halt": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "book_halt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookHaltRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Book halted"
+          }
+        }
+      }
+    },
+    "/ops/book/resume": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "book_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Book flag cleared"
+          }
+        }
+      }
+    },
+    "/ops/complaints": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_complaints",
+        "responses": {
+          "200": {
+            "description": "Complaints"
+          }
+        }
+      }
+    },
+    "/ops/complaints/assign": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "assign_complaint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Assigned"
+          }
+        }
+      }
+    },
+    "/ops/complaints/resolve": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "resolve_complaint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Resolved"
+          }
+        }
+      }
+    },
+    "/ops/disclosures": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_disclosures",
+        "responses": {
+          "200": {
+            "description": "Disclosures"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "publish_disclosure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisclosureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Published"
+          }
+        }
+      }
+    },
+    "/ops/engineering": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "engineering",
+        "responses": {
+          "200": {
+            "description": "Technical log"
+          }
+        }
+      }
+    },
+    "/ops/exports/licensing": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "licensing_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pack written"
+          }
+        }
+      }
+    },
+    "/ops/exports/retention": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "retention_export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retention written"
+          }
+        }
+      }
+    },
+    "/ops/fees": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_fees",
+        "responses": {
+          "200": {
+            "description": "Fee proposals"
+          }
+        }
+      }
+    },
+    "/ops/fees/approve": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "fee_approve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Schedule published"
+          }
+        }
+      }
+    },
+    "/ops/fees/propose": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "fee_propose",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeeProposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal stored"
+          }
+        }
+      }
+    },
+    "/ops/halts/clear": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "halt_clear",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HaltClearRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Halt cleared"
+          }
+        }
+      }
+    },
+    "/ops/incidents": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_incidents",
+        "responses": {
+          "200": {
+            "description": "Incidents"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "open_incident",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Incident opened"
+          }
+        }
+      }
+    },
+    "/ops/incidents/note": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "incident_note",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IncidentNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Note stored"
+          }
+        }
+      }
+    },
+    "/ops/kyc/decide": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "kyc_decide",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Status applied"
+          }
+        }
+      }
+    },
+    "/ops/kyc/queue": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "kyc_queue",
+        "responses": {
+          "200": {
+            "description": "In review"
+          }
+        }
+      }
+    },
+    "/ops/kyc/view": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "kyc_view",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decrypted dossier"
+          }
+        }
+      }
+    },
+    "/ops/markets": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_markets",
+        "responses": {
+          "200": {
+            "description": "Markets"
+          }
+        }
+      }
+    },
+    "/ops/markets/cancel-open": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "cancel_open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Open orders cancelled"
+          }
+        }
+      }
+    },
+    "/ops/markets/status": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "market_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Market status"
+          }
+        }
+      }
+    },
+    "/ops/procedures": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_procedures",
+        "responses": {
+          "200": {
+            "description": "Procedure versions"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "insert_procedure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcedureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Version stored"
+          }
+        }
+      }
+    },
+    "/ops/reconciliation": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "reconciliation",
+        "responses": {
+          "200": {
+            "description": "Latest reconciliation"
+          }
+        }
+      }
+    },
+    "/ops/reports/monthly": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "monthly_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MonthlyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Report written"
+          }
+        }
+      }
+    },
+    "/ops/session": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "session_profile",
+        "responses": {
+          "200": {
+            "description": "Current staff"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "open_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Staff session"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "close_session",
+        "responses": {
+          "200": {
+            "description": "Revoked"
+          }
+        }
+      }
+    },
+    "/ops/staff": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_staff",
+        "responses": {
+          "200": {
+            "description": "Staff"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "create_staff",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Staff created"
+          }
+        }
+      }
+    },
+    "/ops/staff/roles": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "grant_role",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Role event stored"
+          }
+        }
+      }
+    },
+    "/ops/surveillance": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_alerts",
+        "responses": {
+          "200": {
+            "description": "Alerts"
+          }
+        }
+      }
+    },
+    "/ops/surveillance/disposition": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "dispose_alert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispositionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Disposition stored"
+          }
+        }
+      }
+    },
+    "/ops/sweeps": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_sweeps",
+        "responses": {
+          "200": {
+            "description": "Sweep requests"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "sweep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SweepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sweep requested"
+          }
+        }
+      }
+    },
+    "/ops/today": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "today",
+        "responses": {
+          "200": {
+            "description": "Work counts"
+          }
+        }
+      }
+    },
+    "/ops/withdrawals": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_withdrawals",
+        "responses": {
+          "200": {
+            "description": "Withdrawal queue"
+          }
+        }
+      }
+    },
+    "/ops/withdrawals/approve": {
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "approve_withdrawal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Approval recorded"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountRequest": {
+        "type": "object",
+        "required": [
+          "account_id"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BookHaltRequest": {
+        "type": "object",
+        "required": [
+          "customer_impact",
+          "reason",
+          "actor_b"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_impact": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BookResumeRequest": {
+        "type": "object",
+        "required": [
+          "actor_recon"
+        ],
+        "properties": {
+          "actor_recon": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CancelRequest": {
+        "type": "object",
+        "required": [
+          "market_id",
+          "actor_b"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "market_id": {
+            "type": "string"
+          }
+        }
+      },
+      "CloseOnlyRequest": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "enabled"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DecideRequest": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_b": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "DisclosureRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "body"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "body": {
+            "type": "string"
+          },
+          "incident_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "listing_notice_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "DispositionRequest": {
+        "type": "object",
+        "required": [
+          "alert_id",
+          "outcome",
+          "note"
+        ],
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
+      "FeeProposeRequest": {
+        "type": "object",
+        "required": [
+          "maker_fee_bps",
+          "taker_fee_bps",
+          "vat_bps",
+          "announced_at",
+          "effective_at"
+        ],
+        "properties": {
+          "announced_at": {
+            "type": "string"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "maker_fee_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taker_fee_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vat_bps": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "HaltClearRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "actor_b"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "IdRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "IncidentNoteRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "note"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "IncidentRequest": {
+        "type": "object",
+        "required": [
+          "level",
+          "customer_impact",
+          "reason"
+        ],
+        "properties": {
+          "customer_impact": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketStatusRequest": {
+        "type": "object",
+        "required": [
+          "market_id",
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "MonthlyRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "out"
+        ],
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "out": {
+            "type": "string"
+          }
+        }
+      },
+      "OutRequest": {
+        "type": "object",
+        "required": [
+          "out"
+        ],
+        "properties": {
+          "out": {
+            "type": "string"
+          }
+        }
+      },
+      "ProcedureRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "status",
+          "actor_b"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "mof_opinion_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ResolveRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "outcome",
+          "result"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        }
+      },
+      "RetentionRequest": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "out"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "out": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "RoleRequest": {
+        "type": "object",
+        "required": [
+          "staff_id",
+          "role",
+          "action",
+          "actor_b"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SessionRequest": {
+        "type": "object",
+        "required": [
+          "signing_address",
+          "nonce",
+          "issued_at",
+          "signature"
+        ],
+        "properties": {
+          "issued_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signing_address": {
+            "type": "string"
+          }
+        }
+      },
+      "StaffRequest": {
+        "type": "object",
+        "required": [
+          "display_name",
+          "signing_address"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "signing_address": {
+            "type": "string"
+          }
+        }
+      },
+      "SweepRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "amount",
+          "actor_b"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "ops",
+      "description": "Staff operations"
+    }
+  ]
+}

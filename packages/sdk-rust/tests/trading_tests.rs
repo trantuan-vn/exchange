@@ -227,10 +227,7 @@ async fn test_order_cancellation() {
 
     // Cancel the order
     let cancelled = fixture
-        .cancel(
-            "trader",
-            order_id.clone(),
-        )
+        .cancel("trader", order_id.clone())
         .await
         .expect("Failed to cancel order");
 

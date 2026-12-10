@@ -6,6 +6,7 @@ import { useExchangeStore } from "@/lib/store";
 import { readStoredLocale, useUiStore } from "@/lib/ui-store";
 import { useAccountProfile } from "@/lib/useAccountProfile";
 import { BrandMark } from "./BrandMark";
+import { SiteFooter } from "./SiteFooter";
 import { DocumentMeta } from "./DocumentMeta";
 import { HeaderActions } from "./HeaderActions";
 import { MainNav } from "./MainNav";
@@ -48,6 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       <PairSearch />
       {children}
+      <SiteFooter />
       <MobileTabBar tradeHref={tradeHref} />
     </div>
   );

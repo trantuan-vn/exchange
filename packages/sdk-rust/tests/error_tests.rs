@@ -54,10 +54,7 @@ async fn test_cancel_nonexistent_order() {
 
     // Try to cancel an order that doesn't exist
     let result = fixture
-        .cancel(
-            "user",
-            "00000000-0000-0000-0000-000000000000".to_string(),
-        )
+        .cancel("user", "00000000-0000-0000-0000-000000000000".to_string())
         .await;
 
     // Should fail
@@ -93,12 +90,7 @@ async fn test_cancel_other_users_order() {
         .expect("Failed to place order");
 
     // Bob tries to cancel Alice's order
-    let result = fixture
-        .cancel(
-            "bob",
-            order.order.id.to_string(),
-        )
-        .await;
+    let result = fixture.cancel("bob", order.order.id.to_string()).await;
 
     // Should fail
     assert!(

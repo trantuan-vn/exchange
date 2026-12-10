@@ -262,6 +262,9 @@ pub struct Account {
     pub status: AccountStatus,
     pub party_id: Option<Uuid>,
     pub investor_class: Option<InvestorClass>,
+    /// Set only while `restricted`. A sell may enter; a buy is `ORDER_NOT_CLOSING`.
+    #[serde(default)]
+    pub close_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -487,6 +490,11 @@ pub enum EngineRequest {
     Place(PlaceCommand),
     Cancel(CancelCommand),
     CancelAll(CancelAllCommand),
+    /// Drop resting orders already cancelled in the database. Not a customer command.
+    DropResting {
+        market_id: String,
+        order_ids: Vec<Uuid>,
+    },
 }
 
 impl EngineRequest {
@@ -495,6 +503,7 @@ impl EngineRequest {
             EngineRequest::Place(command) => command.account_id,
             EngineRequest::Cancel(command) => command.account_id,
             EngineRequest::CancelAll(command) => command.account_id,
+            EngineRequest::DropResting { .. } => Uuid::nil(),
         }
     }
 
@@ -503,6 +512,7 @@ impl EngineRequest {
             EngineRequest::Place(_) => "place",
             EngineRequest::Cancel(_) => "cancel",
             EngineRequest::CancelAll(_) => "cancel_all",
+            EngineRequest::DropResting { .. } => "drop_resting",
         }
     }
 

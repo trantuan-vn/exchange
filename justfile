@@ -115,6 +115,9 @@ bench:
 
 # ================================
 
+procedures-check:
+  cd apps/backend && cargo run --bin procedures_check
+
 types:
   cd apps/backend && cargo run --bin generate_openapi
   cd apps/backend && cargo run --bin generate_websocket_schema
