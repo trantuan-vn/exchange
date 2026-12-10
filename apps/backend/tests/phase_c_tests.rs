@@ -1995,4 +1995,78 @@ mod signing {
             .rejected(409, "WITHDRAWAL_SIGNED");
         vn.assert_invariants().await;
     }
+
+    /// Two participants down: the withdrawal stays `approved` and no signature row is written.
+    #[cfg(feature = "mpc-test")]
+    #[tokio::test]
+    async fn mpc_quorum_loss_keeps_the_withdrawal_approved() {
+        use backend::custody::mpc::{test_policy, LocalCluster};
+        let vn = setup_vn().await;
+        let account = vn.approve_vn_individual("mpc-hold", "001090000271").await;
+        vn.credit_deposit(&account, 100_000).await;
+        let token = vn.session("mpc-hold").await;
+        let destination = sim_address();
+        vn.screen_clear(&destination).await;
+        let reply = vn.withdraw(&token, 5_000, &destination).await;
+        reply.ok();
+        let id = reply.id();
+        assert_eq!(reply.body["status"], "approved");
+        vn.tick().await;
+        let cluster = LocalCluster::deal(test_policy(BASE, HOT_PER_TX, HOT_PER_TX * 3, GAS));
+        cluster.allow(&destination);
+        cluster.stop(1);
+        cluster.stop(2);
+        let refused = signer::sign_withdrawal(vn.db(), &cluster, id).await;
+        assert!(
+            matches!(refused, Err(ExchangeError::MpcUnavailable)),
+            "{refused:?}"
+        );
+        assert_eq!(vn.withdrawal_status(id).await, "approved");
+        assert_eq!(signatures_of(vn.db(), id).await, 0);
+        let audit = cluster.audit_text();
+        assert!(audit.contains("quorum"));
+        for share in cluster.share_hexes() {
+            assert!(!audit.contains(&share), "audit leaked a share");
+        }
+        vn.assert_invariants().await;
+    }
+
+    /// One participant down: one signature, and a second sign returns that same attempt.
+    #[cfg(feature = "mpc-test")]
+    #[tokio::test]
+    async fn mpc_one_node_down_signs_once() {
+        use backend::custody::mpc::{test_policy, LocalCluster};
+        let vn = setup_vn().await;
+        let account = vn.approve_vn_individual("mpc-sign", "001090000281").await;
+        vn.credit_deposit(&account, 100_000).await;
+        let token = vn.session("mpc-sign").await;
+        let destination = sim_address();
+        vn.screen_clear(&destination).await;
+        let reply = vn.withdraw(&token, 5_000, &destination).await;
+        reply.ok();
+        let id = reply.id();
+        vn.tick().await;
+        let cluster = LocalCluster::deal(test_policy(BASE, HOT_PER_TX, HOT_PER_TX * 3, GAS));
+        cluster.allow(&destination);
+        cluster.stop(1);
+        let first = signer::sign_withdrawal(vn.db(), &cluster, id)
+            .await
+            .expect("sign")
+            .expect("attempt");
+        let second = signer::sign_withdrawal(vn.db(), &cluster, id)
+            .await
+            .expect("sign again")
+            .expect("attempt");
+        assert_eq!(first.attempt_id, second.attempt_id);
+        assert_eq!(first.tx_body, second.tx_body);
+        assert_eq!(vn.withdrawal_status(id).await, "signed");
+        assert_eq!(signatures_of(vn.db(), id).await, 1);
+        for share in cluster.share_hexes() {
+            assert!(
+                !cluster.audit_text().contains(&share),
+                "audit leaked a share"
+            );
+        }
+        vn.assert_invariants().await;
+    }
 }

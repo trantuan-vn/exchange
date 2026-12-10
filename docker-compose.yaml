@@ -1,3 +1,13 @@
+x-mpc-image: &mpc-image
+  profiles: ["mpc"]
+  build:
+    context: .
+    dockerfile: apps/backend/Dockerfile.mpc
+  image: exchange-mpc:local
+  networks:
+    - exchange-network
+  restart: unless-stopped
+
 services:
   # Local Vault simulation. Unseal material stays in ./data/vault/server (gitignored).
   vault:
@@ -206,9 +216,176 @@ services:
       - exchange-network
     restart: unless-stopped
 
+  # Onshore MPC. Not part of `docker compose up` until `--profile mpc`.
+  # No host ports. The default policy is paused with a one-atom ceiling.
+  mpc-keygen:
+    <<: *mpc-image
+    container_name: exchange-mpc-keygen
+    command: ["mpc-keygen"]
+    restart: "no"
+    volumes:
+      - mpc_share_han:/shares/1
+      - mpc_share_hcm:/shares/2
+      - mpc_share_sgn:/shares/3
+      - mpc_public:/public
+      - mpc_client:/client
+      - mpc_peer:/peer
+    environment:
+      MPC_REGION: vn
+      MPC_SHARE_ROOT: /shares
+      MPC_PUBLIC_FILE: /public/public
+      MPC_CLIENT_TOKEN_FILE: /client/client.token
+      MPC_PEER_TOKEN_FILE: /peer/peer.token
+
+  mpc-han: &mpc-participant
+    <<: *mpc-image
+    container_name: exchange-mpc-han
+    command: ["mpc-participant"]
+    environment:
+      MPC_REGION: vn
+      MPC_INDEX: "1"
+      MPC_BIND: 0.0.0.0:8091
+      MPC_PRIVATE_NETWORK: "1"
+      MPC_SHARE_FILE: /share/share
+      MPC_PUBLIC_FILE: /public/public
+      MPC_PEER_TOKEN_FILE: /peer/peer.token
+    volumes:
+      - mpc_share_han:/share:ro
+      - mpc_public:/public:ro
+      - mpc_peer:/peer:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8091/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    depends_on:
+      mpc-keygen:
+        condition: service_completed_successfully
+
+  mpc-hcm:
+    <<: *mpc-participant
+    container_name: exchange-mpc-hcm
+    environment:
+      MPC_REGION: vn
+      MPC_INDEX: "2"
+      MPC_BIND: 0.0.0.0:8091
+      MPC_PRIVATE_NETWORK: "1"
+      MPC_SHARE_FILE: /share/share
+      MPC_PUBLIC_FILE: /public/public
+      MPC_PEER_TOKEN_FILE: /peer/peer.token
+    volumes:
+      - mpc_share_hcm:/share:ro
+      - mpc_public:/public:ro
+      - mpc_peer:/peer:ro
+
+  mpc-sgn:
+    <<: *mpc-participant
+    container_name: exchange-mpc-sgn
+    environment:
+      MPC_REGION: vn
+      MPC_INDEX: "3"
+      MPC_BIND: 0.0.0.0:8091
+      MPC_PRIVATE_NETWORK: "1"
+      MPC_SHARE_FILE: /share/share
+      MPC_PUBLIC_FILE: /public/public
+      MPC_PEER_TOKEN_FILE: /peer/peer.token
+    volumes:
+      - mpc_share_sgn:/share:ro
+      - mpc_public:/public:ro
+      - mpc_peer:/peer:ro
+
+  mpc-coordinator:
+    <<: *mpc-image
+    container_name: exchange-mpc-coordinator
+    command: ["mpc-coordinator"]
+    environment:
+      MPC_REGION: vn
+      MPC_BIND: 0.0.0.0:8090
+      MPC_PRIVATE_NETWORK: "1"
+      MPC_PUBLIC_FILE: /public/public
+      MPC_CLIENT_TOKEN_FILE: /client/client.token
+      MPC_PEER_TOKEN_FILE: /peer/peer.token
+      MPC_POLICY_FILE: /policy/policy.toml
+      MPC_WHITELIST_FILE: /policy/whitelist
+      MPC_STATE_FILE: /state/state.jsonl
+      MPC_AUDIT_FILE: /state/audit.jsonl
+      MPC_PAUSE_FILE: /state/pause
+      MPC_PARTICIPANTS: 1=http://mpc-han:8091,2=http://mpc-hcm:8091,3=http://mpc-sgn:8091
+    volumes:
+      - mpc_public:/public:ro
+      - mpc_client:/client:ro
+      - mpc_peer:/peer:ro
+      - mpc_state:/state
+      - ./deploy/mpc/policy.toml:/policy/policy.toml:ro
+      - ./deploy/mpc/whitelist:/policy/whitelist:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8090/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    depends_on:
+      mpc-han:
+        condition: service_healthy
+      mpc-hcm:
+        condition: service_healthy
+      mpc-sgn:
+        condition: service_healthy
+
+  signer:
+    <<: *mpc-image
+    container_name: exchange-signer
+    command: ["signer"]
+    environment:
+      VENUE_ID: vn
+      MPC_REGION: vn
+      MPC_COORDINATOR_URL: http://mpc-coordinator:8090
+      MPC_CLIENT_TOKEN_FILE: /client/client.token
+      MPC_PUBLIC_FILE: /public/public
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN_DIR: /vault/tokens
+      PG_HOST: postgres
+      PG_PORT: "5432"
+    volumes:
+      - mpc_public:/public:ro
+      - mpc_client:/client:ro
+      - ./data/vault/tokens:/vault/tokens:ro
+    depends_on:
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      mpc-coordinator:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   clickhouse_data:
+  mpc_share_han:
+    labels:
+      region: vn
+      site: vn-han
+  mpc_share_hcm:
+    labels:
+      region: vn
+      site: vn-hcm
+  mpc_share_sgn:
+    labels:
+      region: vn
+      site: vn-sgn
+  mpc_public:
+    labels:
+      region: vn
+  mpc_client:
+    labels:
+      region: vn
+  mpc_peer:
+    labels:
+      region: vn
+  mpc_state:
+    labels:
+      region: vn
 
 networks:
   exchange-network:

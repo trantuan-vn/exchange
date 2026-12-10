@@ -23,8 +23,9 @@ COPY packages/test-utils ./packages/test-utils
 # Engine embeds this SQL at compile time to check the ledger after replay.
 COPY scripts/postgres/ledger_invariants.sql ./scripts/postgres/ledger_invariants.sql
 
-# Empty by default, so a production image has no faucet. Local compose passes
-# `--features test-tools`.
+# Empty by default, so a production image has no faucet and no signing code.
+# Local compose passes `--features test-tools`. The signer and the MPC binaries
+# are built by Dockerfile.mpc. Do not add `hot-signer` here.
 ARG CARGO_FEATURES=""
 RUN cargo build --release --bin backend --bin init_exchange $CARGO_FEATURES
 

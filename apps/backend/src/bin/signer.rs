@@ -2,24 +2,21 @@
 //! Signs `approved` hot and warm requests within limits and approved wallet transfers; writes
 //! attempts and signatures only, never `ledger_entries`.
 //!
-//! `HOT_KEY_FILE` is read here and nowhere else. A path inside a git worktree stops the process.
+//! Talks only to the onshore MPC coordinator (`MPC_COORDINATOR_URL`). It does not read
+//! `HOT_KEY_FILE`, does not open a share, and does not call participant URLs.
 //! `SIGNER_TICK_MS` (default 2000).
 
-use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
-use backend::custody::signer::{self, KeyFileSigner};
+use anyhow::Result;
+use backend::custody::signer;
 use backend::db::Db;
 use backend::kyc::cli;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     cli::init();
-    let path = PathBuf::from(
-        std::env::var("HOT_KEY_FILE").map_err(|_| anyhow!("HOT_KEY_FILE is not set"))?,
-    );
-    let key = KeyFileSigner::load(&path).map_err(cli::coded)?;
+    let mpc = backend::custody::mpc::signer_from_env().map_err(anyhow::Error::msg)?;
     let every = Duration::from_millis(
         std::env::var("SIGNER_TICK_MS")
             .ok()
@@ -30,7 +27,7 @@ async fn main() -> Result<()> {
     let db = Db::connect_material(&material).await?;
     log::info!("signer on venue {}", backend::venue::id());
     loop {
-        match signer::sign_ready(&db, &key).await {
+        match signer::sign_ready(&db, &mpc).await {
             Ok(signed) if !signed.is_empty() => {
                 log::info!("signed {} withdrawal attempts", signed.len())
             }

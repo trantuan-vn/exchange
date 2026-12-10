@@ -3,6 +3,7 @@
 //!
 //! The matching engine never calls into this module. `backend` uses the request and cancel paths,
 //! `custodyd` runs [`tick`], and only the `signer` binary (feature `hot-signer`) signs.
+//! The signer talks to the onshore MPC coordinator. This module does not hold key shares.
 
 pub mod addresses;
 pub mod beneficiary;
@@ -15,6 +16,8 @@ pub mod tick;
 pub mod transfers;
 pub mod withdrawals;
 
+#[cfg(feature = "hot-signer")]
+pub mod mpc;
 #[cfg(feature = "hot-signer")]
 pub mod signer;
 #[cfg(feature = "test-tools")]

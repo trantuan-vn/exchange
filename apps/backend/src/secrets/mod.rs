@@ -39,6 +39,11 @@ const SEED_ENV: &[&str] = &[
     "CH_PASSWORD",
     "CLICKHOUSE_PASSWORD",
     "POSTGRES_PASSWORD",
+    // A share or MPC token in the environment is scrubbed. Processes read files.
+    "MPC_CLIENT_TOKEN",
+    "MPC_PEER_TOKEN",
+    "MPC_SHARE",
+    "MPC_SHARE_HEX",
 ];
 
 /// Drop secret copies dotenv may have placed in the process environment.

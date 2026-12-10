@@ -52,6 +52,21 @@ path = "src/bin/signer.rs"
 required-features = ["hot-signer"]
 
 [[bin]]
+name = "mpc-keygen"
+path = "src/bin/mpc_keygen.rs"
+required-features = ["hot-signer"]
+
+[[bin]]
+name = "mpc-coordinator"
+path = "src/bin/mpc_coordinator.rs"
+required-features = ["hot-signer"]
+
+[[bin]]
+name = "mpc-participant"
+path = "src/bin/mpc_participant.rs"
+required-features = ["hot-signer"]
+
+[[bin]]
 name = "withdrawal_approve"
 path = "src/bin/withdrawal_approve.rs"
 
@@ -102,8 +117,10 @@ path = "src/bin/licensing_pack.rs"
 [features]
 default = []
 test-tools = []
-# Hot-wallet signing code. Only the `signer` binary is built with it; the API image never is.
+# Hot-wallet signing code. Only the `signer` and MPC binaries are built with it; the API image never is.
 hot-signer = []
+# In-process MPC cluster for signing tests. Does not change the API image.
+mpc-test = []
 
 [dependencies]
 aes-gcm.workspace = true

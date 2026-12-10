@@ -1,0 +1,48 @@
+# Signer and the onshore MPC processes. This image is not the API.
+# The API image is apps/backend/Dockerfile and must not enable `hot-signer`.
+FROM rust:1.90-bookworm AS builder
+WORKDIR /app
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
+    pkg-config \
+    libssl-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY Cargo.toml Cargo.lock ./
+COPY apps/backend ./apps/backend
+COPY apps/bots ./apps/bots
+COPY packages/sdk-rust ./packages/sdk-rust
+COPY packages/test-utils ./packages/test-utils
+COPY scripts/postgres/ledger_invariants.sql ./scripts/postgres/ledger_invariants.sql
+
+RUN cargo build --release \
+    --features hot-signer \
+    --bin signer \
+    --bin mpc-keygen \
+    --bin mpc-coordinator \
+    --bin mpc-participant
+
+FROM debian:bookworm-slim AS runtime
+WORKDIR /app
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y \
+    -o Dpkg::Options::="--force-confdef" \
+    -o Dpkg::Options::="--force-confold" \
+    ca-certificates \
+    libssl3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app/target/release/signer /usr/local/bin/signer
+COPY --from=builder /app/target/release/mpc-keygen /usr/local/bin/mpc-keygen
+COPY --from=builder /app/target/release/mpc-coordinator /usr/local/bin/mpc-coordinator
+COPY --from=builder /app/target/release/mpc-participant /usr/local/bin/mpc-participant
+COPY --from=builder /app/apps/backend/config.toml /app/apps/backend/config.toml
+
+# No published port. Compose starts each process with its own command.
+CMD ["signer"]

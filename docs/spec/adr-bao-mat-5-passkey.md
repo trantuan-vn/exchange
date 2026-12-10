@@ -28,4 +28,4 @@ Chip chưa phiên là nút “Đăng nhập”, với hai việc: đăng nhập 
 
 ## 3. Còn nợ
 
-Bảo mật 4 chưa thay `SimSigner`. Bảo mật 6 chưa có diễn tập. Giai đoạn 3 chưa mở. Cổng nhân sự chưa có, nên không phát sinh SDK ví ở đó.
+Bảo mật 4 đã chuyển process `signer` sang cụm MPC onshore. `SimSigner` chỉ còn trong test chính sách giai đoạn C. Bảo mật 6 chưa có diễn tập. Giai đoạn 3 chưa mở. Cổng nhân sự chưa có, nên không phát sinh SDK ví ở đó.

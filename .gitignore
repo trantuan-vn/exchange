@@ -26,3 +26,4 @@ bun.lockb
 .env
 data/kyc/
 data/vault/
+data/mpc/

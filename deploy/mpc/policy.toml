@@ -1,0 +1,15 @@
+# Local onshore ceiling. This file is not a production limit and does not change
+# `asset_policies.hot_per_tx`. The coordinator refuses anything above these
+# numbers. Replace them with the current asset-policy row before real assets
+# are signed. `paused = true` means the cluster answers and does not sign.
+region = "vn"
+paused = true
+venue_id = "vn"
+
+[[assets]]
+token = "BASE"
+hot_per_tx = "1"
+hot_daily = "1"
+warm_per_tx = "1"
+warm_daily = "1"
+max_gas = "1"

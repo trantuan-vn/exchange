@@ -1,6 +1,9 @@
 //! Hot signing (feature `hot-signer`, spec C 8.3). Only the `signer` binary and the signing tests
 //! compile this module. It writes attempts, signatures and request status; it never writes
 //! `ledger_entries` and never touches `client_available`.
+//!
+//! The `signer` process asks the onshore MPC coordinator to sign. `SimSigner` remains the
+//! in-process stand-in for the stage C policy tests. `KeyFileSigner` is not used by that process.
 
 use std::path::{Path, PathBuf};
 
@@ -16,23 +19,50 @@ use super::withdrawals::{self, Withdrawal};
 use crate::db::Db;
 use crate::errors::{ExchangeError, Result};
 
-pub trait HotSigner {
-    fn sign(&self, body: &[u8]) -> Vec<u8>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignKind {
+    Withdrawal,
+    WalletTransfer,
 }
 
-/// Test signer: the signature is the SHA-256 of the `sim:` body.
+/// What the coordinator checks before it asks participants to sign.
+/// The bytes in `body` must be exactly the body rebuilt from these fields.
+#[derive(Clone)]
+pub struct SigningRequest {
+    pub request_id: Uuid,
+    pub subject_id: Uuid,
+    pub attempt_id: Uuid,
+    pub venue_id: String,
+    pub token: String,
+    pub tier: String,
+    pub from: String,
+    pub destination: String,
+    pub amount: u128,
+    pub gas: u128,
+    pub nonce: i64,
+    pub kind: SignKind,
+    pub body: Vec<u8>,
+}
+
+#[allow(async_fn_in_trait)]
+pub trait HotSigner {
+    async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>>;
+}
+
+/// Test signer: the signature is the SHA-256 of the `sim:` body. It holds no key share.
 #[cfg(feature = "test-tools")]
 pub struct SimSigner;
 
 #[cfg(feature = "test-tools")]
 impl HotSigner for SimSigner {
-    fn sign(&self, body: &[u8]) -> Vec<u8> {
+    async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>> {
         use sha2::Digest;
-        Sha256::digest(body).to_vec()
+        Ok(Sha256::digest(&request.body).to_vec())
     }
 }
 
-/// Key material read from a file outside any git worktree.
+/// Single-file HMAC key. The `signer` process does not load this. Kept so a path inside the
+/// worktree is still rejected if a test points at one.
 pub struct KeyFileSigner {
     key: Vec<u8>,
 }
@@ -60,12 +90,21 @@ impl KeyFileSigner {
 }
 
 impl HotSigner for KeyFileSigner {
-    fn sign(&self, body: &[u8]) -> Vec<u8> {
+    async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>> {
         let mut mac =
             Hmac::<Sha256>::new_from_slice(&self.key).expect("HMAC accepts any key length");
-        mac.update(body);
-        mac.finalize().into_bytes().to_vec()
+        mac.update(&request.body);
+        Ok(mac.finalize().into_bytes().to_vec())
     }
+}
+
+/// Same withdrawal and nonce always build the same attempt id, so a retry presents the same body
+/// to the coordinator.
+pub fn withdrawal_attempt_id(withdrawal_id: Uuid, nonce: i64) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_OID,
+        format!("vn-withdrawal:{withdrawal_id}:{nonce}").as_bytes(),
+    )
 }
 
 /// The nearest ancestor holding `.git`, if any.
@@ -281,7 +320,7 @@ pub async fn sign_withdrawal<S: HotSigner>(
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
-    let attempt_id = Uuid::new_v4();
+    let attempt_id = withdrawal_attempt_id(id, nonce);
     let body = chain::withdrawal_body(
         attempt_id,
         &from,
@@ -290,7 +329,22 @@ pub async fn sign_withdrawal<S: HotSigner>(
         policy.gas_atoms,
         nonce,
     );
-    let signature = signer.sign(&body);
+    let material = SigningRequest {
+        request_id: Uuid::new_v4(),
+        subject_id: id,
+        attempt_id,
+        venue_id: crate::venue::id().to_string(),
+        token: policy.token_ticker.clone(),
+        tier: tier.clone(),
+        from: from.clone(),
+        destination: request.destination.clone(),
+        amount: request.amount,
+        gas: policy.gas_atoms,
+        nonce,
+        kind: SignKind::Withdrawal,
+        body: body.clone(),
+    };
+    let signature = signer.sign(&material).await?;
     sqlx::query("INSERT INTO withdrawal_attempts (id, withdrawal_id, nonce, tx_body) VALUES ($1, $2, $3, $4)")
         .bind(attempt_id)
         .bind(id)
@@ -364,7 +418,22 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
     let from: String = row.try_get("from_address")?;
     let to: String = row.try_get("to_address")?;
     let body = chain::wallet_transfer_body(id, &from, &to, amount);
-    let _signature = signer.sign(&body);
+    let material = SigningRequest {
+        request_id: Uuid::new_v4(),
+        subject_id: id,
+        attempt_id: id,
+        venue_id: crate::venue::id().to_string(),
+        token: token.clone(),
+        tier: "hot".to_string(),
+        from: from.clone(),
+        destination: to.clone(),
+        amount,
+        gas: 0,
+        nonce: 0,
+        kind: SignKind::WalletTransfer,
+        body: body.clone(),
+    };
+    let _signature = signer.sign(&material).await?;
     sqlx::query("UPDATE wallet_transfers SET tx_body = $2 WHERE id = $1")
         .bind(id)
         .bind(&body)
@@ -392,7 +461,8 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
             Err(
                 error @ (ExchangeError::ReconHalt
                 | ExchangeError::LimitExceeded
-                | ExchangeError::ColdRequired),
+                | ExchangeError::ColdRequired
+                | ExchangeError::MpcUnavailable),
             ) => {
                 log::warn!("withdrawal {id} not signed: {error}");
             }
@@ -411,7 +481,8 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
             Err(
                 error @ (ExchangeError::ReconHalt
                 | ExchangeError::ColdRequired
-                | ExchangeError::AddressInvalid),
+                | ExchangeError::AddressInvalid
+                | ExchangeError::MpcUnavailable),
             ) => {
                 log::warn!("wallet transfer {id} not signed: {error}");
             }
@@ -419,4 +490,26 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
         }
     }
     Ok(signed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attempt_id_is_stable_for_the_same_nonce() {
+        let id = Uuid::new_v4();
+        assert_eq!(withdrawal_attempt_id(id, 0), withdrawal_attempt_id(id, 0));
+        assert_ne!(withdrawal_attempt_id(id, 0), withdrawal_attempt_id(id, 1));
+    }
+
+    #[test]
+    fn key_file_inside_the_worktree_is_refused() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        match KeyFileSigner::load(&path) {
+            Err(ExchangeError::Internal(message)) => assert!(message.contains("worktree")),
+            Err(other) => panic!("expected an internal error, got {other}"),
+            Ok(_) => panic!("a key file inside the worktree was accepted"),
+        }
+    }
 }

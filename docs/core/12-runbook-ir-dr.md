@@ -92,7 +92,7 @@ Tuân thủ có thể chuyển tài khoản sang `restricted` và chặn rút. K
 
 ### 4.8 HSM không làm được phép toán khóa, hoặc mất quorum
 
-Phạm vi là KEK của `pii-field-encryption` và `totp-seed-encryption`. Đây không phải khóa ký rút. Khóa ký rút thuộc cụm MPC, làm ở bước sau. Frontend không gọi HSM. Process `backend` không có quyền quản trị HSM: không backup, không restore, không import khóa, không tạo partition.
+Phạm vi là KEK của `pii-field-encryption` và `totp-seed-encryption`. Đây không phải khóa ký rút. Khóa ký rút thuộc cụm MPC, mục 4.9. Frontend không gọi HSM. Process `backend` không có quyền quản trị HSM: không backup, không restore, không import khóa, không tạo partition.
 
 Khi wrap, unwrap hoặc sign trả lỗi vì HSM không có mặt:
 
@@ -117,6 +117,20 @@ Mất quorum thì phép toán khóa giữ fail đóng cho đến khi đủ hai n
 `HSM_ENV=dev`, `test`, hoặc `staging` với `HSM_PROVIDER=fake` là harness trong process, cùng giao diện với thiết bị. Harness không giữ khóa production. `HSM_ENV=production` từ chối `fake`. `HSM_PROVIDER=pkcs11` khi chưa có thiết bị cũng fail đóng. Bước này chưa gắn thiết bị, nên chưa ghi nhận nghiệm thu production là đã có HSM.
 
 Khi đã có cụm HA, chỉ chuyển sang node DR đã diễn tập trong lãnh thổ. Chưa có diễn tập đó thì không chuyển, và không export khóa ra để “cứu” ciphertext.
+
+### 4.9 Cụm MPC ký rút không đủ quorum, hoặc đang tạm dừng
+
+Phạm vi là chữ ký rút nóng và ấm của sổ `vn`. Ba participant nằm trong lãnh thổ, ngưỡng 2-of-3. Coordinator chỉ giữ điểm công khai. Process `signer` chỉ nói chuyện với coordinator. `backend`, `custodyd` và frontend không giữ mảnh khóa và không gọi coordinator.
+
+Khi một participant chết mà vẫn còn ít nhất hai participant sống, coordinator ký bằng cặp còn lại. Khi còn dưới hai, yêu cầu rút giữ nguyên trạng thái `approved`, không ghi `withdrawal_signatures`, và không chuyển sang dịch vụ ký ở ngoài lãnh thổ.
+
+1. Không đặt `HOT_KEY_FILE`, `MPC_SHARE_FILE`, `MPC_SHARE`, `MPC_SHARE_HEX`, `MPC_PARTICIPANT_URLS`, `MPC_PEER_TOKEN`, `MPC_CLIENT_TOKEN` trên process `signer`.
+2. Không hạ ngưỡng xuống 1. Không có biến môi trường để làm việc đó.
+3. Không nới `hot_per_tx` trên sổ cái để né lỗi này. Trần của coordinator là file riêng, mặc định đang tạm dừng và trần một atom.
+4. Nhật ký ký ghi mã yêu cầu, quyết định chính sách, participant đã tham gia, và kết quả. Không ghi mảnh khóa, seed, thân giao dịch, hay chữ ký.
+5. Một người không xóa dòng trạng thái của coordinator khi chữ ký đã ghi ở cụm mà sổ cái chưa nhận. Việc đó là dual control, thuộc Bảo mật 6. Bước này chưa diễn tập khôi phục cụm.
+
+Cụm local bật bằng `docker compose --profile mpc up`. Compose không publish cổng của coordinator hay participant. Policy trong `deploy/mpc/policy.toml` bắt đầu ở trạng thái tạm dừng.
 
 ## 5. Nhật ký sự cố
 

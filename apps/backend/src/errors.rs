@@ -177,6 +177,10 @@ pub enum ExchangeError {
     #[error("Cold wallet signing is required")]
     ColdRequired,
 
+    /// The onshore MPC cluster refused or could not reach threshold. The withdrawal stays put.
+    #[error("MPC signing is not available")]
+    MpcUnavailable,
+
     #[error("No VND price or exchange rate is in effect")]
     NoVndPrice,
 
@@ -374,6 +378,7 @@ impl ExchangeError {
             ExchangeError::WithdrawalSigned => "WITHDRAWAL_SIGNED".to_string(),
             ExchangeError::PreviousAttemptLive => "PREVIOUS_ATTEMPT_LIVE".to_string(),
             ExchangeError::ColdRequired => "COLD_REQUIRED".to_string(),
+            ExchangeError::MpcUnavailable => "MPC_UNAVAILABLE".to_string(),
             ExchangeError::NoVndPrice => "NO_VND_PRICE".to_string(),
             ExchangeError::ApprovalNeedsSecond => "APPROVAL_NEEDS_SECOND".to_string(),
             ExchangeError::ScreeningBlocked => "SCREENING_BLOCKED".to_string(),
@@ -477,6 +482,7 @@ impl ExchangeError {
             ExchangeError::WithdrawalSigned => StatusCode::CONFLICT,
             ExchangeError::PreviousAttemptLive => StatusCode::CONFLICT,
             ExchangeError::ColdRequired => StatusCode::CONFLICT,
+            ExchangeError::MpcUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             ExchangeError::NoVndPrice => StatusCode::BAD_REQUEST,
             ExchangeError::ApprovalNeedsSecond => StatusCode::CONFLICT,
             ExchangeError::ScreeningBlocked => StatusCode::CONFLICT,
