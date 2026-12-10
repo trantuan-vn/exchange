@@ -78,6 +78,9 @@ impl SimVault {
         if self.audit_broken.load(Ordering::SeqCst) {
             return Err(Error::Audit);
         }
+        if crate::assurance::accept_vault_line(&line).is_err() {
+            return Err(Error::Audit);
+        }
         self.audit.lock().expect("sim vault").push(line);
         Ok(())
     }

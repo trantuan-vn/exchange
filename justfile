@@ -151,6 +151,10 @@ drill-restore dump_path:
   ./scripts/postgres/backup.sh {{dump_path}}
   ./scripts/postgres/restore_drill.sh {{dump_path}}
 
+# Restore Vault and MPC config only. No shares, no unseal, no Turnkey.
+drill-onshore:
+  ./scripts/assurance/drill_onshore.sh
+
 lint:
   bun run lint
   cargo clippy --workspace --all-targets

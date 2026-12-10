@@ -29,41 +29,74 @@ impl<K> std::fmt::Debug for HsmBoundKms<K> {
 impl<K: Kms> Kms for HsmBoundKms<K> {
     fn wrap(&self, key_id: &str, dek: &[u8; 32]) -> Result<WrappedDek, KmsError> {
         if !allowed_key(key_id) {
+            note_hsm("wrap", "rejected-key", "rejected")?;
             return Err(KmsError::Rejected);
         }
-        let blob = self.hsm.wrap(key_id, dek).map_err(map_hsm)?;
-        accept_wrap(key_id, dek, &blob).map_err(map_hsm)?;
-        let mut opened = self.hsm.unwrap(&blob).map_err(map_hsm)?;
+        let blob = match self.hsm.wrap(key_id, dek) {
+            Ok(blob) => blob,
+            Err(error) => {
+                note_hsm("wrap", key_id, hsm_result(error))?;
+                return Err(map_hsm(error));
+            }
+        };
+        if let Err(error) = accept_wrap(key_id, dek, &blob) {
+            note_hsm("wrap", key_id, hsm_result(error))?;
+            return Err(map_hsm(error));
+        }
+        let mut opened = match self.hsm.unwrap(&blob) {
+            Ok(opened) => opened,
+            Err(error) => {
+                note_hsm("unwrap", key_id, hsm_result(error))?;
+                return Err(map_hsm(error));
+            }
+        };
         let matches = opened == *dek;
         opened.fill(0);
         if !matches {
+            note_hsm("unwrap", key_id, "rejected")?;
             return Err(KmsError::Rejected);
         }
+        note_hsm("wrap", key_id, "ok")?;
         self.inner.wrap(key_id, dek)
     }
 
     fn unwrap(&self, wrapped: &WrappedDek) -> Result<[u8; 32], KmsError> {
         if !allowed_key(&wrapped.key_id) {
+            note_hsm("unwrap", "rejected-key", "rejected")?;
             return Err(KmsError::Rejected);
         }
-        let signature = self
-            .hsm
-            .sign(&wrapped.key_id, UNWRAP_LABEL)
-            .map_err(map_hsm)?;
+        let signature = match self.hsm.sign(&wrapped.key_id, UNWRAP_LABEL) {
+            Ok(signature) => signature,
+            Err(error) => {
+                note_hsm("sign", &wrapped.key_id, hsm_result(error))?;
+                return Err(map_hsm(error));
+            }
+        };
         if signature.len() < 32 {
+            note_hsm("sign", &wrapped.key_id, "rejected")?;
             return Err(KmsError::Rejected);
         }
+        note_hsm("unwrap", &wrapped.key_id, "ok")?;
         self.inner.unwrap(wrapped)
     }
 
     fn rotate(&self, key_id: &str) -> Result<u32, KmsError> {
         if !allowed_key(key_id) {
+            note_hsm("rotate", "rejected-key", "rejected")?;
             return Err(KmsError::Rejected);
         }
-        let signature = self.hsm.sign(key_id, ROTATE_LABEL).map_err(map_hsm)?;
+        let signature = match self.hsm.sign(key_id, ROTATE_LABEL) {
+            Ok(signature) => signature,
+            Err(error) => {
+                note_hsm("sign", key_id, hsm_result(error))?;
+                return Err(map_hsm(error));
+            }
+        };
         if signature.len() < 32 {
+            note_hsm("sign", key_id, "rejected")?;
             return Err(KmsError::Rejected);
         }
+        note_hsm("rotate", key_id, "ok")?;
         self.inner.rotate(key_id)
     }
 }
@@ -116,6 +149,18 @@ impl Kms for HsmKms {
             return Err(KmsError::Rejected);
         }
         Err(KmsError::Denied)
+    }
+}
+
+fn note_hsm(action: &str, key_id: &str, result: &str) -> Result<(), KmsError> {
+    crate::assurance::accept_hsm(action, key_id, result).map_err(|_| KmsError::Unavailable)
+}
+
+fn hsm_result(error: HsmError) -> &'static str {
+    match error {
+        HsmError::Unavailable => "unavailable",
+        HsmError::Denied => "denied",
+        HsmError::Rejected => "rejected",
     }
 }
 

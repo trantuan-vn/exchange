@@ -215,7 +215,7 @@ async fn sign(
             signature,
             participants,
         }) => {
-            coordinator.persist_audit();
+            coordinator.audit_or_refuse()?;
             return Ok(Json(SignOk {
                 signature_hex: hex::encode(signature),
                 participants,
@@ -223,7 +223,7 @@ async fn sign(
         }
         Ok(cluster::Gate::Fresh) => {}
         Err(hold) => {
-            coordinator.persist_audit();
+            coordinator.audit_or_refuse()?;
             return Err(refuse(StatusCode::CONFLICT, hold.reason()));
         }
     }
@@ -236,7 +236,7 @@ async fn sign(
         Ok((signature, participants)) => {
             if !threshold::verify(&public, &request.body, &signature) {
                 coordinator.runtime.hold(&request, Hold::Quorum, &[]);
-                coordinator.persist_audit();
+                coordinator.audit_or_refuse()?;
                 return Err(refuse(StatusCode::CONFLICT, "quorum"));
             }
             if let Err(error) = coordinator.persist_state(&request, &signature, &participants) {
@@ -244,13 +244,13 @@ async fn sign(
                 coordinator
                     .runtime
                     .hold(&request, Hold::Quorum, &participants);
-                coordinator.persist_audit();
+                coordinator.audit_or_refuse()?;
                 return Err(refuse(StatusCode::CONFLICT, "quorum"));
             }
             coordinator
                 .runtime
                 .commit_signature(&request, signature.clone(), &participants);
-            coordinator.persist_audit();
+            coordinator.audit_or_refuse()?;
             Ok(Json(SignOk {
                 signature_hex: hex::encode(signature),
                 participants,
@@ -258,18 +258,37 @@ async fn sign(
         }
         Err(hold) => {
             coordinator.runtime.hold(&request, hold, &[]);
-            coordinator.persist_audit();
+            coordinator.audit_or_refuse()?;
             Err(refuse(StatusCode::CONFLICT, hold.reason()))
         }
     }
 }
 
 impl Coordinator {
-    fn persist_audit(&self) {
-        if let (Some(path), Some(line)) = (&self.audit_path, self.runtime.last_audit()) {
+    fn persist_audit(&self) -> bool {
+        let Some(line) = self.runtime.last_audit() else {
+            return true;
+        };
+        if let Some(path) = &self.audit_path {
             if let Err(error) = append_private(path, line) {
                 log::warn!("mpc audit write failed: {error}");
+                crate::assurance::pause_signing_if_configured("audit");
+                return false;
             }
+        }
+        if let Err(error) = crate::assurance::accept_mpc_line(line) {
+            log::warn!("security audit rejected an mpc line: {error}");
+            crate::assurance::pause_signing_if_configured("audit");
+            return false;
+        }
+        true
+    }
+
+    fn audit_or_refuse(&self) -> std::result::Result<(), (StatusCode, Json<serde_json::Value>)> {
+        if self.persist_audit() {
+            Ok(())
+        } else {
+            Err(refuse(StatusCode::CONFLICT, "audit"))
         }
     }
 
@@ -658,6 +677,27 @@ mod tests {
         for task in tasks {
             task.abort();
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_audit_file_is_not_treated_as_saved() {
+        let dir = std::env::temp_dir().join(format!("mpc-audit-dir-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut runtime = Runtime::new(test_policy("BASE", 1_000, 5_000, 20));
+        let request = withdrawal("dest-a", 1);
+        assert!(runtime.gate(&request).is_err());
+        let coordinator = Coordinator {
+            runtime,
+            public_key: Vec::new(),
+            peers: Vec::new(),
+            client_token: "c".repeat(32),
+            peer_token: "p".repeat(32),
+            http: reqwest::Client::new(),
+            state_path: None,
+            audit_path: Some(dir.clone()),
+        };
+        assert!(!coordinator.persist_audit());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

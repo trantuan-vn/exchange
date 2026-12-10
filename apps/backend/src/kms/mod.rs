@@ -119,12 +119,20 @@ pub fn vault_ciphertext_version(ciphertext: &str) -> Option<u32> {
 
 pub fn seal(kms: &dyn Kms, key_id: &str, plaintext: &[u8]) -> Result<Vec<u8>, KmsError> {
     if !allowed_key(key_id) {
+        note_kms("wrap", "rejected-key", "rejected")?;
         return Err(KmsError::Rejected);
     }
     let mut dek = ZeroDek([0u8; 32]);
     rand::thread_rng().fill_bytes(&mut dek.0);
-    let wrapped = kms.wrap(key_id, &dek.0)?;
+    let wrapped = match kms.wrap(key_id, &dek.0) {
+        Ok(wrapped) => wrapped,
+        Err(error) => {
+            note_kms("wrap", key_id, kms_result(error))?;
+            return Err(error);
+        }
+    };
     if wrapped.key_id != key_id || wrapped.version == 0 || wrapped.ciphertext.is_empty() {
+        note_kms("wrap", key_id, "rejected")?;
         return Err(KmsError::Rejected);
     }
     if wrapped.ciphertext.len() > MAX_WRAPPED || key_id.len() > 64 {
@@ -149,6 +157,7 @@ pub fn seal(kms: &dyn Kms, key_id: &str, plaintext: &[u8]) -> Result<Vec<u8>, Km
     record.extend_from_slice(&wrapped.ciphertext);
     record.extend_from_slice(&nonce);
     record.extend_from_slice(&ciphertext);
+    note_kms("wrap", key_id, "ok")?;
     Ok(record)
 }
 
@@ -157,16 +166,38 @@ pub fn open(kms: &dyn Kms, record: &[u8]) -> Result<Vec<u8>, KmsError> {
     if !allowed_key(&parsed.meta.key_id) {
         return Err(KmsError::Rejected);
     }
-    let dek = ZeroDek(kms.unwrap(&parsed.wrapped)?);
+    let dek = match kms.unwrap(&parsed.wrapped) {
+        Ok(dek) => ZeroDek(dek),
+        Err(error) => {
+            note_kms("unwrap", &parsed.meta.key_id, kms_result(error))?;
+            return Err(error);
+        }
+    };
     let cipher = Aes256Gcm::new_from_slice(&dek.0).map_err(|_| KmsError::Rejected)?;
-    let plain = cipher
+    let mut plain = cipher
         .decrypt(
             GenericArray::from_slice(&parsed.nonce),
             parsed.ciphertext.as_slice(),
         )
         .map_err(|_| KmsError::Rejected)?;
     drop(dek);
+    if let Err(error) = note_kms("unwrap", &parsed.meta.key_id, "ok") {
+        plain.fill(0);
+        return Err(error);
+    }
     Ok(plain)
+}
+
+fn note_kms(action: &str, key_id: &str, result: &str) -> Result<(), KmsError> {
+    crate::assurance::accept_kms(action, key_id, result).map_err(|_| KmsError::Unavailable)
+}
+
+fn kms_result(error: KmsError) -> &'static str {
+    match error {
+        KmsError::Unavailable => "unavailable",
+        KmsError::Denied => "denied",
+        KmsError::Rejected => "rejected",
+    }
 }
 
 pub fn envelope_meta(record: &[u8]) -> Option<RecordMeta> {

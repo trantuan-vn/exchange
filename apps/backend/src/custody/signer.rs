@@ -260,6 +260,9 @@ pub async fn sign_withdrawal<S: HotSigner>(
         "approved" => {}
         _ => return Ok(None),
     }
+    if crate::assurance::signing_blocked() {
+        return Err(ExchangeError::MpcUnavailable);
+    }
     let tier = request.tier.clone().unwrap_or_default();
     match tier.as_str() {
         "cold" => return Err(ExchangeError::ColdRequired),
@@ -358,6 +361,7 @@ pub async fn sign_withdrawal<S: HotSigner>(
         .execute(&mut *tx)
         .await?;
     withdrawals::set_status(&mut tx, &mut request, "signed", None).await?;
+    crate::assurance::insert_row(&mut *tx, "mpc", "sign", &id.to_string(), "signed", None).await?;
     tx.commit().await?;
     Ok(Some(SignedAttempt {
         attempt_id,
@@ -393,6 +397,9 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
     })?;
     if let Some(body) = row.try_get::<Option<Vec<u8>>, _>("tx_body")? {
         return Ok(body);
+    }
+    if crate::assurance::signing_blocked() {
+        return Err(ExchangeError::MpcUnavailable);
     }
     let token: String = row.try_get("token_ticker")?;
     let to_venue: String = row.try_get("to_venue")?;
@@ -439,6 +446,7 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
         .bind(&body)
         .execute(&mut *tx)
         .await?;
+    crate::assurance::insert_row(&mut *tx, "mpc", "sign", &id.to_string(), "signed", None).await?;
     tx.commit().await?;
     Ok(body)
 }
@@ -446,6 +454,10 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
 /// One signer pass: every `approved` hot or warm request, then every unsigned wallet transfer.
 /// A request refused for a halt or a cap stays where it is; the next pass tries again.
 pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedAttempt>> {
+    if crate::assurance::signing_blocked() {
+        log::warn!("signing paused");
+        return Ok(Vec::new());
+    }
     let ids: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM withdrawal_requests
          WHERE venue_id = $1 AND status = 'approved' AND tier IN ('hot', 'warm') ORDER BY created_at",

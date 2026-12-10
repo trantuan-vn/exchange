@@ -58,6 +58,10 @@ pub fn secret_read_line(path: &str, result: &str) -> String {
     format!("secret read path={path} result={result}")
 }
 
+fn ship_vault(path: &str, result: &str) -> Result<(), Error> {
+    crate::assurance::accept_vault_line(&secret_read_line(path, result)).map_err(|_| Error::Audit)
+}
+
 /// Remove `user:password@` from any URL in `text`. The user is kept.
 pub fn scrub_url(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -396,6 +400,7 @@ async fn assemble(
     for read in workload.plan(require_pii) {
         match store.read(&read.path).await {
             Ok(fields) => {
+                ship_vault(&read.path, "ok")?;
                 log::info!("{}", secret_read_line(&read.path, "ok"));
                 if read.path == POSTGRES {
                     postgres = Some(fields);
@@ -408,9 +413,11 @@ async fn assemble(
                 }
             }
             Err(Error::NotFound { .. }) if !read.required => {
+                ship_vault(&read.path, "missing")?;
                 log::info!("{}", secret_read_line(&read.path, "missing"));
             }
             Err(err) => {
+                ship_vault(&read.path, "error")?;
                 log::warn!("{}", secret_read_line(&read.path, "error"));
                 return Err(err);
             }

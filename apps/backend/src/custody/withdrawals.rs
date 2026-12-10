@@ -751,6 +751,15 @@ pub async fn approve(db: &Db, id: Uuid, actor: Uuid) -> Result<String> {
             notify::notify(&mut tx, request.account_id, event).await?;
         }
     }
+    crate::assurance::insert_row(
+        &mut *tx,
+        "approval",
+        "withdrawal_approve",
+        &id.to_string(),
+        &status,
+        Some(&actor.to_string()),
+    )
+    .await?;
     tx.commit().await?;
     Ok(status)
 }

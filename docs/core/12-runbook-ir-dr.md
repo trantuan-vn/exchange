@@ -116,7 +116,7 @@ Mất quorum thì phép toán khóa giữ fail đóng cho đến khi đủ hai n
 
 `HSM_ENV=dev`, `test`, hoặc `staging` với `HSM_PROVIDER=fake` là harness trong process, cùng giao diện với thiết bị. Harness không giữ khóa production. `HSM_ENV=production` từ chối `fake`. `HSM_PROVIDER=pkcs11` khi chưa có thiết bị cũng fail đóng. Bước này chưa gắn thiết bị, nên chưa ghi nhận nghiệm thu production là đã có HSM.
 
-Khi đã có cụm HA, chỉ chuyển sang node DR đã diễn tập trong lãnh thổ. Chưa có diễn tập đó thì không chuyển, và không export khóa ra để “cứu” ciphertext.
+Khi đã có cụm HA, chỉ chuyển sang node DR đã diễn tập trong lãnh thổ. Chưa có diễn tập đó thì không chuyển, và không export khóa ra để “cứu” ciphertext. Bảo mật 6 không đổi mục này và không ghi nhận đã diễn tập restore thiết bị.
 
 ### 4.9 Cụm MPC ký rút không đủ quorum, hoặc đang tạm dừng
 
@@ -128,9 +128,52 @@ Khi một participant chết mà vẫn còn ít nhất hai participant sống, c
 2. Không hạ ngưỡng xuống 1. Không có biến môi trường để làm việc đó.
 3. Không nới `hot_per_tx` trên sổ cái để né lỗi này. Trần của coordinator là file riêng, mặc định đang tạm dừng và trần một atom.
 4. Nhật ký ký ghi mã yêu cầu, quyết định chính sách, participant đã tham gia, và kết quả. Không ghi mảnh khóa, seed, thân giao dịch, hay chữ ký.
-5. Một người không xóa dòng trạng thái của coordinator khi chữ ký đã ghi ở cụm mà sổ cái chưa nhận. Việc đó là dual control, thuộc Bảo mật 6. Bước này chưa diễn tập khôi phục cụm.
+5. Một người không xóa dòng trạng thái của coordinator khi chữ ký đã ghi ở cụm mà sổ cái chưa nhận. Không có lệnh một người để làm việc đó. Diễn tập khôi phục mảnh khóa chưa làm.
 
 Cụm local bật bằng `docker compose --profile mpc up`. Compose không publish cổng của coordinator hay participant. Policy trong `deploy/mpc/policy.toml` bắt đầu ở trạng thái tạm dừng.
+
+File `SIGNING_PAUSE_FILE`, khi tồn tại, làm process `signer` không gọi cụm. Yêu cầu đang `approved` giữ nguyên. Không có biến để hạ ngưỡng và không có lệnh một người để xóa state của coordinator. Xóa một dòng `security_audit` là hàm `security_audit_erase`: hai nhân sự còn hiệu lực, khác nhau. Role được gọi hàm đó là `exchange_audit_erase`. Process `backend`, `signer`, `custodyd` không dùng role này.
+
+Diễn tập `just drill-onshore` chỉ khôi phục file policy Vault và policy MPC. Diễn tập đó không copy mảnh khóa và không chứng minh cụm production đã phục hồi.
+
+### 4.10 Vault mất quorum
+
+Phạm vi là cấp secret cho process. Đây không phải khóa ký rút.
+
+1. Dừng cấp secret mới. Process đang chạy giữ lease còn hạn. Hết hạn thì lần đọc sau đóng.
+2. Không ghi mật khẩu, token, hay unseal key vào biến môi trường, ticket, hoặc git để chạy tạm. Không có file mật khẩu dự phòng.
+3. Không chuyển Vault sang HCP hoặc cụm ngoài Việt Nam.
+4. Không nới policy để một workload đọc path của workload khác.
+5. File policy khôi phục bằng `just drill-onshore`, trên thư mục ghi `region=vn`. Dữ liệu Vault production không nằm trong diễn tập đó.
+6. Nếu audit device của Vault không ghi được, làm tiếp mục 4.13. Process không nhận secret khi sink bảo mật từ chối.
+
+### 4.11 KMS không khả dụng
+
+Phạm vi là bọc DEK của hồ sơ và của seed TOTP. Sổ cái không dùng hai khóa này.
+
+1. Dừng mã hóa và giải mã trường. Ciphertext đã ghi để nguyên.
+2. Không export KEK. Không ghi DEK ra đĩa ứng dụng.
+3. Không đổi `KMS_REGION` ra ngoài `vn`, `vn-han`, `vn-hcm`, `vn-sgn`, `onprem`.
+4. Không nới `hot_per_tx` và không sửa sổ cái để né lỗi này.
+5. HSM phía sau KMS làm theo mục 4.8.
+
+### 4.12 Nghi xâm phạm custody
+
+1. Tạo file tại đường dẫn `SIGNING_PAUSE_FILE`. `signer` thấy file thì không ký. Hàng `approved` giữ nguyên.
+2. Không phát thêm giao dịch đã ký nhưng chưa đủ xác nhận.
+3. Không chuyển ký sang Turnkey hay một dịch vụ ký ngoài lãnh thổ.
+4. Giữ file audit và bảng `security_audit`. Không xóa bằng tay. Xóa một dòng là mục 4.9: hai người, role `exchange_audit_erase`.
+5. Không viết mảnh khóa, seed, hay chữ ký vào hồ sơ sự cố.
+6. Mở lại ký chỉ sau khi hai người xóa file pause và đối soát của phần bị ngắt đã sạch. Một người không đủ.
+
+### 4.13 Audit pipeline gián đoạn
+
+Pipeline nhận sự kiện Vault, KMS, HSM, MPC, và duyệt rút. Bảng `security_audit` chỉ chèn. File bật bằng `SECURITY_AUDIT_FILE`. Cảnh báo ghi ở file cạnh đó, hoặc `SECURITY_ALERT_FILE` khi được đặt.
+
+1. Cảnh báo `audit_interrupted`. Các cảnh báo còn lại là `policy_change`, `participant_down`, `signing_spike`.
+2. Đọc secret, bọc khóa, và trả chữ ký đang cấu hình sink thì dừng. Không trả secret và không trả chữ ký khi dòng audit không ghi được.
+3. Không tắt sink để chạy tiếp. Không chuyển audit sang vùng ngoài Việt Nam.
+4. `exchange_app`, `exchange_ops`, `exchange_signer`, `exchange_custody`, và `exchange_fiat` không có `UPDATE` hay `DELETE` trên bảng này.
 
 ## 5. Nhật ký sự cố
 
@@ -143,12 +186,13 @@ Sau sự cố, trong 5 ngày làm việc: viết việc gì đã chặn được
 | Việc | Tần suất trước khi nhận tiền thật | Tần suất khi đã vận hành |
 | --- | --- | --- |
 | `pg_dump` và phục hồi vào database trống, truy vấn bất biến rỗng | Mỗi lần đóng giai đoạn A và trước mỗi lần nâng bản vận hành | Ít nhất mỗi tháng |
+| `just drill-onshore`: file policy Vault và policy MPC, xác nhận đăng nhập passkey và ký không cần Turnkey | Trước giai đoạn E, cùng Bảo mật 6 | Mỗi lần đổi đường secret hoặc cụm |
 | Giết tiến trình sau `received` và sau commit trên môi trường diễn tập | Cổng giai đoạn A | Mỗi lần đổi đường ghi sổ cái |
 | Mất ví nóng, chuyển sang cụm khóa mới | Trước giai đoạn E | Ít nhất mỗi sáu tháng |
 | Một tài sản reorg trên mạng thử | Trước khi tài sản đó `trading` | Mỗi lần đổi số xác nhận |
 | Viết một bản công bố sự cố giả trong 24 giờ | Trước giai đoạn E | Mỗi năm |
 
-`scripts/postgres/backup.sh` và `scripts/postgres/restore_drill.sh` là đường diễn tập database của giai đoạn A, gọi bằng `just drill-restore`. Script không ghi bí mật vào git. Lưu giữ mười năm và lưu trú tại Việt Nam áp dụng cho bản sao của sổ vận hành, không áp cho database máy cá nhân.
+`scripts/postgres/backup.sh` và `scripts/postgres/restore_drill.sh` là đường diễn tập database của giai đoạn A, gọi bằng `just drill-restore`. `scripts/assurance/drill_onshore.sh` là đường cấu hình Vault và MPC, gọi bằng `just drill-onshore`. Script không ghi bí mật vào git và không copy `data/vault` hay `data/mpc`. Lưu giữ mười năm và lưu trú tại Việt Nam áp dụng cho bản sao của sổ vận hành, không áp cho database máy cá nhân.
 
 Diễn tập không dùng khóa thật và không dùng dữ liệu KYC thật. Dùng bản sao đã được phép hoặc dữ liệu giả.
 

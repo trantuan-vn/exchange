@@ -44,7 +44,7 @@ Một participant chết mà còn đủ hai: ký được. Dưới hai: `MPC_UNA
 
 Nhật ký một dòng JSON: mã yêu cầu, mã chủ thể, cho phép hay từ chối, lý do, tên site đã tham gia, kết quả. Không có đích, số lượng, thân, chữ ký, mảnh, hay seed. Hex chữ ký chỉ nằm trong file state của coordinator.
 
-Nếu cụm đã ghi chữ ký mà giao dịch sổ cái bị rollback, lần thử lại với thân khác sẽ xung đột và yêu cầu ở lại `approved`. Attempt id cố định khiến lần thử lại trung thực dùng lại đúng thân. Xóa dòng state đó là việc hai người, thuộc Bảo mật 6. Bước này chưa diễn tập khôi phục.
+Nếu cụm đã ghi chữ ký mà giao dịch sổ cái bị rollback, lần thử lại với thân khác sẽ xung đột và yêu cầu ở lại `approved`. Attempt id cố định khiến lần thử lại trung thực dùng lại đúng thân. Không có lệnh một người để xóa dòng state. Xóa một dòng `security_audit` là `security_audit_erase`, hai nhân sự, thuộc Bảo mật 6. Diễn tập cấu hình không phục hồi mảnh khóa.
 
 ## 5. Còn nợ
 
