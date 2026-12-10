@@ -1,21 +1,10 @@
 @import "tailwindcss";
 
-:root {
-  --canvas: #101412;
-  --surface: #171c19;
-  --surface-2: #1e2521;
-  --line: rgb(255 255 255 / 8%);
-  --text: #e8eee9;
-  --text-dim: #8e9992;
-  --brand: #d6b25e;
-  --up: #3ddc97;
-  --down: #e36a62;
-  --warn: #e0b15a;
-  --danger: #e36a62;
-  --ok: #3ddc97;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -28,9 +17,93 @@
   --color-warn: var(--warn);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
+  --color-ring: var(--brand);
+  --radius-sm: 6px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
 }
 
-body {
-  background: var(--canvas);
-  color: var(--text);
+/* Dark is the delivered theme. Light only overrides canvas and text. */
+:root,
+.dark {
+  --canvas: #0e1110;
+  --surface: #151917;
+  --surface-2: #1c221f;
+  --line: rgb(255 255 255 / 8%);
+  --text: #e8eee9;
+  --text-dim: #8e9992;
+  --brand: #d6b25e;
+  --up: #3ddc97;
+  --down: #e36a62;
+  --warn: #e0b15a;
+  --danger: #e36a62;
+  --ok: #3ddc97;
+  color-scheme: dark;
+}
+
+.light {
+  --canvas: #f3f5f4;
+  --surface: #ffffff;
+  --surface-2: #e7ece9;
+  --line: rgb(14 17 16 / 10%);
+  --text: #141917;
+  --text-dim: #5c6862;
+  --brand: #d6b25e;
+  --up: #3ddc97;
+  --down: #e36a62;
+  --warn: #e0b15a;
+  --danger: #e36a62;
+  --ok: #3ddc97;
+  color-scheme: light;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  html.light {
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--canvas);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="link"],
+  select,
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [disabled],
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .num {
+    font-family: var(--font-geist-mono), ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-2) transparent;
 }

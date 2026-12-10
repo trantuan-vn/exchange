@@ -3,23 +3,44 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import {
+  ArrowUpFromLine,
+  Bell,
+  FileBarChart,
+  IdCard,
+  LayoutDashboard,
+  LogOut,
+  MessagesSquare,
+  Scale,
+  ScrollText,
+  ShieldOff,
+  Timer,
+  Users,
+  Wrench,
+} from "lucide-react";
 import { clearStaff, hasRole, loadStaff, type Staff } from "@/lib/ops";
+import { roleKey } from "@/lib/labels";
+import { useI18n, type Key } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { BrandMark } from "./BrandMark";
+import { Preferences } from "./Preferences";
 
-const NAV = [
-  { href: "/", label: "Việc hôm nay", role: "" },
-  { href: "/kyc", label: "Hồ sơ khách", role: "kyc" },
-  { href: "/markets", label: "Thị trường", role: "market" },
-  { href: "/withdrawals", label: "Hàng rút", role: "withdrawals" },
-  { href: "/reconciliation", label: "Đối soát", role: "reconciliation" },
-  { href: "/surveillance", label: "Cảnh báo", role: "compliance" },
-  { href: "/complaints", label: "Khiếu nại", role: "support" },
-  { href: "/publications", label: "Quy trình và công bố", role: "legal" },
-  { href: "/staff", label: "Nhân sự", role: "legal" },
-  { href: "/reports", label: "Báo cáo", role: "legal" },
-  { href: "/engineering", label: "Kỹ thuật", role: "engineering" },
+const NAV: { href: string; label: Key; role: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { href: "/", label: "nav.today", role: "", icon: LayoutDashboard },
+  { href: "/kyc", label: "nav.kyc", role: "kyc", icon: IdCard },
+  { href: "/markets", label: "nav.markets", role: "market", icon: Candles },
+  { href: "/withdrawals", label: "nav.withdrawals", role: "withdrawals", icon: ArrowUpFromLine },
+  { href: "/reconciliation", label: "nav.recon", role: "reconciliation", icon: Scale },
+  { href: "/surveillance", label: "nav.alerts", role: "compliance", icon: Bell },
+  { href: "/complaints", label: "nav.complaints", role: "support", icon: MessagesSquare },
+  { href: "/publications", label: "nav.publications", role: "legal", icon: ScrollText },
+  { href: "/staff", label: "nav.staff", role: "legal", icon: Users },
+  { href: "/reports", label: "nav.reports", role: "legal", icon: FileBarChart },
+  { href: "/engineering", label: "nav.engineering", role: "engineering", icon: Wrench },
 ];
 
 export function Shell({ role, children }: { role?: string; children: React.ReactNode }) {
+  const { t } = useI18n();
   const [staff, setStaff] = useState<Staff | null>(null);
   const [ready, setReady] = useState(false);
   const pathname = usePathname();
@@ -37,64 +58,144 @@ export function Shell({ role, children }: { role?: string; children: React.React
     return () => window.clearInterval(timer);
   }, []);
 
-  if (!ready || !staff) return <main className="p-8 text-text-dim">Đang vào cổng</main>;
+  if (!ready || !staff) {
+    return <main className="flex min-h-dvh items-center justify-center text-sm text-text-dim">{t("login.entering")}</main>;
+  }
+
   const allowed = !role || hasRole(staff, role);
   const remaining = new Date(staff.expires_at).getTime() - Date.now();
   const warn = remaining < 30 * 60 * 1000;
+  const minutes = Math.max(0, Math.floor(remaining / 60000));
+  const items = NAV.filter((item) => !item.role || hasRole(staff, item.role));
+
   return (
-    <div className="flex min-h-dvh">
-      <aside className="w-[232px] shrink-0 border-r border-line bg-surface p-3">
-        <p className="px-2 py-3 text-sm">Sàn giao dịch</p>
-        <nav className="flex flex-col gap-1 text-sm">
-          {NAV.filter((item) => !item.role || hasRole(staff, item.role)).map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={pathname === item.href ? "rounded-md bg-surface-2 px-2 py-2" : "rounded-md px-2 py-2 text-text-dim"}
-            >
-              {item.label}
-            </Link>
+    <div className="flex min-h-dvh bg-canvas text-text">
+      <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col border-r border-line bg-surface md:flex">
+        <div className="flex h-12 items-center border-b border-line px-3">
+          <BrandMark wordmark={t("brand.name")} caption={t("brand.gate")} />
+        </div>
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          {items.map((item) => (
+            <NavLink key={item.href} item={item} active={pathname === item.href} />
           ))}
         </nav>
+        <div className="border-t border-line px-3 py-3">
+          <p className="truncate text-sm">{staff.display_name}</p>
+          <p className="truncate text-xs text-text-dim">{t("header.book")} {staff.venue_id}</p>
+        </div>
       </aside>
-      <div className="min-w-0 flex-1">
-        <header className="flex h-12 items-center justify-between border-b border-line px-4 text-sm">
-          <span>Sổ {staff.venue_id}</span>
-          <span>{staff.display_name}</span>
-          <span className="text-text-dim">{staff.roles.join(" · ")}</span>
-          <span className={warn ? "text-warn" : "text-text-dim"}>
-            {Math.max(0, Math.floor(remaining / 60000))} phút
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-canvas/95 px-3 backdrop-blur-sm md:px-4">
+          <BrandMark wordmark={t("brand.name")} markOnly className="md:hidden" />
+          <span className="hidden items-center gap-2 text-sm sm:inline-flex">
+            <span className="text-text-dim">{t("header.book")}</span>
+            <span className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-xs">{staff.venue_id}</span>
           </span>
+          <span className="hidden max-w-32 truncate text-sm sm:inline">{staff.display_name}</span>
+          <span className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:flex">
+            {staff.roles.map((roleName) => (
+              <RoleChip key={roleName} role={roleName} />
+            ))}
+          </span>
+          <span className={cn("ml-auto inline-flex items-center gap-1.5 text-sm tabular-nums", warn ? "text-warn" : "text-text-dim")}>
+            <Timer className="h-3.5 w-3.5" />
+            {minutes} {t("header.minutes")}
+          </span>
+          <Preferences />
           <button
             type="button"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 text-sm text-text transition-colors duration-150 hover:bg-canvas"
             onClick={() => {
               clearStaff();
               window.location.assign("/");
             }}
           >
-            Thoát
+            <LogOut className="h-3.5 w-3.5" />
+            {t("header.logout")}
           </button>
         </header>
-        {!staff.may_approve && <p className="bg-surface px-4 py-2 text-sm text-warn">Chưa được duyệt trong 24 giờ đầu.</p>}
-        <div className="p-4">{allowed ? children : <p>Bạn không có vai trò này</p>}</div>
+        <nav className="flex gap-1 overflow-x-auto border-b border-line px-2 py-1 md:hidden">
+          {items.map((item) => (
+            <NavLink key={item.href} item={item} active={pathname === item.href} compact />
+          ))}
+        </nav>
+        {!staff.may_approve && (
+          <p className="border-b border-warn/30 bg-warn/10 px-4 py-2 text-sm text-warn">{t("header.cooloff")}</p>
+        )}
+        <div className="mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+          {allowed ? (
+            children
+          ) : (
+            <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 text-center">
+              <ShieldOff className="h-5 w-5 text-text-dim" />
+              <p>{t("header.forbidden")}</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
+function NavLink({
+  item,
+  active,
+  compact = false,
+}: {
+  item: (typeof NAV)[number];
+  active: boolean;
+  compact?: boolean;
+}) {
+  const { t } = useI18n();
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      className={cn(
+        "relative inline-flex items-center gap-2 rounded-md text-sm transition-colors duration-150",
+        compact ? "shrink-0 px-2 py-1.5" : "px-2 py-2",
+        active ? "bg-brand/15 text-text" : "text-text-dim hover:bg-surface-2 hover:text-text"
+      )}
+    >
+      {active && !compact && <span className="absolute bottom-1.5 left-0 top-1.5 w-0.5 rounded-full bg-brand" />}
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span className={compact ? "whitespace-nowrap" : undefined}>{t(item.label)}</span>
+    </Link>
+  );
+}
+
+function RoleChip({ role }: { role: string }) {
+  const { t } = useI18n();
+  const key = roleKey(role);
+  return <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">{key ? t(key) : role}</span>;
+}
+
+function Candles({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M8 6v12M8 9h2.5v6H8M16 4v16M13.5 8H16v7h-2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function ReasonBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const { t } = useI18n();
   const digits = (value.match(/\d{9}/) || [])[0];
   return (
     <label className="block text-sm">
-      Lý do
+      <span className="text-xs text-text-dim">{t("reason.label")}</span>
       <textarea
         value={value}
         maxLength={200}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 h-24 w-full rounded-md border border-line bg-surface p-2"
+        className="mt-1 h-24 w-full resize-y rounded-md border border-line bg-surface-2 p-2 text-sm text-text outline-none"
       />
-      <span className="text-xs text-text-dim">{value.length}/200</span>
-      {digits && <span className="ml-2 text-xs text-danger">Không được có 9 chữ số liên tiếp.</span>}
+      <span className="mt-1 flex items-center justify-between gap-3 text-xs">
+        <span className="text-danger">{digits ? t("reason.digits") : ""}</span>
+        <span className="num text-text-dim">
+          {value.length}/200
+        </span>
+      </span>
     </label>
   );
 }

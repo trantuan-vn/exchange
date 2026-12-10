@@ -42,11 +42,13 @@ export function hasRole(staff: Staff | null, role: string): boolean {
   return Boolean(staff?.roles.includes(role));
 }
 
-export function reasonError(value: string): string | null {
+export type ReasonCode = "reason.required" | "reason.tooLong" | "reason.digits";
+
+export function reasonError(value: string): ReasonCode | null {
   const text = value.trim();
-  if (!text) return "Cần một lý do.";
-  if (text.length > 200) return "Tối đa 200 ký tự.";
-  if (/\d{9}/.test(text)) return "Không được có 9 chữ số liên tiếp.";
+  if (!text) return "reason.required";
+  if (text.length > 200) return "reason.tooLong";
+  if (/\d{9}/.test(text)) return "reason.digits";
   return null;
 }
 

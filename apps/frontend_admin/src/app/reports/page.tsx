@@ -1,14 +1,19 @@
 "use client";
 
+import { FileBarChart } from "lucide-react";
 import { Shell } from "@/components/Shell";
+import { PageHeader, Panel } from "@/components/ui";
+import { useI18n } from "@/lib/i18n";
 
 export default function ReportsPage() {
+  const { t } = useI18n();
   return (
     <Shell role="legal">
-      <h1 className="mb-4 text-xl">Báo cáo</h1>
-      <p className="max-w-xl text-sm text-text-dim">
-        Báo cáo tháng và mười nhóm dữ liệu ghi ra thư mục ngoài repo. Chưa thẩm định cấp độ 4.
-      </p>
+      <PageHeader title={t("nav.reports")} />
+      <Panel className="max-w-xl p-4">
+        <FileBarChart className="mb-3 h-5 w-5 text-brand" />
+        <p className="text-sm text-text-dim">{t("reports.body")}</p>
+      </Panel>
     </Shell>
   );
 }
