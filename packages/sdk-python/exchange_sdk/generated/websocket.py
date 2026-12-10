@@ -14,7 +14,14 @@ class ClientMessage1(BaseModel):
     type: Literal['auth']
 
 
-class ClientMessage4(BaseModel):
+class ClientMessage2(BaseModel):
+    key_id: str
+    signature: str
+    timestamp: int
+    type: Literal['auth_api']
+
+
+class ClientMessage5(BaseModel):
     type: Literal['ping']
 
 
@@ -99,7 +106,7 @@ class TransferEvent(BaseModel):
     tx_hash: str | None = None
 
 
-class ClientMessage2(BaseModel):
+class ClientMessage3(BaseModel):
     account_id: str | None = None
     channel: SubscriptionChannel
     market_id: str | None = None
@@ -107,7 +114,7 @@ class ClientMessage2(BaseModel):
     user_address: str | None = None
 
 
-class ClientMessage3(BaseModel):
+class ClientMessage4(BaseModel):
     account_id: str | None = None
     channel: SubscriptionChannel
     market_id: str | None = None
@@ -115,8 +122,10 @@ class ClientMessage3(BaseModel):
     user_address: str | None = None
 
 
-class ClientMessage(RootModel[ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4]):
-    root: ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4
+class ClientMessage(
+    RootModel[ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4 | ClientMessage5]
+):
+    root: ClientMessage1 | ClientMessage2 | ClientMessage3 | ClientMessage4 | ClientMessage5
 
 
 class OrderbookData(BaseModel):

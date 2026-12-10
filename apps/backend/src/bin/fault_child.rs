@@ -33,6 +33,7 @@ async fn main() -> anyhow::Result<()> {
             engine_tx,
             event_tx,
             books,
+            api_key_limits: backend::auth::ApiKeyLimiter::new(),
         })
         .layer(CorsLayer::permissive());
 

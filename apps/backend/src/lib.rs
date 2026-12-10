@@ -32,4 +32,6 @@ pub struct AppState {
     pub event_tx: broadcast::Sender<EngineEvent>,
     /// Broadcast book snapshots read by `POST /api/preview`.
     pub books: api::book_cache::BookCache,
+    /// In-memory API key counters. Account gates stay in the engine.
+    pub api_key_limits: auth::ApiKeyLimiter,
 }

@@ -167,6 +167,10 @@ impl PiiKeys {
         Ok(())
     }
 
+    pub fn has_kms(&self) -> bool {
+        self.kms.is_some()
+    }
+
     pub fn seal(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
         if let Some(kms) = &self.kms {
             return kms::seal(kms.as_ref(), kms::FIELD_KEY_ID, plaintext).map_err(kms_error);

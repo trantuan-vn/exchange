@@ -1,15 +1,15 @@
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Uri};
 use axum::Json;
 use serde_json::Value;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::auth::{self, PeerIp};
+use crate::auth::{self, ApiKeyRequest, ApiKeyUse, PeerIp};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::{TradeRequest, TradeResponse};
 use crate::models::domain::{
-    CancelAllCommand, CancelCommand, CommandBody, EngineRequest, PlaceCommand, Side,
+    CancelAllCommand, CancelCommand, CommandBody, EngineRequest, OrderSource, PlaceCommand, Side,
 };
 use crate::venue;
 
@@ -31,15 +31,42 @@ pub async fn trade(
     State(state): State<crate::AppState>,
     PeerIp(peer): PeerIp,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    uri: Uri,
+    auth::RawBody(raw): auth::RawBody,
 ) -> Result<Json<TradeResponse>> {
+    let body: Value =
+        serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
+            message: "unrecognized trade command".to_string(),
+        })?;
+    if body.get("source").is_some() {
+        return Err(ExchangeError::InvalidParameter {
+            message: "source is assigned by the server".to_string(),
+        });
+    }
     let request: TradeRequest =
         serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized trade command".to_string(),
         })?;
-    let (account, source) =
+    let (account, source) = if auth::api_key_attempt(&headers) {
+        let account = auth::authenticate_api_key(
+            &state.db,
+            &state.api_key_limits,
+            ApiKeyRequest {
+                headers: &headers,
+                method: "POST",
+                path_and_query: auth::path_and_query(&uri),
+                body: &raw,
+                peer,
+                use_kind: ApiKeyUse::Trade,
+                claimed_account: request.account_id(),
+            },
+        )
+        .await?;
+        (account, OrderSource::Api)
+    } else {
         auth::authenticate_command_with_source(&state.db, &headers, &body, request.account_id())
-            .await?;
+            .await?
+    };
     let ip = auth::resolve_client_ip(&headers, peer);
     let device_id = if venue::is_vn() {
         if ip.is_none() {

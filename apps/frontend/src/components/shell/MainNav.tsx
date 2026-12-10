@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, Wallet } from "lucide-react";
+import { BarChart3, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, Wallet } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -78,7 +78,11 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
           type="button"
           className={cn(
             "inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm transition-colors duration-150",
-            pathname === "/fees" || pathname.startsWith("/disclosures") || pathname.startsWith("/support") || moreOpen
+            pathname === "/fees" ||
+            pathname.startsWith("/disclosures") ||
+            pathname.startsWith("/support") ||
+            pathname.startsWith("/developers") ||
+            moreOpen
               ? "bg-surface-2 text-text"
               : "text-text-dim hover:text-text"
           )}
@@ -113,6 +117,14 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
             >
               <LifeBuoy className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.support")}
+            </Link>
+            <Link
+              href="/developers"
+              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
+              onClick={() => setMoreOpen(false)}
+            >
+              <Braces className="h-3.5 w-3.5 text-text-dim" />
+              {t("nav.api")}
             </Link>
           </div>
         )}

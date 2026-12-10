@@ -2,6 +2,10 @@ mod client;
 mod server;
 mod state;
 
+use std::net::SocketAddr;
+
+use axum::extract::ConnectInfo;
+use axum::http::HeaderMap;
 use axum::{
     extract::{
         ws::{WebSocket, WebSocketUpgrade},
@@ -11,6 +15,8 @@ use axum::{
     routing::get,
     Router,
 };
+
+use crate::auth;
 use futures::StreamExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -29,11 +35,17 @@ pub fn create_ws() -> Router<crate::AppState> {
 }
 
 /// WebSocket upgrade handler
-async fn ws_handler(ws: WebSocketUpgrade, State(state): State<crate::AppState>) -> Response {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+async fn ws_handler(
+    ws: WebSocketUpgrade,
+    headers: HeaderMap,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    State(state): State<crate::AppState>,
+) -> Response {
+    let client_ip = auth::resolve_client_ip(&headers, Some(addr.ip()));
+    ws.on_upgrade(move |socket| handle_socket(socket, state, client_ip))
 }
 
-async fn handle_socket(socket: WebSocket, state: crate::AppState) {
+async fn handle_socket(socket: WebSocket, state: crate::AppState, client_ip: Option<String>) {
     // sender sends to client, receiver receives from client
     let (sender, receiver) = socket.split();
     let event_rx = state.event_tx.subscribe();
@@ -48,7 +60,8 @@ async fn handle_socket(socket: WebSocket, state: crate::AppState) {
     let recv_task = {
         let socket_state = socket_state.clone();
         tokio::spawn(async move {
-            client::handle_client_messages(receiver, socket_state, ack_tx, state.db).await
+            client::handle_client_messages(receiver, socket_state, ack_tx, state.db, client_ip)
+                .await
         })
     };
 

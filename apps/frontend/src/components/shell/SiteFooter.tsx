@@ -11,6 +11,7 @@ export function SiteFooter() {
     { href: "/procedures", label: t("nav.procedures") },
     { href: "/learn", label: t("nav.learn") },
     { href: "/support", label: t("nav.support") },
+    { href: "/developers", label: t("nav.api") },
   ];
   return (
     <footer className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-6 text-xs text-text-dim">

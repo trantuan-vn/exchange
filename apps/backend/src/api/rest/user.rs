@@ -1,9 +1,9 @@
 use axum::extract::State;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Uri};
 use axum::Json;
 use serde_json::Value;
 
-use crate::auth;
+use crate::auth::{self, ApiKeyRequest, ApiKeyUse};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::{UserRequest, UserResponse};
 use crate::models::domain::OrderStatus;
@@ -21,25 +21,45 @@ use crate::models::domain::OrderStatus;
 )]
 pub async fn user(
     State(state): State<crate::AppState>,
+    auth::PeerIp(peer): auth::PeerIp,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    uri: Uri,
+    auth::RawBody(raw): auth::RawBody,
 ) -> Result<Json<UserResponse>> {
+    let body: Value =
+        serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
+            message: "unrecognized user query".to_string(),
+        })?;
     let request: UserRequest =
         serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized user query".to_string(),
         })?;
-    let account = if body.get("signature").is_some() {
+    let account = if auth::api_key_attempt(&headers) {
+        auth::authenticate_api_key(
+            &state.db,
+            &state.api_key_limits,
+            ApiKeyRequest {
+                headers: &headers,
+                method: "POST",
+                path_and_query: auth::path_and_query(&uri),
+                body: &raw,
+                peer,
+                use_kind: ApiKeyUse::Read,
+                claimed_account: request.account_id(),
+            },
+        )
+        .await?
+    } else if body.get("signature").is_some() {
         auth::authenticate_command(&state.db, &headers, &body, request.account_id()).await?
     } else {
-        let account = auth::account_from_bearer(&state.db, &headers).await?;
-        if request
-            .account_id()
-            .is_some_and(|claimed| claimed != account.id)
-        {
-            return Err(ExchangeError::Forbidden);
-        }
-        account
+        auth::account_from_bearer(&state.db, &headers).await?
     };
+    if request
+        .account_id()
+        .is_some_and(|claimed| claimed != account.id)
+    {
+        return Err(ExchangeError::Forbidden);
+    }
 
     match request {
         UserRequest::Orders {

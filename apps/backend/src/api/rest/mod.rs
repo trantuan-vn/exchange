@@ -10,6 +10,7 @@ use crate::models::ApiResponse;
 
 #[cfg(feature = "test-tools")]
 pub mod admin;
+pub mod apikeys;
 pub mod candles;
 #[cfg(feature = "test-tools")]
 pub mod drip;
@@ -41,6 +42,9 @@ pub mod user;
         user::user,
         trade::trade,
         candles::candles,
+        apikeys::create_key,
+        apikeys::list_keys,
+        apikeys::revoke_key,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -75,6 +79,11 @@ pub mod user;
             ApiResponse,
             // Unified error response
             crate::errors::ErrorResponse,
+            apikeys::CreateApiKeyRequest,
+            apikeys::ApiKeyCreated,
+            apikeys::ApiKeyView,
+            apikeys::ApiKeyList,
+            apikeys::ApiKeyRevoked,
             // Fee and preview types
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
@@ -153,7 +162,8 @@ pub mod user;
         (name = "fees", description = "Published fee schedules"),
         (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
-        (name = "candles", description = "OHLCV candle data")
+        (name = "candles", description = "OHLCV candle data"),
+        (name = "keys", description = "Customer API keys")
     )
 )]
 pub struct ApiDoc;
@@ -172,6 +182,9 @@ pub struct ApiDoc;
         user::user,
         trade::trade,
         candles::candles,
+        apikeys::create_key,
+        apikeys::list_keys,
+        apikeys::revoke_key,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -207,6 +220,11 @@ pub struct ApiDoc;
         schemas(
             ApiResponse,
             crate::errors::ErrorResponse,
+            apikeys::CreateApiKeyRequest,
+            apikeys::ApiKeyCreated,
+            apikeys::ApiKeyView,
+            apikeys::ApiKeyList,
+            apikeys::ApiKeyRevoked,
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
             crate::models::api::PreviewRequest,
@@ -283,7 +301,8 @@ pub struct ApiDoc;
         (name = "fees", description = "Published fee schedules"),
         (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
-        (name = "candles", description = "OHLCV candle data")
+        (name = "candles", description = "OHLCV candle data"),
+        (name = "keys", description = "Customer API keys")
     )
 )]
 pub struct ApiDoc;
@@ -294,6 +313,11 @@ pub fn create_customer() -> Router<crate::AppState> {
         .route("/api/info", post(info::info))
         .route("/api/user", post(user::user))
         .route("/api/trade", post(trade::trade))
+        .route(
+            "/api/keys",
+            post(apikeys::create_key).get(apikeys::list_keys),
+        )
+        .route("/api/keys/{id}/revoke", post(apikeys::revoke_key))
         .route("/api/candles", post(candles::candles))
         .route("/api/fees", get(fees::fees))
         .route("/api/preview", post(preview::preview))

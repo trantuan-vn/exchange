@@ -1,13 +1,20 @@
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, FromRequest, FromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode};
 use chrono::Utc;
+use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use sha3::Keccak256;
 use uuid::Uuid;
+
+type HmacSha256 = Hmac<Sha256>;
 
 use crate::db::accounts::{nonce_expiry, session_expiry};
 use crate::db::Db;
@@ -315,6 +322,21 @@ impl<S: Send + Sync> FromRequestParts<S> for PeerIp {
     }
 }
 
+/// Original request bytes. The type name is not `Bytes`, so the OpenAPI macro keeps
+/// the documented JSON `request_body` and still lets handlers hash the raw payload.
+pub struct RawBody(pub Bytes);
+
+impl<S: Send + Sync> FromRequest<S> for RawBody {
+    type Rejection = axum::extract::rejection::BytesRejection;
+
+    async fn from_request(
+        req: axum::extract::Request,
+        _state: &S,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(RawBody(Bytes::from_request(req, &()).await?))
+    }
+}
+
 pub fn bearer(headers: &HeaderMap) -> Option<String> {
     let value = headers
         .get(axum::http::header::AUTHORIZATION)?
@@ -359,6 +381,454 @@ pub fn resolve_client_ip(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<St
     }
 }
 
+const API_WINDOW: Duration = Duration::from_secs(10);
+pub const API_RECV_WINDOW_DEFAULT_MS: u64 = 5_000;
+pub const API_RECV_WINDOW_MAX_MS: u64 = 60_000;
+pub const WS_RECV_WINDOW_MS: i64 = 5_000;
+const RATE_READ: u8 = 1;
+const RATE_TRADE: u8 = 2;
+
+/// What the presented key is allowed to do on this route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApiKeyUse {
+    Read,
+    Trade,
+    /// Withdrawal and transfer routes. A valid key is still `API_KEY_SCOPE`.
+    Denied,
+}
+
+pub struct ApiKeyRequest<'a> {
+    pub headers: &'a HeaderMap,
+    pub method: &'a str,
+    pub path_and_query: &'a str,
+    pub body: &'a [u8],
+    pub peer: Option<IpAddr>,
+    pub use_kind: ApiKeyUse,
+    /// When the body names an account, it must be the key's account.
+    pub claimed_account: Option<Uuid>,
+}
+
+/// Sliding 10 second counters, one per key and route class.
+#[derive(Clone)]
+pub struct ApiKeyLimiter {
+    hits: Arc<Mutex<HashMap<(String, u8), VecDeque<Instant>>>>,
+}
+
+impl Default for ApiKeyLimiter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ApiKeyLimiter {
+    pub fn new() -> Self {
+        Self {
+            hits: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// `Some(retry_after_secs)` when `key_id` is already at `limit` in the window.
+    pub fn hit(&self, key_id: &str, kind: u8, limit: u32) -> Option<u64> {
+        let mut map = self.hits.lock().unwrap_or_else(|error| error.into_inner());
+        let now = Instant::now();
+        map.retain(|_, times| {
+            while times
+                .front()
+                .is_some_and(|at| now.duration_since(*at) >= API_WINDOW)
+            {
+                times.pop_front();
+            }
+            !times.is_empty()
+        });
+        let times = map.entry((key_id.to_string(), kind)).or_default();
+        if times.len() as u32 >= limit {
+            let oldest = times.front().copied().unwrap_or(now);
+            let wait = API_WINDOW.saturating_sub(now.duration_since(oldest));
+            return Some((wait.as_secs_f64().ceil() as u64).max(1));
+        }
+        times.push_back(now);
+        None
+    }
+}
+
+pub fn path_and_query(uri: &axum::http::Uri) -> &str {
+    uri.path_and_query()
+        .map(|value| value.as_str())
+        .unwrap_or(uri.path())
+}
+
+pub fn api_key_attempt(headers: &HeaderMap) -> bool {
+    [
+        "x-api-key",
+        "x-api-timestamp",
+        "x-api-recv-window",
+        "x-api-sign",
+    ]
+    .iter()
+    .any(|name| headers.contains_key(*name))
+}
+
+pub fn api_signing_string(
+    key_id: &str,
+    timestamp_ms: i64,
+    recv_window_ms: u64,
+    method: &str,
+    path_and_query: &str,
+    body: &[u8],
+) -> String {
+    format!(
+        "exchange.api.v1\n{key_id}\n{timestamp_ms}\n{recv_window_ms}\n{}\n{path_and_query}\n{}",
+        method.to_ascii_uppercase(),
+        sha256_hex(body)
+    )
+}
+
+pub fn ws_signing_string(key_id: &str, timestamp_ms: i64) -> String {
+    format!("exchange.ws.v1\n{key_id}\n{timestamp_ms}")
+}
+
+pub fn api_sign(secret: &[u8], message: &str) -> String {
+    let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts a 32 byte key");
+    mac.update(message.as_bytes());
+    hex::encode(mac.finalize().into_bytes())
+}
+
+pub fn wipe(bytes: &mut [u8]) {
+    // Volatile stores keep the compiler from deleting the zeroing of key bytes.
+    for byte in bytes {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn normalize_cidrs(values: &[String]) -> Result<Vec<String>, ExchangeError> {
+    let mut allowlist = Vec::with_capacity(values.len());
+    for value in values {
+        let cidr = value.trim();
+        if !valid_cidr(cidr) {
+            return Err(ExchangeError::InvalidParameter {
+                message: "invalid CIDR".to_string(),
+            });
+        }
+        allowlist.push(cidr.to_string());
+    }
+    Ok(allowlist)
+}
+
+fn valid_cidr(value: &str) -> bool {
+    let Some((addr, prefix)) = value.split_once('/') else {
+        return false;
+    };
+    let Ok(ip) = addr.parse::<IpAddr>() else {
+        return false;
+    };
+    let Ok(bits) = prefix.parse::<u32>() else {
+        return false;
+    };
+    match ip {
+        IpAddr::V4(_) => bits <= 32,
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_none() && bits <= 128,
+    }
+}
+
+/// Empty allowlist accepts every address. A non-empty list must contain `ip`.
+pub fn ip_allowed(ip: Option<&str>, allowlist: &[String]) -> bool {
+    if allowlist.is_empty() {
+        return true;
+    }
+    let Some(ip) = ip.and_then(|value| value.parse::<IpAddr>().ok()) else {
+        return false;
+    };
+    allowlist.iter().any(|cidr| ip_in_cidr(ip, cidr))
+}
+
+fn ip_in_cidr(ip: IpAddr, cidr: &str) -> bool {
+    let Some((addr, prefix)) = cidr.split_once('/') else {
+        return false;
+    };
+    let Ok(network) = addr.parse::<IpAddr>() else {
+        return false;
+    };
+    let Ok(bits) = prefix.parse::<u32>() else {
+        return false;
+    };
+    let Some((ip_bits, width)) = host_bits(ip) else {
+        return false;
+    };
+    let Some((net_bits, net_width)) = host_bits(network) else {
+        return false;
+    };
+    if width != net_width || bits > width {
+        return false;
+    }
+    masked(ip_bits, width, bits) == masked(net_bits, width, bits)
+}
+
+fn host_bits(ip: IpAddr) -> Option<(u128, u32)> {
+    match ip {
+        IpAddr::V4(v4) => Some((u32::from(v4) as u128, 32)),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => Some((u32::from(v4) as u128, 32)),
+            None => Some((u128::from(v6), 128)),
+        },
+    }
+}
+
+fn masked(value: u128, width: u32, bits: u32) -> u128 {
+    if bits == 0 {
+        return 0;
+    }
+    let shift = width - bits;
+    let mask = (u128::MAX >> (128 - width)) << shift;
+    value & mask
+}
+
+fn mac_matches(secret: &[u8], message: &str, signature_hex: &str) -> bool {
+    let Ok(presented) = hex::decode(signature_hex.trim()) else {
+        return false;
+    };
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret) else {
+        return false;
+    };
+    mac.update(message.as_bytes());
+    mac.verify_slice(&presented).is_ok()
+}
+
+fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+fn read_window(headers: &HeaderMap) -> Result<(i64, u64), ExchangeError> {
+    let timestamp = header(headers, "x-api-timestamp")
+        .and_then(|value| value.parse::<i64>().ok())
+        .ok_or(ExchangeError::Timestamp)?;
+    let recv_window = match header(headers, "x-api-recv-window") {
+        None => API_RECV_WINDOW_DEFAULT_MS,
+        Some(value) => {
+            let parsed = value
+                .parse::<u64>()
+                .map_err(|_| ExchangeError::InvalidParameter {
+                    message: "invalid recv window".to_string(),
+                })?;
+            if !(1..=API_RECV_WINDOW_MAX_MS).contains(&parsed) {
+                return Err(ExchangeError::InvalidParameter {
+                    message: "invalid recv window".to_string(),
+                });
+            }
+            parsed
+        }
+    };
+    Ok((timestamp, recv_window))
+}
+
+fn non_negative(value: i32) -> u32 {
+    u32::try_from(value).unwrap_or(0)
+}
+
+async fn note(
+    db: &crate::db::Db,
+    row: &crate::db::api_keys::ApiKeyRecord,
+    ip: Option<&str>,
+    route: &str,
+    result: &str,
+    touch: bool,
+) {
+    if let Err(error) = db
+        .record_api_key_use(
+            row.id,
+            &row.key_id,
+            row.account_id,
+            ip,
+            route,
+            result,
+            touch,
+        )
+        .await
+    {
+        log::error!("api_key_event failed: {}", error.error_code());
+    }
+}
+
+async fn deny(
+    db: &crate::db::Db,
+    row: &crate::db::api_keys::ApiKeyRecord,
+    ip: Option<&str>,
+    route: &str,
+    error: ExchangeError,
+) -> ExchangeError {
+    note(db, row, ip, route, &error.error_code(), false).await;
+    error
+}
+
+/// HMAC API key on `POST /api/trade`, `/api/user`, `/api/candles`, and `/api/info`.
+pub async fn authenticate_api_key(
+    db: &crate::db::Db,
+    limiter: &ApiKeyLimiter,
+    request: ApiKeyRequest<'_>,
+) -> Result<Account, ExchangeError> {
+    let key_id = header(request.headers, "x-api-key").unwrap_or("");
+    if key_id.is_empty() {
+        return Err(ExchangeError::ApiKeyRevoked);
+    }
+    let Some(row) = db.find_api_key(key_id).await? else {
+        return Err(ExchangeError::ApiKeyRevoked);
+    };
+    let route = format!(
+        "{} {}",
+        request.method.to_ascii_uppercase(),
+        request.path_and_query
+    );
+    let ip = resolve_client_ip(request.headers, request.peer);
+    if row.revoked_at.is_some() {
+        return Err(deny(
+            db,
+            &row,
+            ip.as_deref(),
+            &route,
+            ExchangeError::ApiKeyRevoked,
+        )
+        .await);
+    }
+    let (timestamp, recv_window) = match read_window(request.headers) {
+        Ok(window) => window,
+        Err(error) => return Err(deny(db, &row, ip.as_deref(), &route, error).await),
+    };
+    let now = Utc::now().timestamp_millis();
+    if now.abs_diff(timestamp) > recv_window {
+        return Err(deny(db, &row, ip.as_deref(), &route, ExchangeError::Timestamp).await);
+    }
+    let message = api_signing_string(
+        &row.key_id,
+        timestamp,
+        recv_window,
+        request.method,
+        request.path_and_query,
+        request.body,
+    );
+    let signature = header(request.headers, "x-api-sign").unwrap_or("");
+    let mut opened = match crate::kyc::crypto::PiiKeys::from_env()?.open(&row.secret_ciphertext) {
+        Ok(bytes) => bytes,
+        Err(error) => return Err(deny(db, &row, ip.as_deref(), &route, error).await),
+    };
+    let signed = mac_matches(&opened, &message, signature);
+    wipe(&mut opened);
+    if !signed {
+        return Err(deny(
+            db,
+            &row,
+            ip.as_deref(),
+            &route,
+            ExchangeError::ApiKeyRevoked,
+        )
+        .await);
+    }
+    if !ip_allowed(ip.as_deref(), &row.ip_allowlist) {
+        return Err(deny(db, &row, ip.as_deref(), &route, ExchangeError::ApiKeyIp).await);
+    }
+    if bearer(request.headers).is_some() {
+        match account_from_bearer(db, request.headers).await {
+            Ok(session) if session.id == row.account_id => {}
+            Ok(_) => {
+                return Err(deny(db, &row, ip.as_deref(), &route, ExchangeError::Forbidden).await);
+            }
+            Err(error) => return Err(deny(db, &row, ip.as_deref(), &route, error).await),
+        }
+    }
+    if request
+        .claimed_account
+        .is_some_and(|claimed| claimed != row.account_id)
+    {
+        return Err(deny(db, &row, ip.as_deref(), &route, ExchangeError::Forbidden).await);
+    }
+    let scope_error = match request.use_kind {
+        ApiKeyUse::Read if !row.can_read => Some(ExchangeError::ApiKeyScope),
+        ApiKeyUse::Trade if !row.can_trade => Some(ExchangeError::ApiKeyScope),
+        ApiKeyUse::Denied => Some(ExchangeError::ApiKeyScope),
+        _ => None,
+    };
+    if let Some(error) = scope_error {
+        return Err(deny(db, &row, ip.as_deref(), &route, error).await);
+    }
+    let (read_limit, trade_limit) = match db.api_key_rate_caps().await {
+        Ok(caps) => caps,
+        Err(error) => return Err(deny(db, &row, ip.as_deref(), &route, error).await),
+    };
+    let (kind, limit) = match request.use_kind {
+        ApiKeyUse::Trade => (RATE_TRADE, trade_limit),
+        _ => (RATE_READ, read_limit),
+    };
+    if let Some(retry_after_secs) = limiter.hit(&row.key_id, kind, non_negative(limit)) {
+        return Err(deny(
+            db,
+            &row,
+            ip.as_deref(),
+            &route,
+            ExchangeError::RateLimit { retry_after_secs },
+        )
+        .await);
+    }
+    let account = same_venue(db.get_account(row.account_id).await?)?;
+    db.record_api_key_use(
+        row.id,
+        &row.key_id,
+        row.account_id,
+        ip.as_deref(),
+        &route,
+        "ok",
+        true,
+    )
+    .await?;
+    Ok(account)
+}
+
+/// WebSocket `auth_api`. Fixed receive window of 5000 ms. Requires `can_read`.
+pub async fn authenticate_ws_api_key(
+    db: &crate::db::Db,
+    key_id: &str,
+    timestamp: i64,
+    signature: &str,
+    client_ip: Option<&str>,
+) -> Result<Account, ExchangeError> {
+    let Some(row) = db.find_api_key(key_id).await? else {
+        return Err(ExchangeError::ApiKeyRevoked);
+    };
+    const ROUTE: &str = "GET /ws";
+    if row.revoked_at.is_some() {
+        return Err(deny(db, &row, client_ip, ROUTE, ExchangeError::ApiKeyRevoked).await);
+    }
+    if Utc::now().timestamp_millis().abs_diff(timestamp) > WS_RECV_WINDOW_MS as u64 {
+        return Err(deny(db, &row, client_ip, ROUTE, ExchangeError::Timestamp).await);
+    }
+    let message = ws_signing_string(&row.key_id, timestamp);
+    let mut opened = match crate::kyc::crypto::PiiKeys::from_env()?.open(&row.secret_ciphertext) {
+        Ok(bytes) => bytes,
+        Err(error) => return Err(deny(db, &row, client_ip, ROUTE, error).await),
+    };
+    let signed = mac_matches(&opened, &message, signature);
+    wipe(&mut opened);
+    if !signed {
+        return Err(deny(db, &row, client_ip, ROUTE, ExchangeError::ApiKeyRevoked).await);
+    }
+    if !ip_allowed(client_ip, &row.ip_allowlist) {
+        return Err(deny(db, &row, client_ip, ROUTE, ExchangeError::ApiKeyIp).await);
+    }
+    if !row.can_read {
+        return Err(deny(db, &row, client_ip, ROUTE, ExchangeError::ApiKeyScope).await);
+    }
+    let account = same_venue(db.get_account(row.account_id).await?)?;
+    db.record_api_key_use(
+        row.id,
+        &row.key_id,
+        row.account_id,
+        client_ip,
+        ROUTE,
+        "ok",
+        true,
+    )
+    .await?;
+    Ok(account)
+}
+
 pub fn token_hash(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
@@ -397,5 +867,69 @@ mod tests {
         let (_, signature) = sign_personal(&secret, &message).unwrap();
         let recovered = recover_address(&message, &signature).unwrap();
         assert_eq!(recovered.to_ascii_lowercase(), address.to_ascii_lowercase());
+    }
+
+    #[test]
+    fn api_signing_string_is_one_field_per_line() {
+        let body = br#"{"a":1}"#;
+        let message = api_signing_string(
+            "exk_0123456789abcdef",
+            1_700_000_000_000,
+            5_000,
+            "post",
+            "/api/trade",
+            body,
+        );
+        let digest = sha256_hex(body);
+        assert_eq!(
+            message,
+            format!(
+                "exchange.api.v1\nexk_0123456789abcdef\n1700000000000\n5000\nPOST\n/api/trade\n{digest}"
+            )
+        );
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+
+    #[test]
+    fn api_sign_uses_raw_key_bytes() {
+        let secret = [7u8; 32];
+        let message = ws_signing_string("exk_0123456789abcdef", 5);
+        let signature = api_sign(&secret, &message);
+        assert!(mac_matches(&secret, &message, &signature));
+        assert!(!mac_matches(
+            &secret,
+            &message,
+            &api_sign(b"not-the-key", &message)
+        ));
+        let hex_key = hex::encode(secret);
+        assert!(!mac_matches(hex_key.as_bytes(), &message, &signature));
+    }
+
+    #[test]
+    fn ip_allowlist_matches_prefix() {
+        assert!(ip_allowed(None, &[]));
+        assert!(ip_allowed(Some("127.0.0.1"), &["127.0.0.1/32".to_string()]));
+        assert!(!ip_allowed(
+            Some("127.0.0.2"),
+            &["127.0.0.1/32".to_string()]
+        ));
+        assert!(ip_allowed(Some("10.1.2.3"), &["10.0.0.0/8".to_string()]));
+        assert!(!ip_allowed(Some("11.0.0.1"), &["10.0.0.0/8".to_string()]));
+        assert!(!ip_allowed(None, &["127.0.0.1/32".to_string()]));
+        assert!(normalize_cidrs(&[" 10.0.0.0/8 ".to_string()]).is_ok());
+        assert!(normalize_cidrs(&["10.0.0.1".to_string()]).is_err());
+    }
+
+    #[test]
+    fn limiter_blocks_the_third_hit_in_the_window() {
+        let limiter = ApiKeyLimiter::new();
+        assert!(limiter.hit("exk_a", RATE_TRADE, 2).is_none());
+        assert!(limiter.hit("exk_a", RATE_TRADE, 2).is_none());
+        let retry = limiter.hit("exk_a", RATE_TRADE, 2).expect("limited");
+        assert!(retry >= 1);
+        assert!(limiter.hit("exk_a", RATE_READ, 2).is_none());
     }
 }

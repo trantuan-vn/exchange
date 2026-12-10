@@ -2,12 +2,12 @@
 //! another account is refused with `FORBIDDEN`. Nothing here signs or reads a chain.
 
 use axum::extract::{Path, Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Uri};
 use axum::Json;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::auth::{self, PeerIp};
+use crate::auth::{self, ApiKeyRequest, ApiKeyUse, PeerIp};
 use crate::custody::{addresses, deposits, policy, withdrawals};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::fiat;
@@ -26,6 +26,34 @@ fn parse<T: serde::de::DeserializeOwned>(body: &Value) -> Result<T> {
     serde_json::from_value(body.clone()).map_err(|error| ExchangeError::InvalidParameter {
         message: error.to_string(),
     })
+}
+
+async fn deny_api_key(
+    state: &crate::AppState,
+    headers: &HeaderMap,
+    peer: Option<std::net::IpAddr>,
+    method: &str,
+    path_and_query: &str,
+    body: &[u8],
+) -> Result<()> {
+    if !auth::api_key_attempt(headers) {
+        return Ok(());
+    }
+    auth::authenticate_api_key(
+        &state.db,
+        &state.api_key_limits,
+        ApiKeyRequest {
+            headers,
+            method,
+            path_and_query,
+            body,
+            peer,
+            use_kind: ApiKeyUse::Denied,
+            claimed_account: None,
+        },
+    )
+    .await?;
+    Err(ExchangeError::ApiKeyScope)
 }
 
 async fn bearer_owner(
@@ -133,9 +161,24 @@ pub async fn list_deposits(
 )]
 pub async fn preview_withdrawal(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    uri: Uri,
+    auth::RawBody(raw): auth::RawBody,
 ) -> Result<Json<WithdrawalPreviewResponse>> {
+    deny_api_key(
+        &state,
+        &headers,
+        peer,
+        "POST",
+        auth::path_and_query(&uri),
+        &raw,
+    )
+    .await?;
+    let body: Value =
+        serde_json::from_slice(&raw).map_err(|error| ExchangeError::InvalidParameter {
+            message: error.to_string(),
+        })?;
     let request: WithdrawalPreviewRequest = parse(&body)?;
     auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
     Ok(Json(
@@ -161,8 +204,22 @@ pub async fn create_withdrawal(
     State(state): State<crate::AppState>,
     PeerIp(peer): PeerIp,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    uri: Uri,
+    auth::RawBody(raw): auth::RawBody,
 ) -> Result<Json<ApiWithdrawal>> {
+    deny_api_key(
+        &state,
+        &headers,
+        peer,
+        "POST",
+        auth::path_and_query(&uri),
+        &raw,
+    )
+    .await?;
+    let body: Value =
+        serde_json::from_slice(&raw).map_err(|error| ExchangeError::InvalidParameter {
+            message: error.to_string(),
+        })?;
     let request: WithdrawalCreateRequest = parse(&body)?;
     let account =
         auth::authenticate_command(&state.db, &headers, &body, request.account_id).await?;
@@ -210,13 +267,28 @@ pub async fn create_withdrawal(
 )]
 pub async fn cancel_withdrawal(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
     headers: HeaderMap,
+    uri: Uri,
     Path(id): Path<Uuid>,
-    body: Option<Json<Value>>,
+    auth::RawBody(raw): auth::RawBody,
 ) -> Result<Json<ApiWithdrawal>> {
-    let body = body
-        .map(|Json(body)| body)
-        .unwrap_or_else(|| Value::Object(Default::default()));
+    deny_api_key(
+        &state,
+        &headers,
+        peer,
+        "POST",
+        auth::path_and_query(&uri),
+        &raw,
+    )
+    .await?;
+    let body = if raw.is_empty() {
+        Value::Object(Default::default())
+    } else {
+        serde_json::from_slice(&raw).map_err(|error| ExchangeError::InvalidParameter {
+            message: error.to_string(),
+        })?
+    };
     let claimed: OwnerQuery = parse(&body).unwrap_or_default();
     let account =
         auth::authenticate_command(&state.db, &headers, &body, claimed.account_id).await?;
@@ -240,9 +312,20 @@ pub async fn cancel_withdrawal(
 )]
 pub async fn list_withdrawals(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
     headers: HeaderMap,
+    uri: Uri,
     Query(query): Query<OwnerQuery>,
 ) -> Result<Json<WithdrawalsResponse>> {
+    deny_api_key(
+        &state,
+        &headers,
+        peer,
+        "GET",
+        auth::path_and_query(&uri),
+        b"",
+    )
+    .await?;
     let account = bearer_owner(&state, &headers, query.account_id).await?;
     let withdrawals = withdrawals::list(&state.db, account.id).await?;
     Ok(Json(WithdrawalsResponse {
@@ -366,8 +449,20 @@ pub async fn list_bank_accounts(
 )]
 pub async fn transfer_policy(
     State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
+    headers: HeaderMap,
+    uri: Uri,
     Query(query): Query<TransferPolicyQuery>,
 ) -> Result<Json<TransferPolicyResponse>> {
+    deny_api_key(
+        &state,
+        &headers,
+        peer,
+        "GET",
+        auth::path_and_query(&uri),
+        b"",
+    )
+    .await?;
     let token = query.token.trim();
     let policy = policy::effective_policy(&state.db.postgres, venue::id(), token)
         .await?

@@ -697,6 +697,11 @@ pub enum ClientMessage {
     Auth {
         token: String,
     },
+    AuthApi {
+        key_id: String,
+        timestamp: i64,
+        signature: String,
+    },
     Subscribe {
         channel: SubscriptionChannel,
         #[serde(skip_serializing_if = "Option::is_none")]

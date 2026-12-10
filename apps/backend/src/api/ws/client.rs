@@ -20,6 +20,7 @@ pub(super) async fn handle_client_messages(
     socket_state: Arc<RwLock<SocketState>>,
     ack_tx: tokio::sync::mpsc::UnboundedSender<ServerMessage>,
     db: Db,
+    client_ip: Option<String>,
 ) {
     while let Some(msg) = receiver.next().await {
         match msg {
@@ -44,6 +45,37 @@ pub(super) async fn handle_client_messages(
                                     let _ = ack_tx.send(ServerMessage::Error {
                                         message: "Authentication required".to_string(),
                                         code: "UNAUTHENTICATED".to_string(),
+                                    });
+                                }
+                            }
+                        }
+                        ClientMessage::AuthApi {
+                            key_id,
+                            timestamp,
+                            signature,
+                        } => {
+                            match auth::authenticate_ws_api_key(
+                                &db,
+                                &key_id,
+                                timestamp,
+                                &signature,
+                                client_ip.as_deref(),
+                            )
+                            .await
+                            {
+                                Ok(account) => {
+                                    let mut state = socket_state.write().await;
+                                    state.account_id = Some(account.id);
+                                    state.signing_address = Some(account.signing_address);
+                                    drop(state);
+                                    let _ = ack_tx.send(ServerMessage::Authed {
+                                        account_id: account.id.to_string(),
+                                    });
+                                }
+                                Err(error) => {
+                                    let _ = ack_tx.send(ServerMessage::Error {
+                                        message: error.to_string(),
+                                        code: error.error_code(),
                                     });
                                 }
                             }

@@ -53,6 +53,7 @@ impl TestServer {
             engine_tx: test_engine.engine_tx.clone(),
             books: backend::api::book_cache::BookCache::follow(&event_tx),
             event_tx,
+            api_key_limits: backend::auth::ApiKeyLimiter::new(),
         };
         let app = Router::new()
             .merge(rest)

@@ -38,6 +38,7 @@ pub const ENCRYPTED_OBJECTS: &[&str] = &[
     "transfer_parties.ciphertext",
     "venue_bank_accounts.account_ciphertext",
     "client_bank_accounts.account_ciphertext",
+    "api_keys.secret_ciphertext",
 ];
 
 /// Not sealed with the PII DEK. HMAC columns are keyed hashes, not ciphertext.

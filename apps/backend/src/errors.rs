@@ -235,6 +235,45 @@ pub enum ExchangeError {
     #[error("Staff are already bootstrapped")]
     StaffBootstrapped,
 
+    #[error("API key is not allowed to call this route")]
+    ApiKeyScope,
+
+    #[error("API key is not allowed from this IP address")]
+    ApiKeyIp,
+
+    #[error("API key is not valid")]
+    ApiKeyRevoked,
+
+    #[error("Timestamp is outside the receive window")]
+    Timestamp,
+
+    #[error("Rate limit exceeded")]
+    RateLimit { retry_after_secs: u64 },
+
+    #[error("Risk caps are not configured")]
+    RiskCapMissing,
+
+    #[error("Order exceeds a risk limit")]
+    RiskLimit,
+
+    #[error("Limit price is outside the price band")]
+    PriceBand,
+
+    #[error("Daily loss limit reached")]
+    DailyLoss,
+
+    #[error("Risk acknowledgement does not match")]
+    RiskAck,
+
+    #[error("Bot is halted")]
+    BotHalted,
+
+    #[error("Bot not found")]
+    BotNotFound,
+
+    #[error("Candle history has a gap")]
+    CandlesGap,
+
     // Infrastructure errors (5xx). The message is logged, never returned.
     #[error("Internal error: {0}")]
     Internal(String),
@@ -316,6 +355,21 @@ impl ExchangeError {
             "HOUSE_DISABLED" => ExchangeError::HouseDisabled,
             "PII_IN_AUDIT" => ExchangeError::PiiInAudit,
             "STAFF_BOOTSTRAPPED" => ExchangeError::StaffBootstrapped,
+            "API_KEY_SCOPE" => ExchangeError::ApiKeyScope,
+            "API_KEY_IP" => ExchangeError::ApiKeyIp,
+            "API_KEY_REVOKED" => ExchangeError::ApiKeyRevoked,
+            "TIMESTAMP" => ExchangeError::Timestamp,
+            "RATE_LIMIT" => ExchangeError::RateLimit {
+                retry_after_secs: 1,
+            },
+            "RISK_CAP_MISSING" => ExchangeError::RiskCapMissing,
+            "RISK_LIMIT" => ExchangeError::RiskLimit,
+            "PRICE_BAND" => ExchangeError::PriceBand,
+            "DAILY_LOSS" => ExchangeError::DailyLoss,
+            "RISK_ACK" => ExchangeError::RiskAck,
+            "BOT_HALTED" => ExchangeError::BotHalted,
+            "BOT_NOT_FOUND" => ExchangeError::BotNotFound,
+            "CANDLES_GAP" => ExchangeError::CandlesGap,
             _ => ExchangeError::Database(error),
         }
     }
@@ -397,6 +451,19 @@ impl ExchangeError {
             ExchangeError::HouseDisabled => "HOUSE_DISABLED".to_string(),
             ExchangeError::PiiInAudit => "PII_IN_AUDIT".to_string(),
             ExchangeError::StaffBootstrapped => "STAFF_BOOTSTRAPPED".to_string(),
+            ExchangeError::ApiKeyScope => "API_KEY_SCOPE".to_string(),
+            ExchangeError::ApiKeyIp => "API_KEY_IP".to_string(),
+            ExchangeError::ApiKeyRevoked => "API_KEY_REVOKED".to_string(),
+            ExchangeError::Timestamp => "TIMESTAMP".to_string(),
+            ExchangeError::RateLimit { .. } => "RATE_LIMIT".to_string(),
+            ExchangeError::RiskCapMissing => "RISK_CAP_MISSING".to_string(),
+            ExchangeError::RiskLimit => "RISK_LIMIT".to_string(),
+            ExchangeError::PriceBand => "PRICE_BAND".to_string(),
+            ExchangeError::DailyLoss => "DAILY_LOSS".to_string(),
+            ExchangeError::RiskAck => "RISK_ACK".to_string(),
+            ExchangeError::BotHalted => "BOT_HALTED".to_string(),
+            ExchangeError::BotNotFound => "BOT_NOT_FOUND".to_string(),
+            ExchangeError::CandlesGap => "CANDLES_GAP".to_string(),
             ExchangeError::Internal(_) => "INTERNAL_ERROR".to_string(),
             ExchangeError::Database(_) => "DATABASE_ERROR".to_string(),
             ExchangeError::ClickHouse(_) => "CLICKHOUSE_ERROR".to_string(),
@@ -500,6 +567,18 @@ impl ExchangeError {
             ExchangeError::HouseDisabled => StatusCode::CONFLICT,
             ExchangeError::PiiInAudit => StatusCode::BAD_REQUEST,
             ExchangeError::StaffBootstrapped => StatusCode::CONFLICT,
+            ExchangeError::ApiKeyScope | ExchangeError::ApiKeyIp => StatusCode::FORBIDDEN,
+            ExchangeError::ApiKeyRevoked => StatusCode::UNAUTHORIZED,
+            ExchangeError::Timestamp
+            | ExchangeError::RiskLimit
+            | ExchangeError::PriceBand
+            | ExchangeError::DailyLoss
+            | ExchangeError::RiskAck
+            | ExchangeError::CandlesGap => StatusCode::BAD_REQUEST,
+            ExchangeError::RateLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
+            ExchangeError::RiskCapMissing => StatusCode::SERVICE_UNAVAILABLE,
+            ExchangeError::BotHalted => StatusCode::CONFLICT,
+            ExchangeError::BotNotFound => StatusCode::NOT_FOUND,
             ExchangeError::ParseError(_) => StatusCode::BAD_REQUEST,
             ExchangeError::UuidParseError(_) => StatusCode::BAD_REQUEST,
             // Server errors
@@ -515,6 +594,10 @@ impl ExchangeError {
 
 impl IntoResponse for ExchangeError {
     fn into_response(self) -> Response {
+        let retry_after = match &self {
+            ExchangeError::RateLimit { retry_after_secs } => Some(*retry_after_secs),
+            _ => None,
+        };
         let status = self.status_code();
         let error_code = self.error_code();
 
@@ -540,6 +623,15 @@ impl IntoResponse for ExchangeError {
             code: error_code,
         });
 
-        (status, body).into_response()
+        let mut response = (status, body).into_response();
+        if let Some(secs) = retry_after {
+            let secs = secs.max(1);
+            if let Ok(value) = axum::http::HeaderValue::from_str(&secs.to_string()) {
+                response
+                    .headers_mut()
+                    .insert(axum::http::header::RETRY_AFTER, value);
+            }
+        }
+        response
     }
 }

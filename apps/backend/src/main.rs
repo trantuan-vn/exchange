@@ -91,6 +91,7 @@ async fn main() -> anyhow::Result<()> {
         engine_tx,
         books: books.clone(),
         event_tx,
+        api_key_limits: backend::auth::ApiKeyLimiter::new(),
     };
 
     let ops_addr = std::env::var("OPS_ADDR").unwrap_or_else(|_| "127.0.0.1:8002".to_string());

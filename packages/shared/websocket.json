@@ -49,6 +49,31 @@
         {
           "type": "object",
           "properties": {
+            "key_id": {
+              "type": "string"
+            },
+            "signature": {
+              "type": "string"
+            },
+            "timestamp": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "type": {
+              "type": "string",
+              "const": "auth_api"
+            }
+          },
+          "required": [
+            "type",
+            "key_id",
+            "timestamp",
+            "signature"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
             "account_id": {
               "type": [
                 "string",

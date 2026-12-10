@@ -12,6 +12,12 @@ export type ClientMessage =
       type: "auth";
     }
   | {
+      key_id: string;
+      signature: string;
+      timestamp: number;
+      type: "auth_api";
+    }
+  | {
       account_id?: string | null;
       channel: SubscriptionChannel;
       market_id?: string | null;
