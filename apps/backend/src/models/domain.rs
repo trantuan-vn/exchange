@@ -93,6 +93,7 @@ pub enum OrderSource {
     Ui,
     Api,
     HouseBot,
+    UserBot,
 }
 
 /// `as_str`, `Display`, and `FromStr` matching the PostgreSQL enum labels.
@@ -155,6 +156,7 @@ pg_enum_strings!(OrderSource {
     Ui => "ui",
     Api => "api",
     HouseBot => "house_bot",
+    UserBot => "user_bot",
 });
 
 pg_enum_strings!(MarketStatus {

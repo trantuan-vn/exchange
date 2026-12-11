@@ -4,6 +4,7 @@ pub mod gates;
 pub mod matcher;
 pub mod math;
 pub mod orderbook;
+pub mod pnl;
 pub mod scheduler;
 
 use std::collections::HashMap;

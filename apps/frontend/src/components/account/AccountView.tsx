@@ -128,7 +128,7 @@ export function AccountView() {
   };
 
   if (!isAuthenticated) {
-    return <p className="text-sm text-text">Đăng nhập để mở hồ sơ.</p>;
+    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để mở hồ sơ.</p>;
   }
 
   if (!app) {
@@ -139,25 +139,14 @@ export function AccountView() {
   const when = formatWhenTime(app.submitted_at);
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-sm text-text-dim">Trạng thái</h2>
-        <p className="mt-2 text-sm text-text">
-          {accountSentence(app.status)} <span className="text-text-dim">{app.status}</span>
-        </p>
-        {when && <p className="mt-1 text-sm text-text-dim">Nộp lúc {when}</p>}
-        <button type="button" className="mt-3 text-sm text-brand" onClick={signOut}>
-          Thoát
-        </button>
-      </section>
-
-      <section className="rounded-lg border border-line bg-surface p-4">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)]">
+      <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
         <h2 className="text-sm text-text-dim">Hồ sơ</h2>
         {readOnly ? (
           <ReadOnlyProfile app={app} />
         ) : (
           <form
-            className="mt-3 space-y-3"
+            className="mt-3 grid gap-3 sm:grid-cols-2"
             onSubmit={(event) => {
               event.preventDefault();
               void submit();
@@ -191,9 +180,11 @@ export function AccountView() {
               </label>
             ))}
             {(kind === "vn_organization" || kind === "foreign_organization") && (
-              <OwnerFields owners={owners} onChange={setOwners} foreign={kind === "foreign_organization"} />
+              <div className="sm:col-span-2">
+                <OwnerFields owners={owners} onChange={setOwners} foreign={kind === "foreign_organization"} />
+              </div>
             )}
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               {DOC_KINDS[kind].map((docKind) => (
                 <label key={docKind} className="block text-xs text-text-dim">
                   {documentLabel(docKind)}
@@ -207,11 +198,11 @@ export function AccountView() {
                 </label>
               ))}
             </div>
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p className="text-sm text-danger sm:col-span-2">{error}</p>}
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50"
+              className="h-9 justify-self-start rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50 sm:col-span-2"
             >
               {busy ? "Đang gửi" : "Nộp hồ sơ"}
             </button>
@@ -219,12 +210,23 @@ export function AccountView() {
         )}
       </section>
 
-      <BankCard app={app} />
-
-      <section className="rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-sm text-text-dim">Thiết bị</h2>
-        <p className="mt-2 text-sm text-text">Máy chủ chưa trả danh sách thiết bị.</p>
-      </section>
+      <div className="grid gap-4">
+        <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
+          <h2 className="text-sm text-text-dim">Trạng thái</h2>
+          <p className="mt-2 text-sm text-text">
+            {accountSentence(app.status)} <span className="text-text-dim">{app.status}</span>
+          </p>
+          {when && <p className="mt-1 text-sm text-text-dim">Nộp lúc {when}</p>}
+          <button type="button" className="mt-3 text-sm text-brand" onClick={signOut}>
+            Thoát
+          </button>
+        </section>
+        <BankCard app={app} />
+        <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
+          <h2 className="text-sm text-text-dim">Thiết bị</h2>
+          <p className="mt-2 text-sm text-text">Máy chủ chưa trả danh sách thiết bị.</p>
+        </section>
+      </div>
     </div>
   );
 
@@ -366,13 +368,13 @@ function BankCard({ app }: { app: Application }) {
             <p className="text-sm text-text-dim">Liên kết ngân hàng mở khi hồ sơ được duyệt.</p>
           ) : (
             <form
-              className="space-y-3"
+              className="grid gap-3 sm:grid-cols-2"
               onSubmit={(event) => {
                 event.preventDefault();
                 void link();
               }}
             >
-              <p className="text-xs text-text-dim">
+              <p className="text-xs text-text-dim sm:col-span-2">
                 Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.
               </p>
               <label className="block text-xs text-text-dim">
@@ -403,14 +405,14 @@ function BankCard({ app }: { app: Application }) {
                 />
               </label>
               {formError && (
-                <p className="text-sm text-danger">
+                <p className="text-sm text-danger sm:col-span-2">
                   {formError.sentence} {formError.code && <span className="text-text-dim">{formError.code}</span>}
                 </p>
               )}
               <button
                 type="submit"
                 disabled={!canLink}
-                className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50"
+                className="h-9 justify-self-start rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50 sm:col-span-2"
               >
                 {busy ? "Đang liên kết" : "Liên kết tài khoản"}
               </button>
@@ -453,8 +455,8 @@ function fieldsFor(kind: PartyKind): string[] {
 function ReadOnlyProfile({ app }: { app: Application }) {
   const entries = Object.entries(app.fields);
   return (
-    <div className="mt-3 space-y-3 text-sm">
-      <p className="text-text">{partyKindLabel(app.party_kind)}</p>
+    <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+      <p className="text-text sm:col-span-2">{partyKindLabel(app.party_kind)}</p>
       {entries.map(([key, value]) => (
         <p key={key} className="text-text">
           <span className="text-text-dim">{FIELD_LABELS[key] ?? key}. </span>
@@ -468,7 +470,7 @@ function ReadOnlyProfile({ app }: { app: Application }) {
         </p>
       ))}
       {app.documents.map((doc) => (
-        <div key={doc.document_id} className="rounded-md bg-surface-2 p-3">
+        <div key={doc.document_id} className="rounded-md bg-surface-2 p-3 sm:col-span-2">
           <p className="text-text">{documentLabel(doc.kind)}</p>
           <p className="mt-1 text-text-dim">{maskId(doc.plaintext_sha256)}</p>
           <div className="mt-2 h-8 rounded bg-line" aria-hidden />

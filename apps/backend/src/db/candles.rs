@@ -7,6 +7,11 @@ use crate::models::{
 };
 use chrono::{DateTime, Utc};
 
+#[derive(Debug, clickhouse::Row, serde::Deserialize)]
+struct MinuteClose {
+    close: u128,
+}
+
 impl Db {
     /// Insert a trade into ClickHouse for tick data
     /// This will automatically trigger the materialized views to aggregate into candles
@@ -171,6 +176,24 @@ impl Db {
         }
 
         Ok(candles)
+    }
+
+    /// Close of the latest 1m candle, if ClickHouse has one.
+    pub async fn last_minute_close(&self, market_id: &str) -> Result<Option<u128>> {
+        let rows = self
+            .clickhouse
+            .query(
+                "SELECT argMaxMerge(close_state) AS close \
+                 FROM exchange.candles \
+                 WHERE market_id = ? AND interval = '1m' \
+                 GROUP BY timestamp \
+                 ORDER BY timestamp DESC \
+                 LIMIT 1",
+            )
+            .bind(market_id)
+            .fetch_all::<MinuteClose>()
+            .await?;
+        Ok(rows.into_iter().next().map(|row| row.close))
     }
 
     /// Get recent trades for a market (tick data)

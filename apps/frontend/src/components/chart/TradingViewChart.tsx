@@ -23,6 +23,32 @@ declare global {
   }
 }
 
+const CHART_LIB = "/vendor/trading-view/charting_library.standalone.js";
+
+function loadChartLibrary(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (window.TradingView) return Promise.resolve();
+  const existing = document.querySelector<HTMLScriptElement>(`script[src="${CHART_LIB}"]`);
+  if (existing) {
+    return new Promise((resolve, reject) => {
+      if (window.TradingView) {
+        resolve();
+        return;
+      }
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("chart library failed to load")), { once: true });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = CHART_LIB;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("chart library failed to load"));
+    document.head.appendChild(script);
+  });
+}
+
 export function TradingViewChart() {
   const t = useT();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -54,7 +80,6 @@ export function TradingViewChart() {
     if (!mounted) return;
     const container = containerRef.current;
     if (!container || !selectedMarketId) return;
-    if (typeof window === "undefined" || !window.TradingView) return;
 
     if (!datafeedRef.current) datafeedRef.current = new ExchangeDatafeed();
     let cancelled = false;
@@ -80,7 +105,13 @@ export function TradingViewChart() {
 
     const observer = new ResizeObserver(start);
     observer.observe(container);
-    start();
+    void loadChartLibrary()
+      .then(() => {
+        if (!cancelled) start();
+      })
+      .catch((error: unknown) => {
+        console.error("[TradingView] Failed to load the chart library:", error);
+      });
 
     return () => {
       cancelled = true;

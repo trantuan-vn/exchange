@@ -376,3 +376,74 @@ pub async fn cancel_open_orders(
         order_ids: ids,
     })
 }
+
+/// Two different staff of this venue turn customer bots on or off.
+/// Writes `audit_log` action `user_bots_enabled`. The same person cannot approve alone.
+pub async fn set_user_bots_enabled(
+    db: &Db,
+    actor_a: Uuid,
+    actor_b: Uuid,
+    enabled: bool,
+    reason: &str,
+) -> Result<()> {
+    if actor_a == actor_b {
+        return Err(ExchangeError::SelfApproval);
+    }
+    approver(db, actor_a).await?;
+    approver(db, actor_b).await?;
+    let venue_id = crate::venue::id();
+    let mut tx = db.postgres.begin().await?;
+    let controls =
+        sqlx::query("UPDATE venue_controls SET user_bots_enabled = $1 WHERE venue_id = $2")
+            .bind(enabled)
+            .bind(venue_id)
+            .execute(&mut *tx)
+            .await?;
+    if controls.rows_affected() != 1 {
+        return Err(ExchangeError::InvalidParameter {
+            message: "venue controls are missing".to_string(),
+        });
+    }
+    let caps = sqlx::query("UPDATE venue_risk_caps SET user_bots_enabled = $1 WHERE venue_id = $2")
+        .bind(enabled)
+        .bind(venue_id)
+        .execute(&mut *tx)
+        .await?;
+    if caps.rows_affected() != 1 {
+        return Err(ExchangeError::RiskCapMissing);
+    }
+    sqlx::query(
+        "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'user_bots_enabled', $2)",
+    )
+    .bind(actor_a)
+    .bind(serde_json::json!({
+        "enabled": enabled,
+        "reason": reason,
+        "actor_b": actor_b,
+    }))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn approver(db: &Db, staff_id: Uuid) -> Result<()> {
+    let row = sqlx::query(
+        "SELECT venue_id, is_system, disabled_at IS NOT NULL AS disabled, staff_may_approve(id) AS may
+         FROM staff_members WHERE id = $1",
+    )
+    .bind(staff_id)
+    .fetch_optional(&db.postgres)
+    .await?;
+    let Some(row) = row else {
+        return Err(ExchangeError::RoleForbidden);
+    };
+    let venue_id: String = row.get("venue_id");
+    let system: bool = row.get("is_system");
+    let disabled: bool = row.get("disabled");
+    let may: bool = row.get("may");
+    if venue_id != crate::venue::id() || system || disabled || !may {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    Ok(())
+}

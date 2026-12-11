@@ -1337,19 +1337,26 @@ async fn test_multiple_orders_and_cancellations_event_flow() {
         ).await.unwrap_or_else(|_| panic!("Should receive balance update for order {}", i));
     }
 
-    // Verify orderbook shows all 3 bids
-    let orderbook = receive_message_of_type(
-        &mut ws,
-        |msg| matches!(msg, ServerMessage::Orderbook { .. }),
-        10,
-    )
-    .await
-    .expect("Should receive orderbook update");
-
-    if let ServerMessage::Orderbook { orderbook } = orderbook {
-        assert_eq!(orderbook.market_id, "ETH/USDC");
-        assert!(orderbook.bids.len() >= 3, "Should have at least 3 bids");
+    // Snapshots are copied on a timer, so the first one after the third place can
+    // still show the book from before that order. Read until all three bids are there.
+    let mut bids = 0;
+    for _ in 0..5 {
+        let orderbook = receive_message_of_type(
+            &mut ws,
+            |msg| matches!(msg, ServerMessage::Orderbook { .. }),
+            10,
+        )
+        .await
+        .expect("Should receive orderbook update");
+        if let ServerMessage::Orderbook { orderbook } = orderbook {
+            assert_eq!(orderbook.market_id, "ETH/USDC");
+            bids = orderbook.bids.len();
+            if bids >= 3 {
+                break;
+            }
+        }
     }
+    assert!(bids >= 3, "Should have at least 3 bids");
 
     // Cancel all orders one by one
     let mut last_balance = None;

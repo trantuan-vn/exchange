@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Globe, Moon, Percent, Settings, Sun, User } from "lucide-react";
+import { Moon, Settings, Sun, User } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useUiStore, type Locale } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -85,14 +85,6 @@ export function SettingsMenu() {
               <User className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.account")}
             </Link>
-            <Link href="/fees" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
-              <Percent className="h-3.5 w-3.5 text-text-dim" />
-              {t("settings.fees")}
-            </Link>
-            <div className="flex items-center gap-2 px-3 py-2 text-text-dim">
-              <Globe className="h-3.5 w-3.5" />
-              <span className="text-xs">{locale.toUpperCase()}</span>
-            </div>
           </div>
         </div>
       )}

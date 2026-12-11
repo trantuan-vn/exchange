@@ -1215,6 +1215,124 @@
         }
       }
     },
+    "/api/risk-limits": {
+      "get": {
+        "tags": [
+          "risk"
+        ],
+        "operationId": "get_limits",
+        "responses": {
+          "200": {
+            "description": "Venue caps and the effective customer caps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskLimitsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key cannot read limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Venue caps are missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "risk"
+        ],
+        "operationId": "put_limits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskLimitValues"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Customer caps stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskLimitsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Above the venue cap or not an integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key cannot write limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Venue caps are missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "post": {
         "tags": [
@@ -3388,6 +3506,77 @@
           }
         }
       },
+      "RiskLimitValues": {
+        "type": "object",
+        "properties": {
+          "api_read_per_10s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "api_trade_per_10s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_daily_loss_quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_open_orders": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "max_order_quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_orders_per_minute": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "price_band_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RiskLimitsResponse": {
+        "type": "object",
+        "required": [
+          "venue",
+          "account",
+          "effective"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/RiskLimitValues"
+          },
+          "effective": {
+            "$ref": "#/components/schemas/RiskLimitValues"
+          },
+          "venue": {
+            "$ref": "#/components/schemas/RiskLimitValues"
+          }
+        }
+      },
       "SessionRequest": {
         "type": "object",
         "required": [
@@ -4192,6 +4381,10 @@
     {
       "name": "keys",
       "description": "Customer API keys"
+    },
+    {
+      "name": "risk",
+      "description": "Customer order caps"
     }
   ]
 }

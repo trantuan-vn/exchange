@@ -1778,13 +1778,36 @@ async fn own1_shared_beneficial_owner_never_matches() {
 }
 
 /// DEV-1. A `vn` place stores `device_id`, `client_ip` and server-assigned `source`, and the device row
-/// records the User-Agent that was sent. A `source` in the body is ignored.
+/// records the User-Agent that was sent. A `source` in the body is `INVALID_PARAMETER` and writes nothing.
 #[tokio::test]
 async fn dev1_orders_carry_device_ip_and_source() {
     let vn = setup_vn().await;
     let account = vn.approve_vn_individual("dev1-buyer", "071400000001").await;
     vn.credit(account.id, VND, 2_000_000).await;
     let token = vn.session("dev1-buyer").await;
+    let forged = Uuid::new_v4();
+    vn.send_trade(
+        &token,
+        forged,
+        json!({
+            "type": "place_order",
+            "command_id": forged,
+            "market_id": vn.market.id,
+            "side": "buy",
+            "order_type": "limit",
+            "price": "10000",
+            "size": "100",
+            "source": "house_bot",
+        }),
+    )
+    .await
+    .rejected(400, "INVALID_PARAMETER");
+    assert_eq!(
+        engine_events_for(vn.db(), forged).await,
+        0,
+        "a client source writes no journal row"
+    );
+
     let command_id = Uuid::new_v4();
     let reply = vn
         .send_trade(
@@ -1798,7 +1821,6 @@ async fn dev1_orders_carry_device_ip_and_source() {
                 "order_type": "limit",
                 "price": "10000",
                 "size": "100",
-                "source": "house_bot",
             }),
         )
         .await;

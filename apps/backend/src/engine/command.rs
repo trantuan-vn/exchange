@@ -162,6 +162,35 @@ impl MatchingEngine {
         }
         if !already_received {
             if let Err(error) = self
+                .gate_risk(
+                    account_id,
+                    &market,
+                    base.decimals,
+                    side,
+                    order_type,
+                    price,
+                    size,
+                    origin.source,
+                )
+                .await
+            {
+                return self
+                    .pre_journal(
+                        already_received,
+                        command_id,
+                        account_id,
+                        Some(&market_id),
+                        "place",
+                        &request,
+                        &origin,
+                        response_tx,
+                        error,
+                    )
+                    .await;
+            }
+        }
+        if !already_received {
+            if let Err(error) = self
                 .gate_available(
                     account_id,
                     &market,

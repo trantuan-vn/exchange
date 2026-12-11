@@ -23,6 +23,7 @@ pub mod passkey;
 pub use ops::OpsApiDoc;
 pub mod preview;
 pub mod public_d;
+pub mod risk;
 pub mod session;
 pub mod trade;
 pub mod transfers;
@@ -45,6 +46,8 @@ pub mod user;
         apikeys::create_key,
         apikeys::list_keys,
         apikeys::revoke_key,
+        risk::get_limits,
+        risk::put_limits,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -84,6 +87,8 @@ pub mod user;
             apikeys::ApiKeyView,
             apikeys::ApiKeyList,
             apikeys::ApiKeyRevoked,
+            risk::RiskLimitValues,
+            risk::RiskLimitsResponse,
             // Fee and preview types
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
@@ -163,7 +168,8 @@ pub mod user;
         (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data"),
-        (name = "keys", description = "Customer API keys")
+        (name = "keys", description = "Customer API keys"),
+        (name = "risk", description = "Customer order caps")
     )
 )]
 pub struct ApiDoc;
@@ -185,6 +191,8 @@ pub struct ApiDoc;
         apikeys::create_key,
         apikeys::list_keys,
         apikeys::revoke_key,
+        risk::get_limits,
+        risk::put_limits,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -225,6 +233,8 @@ pub struct ApiDoc;
             apikeys::ApiKeyView,
             apikeys::ApiKeyList,
             apikeys::ApiKeyRevoked,
+            risk::RiskLimitValues,
+            risk::RiskLimitsResponse,
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
             crate::models::api::PreviewRequest,
@@ -302,7 +312,8 @@ pub struct ApiDoc;
         (name = "kyc", description = "Identity records (venue vn only)"),
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data"),
-        (name = "keys", description = "Customer API keys")
+        (name = "keys", description = "Customer API keys"),
+        (name = "risk", description = "Customer order caps")
     )
 )]
 pub struct ApiDoc;
@@ -318,6 +329,10 @@ pub fn create_customer() -> Router<crate::AppState> {
             post(apikeys::create_key).get(apikeys::list_keys),
         )
         .route("/api/keys/{id}/revoke", post(apikeys::revoke_key))
+        .route(
+            "/api/risk-limits",
+            get(risk::get_limits).put(risk::put_limits),
+        )
         .route("/api/candles", post(candles::candles))
         .route("/api/fees", get(fees::fees))
         .route("/api/preview", post(preview::preview))

@@ -61,6 +61,23 @@ impl TestContainers {
             .await
             .map_err(|e| anyhow::anyhow!("Failed to connect to databases: {:#}", e))?;
 
+        // Phase A–E fixtures predate the customer cap. A minimum lot at a $50,000 price is
+        // already above the seeded 100_000_000 quote atoms, and later orders sit more than
+        // 5% from the last trade. Loosen both venues here so those suites still pass.
+        // `RISK-*` puts the `internal` seed back before it asserts.
+        sqlx::query(
+            "UPDATE venue_risk_caps SET
+                max_order_quote = 1000000000000000000000000000000,
+                max_open_orders = 1000000,
+                max_orders_per_minute = 1000000,
+                max_daily_loss_quote = 1000000000000000000000000000000,
+                price_band_bps = 2000000000
+             WHERE venue_id IN ('internal', 'vn')",
+        )
+        .execute(&db.postgres)
+        .await
+        .map_err(|e| anyhow::anyhow!("Failed to loosen test risk caps: {e}"))?;
+
         Ok(TestContainers {
             db,
             postgres_url,

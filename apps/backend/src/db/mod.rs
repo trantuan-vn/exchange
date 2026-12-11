@@ -14,6 +14,7 @@ pub mod ledger;
 pub mod markets;
 pub mod orders;
 pub mod passkeys;
+pub mod risk;
 pub mod sessions;
 pub mod tax;
 pub mod tokens;

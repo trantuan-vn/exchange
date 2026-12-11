@@ -1,11 +1,14 @@
 //! Order-entry gates (phase B §7–8). Checked before `received` for a fresh command and again on replay.
 
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use uuid::Uuid;
 
+use crate::engine::math::{buy_cap, price_band, quote_amount, sell_cap};
+use crate::engine::pnl::venue_day_start;
 use crate::errors::ExchangeError;
 use crate::models::domain::{
-    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus, Side,
+    Account, AccountStatus, InvestorClass, InvestorScope, Market, MarketStatus, OrderSource,
+    OrderType, Side,
 };
 use crate::venue;
 
@@ -96,6 +99,89 @@ impl MatchingEngine {
         market_open(&market)?;
         investor_scope(&market, &account)?;
         Ok((account, market))
+    }
+
+    /// Venue and customer caps. Runs after the market gate and before `received`.
+    /// A refusal leaves no journal row and locks no balance.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn gate_risk(
+        &self,
+        account_id: Uuid,
+        market: &Market,
+        base_decimals: u8,
+        side: Side,
+        order_type: OrderType,
+        price: u128,
+        size: u128,
+        source: Option<OrderSource>,
+    ) -> Result<(), ExchangeError> {
+        let caps = self.db.effective_risk_caps(account_id).await?;
+        if let Some(notional) = self
+            .order_notional(market, base_decimals, side, order_type, price, size)
+            .await?
+        {
+            if notional > caps.max_order_quote {
+                return Err(ExchangeError::RiskLimit);
+            }
+        }
+        let open = self.db.count_open_orders(account_id).await?;
+        if open >= i64::from(caps.max_open_orders) {
+            return Err(ExchangeError::RiskLimit);
+        }
+        let since = Utc::now() - Duration::seconds(60);
+        let received = self.db.count_received_places(account_id, since).await?;
+        if received >= i64::from(caps.max_orders_per_minute) {
+            return Err(ExchangeError::RiskLimit);
+        }
+        if order_type == OrderType::Limit {
+            if let Some(reference) = self.db.reference_price(&market.id).await? {
+                let (low, high) = price_band(reference, caps.price_band_bps, market.tick_size)?;
+                if price < low || price > high {
+                    return Err(ExchangeError::PriceBand);
+                }
+            }
+        }
+        if source == Some(OrderSource::UserBot) {
+            let loss = self
+                .db
+                .daily_loss_quote(account_id, venue_day_start(Utc::now()))
+                .await?;
+            if loss >= caps.max_daily_loss_quote {
+                return Err(ExchangeError::DailyLoss);
+            }
+        }
+        Ok(())
+    }
+
+    /// Quote notional of a limit, or of a market at the worst price still inside slippage.
+    /// `None` when the opposite book is empty: the existing market-protection gate rejects that.
+    async fn order_notional(
+        &self,
+        market: &Market,
+        base_decimals: u8,
+        side: Side,
+        order_type: OrderType,
+        price: u128,
+        size: u128,
+    ) -> Result<Option<u128>, ExchangeError> {
+        let worst = match order_type {
+            OrderType::Limit => price,
+            OrderType::Market => {
+                let books = self.orderbooks.read().await;
+                let book = books.get(&market.id);
+                match side {
+                    Side::Buy => match book.and_then(|book| book.best_ask()) {
+                        Some(best) => buy_cap(best, market.max_slippage_bps, market.tick_size)?,
+                        None => return Ok(None),
+                    },
+                    Side::Sell => match book.and_then(|book| book.best_bid()) {
+                        Some(best) => sell_cap(best, market.max_slippage_bps, market.tick_size)?,
+                        None => return Ok(None),
+                    },
+                }
+            }
+        };
+        Ok(Some(quote_amount(worst, size, base_decimals)?))
     }
 
     /// `vn` refuses a place with no fee schedule in force. `internal` falls back to the market columns.

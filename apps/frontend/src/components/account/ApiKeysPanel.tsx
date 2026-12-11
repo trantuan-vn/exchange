@@ -82,7 +82,7 @@ export function ApiKeysPanel() {
   }, [isAuthenticated, load]);
 
   if (!isAuthenticated) {
-    return <p className="text-sm text-text">{t("account.api.login")}</p>;
+    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">{t("account.api.login")}</p>;
   }
 
   const copy = (kind: "key" | "secret", value: string) => {
@@ -141,10 +141,10 @@ export function ApiKeysPanel() {
   };
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-text-dim">{t("account.api.lead")}</p>
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <p className="text-sm text-text-dim lg:col-span-2">{t("account.api.lead")}</p>
       {created && (
-        <section className="rounded-lg border border-brand/40 bg-surface p-4">
+        <section className="rounded-lg border border-brand/40 bg-surface p-4 lg:col-span-2">
           <p className="text-sm text-text">{t("account.api.secretOnce")}</p>
           <CopyRow
             label={t("account.api.keyId")}

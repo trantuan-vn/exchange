@@ -749,7 +749,7 @@ pub async fn authenticate_api_key(
     if let Some(error) = scope_error {
         return Err(deny(db, &row, ip.as_deref(), &route, error).await);
     }
-    let (read_limit, trade_limit) = match db.api_key_rate_caps().await {
+    let (read_limit, trade_limit) = match db.api_key_rate_caps(row.account_id).await {
         Ok(caps) => caps,
         Err(error) => return Err(deny(db, &row, ip.as_deref(), &route, error).await),
     };

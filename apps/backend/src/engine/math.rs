@@ -63,6 +63,40 @@ pub fn buy_slice_release(
     Ok(release)
 }
 
+/// Limit-price band around `reference`. `low` rounds up, `high` rounds down, then both snap to `tick`.
+///
+/// ```text
+/// low  = ceil(ref * (10000 - bps) / 10000)
+/// high = floor(ref * (10000 + bps) / 10000)
+/// ```
+pub fn price_band(reference: u128, bps: i32, tick: u128) -> Result<(u128, u128), ExchangeError> {
+    if bps < 0 || tick == 0 {
+        return Err(overflow());
+    }
+    let high_factor = 10_000u128.checked_add(bps as u128).ok_or_else(overflow)?;
+    let high_num = reference.checked_mul(high_factor).ok_or_else(overflow)?;
+    let mut high = high_num / 10_000;
+    let mut low = if bps >= 10_000 {
+        0
+    } else {
+        let low_factor = 10_000u128 - bps as u128;
+        let low_num = reference.checked_mul(low_factor).ok_or_else(overflow)?;
+        let quotient = low_num / 10_000;
+        if low_num % 10_000 == 0 {
+            quotient
+        } else {
+            quotient.checked_add(1).ok_or_else(overflow)?
+        }
+    };
+    if low % tick != 0 {
+        low = low.checked_add(tick - (low % tick)).ok_or_else(overflow)?;
+    }
+    if high % tick != 0 {
+        high -= high % tick;
+    }
+    Ok((low, high))
+}
+
 fn overflow() -> ExchangeError {
     ExchangeError::InvalidParameter {
         message: "integer overflow".to_string(),
@@ -93,5 +127,16 @@ mod tests {
     #[test]
     fn partial_release_uses_lock_price() {
         assert_eq!(buy_slice_release(10, 2, 100, false, 0).unwrap(), 20);
+    }
+
+    #[test]
+    fn price_band_rounds_then_snaps_to_tick() {
+        assert_eq!(price_band(10_000, 500, 1).unwrap(), (9_500, 10_500));
+        assert_eq!(price_band(10_050, 500, 100).unwrap(), (9_600, 10_500));
+    }
+
+    #[test]
+    fn price_band_overflow_rejects() {
+        assert!(price_band(u128::MAX, 1, 1).is_err());
     }
 }

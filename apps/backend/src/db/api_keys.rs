@@ -5,7 +5,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::db::Db;
-use crate::errors::{ExchangeError, Result};
+use crate::errors::Result;
 use crate::venue;
 
 const KEY_RETURNING: &str = "\
@@ -167,20 +167,9 @@ impl Db {
         Ok(())
     }
 
-    /// Read and trade budgets for this venue. Missing row is `RISK_CAP_MISSING`.
-    pub async fn api_key_rate_caps(&self) -> Result<(i32, i32)> {
-        let row = sqlx::query(
-            "SELECT api_read_per_10s, api_trade_per_10s FROM venue_risk_caps WHERE venue_id = $1",
-        )
-        .bind(venue::id())
-        .fetch_optional(&self.postgres)
-        .await?;
-        let Some(row) = row else {
-            return Err(ExchangeError::RiskCapMissing);
-        };
-        Ok((
-            row.try_get("api_read_per_10s")?,
-            row.try_get("api_trade_per_10s")?,
-        ))
+    /// Effective read and trade budgets for this account. Missing venue row is `RISK_CAP_MISSING`.
+    pub async fn api_key_rate_caps(&self, account_id: Uuid) -> Result<(i32, i32)> {
+        let caps = self.effective_risk_caps(account_id).await?;
+        Ok((caps.api_read_per_10s, caps.api_trade_per_10s))
     }
 }
