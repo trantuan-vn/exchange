@@ -25,7 +25,7 @@ export default function DisclosuresPage() {
 
   return (
     <InfoPage
-      icon={<Megaphone className="h-5 w-5 text-brand" />}
+      icon={<Megaphone />}
       title={copy.title}
       lead={
         <>
@@ -37,10 +37,10 @@ export default function DisclosuresPage() {
       }
     >
       <h2 className="text-sm text-text">{copy.kindsTitle}</h2>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {copy.kinds.map((kind) => (
           <li key={kind.kind} className="rounded-lg border border-line bg-surface p-4">
-            <h3 className="text-sm text-text">{kind.title}</h3>
+            <h3 className="text-sm font-medium text-text">{kind.title}</h3>
             <p className="mt-2 text-sm leading-6 text-text-dim">{kind.body}</p>
           </li>
         ))}
@@ -49,16 +49,18 @@ export default function DisclosuresPage() {
       <section className="mt-8">
         <h2 className="text-sm text-text">{copy.published}</h2>
         {rows.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-line bg-surface px-4 py-6 text-sm text-text-dim">{copy.empty}</p>
+          <p className="mt-3 rounded-lg border border-line bg-surface px-4 py-8 text-sm text-text-dim">{copy.empty}</p>
         ) : (
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 overflow-hidden rounded-lg border border-line bg-surface">
             {rows.map((row) => (
-              <li key={row.id}>
-                <Link href={`/disclosures/${row.id}`} className="block rounded-lg border border-line bg-surface px-4 py-3 hover:border-brand/40">
-                  <span className="text-xs text-text-dim">
-                    {formatWhen(row.published_at) ?? "—"} · {kindLabel(locale, row.kind)}
-                  </span>
-                  <span className="mt-1 block text-sm text-text">{row.title || kindLabel(locale, row.kind)}</span>
+              <li key={row.id} className="border-b border-line last:border-b-0">
+                <Link
+                  href={`/disclosures/${row.id}`}
+                  className="grid gap-1 px-4 py-3 transition-colors duration-150 hover:bg-surface-2 md:grid-cols-[11rem_8rem_minmax(0,1fr)] md:items-center md:gap-4"
+                >
+                  <span className="text-xs text-text-dim">{formatWhen(row.published_at) ?? "—"}</span>
+                  <span className="text-xs text-text-dim">{kindLabel(locale, row.kind)}</span>
+                  <span className="text-sm text-text">{row.title || kindLabel(locale, row.kind)}</span>
                 </Link>
               </li>
             ))}

@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useT } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
+import { pageFrameClass } from "./PageFrame";
 
-type FooterLink = { href: string; label: string; hint?: string };
+type FooterLink = { href: string; label: string };
 
 export function SiteFooter({ tradeHref }: { tradeHref: string }) {
   const t = useT();
@@ -22,53 +24,58 @@ export function SiteFooter({ tradeHref }: { tradeHref: string }) {
     {
       title: t("footer.col.info"),
       links: [
-        { href: "/fees", label: t("nav.fees"), hint: t("footer.feesHint") },
-        { href: "/disclosures", label: t("nav.disclosures"), hint: t("footer.disclosuresHint") },
-        { href: "/procedures", label: t("nav.procedures"), hint: t("footer.proceduresHint") },
-        { href: "/learn", label: t("nav.learn"), hint: t("footer.learnHint") },
+        { href: "/fees", label: t("nav.fees") },
+        { href: "/disclosures", label: t("nav.disclosures") },
+        { href: "/procedures", label: t("nav.procedures") },
+        { href: "/learn", label: t("nav.learn") },
       ],
     },
     {
       title: t("footer.col.help"),
       links: [
-        { href: "/support", label: t("nav.support"), hint: t("footer.supportHint") },
-        { href: "/developers", label: t("nav.api"), hint: t("footer.apiHint") },
+        { href: "/support", label: t("nav.support") },
+        { href: "/developers", label: t("nav.api") },
       ],
     },
   ];
 
   return (
     <footer className="mt-auto border-t border-line bg-surface">
-      <div className="mx-auto w-full max-w-6xl px-4 py-10">
-        <div className="grid gap-10 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <BrandMark wordmark={t("brand.name")} />
-            <p className="mt-3 max-w-xs text-sm leading-6 text-text-dim">{t("home.tagline")}</p>
-          </div>
-          <nav aria-label="Footer" className="grid gap-8 sm:grid-cols-3 md:col-span-8">
-            {columns.map((column) => (
-              <div key={column.title}>
-                <h2 className="text-sm text-text">{column.title}</h2>
-                <ul className="mt-3 space-y-3">
-                  {column.links.map((link) => (
-                    <li key={link.href}>
-                      <Link href={link.href} className="group block">
-                        <span className="text-sm text-text transition-colors duration-150 group-hover:text-brand">{link.label}</span>
-                        {link.hint ? <span className="mt-0.5 block text-xs leading-5 text-text-dim">{link.hint}</span> : null}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
+      <div className={cn(pageFrameClass, "flex flex-col gap-6 py-5 lg:flex-row lg:items-start lg:justify-between lg:gap-16 lg:py-6")}>
+        <div className="max-w-xs shrink-0">
+          <BrandMark wordmark={t("brand.name")} />
+          <p className="mt-2 text-xs leading-5 text-text-dim">{t("home.tagline")}</p>
         </div>
-        <p className="mt-10 rounded-lg bg-canvas px-4 py-3 text-sm leading-6 text-text-dim">{t("footer.noProfit")}</p>
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 lg:w-[28rem] lg:shrink-0">
+          {columns.map((column) => (
+            <div key={column.title}>
+              <h2 className="text-xs text-text-dim">{column.title}</h2>
+              <ul className="mt-2 space-y-1.5">
+                {column.links.map((link) => (
+                  <li key={link.label}>
+                    <Link href={link.href} className="text-sm text-text transition-colors duration-150 hover:text-brand">
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
       </div>
       <div className="border-t border-line">
-        <p className="mx-auto w-full max-w-6xl px-4 py-4 pb-[calc(1rem+56px+env(safe-area-inset-bottom))] text-xs text-text-dim md:pb-4">
-          © {year} {t("brand.name")}
-        </p>
+        <div
+          className={cn(
+            pageFrameClass,
+            "flex flex-col gap-1 py-3 text-xs leading-5 text-text-dim sm:flex-row sm:items-center sm:justify-between",
+            "pb-[calc(0.75rem+3.5rem+env(safe-area-inset-bottom))] md:pb-3"
+          )}
+        >
+          <p>{t("footer.noProfit")}</p>
+          <p className="shrink-0">
+            © {year} {t("brand.name")}
+          </p>
+        </div>
       </div>
     </footer>
   );

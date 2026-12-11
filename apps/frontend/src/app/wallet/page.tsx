@@ -7,6 +7,7 @@ import { useUserBalances } from "@/lib/hooks";
 import { formatAtoms, sumAtoms } from "@/lib/money";
 import { VND, useTransfers } from "@/lib/transfers";
 import { useT } from "@/lib/i18n";
+import { PageFrame } from "@/components/shell/PageFrame";
 import { DepositRow, TransferPanel, WithdrawalRow } from "@/components/transfers/TransferDialog";
 import { cn } from "@/lib/utils";
 
@@ -61,22 +62,19 @@ export default function WalletPage() {
   );
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
-      <h1 className="inline-flex items-center gap-2 text-xl text-text">
-        <Wallet className="h-5 w-5 text-brand" />
-        {t("wallet.title")}
-      </h1>
+    <PageFrame icon={<Wallet />} title={t("wallet.title")}>
       {!isAuthenticated ? (
-        <p className="mt-6 rounded-lg border border-line bg-surface px-4 py-6 text-sm text-text">{t("wallet.login")}</p>
+        <p className="rounded-lg border border-line bg-surface px-5 py-10 text-sm text-text">{t("wallet.login")}</p>
       ) : (
-        <>
-          <div className="mt-6 grid gap-4 lg:grid-cols-[1fr_400px]">
-            <section className="rounded-lg border border-line bg-surface p-4">
+        <div className="flex flex-col gap-4">
+          <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_20rem]">
+            <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
               <h2 className="text-sm text-text-dim">{t("wallet.balances")}</h2>
               {rows.length === 0 ? (
                 <p className="mt-3 text-sm text-text">Chưa có số dư. Chọn một tài sản để nạp.</p>
               ) : (
-                <table className="mt-3 w-full text-sm">
+                <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[36rem] text-sm">
                   <thead className="text-xs text-text-dim">
                     <tr>
                       <th className="py-2 text-left font-normal">Tài sản</th>
@@ -113,6 +111,7 @@ export default function WalletPage() {
                     })}
                   </tbody>
                 </table>
+                </div>
               )}
               {grandVnd !== null && (
                 <p className="mt-3 text-right text-sm text-text-dim">
@@ -122,7 +121,7 @@ export default function WalletPage() {
               )}
             </section>
 
-            <section className="rounded-lg border border-line bg-surface p-4">
+            <section className="rounded-lg border border-line bg-surface p-4 md:p-5 md:sticky md:top-16">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="inline-flex items-center gap-1.5 text-sm text-text-dim">
                   <ArrowDownUp className="h-3.5 w-3.5" />
@@ -153,7 +152,7 @@ export default function WalletPage() {
             </section>
           </div>
 
-          <section className="mt-4 rounded-lg border border-line bg-surface p-4">
+          <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
             <h2 className="inline-flex items-center gap-1.5 text-sm text-text-dim">
               <History className="h-3.5 w-3.5" />
               {t("wallet.history")}
@@ -168,8 +167,8 @@ export default function WalletPage() {
                 {history.map((item) => {
                   const decimals = tokens[item.row.token_ticker]?.decimals ?? 0;
                   return (
-                    <li key={`${item.kind}:${item.row.id}`} className="grid grid-cols-[48px_1fr] items-start gap-2">
-                      <span className="py-2 text-xs text-text-dim">{item.kind === "deposit" ? "Nạp" : "Rút"}</span>
+                    <li key={`${item.kind}:${item.row.id}`} className="grid items-start gap-x-6 md:grid-cols-[4.5rem_minmax(0,1fr)]">
+                      <span className="pt-2 text-xs font-medium text-text-dim">{item.kind === "deposit" ? "Nạp" : "Rút"}</span>
                       {item.kind === "deposit" ? (
                         <DepositRow row={item.row} decimals={decimals} creditAt={null} />
                       ) : (
@@ -181,8 +180,8 @@ export default function WalletPage() {
               </ul>
             )}
           </section>
-        </>
+        </div>
       )}
-    </main>
+    </PageFrame>
   );
 }

@@ -25,9 +25,9 @@ export default function ProceduresPage() {
   }, []);
 
   return (
-    <InfoPage icon={<ScrollText className="h-5 w-5 text-brand" />} title={copy.title} lead={copy.lead}>
+    <InfoPage icon={<ScrollText />} title={copy.title} lead={copy.lead}>
       {status === "error" && <p className="mb-3 text-sm text-text">{copy.unread}</p>}
-      <ul className="space-y-3">
+      <ul className="grid gap-3 lg:grid-cols-2">
         {copy.items.map((item) => {
           const badge = status === "ready" ? (issued.has(item.code) ? copy.issued : copy.pending) : null;
           return (

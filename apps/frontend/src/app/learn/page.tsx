@@ -23,7 +23,7 @@ export default function LearnPage() {
   }, []);
 
   return (
-    <InfoPage icon={<BookOpen className="h-5 w-5 text-brand" />} title={copy.title} lead={copy.lead}>
+    <InfoPage icon={<BookOpen />} title={copy.title} lead={copy.lead}>
       {rows.length > 0 && (
         <section>
           <h2 className="text-sm text-text">{copy.published}</h2>
@@ -41,7 +41,7 @@ export default function LearnPage() {
 
       <section className={rows.length > 0 ? "mt-8" : undefined}>
         <h2 className="text-sm text-text">{copy.basics}</h2>
-        <ul className="mt-3 space-y-3">
+        <ul className="mt-3 grid gap-3 md:grid-cols-2">
           {copy.items.map((item) => (
             <li key={item.title} className="rounded-lg border border-line bg-surface p-4">
               <h3 className="text-sm text-text">{item.title}</h3>

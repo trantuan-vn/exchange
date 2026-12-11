@@ -9,6 +9,8 @@ import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { formatAtoms } from "@/lib/money";
 import { useT } from "@/lib/i18n";
 import { MarketBoard } from "@/components/markets/MarketBoard";
+import { pageFrameClass } from "@/components/shell/PageFrame";
+import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   const t = useT();
@@ -18,7 +20,7 @@ export default function HomePage() {
   const quote = preferred ? tokens[preferred.quote_ticker] : undefined;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
+    <main className={cn(pageFrameClass, "py-6 pb-[calc(1.5rem+3.5rem+env(safe-area-inset-bottom))] md:pb-8")}>
       <p className="text-sm text-text-dim">{t("home.tagline")}</p>
       {preferred && (
         <div className="mt-5 flex flex-wrap items-end justify-between gap-4 rounded-lg border border-line bg-surface px-4 py-5">

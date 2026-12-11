@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useMarkets } from "@/lib/hooks";
 import { useExchangeStore } from "@/lib/store";
 import { readStoredLocale, useUiStore } from "@/lib/ui-store";
 import { useAccountProfile } from "@/lib/useAccountProfile";
+import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { BrandMark } from "./BrandMark";
 import { SiteFooter } from "./SiteFooter";
 import { DocumentMeta } from "./DocumentMeta";
 import { HeaderActions } from "./HeaderActions";
 import { MainNav } from "./MainNav";
 import { MobileTabBar } from "./MobileTabBar";
+import { pageFrameClass } from "./PageFrame";
 import { PairSearch } from "./PairSearch";
-import { useT } from "@/lib/i18n";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   useMarkets();
@@ -22,6 +25,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const selectedMarketId = useExchangeStore((state) => state.selectedMarketId);
   const locale = useUiStore((state) => state.locale);
   const setLocale = useUiStore((state) => state.setLocale);
+  const pathname = usePathname();
+  const terminal = pathname.startsWith("/trade");
 
   useEffect(() => {
     const stored = readStoredLocale();
@@ -42,14 +47,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-text">
       <DocumentMeta />
-      <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-line bg-canvas/95 px-3 backdrop-blur-sm">
-        <BrandMark wordmark={t("brand.name")} />
-        <MainNav tradeHref={tradeHref} />
-        <HeaderActions />
+      <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
+        <div className={cn(pageFrameClass, "flex h-12 items-center gap-3")}>
+          <BrandMark wordmark={t("brand.name")} />
+          <MainNav tradeHref={tradeHref} />
+          <HeaderActions />
+        </div>
       </header>
       <PairSearch />
-      <div className="flex flex-1 flex-col">{children}</div>
-      <SiteFooter tradeHref={tradeHref} />
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      {terminal ? null : <SiteFooter tradeHref={tradeHref} />}
       <MobileTabBar tradeHref={tradeHref} />
     </div>
   );

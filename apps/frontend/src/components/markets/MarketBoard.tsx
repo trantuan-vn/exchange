@@ -58,8 +58,8 @@ export function MarketBoard({ markets, filter }: { markets: Market[]; filter?: s
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-surface">
-      <div className="hidden grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr] gap-1 border-b border-line px-3 py-2 text-xs text-text-dim md:grid">
+    <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+      <div className="hidden min-w-[52rem] grid-cols-[minmax(8rem,1.3fr)_repeat(4,minmax(5rem,1fr))_minmax(10rem,1.15fr)] gap-3 border-b border-line bg-surface-2/70 px-4 py-2.5 text-xs text-text-dim md:grid">
         <span>{t("markets.col.pair")}</span>
         <span className="text-right">{t("markets.col.price")}</span>
         <span className="text-right">{t("markets.col.tick")}</span>
@@ -76,7 +76,7 @@ export function MarketBoard({ markets, filter }: { markets: Market[]; filter?: s
             <li key={market.id} className="border-b border-line last:border-b-0">
               <button
                 type="button"
-                className="grid w-full gap-1 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-surface-2 md:grid-cols-[1.2fr_1fr_1fr_1fr_1fr_1fr] md:items-center"
+                className="grid w-full gap-1 px-4 py-3 text-left transition-colors duration-150 hover:bg-surface-2 md:min-w-[52rem] md:grid-cols-[minmax(8rem,1.3fr)_repeat(4,minmax(5rem,1fr))_minmax(10rem,1.15fr)] md:items-center md:gap-3"
                 onClick={() => router.push(`/trade/${market.id}`)}
               >
                 <span className="text-sm font-medium text-text">
@@ -92,7 +92,7 @@ export function MarketBoard({ markets, filter }: { markets: Market[]; filter?: s
                 <Meta label={t("markets.col.tick")} value={formatAtoms(market.tick_size, quote?.decimals ?? 0)} />
                 <Meta label={t("markets.col.lot")} value={formatAtoms(market.lot_size, base?.decimals ?? 0)} />
                 <Meta label={t("markets.col.min")} value={formatAtoms(market.min_size, base?.decimals ?? 0)} />
-                <span className="flex items-center gap-2 text-xs text-text-dim md:justify-end">
+                <span className="flex items-center gap-2 whitespace-nowrap text-xs text-text-dim md:justify-end">
                   <StatusChip status={market.status} label={marketStatusLabel(market.status)} />
                   <span className="num text-[13px] text-text">{market.max_slippage_bps}</span>
                   <span>bps</span>
@@ -119,7 +119,7 @@ function StatusChip({ status, label }: { status: string; label: string }) {
   return (
     <span
       className={cn(
-        "rounded-md px-1.5 py-0.5 text-[11px]",
+        "whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px]",
         status === "trading" && "bg-ok/15 text-ok",
         status === "halt" && "bg-danger/15 text-danger",
         status !== "trading" && status !== "halt" && "bg-surface-2 text-text-dim"

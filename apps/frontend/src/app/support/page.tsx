@@ -68,9 +68,9 @@ export default function SupportPage() {
   }
 
   return (
-    <InfoPage icon={<LifeBuoy className="h-5 w-5 text-brand" />} title={copy.title} lead={copy.lead}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <form onSubmit={submit} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+    <InfoPage icon={<LifeBuoy />} title={copy.title} lead={copy.lead}>
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
+        <form onSubmit={submit} className="space-y-4 rounded-lg border border-line bg-surface p-5">
           <label className="block">
             <span className="text-xs text-text-dim">{copy.subject}</span>
             <input
@@ -78,7 +78,7 @@ export default function SupportPage() {
               onChange={(event) => setSubject(event.target.value)}
               maxLength={120}
               required
-              className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-text outline-none"
+              className="mt-1.5 h-10 w-full rounded-md border border-line bg-surface-2 px-3 text-sm text-text outline-none"
             />
           </label>
           <label className="block">
@@ -88,7 +88,7 @@ export default function SupportPage() {
               onChange={(event) => setBody(event.target.value)}
               maxLength={4000}
               required
-              className="mt-1 h-32 w-full rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-text outline-none"
+              className="mt-1.5 min-h-40 w-full rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-text outline-none"
             />
           </label>
           <button type="submit" className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm font-medium text-primary-foreground">
@@ -101,32 +101,33 @@ export default function SupportPage() {
           )}
           {error && <p className="text-sm text-danger">{error}</p>}
         </form>
-        <aside className="rounded-lg border border-line bg-surface p-4 text-sm leading-6 text-text-dim">
-          <p>{copy.aside}</p>
-          <Link href="/procedures/complaints" className="mt-3 inline-block text-brand hover:underline">
-            {copy.process}
-          </Link>
-        </aside>
+        <div className="flex flex-col gap-4">
+          <aside className="rounded-lg border border-line bg-surface p-5 text-sm leading-6 text-text-dim">
+            <p>{copy.aside}</p>
+            <Link href="/procedures/complaints" className="mt-3 inline-block text-brand hover:underline">
+              {copy.process}
+            </Link>
+          </aside>
+          <section className="rounded-lg border border-line bg-surface p-5">
+            <h2 className="text-sm text-text">{copy.yours}</h2>
+            {authed === false && <p className="mt-3 text-sm text-text-dim">{copy.login}</p>}
+            {authed && rows.length === 0 && <p className="mt-3 text-sm text-text-dim">{copy.empty}</p>}
+            {rows.length > 0 && (
+              <ul className="mt-3 divide-y divide-line">
+                {rows.map((row) => (
+                  <li key={row.id}>
+                    <Link href={`/support/${row.id}`} className="block py-3 transition-colors duration-150 hover:text-brand">
+                      <span className="font-mono text-xs text-text-dim">{row.code}</span>
+                      <span className="mt-1 block text-sm text-text">{row.subject}</span>
+                      {row.state && <span className="mt-1 block text-xs text-text-dim">{copy.states[row.state] ?? row.state}</span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
-
-      <section className="mt-8">
-        <h2 className="text-sm text-text">{copy.yours}</h2>
-        {authed === false && <p className="mt-3 text-sm text-text-dim">{copy.login}</p>}
-        {authed && rows.length === 0 && <p className="mt-3 text-sm text-text-dim">{copy.empty}</p>}
-        {rows.length > 0 && (
-          <ul className="mt-3 space-y-2">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <Link href={`/support/${row.id}`} className="block rounded-lg border border-line bg-surface px-4 py-3 hover:border-brand/40">
-                  <span className="font-mono text-xs text-text-dim">{row.code}</span>
-                  <span className="mt-1 block text-sm text-text">{row.subject}</span>
-                  {row.state && <span className="mt-1 block text-xs text-text-dim">{copy.states[row.state] ?? row.state}</span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </InfoPage>
   );
 }
