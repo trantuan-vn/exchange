@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ChevronDown, LogOut, User, Wallet } from "lucide-react";
 import { useExchangeStore } from "@/lib/store";
 import { endSession, loginWithPasskey, registerPasskey } from "@/lib/session";
@@ -29,6 +30,11 @@ export function AccountChip() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -163,19 +169,11 @@ export function AccountChip() {
       </button>
       {open && (
         <div className="absolute right-0 z-50 mt-1 w-48 rounded-lg border border-line bg-surface py-1 text-sm">
-          <Link
-            href="/wallet"
-            className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-            onClick={() => setOpen(false)}
-          >
+          <Link href="/wallet" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
             <Wallet className="h-3.5 w-3.5 text-text-dim" />
             {t("auth.wallet")}
           </Link>
-          <Link
-            href="/account"
-            className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-            onClick={() => setOpen(false)}
-          >
+          <Link href="/account" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
             <User className="h-3.5 w-3.5 text-text-dim" />
             {t("auth.profile")}
           </Link>

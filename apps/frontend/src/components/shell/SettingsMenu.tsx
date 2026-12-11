@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Globe, Moon, Percent, Settings, Sun, User } from "lucide-react";
 import { useT } from "@/lib/i18n";
@@ -15,6 +16,11 @@ export function SettingsMenu() {
   const { theme, setTheme, resolvedTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -75,19 +81,11 @@ export function SettingsMenu() {
             </div>
           </div>
           <div className="border-t border-line py-1">
-            <Link
-              href="/account"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setOpen(false)}
-            >
+            <Link href="/account" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <User className="h-3.5 w-3.5 text-text-dim" />
-              {t("settings.profile")}
+              {t("nav.account")}
             </Link>
-            <Link
-              href="/fees"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setOpen(false)}
-            >
+            <Link href="/fees" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <Percent className="h-3.5 w-3.5 text-text-dim" />
               {t("settings.fees")}
             </Link>

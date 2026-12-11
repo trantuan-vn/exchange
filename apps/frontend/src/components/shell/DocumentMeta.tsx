@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { useT } from "@/lib/i18n";
 import { useUiStore } from "@/lib/ui-store";
 
@@ -9,41 +10,21 @@ const DESCRIPTION = {
   en: "Crypto exchange settled in VND",
 } as const;
 
-/** Keep browser tab title + favicon in sync with the active locale. */
+/**
+ * Keep browser tab title + favicon in sync with the active locale.
+ * Head nodes rendered by Next metadata belong to React; removing them breaks
+ * the next navigation commit, so only attributes and text are changed here.
+ */
 export function DocumentMeta() {
   const t = useT();
   const locale = useUiStore((state) => state.locale);
+  const pathname = usePathname();
+  const title = t("brand.name");
 
   useEffect(() => {
-    const title = t("brand.name");
     document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", DESCRIPTION[locale]);
+  }, [locale, title, pathname]);
 
-    const description =
-      document.querySelector('meta[name="description"]') ??
-      (() => {
-        const meta = document.createElement("meta");
-        meta.setAttribute("name", "description");
-        document.head.appendChild(meta);
-        return meta;
-      })();
-    description.setAttribute("content", DESCRIPTION[locale]);
-
-    const href = locale === "en" ? "/favicon-en.svg" : "/favicon-vi.svg";
-    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"][data-locale-icon="1"]');
-    if (!icon) {
-      icon = document.createElement("link");
-      icon.rel = "icon";
-      icon.type = "image/svg+xml";
-      icon.dataset.localeIcon = "1";
-      document.head.appendChild(icon);
-    }
-    icon.href = href;
-
-    // Drop stale generated/static icons so the locale SVG wins.
-    document
-      .querySelectorAll<HTMLLinkElement>('link[rel="icon"]:not([data-locale-icon="1"])')
-      .forEach((node) => node.remove());
-  }, [locale, t]);
-
-  return null;
+  return <link rel="icon" type="image/svg+xml" href={locale === "en" ? "/favicon-en.svg" : "/favicon-vi.svg"} />;
 }

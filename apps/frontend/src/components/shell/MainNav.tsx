@@ -15,6 +15,10 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [pathname]);
+
   const items: NavItem[] = [
     {
       href: "/markets",
@@ -94,35 +98,19 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
         </button>
         {moreOpen && (
           <div className="absolute left-0 z-50 mt-1 w-40 rounded-lg border border-line bg-surface py-1 text-sm">
-            <Link
-              href="/fees"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setMoreOpen(false)}
-            >
+            <Link href="/fees" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <Percent className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.fees")}
             </Link>
-            <Link
-              href="/disclosures"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setMoreOpen(false)}
-            >
+            <Link href="/disclosures" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <Megaphone className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.disclosures")}
             </Link>
-            <Link
-              href="/support"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setMoreOpen(false)}
-            >
+            <Link href="/support" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <LifeBuoy className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.support")}
             </Link>
-            <Link
-              href="/developers"
-              className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2"
-              onClick={() => setMoreOpen(false)}
-            >
+            <Link href="/developers" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <Braces className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.api")}
             </Link>

@@ -19,7 +19,6 @@ export const metadata = {
   title: "Sàn giao dịch",
   description: "Sàn giao dịch tài sản mã hóa bằng VND",
   icons: {
-    icon: [{ url: "/favicon-vi.svg", type: "image/svg+xml" }],
     apple: [{ url: "/apple-icon", type: "image/png" }],
   },
 };
