@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Braces, KeyRound } from "lucide-react";
+import { Braces, ChevronDown, KeyRound } from "lucide-react";
 import { getApiUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/lib/ui-store";
+import { PageFrame } from "@/components/shell/PageFrame";
 import { LANGUAGES, codeSample, type LanguageId, type SampleKind } from "./samples";
 
 type TocItem = { id: string; label: string };
 
+type Guide = { id: string; label: string; sections: TocItem[] };
+
 type LocaleCopy = {
   title: string;
   lead: string;
+  guidesTitle: string;
+  bot1: string;
   copy: string;
   copied: string;
   manage: string;
@@ -38,6 +43,8 @@ type LocaleCopy = {
 const vi: LocaleCopy = {
   title: "Tài liệu API",
   lead: "Tạo khóa trong Tài khoản, ký mỗi request bằng HMAC-SHA256, rồi gọi các đường đọc và đặt lệnh.",
+  guidesTitle: "Hướng dẫn",
+  bot1: "Bot 1",
   copy: "Chép",
   copied: "Đã chép",
   manage: "Mở trang API key",
@@ -91,6 +98,8 @@ const vi: LocaleCopy = {
 const en: LocaleCopy = {
   title: "API reference",
   lead: "Create a key in Account, sign each request with HMAC-SHA256, then call the read and trade routes.",
+  guidesTitle: "Guides",
+  bot1: "Bot 1",
   copy: "Copy",
   copied: "Copied",
   manage: "Open API keys",
@@ -171,6 +180,10 @@ const HEADERS = [
   ["X-API-SIGN", "hex HMAC-SHA256"],
 ];
 
+function anchor(guideId: string, sectionId: string) {
+  return `${guideId}-${sectionId}`;
+}
+
 function useActiveSection(ids: string[]) {
   const key = ids.join("|");
   const [active, setActive] = useState(ids[0] ?? "");
@@ -206,47 +219,48 @@ export default function DevelopersPage() {
   const errors = locale === "en" ? ERRORS_EN : ERRORS;
   const base = getApiUrl();
   const ws = `${base.replace(/^http/, "ws")}/ws`;
-  const active = useActiveSection(copy.toc.map((item) => item.id));
+  const guides = useMemo<Guide[]>(() => [{ id: "bot-1", label: copy.bot1, sections: copy.toc }], [copy]);
+  const [guideId, setGuideId] = useState(guides[0]?.id ?? "");
+  const [open, setOpen] = useState<Record<string, boolean>>({ "bot-1": true });
+  const guide = guides.find((item) => item.id === guideId) ?? guides[0];
+  const active = useActiveSection(guide ? guide.sections.map((item) => anchor(guide.id, item.id)) : []);
   const [sampleKind, setSampleKind] = useState<SampleKind>("rest");
 
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const match = guides.find((item) => item.sections.some((section) => anchor(item.id, section.id) === hash));
+    if (!match) return;
+    setGuideId(match.id);
+    setOpen((current) => ({ ...current, [match.id]: true }));
+  }, [guides]);
+
+  function openSection(nextGuide: string, sectionId: string) {
+    const id = anchor(nextGuide, sectionId);
+    setGuideId(nextGuide);
+    setOpen((current) => ({ ...current, [nextGuide]: true }));
+    history.replaceState(null, "", `#${id}`);
+    window.requestAnimationFrame(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-8 px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:grid-cols-[11rem_minmax(0,1fr)] md:pb-12">
-      <aside className="hidden md:block">
-        <nav aria-label={copy.title} className="sticky top-16 space-y-0.5">
-          {copy.toc.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className={cn(
-                "block rounded-md px-2 py-1.5 text-sm",
-                active === item.id ? "bg-surface-2 text-text" : "text-text-dim hover:text-text"
-              )}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-      </aside>
+    <PageFrame icon={<Braces />} title={copy.title} lead={copy.lead}>
+      <div className="grid items-start gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10">
+        <GuideTree
+          label={copy.guidesTitle}
+          guides={guides}
+          open={open}
+          activeGuide={guide?.id ?? ""}
+          activeSection={active}
+          onToggle={(id) => setOpen((current) => ({ ...current, [id]: !current[id] }))}
+          onSelect={openSection}
+        />
 
-      <div className="min-w-0">
-        <h1 className="inline-flex items-center gap-2 text-xl text-text">
-          <Braces className="h-5 w-5 text-brand" />
-          {copy.title}
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-text-dim">{copy.lead}</p>
-        <nav className="mt-4 flex gap-3 overflow-x-auto text-sm md:hidden">
-          {copy.toc.map((item) => (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              className={cn("shrink-0 pb-1", active === item.id ? "text-text" : "text-text-dim")}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-
-        <Section id="start" title={copy.toc[0]?.label ?? ""}>
+        {guide?.id === "bot-1" && (
+          <div className="min-w-0">
+        <Section id={anchor("bot-1", "start")} title={copy.toc[0]?.label ?? ""}>
           <div className="grid gap-2 sm:grid-cols-3">
             <Fact label={copy.facts.rest} value={base} />
             <Fact label={copy.facts.ws} value={ws} />
@@ -254,7 +268,7 @@ export default function DevelopersPage() {
           </div>
         </Section>
 
-        <Section id="keys" title={copy.toc[1]?.label ?? ""}>
+        <Section id={anchor("bot-1", "keys")} title={copy.toc[1]?.label ?? ""}>
           <div className="rounded-lg border border-line bg-surface p-4">
             <ol className="space-y-2.5">
               {copy.steps.map((step, index) => (
@@ -278,7 +292,7 @@ export default function DevelopersPage() {
           <p className="text-sm leading-6 text-text-dim">{copy.sessionNote}</p>
         </Section>
 
-        <Section id="sign" title={copy.toc[2]?.label ?? ""}>
+        <Section id={anchor("bot-1", "sign")} title={copy.toc[2]?.label ?? ""}>
           <p>{copy.signIntro}</p>
           <Snippet
             label={copy.copy}
@@ -306,7 +320,7 @@ POST
           <p className="text-text-dim">{copy.signNote}</p>
         </Section>
 
-        <Section id="examples" title={copy.toc[3]?.label ?? ""}>
+        <Section id={anchor("bot-1", "examples")} title={copy.toc[3]?.label ?? ""}>
           <p>{copy.examples}</p>
           <CodePanel
             base={base}
@@ -320,7 +334,7 @@ POST
           />
         </Section>
 
-        <Section id="endpoints" title={copy.toc[4]?.label ?? ""}>
+        <Section id={anchor("bot-1", "endpoints")} title={copy.toc[4]?.label ?? ""}>
           <p>{copy.endpoints}</p>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-left text-sm">
@@ -347,7 +361,7 @@ POST
           <p className="text-text-dim">{copy.money}</p>
         </Section>
 
-        <Section id="errors" title={copy.toc[5]?.label ?? ""}>
+        <Section id={anchor("bot-1", "errors")} title={copy.toc[5]?.label ?? ""}>
           <p>{copy.errors}</p>
           <div className="overflow-x-auto rounded-lg border border-line">
             <table className="w-full text-left text-sm">
@@ -371,11 +385,11 @@ POST
           </div>
         </Section>
 
-        <Section id="limits" title={copy.toc[6]?.label ?? ""}>
+        <Section id={anchor("bot-1", "limits")} title={copy.toc[6]?.label ?? ""}>
           <p>{copy.limits}</p>
         </Section>
 
-        <Section id="ws" title={copy.toc[7]?.label ?? ""}>
+        <Section id={anchor("bot-1", "ws")} title={copy.toc[7]?.label ?? ""}>
           <p>{copy.socket}</p>
           <Snippet
             label={copy.copy}
@@ -386,23 +400,97 @@ POST
           />
           <p className="text-text-dim">
             <a
-              href="#examples"
+              href={`#${anchor("bot-1", "examples")}`}
               className="text-brand hover:underline"
-              onClick={() => setSampleKind("ws")}
+              onClick={(event) => {
+                event.preventDefault();
+                setSampleKind("ws");
+                openSection("bot-1", "examples");
+              }}
             >
               {copy.socketLink}
             </a>
           </p>
           <p className="font-mono text-xs text-text-dim">{ws}</p>
         </Section>
+          </div>
+        )}
       </div>
-    </main>
+    </PageFrame>
+  );
+}
+
+function GuideTree({
+  label,
+  guides,
+  open,
+  activeGuide,
+  activeSection,
+  onToggle,
+  onSelect,
+}: {
+  label: string;
+  guides: Guide[];
+  open: Record<string, boolean>;
+  activeGuide: string;
+  activeSection: string;
+  onToggle: (id: string) => void;
+  onSelect: (guideId: string, sectionId: string) => void;
+}) {
+  return (
+    <nav aria-label={label} className="md:sticky md:top-16">
+      <p className="px-2 pb-2 text-xs text-text-dim">{label}</p>
+      <ul className="space-y-1">
+        {guides.map((guide) => {
+          const expanded = open[guide.id] ?? guide.id === activeGuide;
+          return (
+            <li key={guide.id}>
+              <button
+                type="button"
+                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm text-text hover:bg-surface-2"
+                aria-expanded={expanded}
+                onClick={() => onToggle(guide.id)}
+              >
+                <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-text-dim transition-transform duration-150", !expanded && "-rotate-90")} />
+                {guide.label}
+              </button>
+              {expanded && (
+                <ul className="ml-4 border-l border-line py-0.5">
+                  {guide.sections.map((section) => {
+                    const id = anchor(guide.id, section.id);
+                    const current = activeSection === id;
+                    return (
+                      <li key={section.id}>
+                        <a
+                          href={`#${id}`}
+                          className={cn(
+                            "block border-l-2 py-1.5 pl-3 text-sm",
+                            current ? "border-brand text-text" : "border-transparent text-text-dim hover:text-text"
+                          )}
+                          aria-current={current ? "location" : undefined}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            onSelect(guide.id, section.id);
+                          }}
+                        >
+                          {section.label}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="mt-10 scroll-mt-16 space-y-3 text-sm leading-6 text-text">
+    <section id={id} className="mt-10 scroll-mt-16 space-y-3 text-sm leading-6 text-text first:mt-0">
       <h2 className="text-base text-text">{title}</h2>
       {children}
     </section>
