@@ -11,6 +11,7 @@ use crate::models::ApiResponse;
 #[cfg(feature = "test-tools")]
 pub mod admin;
 pub mod apikeys;
+pub mod bots;
 pub mod candles;
 #[cfg(feature = "test-tools")]
 pub mod drip;
@@ -48,6 +49,13 @@ pub mod user;
         apikeys::revoke_key,
         risk::get_limits,
         risk::put_limits,
+        bots::create_bot,
+        bots::list_bots,
+        bots::get_bot,
+        bots::arm_bot,
+        bots::pause_bot,
+        bots::resume_bot,
+        bots::stop_bot,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -89,6 +97,12 @@ pub mod user;
             apikeys::ApiKeyRevoked,
             risk::RiskLimitValues,
             risk::RiskLimitsResponse,
+            bots::CreateBotRequest,
+            bots::ArmBotRequest,
+            bots::BotView,
+            bots::BotEventView,
+            bots::BotList,
+            bots::BotDetail,
             // Fee and preview types
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
@@ -169,7 +183,8 @@ pub mod user;
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data"),
         (name = "keys", description = "Customer API keys"),
-        (name = "risk", description = "Customer order caps")
+        (name = "risk", description = "Customer order caps"),
+        (name = "bots", description = "Customer grid and DCA bots")
     )
 )]
 pub struct ApiDoc;
@@ -193,6 +208,13 @@ pub struct ApiDoc;
         apikeys::revoke_key,
         risk::get_limits,
         risk::put_limits,
+        bots::create_bot,
+        bots::list_bots,
+        bots::get_bot,
+        bots::arm_bot,
+        bots::pause_bot,
+        bots::resume_bot,
+        bots::stop_bot,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -235,6 +257,12 @@ pub struct ApiDoc;
             apikeys::ApiKeyRevoked,
             risk::RiskLimitValues,
             risk::RiskLimitsResponse,
+            bots::CreateBotRequest,
+            bots::ArmBotRequest,
+            bots::BotView,
+            bots::BotEventView,
+            bots::BotList,
+            bots::BotDetail,
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
             crate::models::api::PreviewRequest,
@@ -313,7 +341,8 @@ pub struct ApiDoc;
         (name = "transfers", description = "Deposits, withdrawals and VND bank links"),
         (name = "candles", description = "OHLCV candle data"),
         (name = "keys", description = "Customer API keys"),
-        (name = "risk", description = "Customer order caps")
+        (name = "risk", description = "Customer order caps"),
+        (name = "bots", description = "Customer grid and DCA bots")
     )
 )]
 pub struct ApiDoc;
@@ -333,6 +362,12 @@ pub fn create_customer() -> Router<crate::AppState> {
             "/api/risk-limits",
             get(risk::get_limits).put(risk::put_limits),
         )
+        .route("/api/bots", post(bots::create_bot).get(bots::list_bots))
+        .route("/api/bots/{id}", get(bots::get_bot))
+        .route("/api/bots/{id}/arm", post(bots::arm_bot))
+        .route("/api/bots/{id}/pause", post(bots::pause_bot))
+        .route("/api/bots/{id}/resume", post(bots::resume_bot))
+        .route("/api/bots/{id}/stop", post(bots::stop_bot))
         .route("/api/candles", post(candles::candles))
         .route("/api/fees", get(fees::fees))
         .route("/api/preview", post(preview::preview))

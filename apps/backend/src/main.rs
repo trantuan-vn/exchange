@@ -65,9 +65,12 @@ async fn main() -> anyhow::Result<()> {
     // ===============================
     let engine = MatchingEngine::new(db.clone(), engine_rx, event_tx.clone());
 
+    let strategy_db = db.clone();
+    let strategy_tx = engine_tx.clone();
     tokio::spawn(async move {
         engine.run().await;
     });
+    backend::strategy::spawn(strategy_db, strategy_tx);
 
     let metrics_addr =
         std::env::var("METRICS_ADDR").unwrap_or_else(|_| "127.0.0.1:9090".to_string());

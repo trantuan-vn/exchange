@@ -20,9 +20,12 @@ async fn main() -> anyhow::Result<()> {
     let (engine_tx, engine_rx) = mpsc::channel::<EngineRequest>(100);
     let (event_tx, _) = broadcast::channel::<EngineEvent>(1000);
     let engine = MatchingEngine::new(db.clone(), engine_rx, event_tx.clone());
+    let strategy_db = db.clone();
+    let strategy_tx = engine_tx.clone();
     tokio::spawn(async move {
         engine.run().await;
     });
+    backend::strategy::spawn(strategy_db, strategy_tx);
 
     let books = BookCache::follow(&event_tx);
     let app = Router::new()

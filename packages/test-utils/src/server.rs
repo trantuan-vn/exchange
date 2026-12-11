@@ -45,6 +45,7 @@ impl TestServer {
         let test_db = TestDb::setup().await?;
         let test_engine = TestEngine::new_with_users(&test_db, false).await;
 
+        backend::strategy::spawn(test_engine.db.clone(), test_engine.engine_tx.clone());
         let ws = ws::create_ws();
         let event_tx = test_engine.event_tx();
         backend::custody::notify::follow(test_engine.db.clone(), event_tx.clone());

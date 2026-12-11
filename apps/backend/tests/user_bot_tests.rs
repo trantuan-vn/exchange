@@ -1,4 +1,5 @@
-//! Customer API keys and order caps. `KEY-1` … `KEY-5`, `RISK-1` … `RISK-4`.
+//! Customer API keys, order caps, and grid/DCA bots.
+//! `KEY-1` … `KEY-5`, `RISK-1` … `RISK-4`, `BOT-1` … `BOT-4`.
 //!
 //! ```text
 //! cargo test -p backend --features test-tools --test user_bot_tests
@@ -13,9 +14,11 @@ use backend::errors::ExchangeError;
 use backend::models::domain::{
     CommandBody, EngineRequest, OrderSource, OrderType, PlaceCommand, Side,
 };
-use exchange_test_utils::{helpers, TestServer};
+use exchange_test_utils::{helpers, TestDb, TestServer};
 use futures::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use sqlx::Row;
+use tokio::io::AsyncBufReadExt;
 use tokio_tungstenite::tungstenite::Message;
 use uuid::Uuid;
 
@@ -668,4 +671,416 @@ async fn user_bots_enabled_needs_two_staff() {
     .await
     .unwrap();
     assert_eq!(audits, 1);
+}
+
+async fn enable_bots(db: &backend::db::Db) {
+    sqlx::query("UPDATE venue_controls SET user_bots_enabled = TRUE WHERE venue_id = 'internal'")
+        .execute(&db.postgres)
+        .await
+        .expect("enable controls");
+    sqlx::query("UPDATE venue_risk_caps SET user_bots_enabled = TRUE WHERE venue_id = 'internal'")
+        .execute(&db.postgres)
+        .await
+        .expect("enable caps");
+}
+
+async fn authed(
+    base: &str,
+    db: &backend::db::Db,
+    address: &str,
+    method: &str,
+    path: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let session = helpers::open_session(db, address).await.expect("session");
+    let url = format!("{base}{path}");
+    let request = match method {
+        "GET" => reqwest::Client::new().get(url),
+        _ => reqwest::Client::new().post(url),
+    };
+    let request = request.bearer_auth(&session.token);
+    let request = if let Some(body) = body {
+        request.json(&body)
+    } else {
+        request
+    };
+    let response = request.send().await.expect("bot request");
+    let status = response.status().as_u16();
+    let text = response.text().await.expect("body");
+    let value = serde_json::from_str(&text).unwrap_or(json!({ "raw": text }));
+    (status, value)
+}
+
+fn grid_config(market_id: &str) -> Value {
+    json!({
+        "kind": "grid",
+        "market_id": market_id,
+        "config": {
+            "lower_price": "8000000000",
+            "upper_price": "12000000000",
+            "levels": "3",
+            "quote_budget": "80000000",
+            "spacing": "arithmetic"
+        }
+    })
+}
+
+async fn reference_trade(base: &str, db: &backend::db::Db, market_id: &str) {
+    let (sell_status, sell_body) = authed(
+        base,
+        db,
+        "bot-maker",
+        "POST",
+        "/api/trade",
+        Some(json!({
+            "type": "place_order",
+            "command_id": Uuid::new_v4(),
+            "market_id": market_id,
+            "side": "sell",
+            "order_type": "limit",
+            "price": "10000000000",
+            "size": "1000000"
+        })),
+    )
+    .await;
+    assert_eq!(sell_status, 200, "{sell_body}");
+    let (buy_status, buy_body) = authed(
+        base,
+        db,
+        "bot-taker",
+        "POST",
+        "/api/trade",
+        Some(json!({
+            "type": "place_order",
+            "command_id": Uuid::new_v4(),
+            "market_id": market_id,
+            "side": "buy",
+            "order_type": "limit",
+            "price": "10000000000",
+            "size": "1000000"
+        })),
+    )
+    .await;
+    assert_eq!(buy_status, 200, "{buy_body}");
+}
+
+async fn arm_grid(base: &str, db: &backend::db::Db, market_id: &str, owner: &str) -> Value {
+    let (status, created) = authed(
+        base,
+        db,
+        owner,
+        "POST",
+        "/api/bots",
+        Some(grid_config(market_id)),
+    )
+    .await;
+    assert_eq!(status, 200, "{created}");
+    assert_eq!(created["max_quote_locked"], "80000000");
+    assert_eq!(created["status"], "draft");
+    let id = created["id"].as_str().unwrap();
+    let (status, armed) = authed(
+        base,
+        db,
+        owner,
+        "POST",
+        &format!("/api/bots/{id}/arm"),
+        Some(json!({
+            "risk_ack": true,
+            "max_quote_locked": created["max_quote_locked"],
+        })),
+    )
+    .await;
+    assert_eq!(status, 200, "{armed}");
+    assert_eq!(armed["status"], "running");
+    armed
+}
+
+async fn bot_buy_order(db: &backend::db::Db, bot_id: Uuid) -> (Uuid, Uuid) {
+    let row = sqlx::query(
+        "SELECT buy_command_id, buy_order_id FROM user_bot_levels \
+         WHERE bot_id = $1 AND buy_status = 'open'",
+    )
+    .bind(bot_id)
+    .fetch_one(&db.postgres)
+    .await
+    .expect("open buy");
+    (
+        row.get::<Option<Uuid>, _>("buy_command_id")
+            .expect("command"),
+        row.get::<Option<Uuid>, _>("buy_order_id").expect("order"),
+    )
+}
+
+async fn spawn_bot_child(test_db: &TestDb) -> (tokio::process::Child, String) {
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_fault_child"))
+        .env("PG_URL", &test_db.postgres_url)
+        .env("CH_URL", &test_db.clickhouse_url)
+        .env("PORT", "0")
+        .env("VENUE_ID", "internal")
+        .env("RUST_LOG", "error")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn bot child");
+    let stdout = child.stdout.take().expect("stdout");
+    let mut lines = tokio::io::BufReader::new(stdout).lines();
+    let ready = tokio::time::timeout(std::time::Duration::from_secs(30), lines.next_line())
+        .await
+        .expect("child did not become ready")
+        .expect("stdout")
+        .unwrap_or_default();
+    assert!(ready.starts_with("READY "), "child said {ready}");
+    let addr = ready.trim_start_matches("READY ").trim().to_string();
+    (child, format!("http://{addr}"))
+}
+
+#[tokio::test]
+async fn bot_1_restart_resends_the_same_command() {
+    boot();
+    let test_db = TestDb::setup().await.expect("db");
+    let market = helpers::create_market_with_tokens(&test_db, "BOT1", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(&test_db.db, "bot-maker", "BOT1", 10_000_000)
+        .await
+        .expect("maker");
+    helpers::credit(&test_db.db, "bot-taker", "USDC", 1_000_000_000)
+        .await
+        .expect("taker");
+    helpers::credit(&test_db.db, "bot-1", "USDC", 1_000_000_000)
+        .await
+        .expect("owner");
+    enable_bots(&test_db.db).await;
+
+    let (mut child, base) = spawn_bot_child(&test_db).await;
+    reference_trade(&base, &test_db.db, &market.id).await;
+    let armed = arm_grid(&base, &test_db.db, &market.id, "bot-1").await;
+    let bot_id = Uuid::parse_str(armed["id"].as_str().unwrap()).unwrap();
+    let (command_id, order_id) = bot_buy_order(&test_db.db, bot_id).await;
+    let orders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE command_id = $1")
+        .bind(command_id)
+        .fetch_one(&test_db.db.postgres)
+        .await
+        .unwrap();
+    assert_eq!(orders, 1);
+
+    child.start_kill().expect("kill");
+    child.wait().await.expect("child exit");
+
+    let (mut restarted, _) = spawn_bot_child(&test_db).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+    let (again_command, again_order) = bot_buy_order(&test_db.db, bot_id).await;
+    assert_eq!(again_command, command_id);
+    assert_eq!(again_order, order_id);
+    let orders_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE command_id = $1")
+        .bind(command_id)
+        .fetch_one(&test_db.db.postgres)
+        .await
+        .unwrap();
+    assert_eq!(orders_after, 1);
+    let bot_orders: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders o \
+         JOIN user_bots b ON b.account_id = o.account_id \
+         WHERE b.id = $1 AND o.source = 'user_bot'",
+    )
+    .bind(bot_id)
+    .fetch_one(&test_db.db.postgres)
+    .await
+    .unwrap();
+    assert_eq!(bot_orders, 1);
+    restarted.start_kill().expect("kill");
+    let _ = restarted.wait().await;
+}
+
+#[tokio::test]
+async fn bot_2_pause_cancels_only_that_bots_orders() {
+    boot();
+    let server = TestServer::start().await.expect("server");
+    let market = helpers::create_market_with_tokens(&server.test_db, "BOT2", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(server.db(), "bot-maker", "BOT2", 10_000_000)
+        .await
+        .expect("maker");
+    helpers::credit(server.db(), "bot-taker", "USDC", 1_000_000_000)
+        .await
+        .expect("taker");
+    helpers::credit(server.db(), "bot-2", "USDC", 1_000_000_000)
+        .await
+        .expect("owner");
+    enable_bots(server.db()).await;
+    reference_trade(&server.base_url, server.db(), &market.id).await;
+    let armed = arm_grid(&server.base_url, server.db(), &market.id, "bot-2").await;
+    let bot_id = Uuid::parse_str(armed["id"].as_str().unwrap()).unwrap();
+    let (_, bot_order) = bot_buy_order(server.db(), bot_id).await;
+
+    let (status, manual, _) =
+        place(&server, "bot-2", &market.id, "buy", "9000000000", "1000000").await;
+    assert_eq!(status, 200, "{manual}");
+    let manual_id = manual["order"]["id"].as_str().unwrap();
+
+    let (status, paused) = authed(
+        &server.base_url,
+        server.db(),
+        "bot-2",
+        "POST",
+        &format!("/api/bots/{bot_id}/pause"),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, 200, "{paused}");
+    assert_eq!(paused["status"], "paused");
+
+    let bot_status: String = sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+        .bind(bot_order)
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(bot_status, "cancelled");
+    let manual_status: String = sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+        .bind(Uuid::parse_str(manual_id).unwrap())
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(manual_status, "pending");
+    let source: String = sqlx::query_scalar("SELECT source FROM orders WHERE id = $1")
+        .bind(Uuid::parse_str(manual_id).unwrap())
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(source, "ui");
+}
+
+#[tokio::test]
+async fn bot_3_grid_does_not_sell_when_inventory_is_flat() {
+    boot();
+    let server = TestServer::start().await.expect("server");
+    let market = helpers::create_market_with_tokens(&server.test_db, "BOT3", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(server.db(), "bot-maker", "BOT3", 10_000_000)
+        .await
+        .expect("maker");
+    helpers::credit(server.db(), "bot-taker", "USDC", 1_000_000_000)
+        .await
+        .expect("taker");
+    helpers::credit(server.db(), "bot-3", "USDC", 1_000_000_000)
+        .await
+        .expect("owner");
+    enable_bots(server.db()).await;
+    reference_trade(&server.base_url, server.db(), &market.id).await;
+    let armed = arm_grid(&server.base_url, server.db(), &market.id, "bot-3").await;
+    let bot_id = Uuid::parse_str(armed["id"].as_str().unwrap()).unwrap();
+    assert_eq!(armed["base_bought"], "0");
+    assert_eq!(armed["base_sold"], "0");
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let account: Uuid = sqlx::query_scalar("SELECT account_id FROM user_bots WHERE id = $1")
+        .bind(bot_id)
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    let sells: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM orders WHERE account_id = $1 AND source = 'user_bot' AND side = 'sell'",
+    )
+    .bind(account)
+    .fetch_one(&server.db().postgres)
+    .await
+    .unwrap();
+    assert_eq!(sells, 0);
+    let open_sells: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM user_bot_levels WHERE bot_id = $1 AND sell_status = 'open'",
+    )
+    .bind(bot_id)
+    .fetch_one(&server.db().postgres)
+    .await
+    .unwrap();
+    assert_eq!(open_sells, 0);
+    let bought: String =
+        sqlx::query_scalar("SELECT base_bought::text FROM user_bots WHERE id = $1")
+            .bind(bot_id)
+            .fetch_one(&server.db().postgres)
+            .await
+            .unwrap();
+    let sold: String = sqlx::query_scalar("SELECT base_sold::text FROM user_bots WHERE id = $1")
+        .bind(bot_id)
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(bought, sold);
+}
+
+#[tokio::test]
+async fn bot_4_daily_loss_halts_the_bot_and_keeps_ui_orders() {
+    boot();
+    let server = TestServer::start().await.expect("server");
+    let market = helpers::create_market_with_tokens(&server.test_db, "BOT4", "USDC")
+        .await
+        .expect("market");
+    helpers::credit(server.db(), "bot-maker", "BOT4", 10_000_000)
+        .await
+        .expect("maker");
+    helpers::credit(server.db(), "bot-taker", "USDC", 1_000_000_000)
+        .await
+        .expect("taker");
+    let account_id = helpers::credit(server.db(), "bot-4", "USDC", 1_000_000_000)
+        .await
+        .expect("owner");
+    enable_bots(server.db()).await;
+    sqlx::query(
+        "UPDATE venue_risk_caps SET max_daily_loss_quote = 10000000 WHERE venue_id = 'internal'",
+    )
+    .execute(&server.db().postgres)
+    .await
+    .expect("cap");
+    reference_trade(&server.base_url, server.db(), &market.id).await;
+    let armed = arm_grid(&server.base_url, server.db(), &market.id, "bot-4").await;
+    let bot_id = Uuid::parse_str(armed["id"].as_str().unwrap()).unwrap();
+    let (_, bot_order) = bot_buy_order(server.db(), bot_id).await;
+
+    sqlx::query(
+        "INSERT INTO user_bot_pnl (
+            id, account_id, bot_id, trade_id, side, base_amount, quote_amount,
+            fee_quote, tax_quote, closed_quote_pnl, at
+        ) VALUES ($1, $2, $3, $4, 'sell', 1, 100, 0, 0, -10000000, CURRENT_TIMESTAMP)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(account_id)
+    .bind(bot_id)
+    .bind(Uuid::new_v4())
+    .execute(&server.db().postgres)
+    .await
+    .expect("loss");
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    let status = loop {
+        let status: String = sqlx::query_scalar("SELECT status FROM user_bots WHERE id = $1")
+            .bind(bot_id)
+            .fetch_one(&server.db().postgres)
+            .await
+            .unwrap();
+        if status == "halted" {
+            break status;
+        }
+        if tokio::time::Instant::now() > deadline {
+            panic!("bot stayed {status}");
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    };
+    assert_eq!(status, "halted");
+    let reason: String = sqlx::query_scalar("SELECT halt_reason FROM user_bots WHERE id = $1")
+        .bind(bot_id)
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(reason, "daily_loss");
+    let order_status: String = sqlx::query_scalar("SELECT status::text FROM orders WHERE id = $1")
+        .bind(bot_order)
+        .fetch_one(&server.db().postgres)
+        .await
+        .unwrap();
+    assert_eq!(order_status, "cancelled");
+
+    let (ui_status, ui_body, _) =
+        place(&server, "bot-4", &market.id, "buy", "9000000000", "1000000").await;
+    assert_eq!(ui_status, 200, "{ui_body}");
 }

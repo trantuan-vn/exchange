@@ -17,6 +17,7 @@ pub mod models;
 pub mod ops;
 pub mod passkey;
 pub mod secrets;
+pub mod strategy;
 pub mod utils;
 pub mod venue;
 
