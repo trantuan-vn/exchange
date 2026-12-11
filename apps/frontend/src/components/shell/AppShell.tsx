@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tradeHref = tradeId ? `/trade/${tradeId}` : "/markets";
 
   return (
-    <div className="min-h-dvh bg-canvas text-text">
+    <div className="flex min-h-dvh flex-col bg-canvas text-text">
       <DocumentMeta />
       <header className="sticky top-0 z-40 flex h-12 items-center gap-3 border-b border-line bg-canvas/95 px-3 backdrop-blur-sm">
         <BrandMark wordmark={t("brand.name")} />
@@ -48,8 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <HeaderActions />
       </header>
       <PairSearch />
-      {children}
-      <SiteFooter />
+      <div className="flex flex-1 flex-col">{children}</div>
+      <SiteFooter tradeHref={tradeHref} />
       <MobileTabBar tradeHref={tradeHref} />
     </div>
   );

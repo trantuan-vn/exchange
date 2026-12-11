@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Percent } from "lucide-react";
+import { InfoPage } from "@/components/shell/InfoPage";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
+import { infoCopy } from "@/lib/info-copy";
 import { formatWhen } from "@/lib/money";
-import { useT } from "@/lib/i18n";
+import { useUiStore } from "@/lib/ui-store";
 
 type Schedule = {
   id: string | null;
@@ -18,7 +20,8 @@ type Schedule = {
 };
 
 export default function FeesPage() {
-  const t = useT();
+  const locale = useUiStore((state) => state.locale);
+  const copy = infoCopy(locale).fees;
   const client = useExchangeClient();
   const markets = useExchangeStore((state) => state.markets);
   const [current, setCurrent] = useState<Schedule[]>([]);
@@ -53,20 +56,25 @@ export default function FeesPage() {
   }, [client, markets]);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 pb-[calc(56px+env(safe-area-inset-bottom))] md:pb-10">
-      <h1 className="inline-flex items-center gap-2 text-xl text-text">
-        <Percent className="h-5 w-5 text-brand" />
-        {t("fees.title")}
-      </h1>
+    <InfoPage wide icon={<Percent className="h-5 w-5 text-brand" />} title={copy.title} lead={copy.lead}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {copy.facts.map((fact) => (
+          <article key={fact.title} className="rounded-lg border border-line bg-surface p-4">
+            <h2 className="text-sm text-text">{fact.title}</h2>
+            <p className="mt-2 text-sm leading-6 text-text-dim">{fact.body}</p>
+          </article>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-text-dim">{copy.bps}</p>
       {failed ? (
-        <p className="mt-4 text-sm text-text">Không đọc được biểu phí.</p>
+        <p className="mt-8 text-sm text-text">{copy.failed}</p>
       ) : (
         <>
-          <FeeTable title="Đang hiệu lực" rows={current} empty="Chưa có biểu phí hiệu lực." />
-          <FeeTable title="Đã công bố, chưa tới ngày" rows={upcoming} empty="Không có biểu phí sắp hiệu lực." />
+          <FeeTable title={copy.current} rows={current} empty={copy.emptyCurrent} copy={copy} />
+          <FeeTable title={copy.upcoming} rows={upcoming} empty={copy.emptyUpcoming} copy={copy} />
         </>
       )}
-    </main>
+    </InfoPage>
   );
 }
 
@@ -77,7 +85,17 @@ function pushUnique(target: Schedule[], row: Schedule, seen: Set<string>) {
   target.push(row);
 }
 
-function FeeTable({ title, rows, empty }: { title: string; rows: Schedule[]; empty: string }) {
+function FeeTable({
+  title,
+  rows,
+  empty,
+  copy,
+}: {
+  title: string;
+  rows: Schedule[];
+  empty: string;
+  copy: ReturnType<typeof infoCopy>["fees"];
+}) {
   return (
     <section className="mt-8 rounded-lg border border-line bg-surface p-4">
       <h2 className="text-sm text-text">{title}</h2>
@@ -87,17 +105,17 @@ function FeeTable({ title, rows, empty }: { title: string; rows: Schedule[]; emp
         <table className="mt-3 w-full text-sm">
           <thead className="text-xs text-text-dim">
             <tr>
-              <th className="py-2 text-left font-normal">Cặp</th>
-              <th className="py-2 text-right font-normal">Maker</th>
-              <th className="py-2 text-right font-normal">Taker</th>
-              <th className="py-2 text-right font-normal">VAT</th>
-              <th className="py-2 text-right font-normal">Hiệu lực</th>
+              <th className="py-2 text-left font-normal">{copy.cols.market}</th>
+              <th className="py-2 text-right font-normal">{copy.cols.maker}</th>
+              <th className="py-2 text-right font-normal">{copy.cols.taker}</th>
+              <th className="py-2 text-right font-normal">{copy.cols.vat}</th>
+              <th className="py-2 text-right font-normal">{copy.cols.effective}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={`${row.id ?? row.market_id}-${row.effective_at}`} className="border-t border-line">
-                <td className="py-2.5">{row.market_id ?? "Cả sổ"}</td>
+                <td className="py-2.5">{row.market_id ?? copy.allMarkets}</td>
                 <td className="num py-2.5 text-[13px]">
                   {row.maker_fee_bps} <span className="text-text-dim">bps</span>
                 </td>
