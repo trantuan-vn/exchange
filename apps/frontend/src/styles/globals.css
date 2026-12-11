@@ -203,3 +203,29 @@
     transition: none;
   }
 }
+
+/* Sonner paints title, description, and the close button with its own theme
+   colors. These rules follow the app surface tokens instead. */
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  box-shadow: 0 8px 24px rgb(16 20 18 / 14%);
+}
+
+html.dark [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+}
+
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  color: var(--text-dim);
+}
+
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text-dim);
+}
+
+html [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button]:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--text);
+}

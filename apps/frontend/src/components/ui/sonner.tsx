@@ -1,54 +1,59 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
+  const { resolvedTheme } = useTheme();
+  const [theme, setTheme] = useState<ToasterProps["theme"]>("dark");
+
+  useEffect(() => {
+    if (resolvedTheme === "light" || resolvedTheme === "dark") {
+      setTheme(resolvedTheme);
+    }
+  }, [resolvedTheme]);
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={theme}
       className="toaster group"
       closeButton
+      richColors
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon className="size-4 text-ok" />,
+        info: <InfoIcon className="size-4 text-text-dim" />,
+        warning: <TriangleAlertIcon className="size-4 text-warn" />,
+        error: <OctagonXIcon className="size-4 text-danger" />,
+        loading: <Loader2Icon className="size-4 animate-spin text-text-dim" />,
       }}
       toastOptions={{
         classNames: {
-          toast: "bg-surface border-line",
-          title: "text-foreground",
-          description: "text-muted-foreground",
-          success: "bg-zinc-900/95 backdrop-blur-xl border-zinc-700/50 text-foreground",
-          error: "bg-zinc-900/95 backdrop-blur-xl border-red-500/30 text-foreground",
-          warning: "bg-zinc-900/95 backdrop-blur-xl border-yellow-500/30 text-foreground",
-          info: "bg-zinc-900/95 backdrop-blur-xl border-zinc-700/50 text-foreground",
-          closeButton:
-            "bg-zinc-800/80 border-zinc-700/50 text-foreground hover:bg-zinc-700/80 hover:border-zinc-600/50 transition-all",
+          toast: "backdrop-blur-xl",
+          title: "text-text",
+          description: "text-text-dim",
         },
       }}
       style={
         {
-          "--normal-bg": "hsl(0 0% 9% / 0.95)",
-          "--normal-text": "hsl(var(--foreground))",
-          "--normal-border": "hsl(0 0% 40% / 0.5)",
-          "--success-bg": "hsl(0 0% 9% / 0.95)",
-          "--success-text": "hsl(var(--foreground))",
-          "--success-border": "hsl(0 0% 40% / 0.5)",
-          "--error-bg": "hsl(0 0% 9% / 0.95)",
-          "--error-text": "hsl(var(--foreground))",
-          "--error-border": "hsl(0 63% 50% / 0.3)",
-          "--warning-bg": "hsl(0 0% 9% / 0.95)",
-          "--warning-text": "hsl(var(--foreground))",
-          "--warning-border": "hsl(45 93% 47% / 0.3)",
-          "--info-bg": "hsl(0 0% 9% / 0.95)",
-          "--info-text": "hsl(var(--foreground))",
-          "--info-border": "hsl(0 0% 40% / 0.5)",
+          "--normal-bg": "var(--surface)",
+          "--normal-bg-hover": "var(--surface-2)",
+          "--normal-text": "var(--text)",
+          "--normal-border": "var(--line)",
+          "--normal-border-hover": "var(--line)",
+          "--success-bg": "var(--surface)",
+          "--success-text": "var(--text)",
+          "--success-border": "color-mix(in srgb, var(--ok) 45%, transparent)",
+          "--error-bg": "var(--surface)",
+          "--error-text": "var(--text)",
+          "--error-border": "color-mix(in srgb, var(--danger) 45%, transparent)",
+          "--warning-bg": "var(--surface)",
+          "--warning-text": "var(--text)",
+          "--warning-border": "color-mix(in srgb, var(--warn) 50%, transparent)",
+          "--info-bg": "var(--surface)",
+          "--info-text": "var(--text)",
+          "--info-border": "var(--line)",
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }

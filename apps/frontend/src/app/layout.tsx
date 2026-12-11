@@ -32,8 +32,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${geistSans.variable} ${geistMono.variable} ${geistSans.className} font-sans antialiased`}>
         <Providers>
           <AppShell>{children}</AppShell>
+          <Toaster position="bottom-right" />
         </Providers>
-        <Toaster position="bottom-right" />
       </body>
     </html>
   );
