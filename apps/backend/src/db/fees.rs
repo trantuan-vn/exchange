@@ -129,6 +129,32 @@ impl Db {
         )
     }
 
+    /// Every market and venue-wide row with `effective_at < end`, oldest first. Backtests pick
+    /// the row in force at each candle by the `effective_fee_schedule` rule.
+    pub async fn fee_schedules_until(
+        &self,
+        venue_id: &str,
+        market_id: &str,
+        end: DateTime<Utc>,
+    ) -> Result<Vec<FeeSchedule>> {
+        let rows = sqlx::query_as::<_, FeeSchedule>(&format!(
+            r#"
+            SELECT {FEE_SCHEDULE_COLUMNS}
+            FROM fee_schedules
+            WHERE venue_id = $1
+              AND (market_id = $2 OR market_id IS NULL)
+              AND effective_at < $3
+            ORDER BY effective_at, created_at
+            "#
+        ))
+        .bind(venue_id)
+        .bind(market_id)
+        .bind(end)
+        .fetch_all(&self.postgres)
+        .await?;
+        Ok(rows)
+    }
+
     /// Announced rows not yet in force, for the market and the whole venue.
     /// `market_id = None` lists only venue-wide rows.
     pub async fn list_upcoming_fee_schedules(

@@ -107,6 +107,138 @@
         }
       }
     },
+    "/api/bots/backtests": {
+      "post": {
+        "tags": [
+          "bots"
+        ],
+        "operationId": "create_backtest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Finished run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Over 50 000 candles. Read the result by id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid range, configuration or candle gap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing read permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/bots/backtests/{id}": {
+      "get": {
+        "tags": [
+          "bots"
+        ],
+        "operationId": "get_backtest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Backtest id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Run status and result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestRecord"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing read permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bots/{id}": {
       "get": {
         "tags": [
@@ -3013,6 +3145,134 @@
           },
           "risk_ack": {
             "type": "boolean"
+          }
+        }
+      },
+      "BacktestAccepted": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BacktestRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BacktestResult"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "BacktestRequest": {
+        "type": "object",
+        "description": "Times are Unix seconds with `from < oos_from < to` and at most 366 days in total.",
+        "required": [
+          "kind",
+          "market_id",
+          "config",
+          "from",
+          "oos_from",
+          "to"
+        ],
+        "properties": {
+          "config": {},
+          "from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "oos_from": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "slippage_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Default 10, at most 100. Zero is treated as 10.",
+            "minimum": 0
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BacktestResult": {
+        "type": "object",
+        "required": [
+          "in_sample",
+          "out_of_sample",
+          "disclaimer"
+        ],
+        "properties": {
+          "disclaimer": {
+            "type": "string"
+          },
+          "in_sample": {
+            "$ref": "#/components/schemas/BacktestWindow"
+          },
+          "out_of_sample": {
+            "$ref": "#/components/schemas/BacktestWindow"
+          }
+        }
+      },
+      "BacktestWindow": {
+        "type": "object",
+        "required": [
+          "trade_count",
+          "fees_quote",
+          "net_quote",
+          "max_drawdown_quote"
+        ],
+        "properties": {
+          "fees_quote": {
+            "type": "string"
+          },
+          "max_drawdown_quote": {
+            "type": "string"
+          },
+          "net_quote": {
+            "type": "string"
+          },
+          "trade_count": {
+            "type": "string"
           }
         }
       },

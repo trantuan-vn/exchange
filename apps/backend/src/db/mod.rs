@@ -4,6 +4,7 @@ pub mod pg;
 
 pub mod accounts;
 pub mod api_keys;
+pub mod backtests;
 pub mod balances;
 pub mod bots;
 pub mod candles;

@@ -56,6 +56,8 @@ pub mod user;
         bots::pause_bot,
         bots::resume_bot,
         bots::stop_bot,
+        bots::create_backtest,
+        bots::get_backtest,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -103,6 +105,11 @@ pub mod user;
             bots::BotEventView,
             bots::BotList,
             bots::BotDetail,
+            bots::BacktestRequest,
+            crate::strategy::backtest::BacktestWindow,
+            crate::strategy::backtest::BacktestResult,
+            crate::strategy::backtest::BacktestAccepted,
+            crate::strategy::backtest::BacktestRecord,
             // Fee and preview types
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
@@ -215,6 +222,8 @@ pub struct ApiDoc;
         bots::pause_bot,
         bots::resume_bot,
         bots::stop_bot,
+        bots::create_backtest,
+        bots::get_backtest,
         session::open_session,
         session::close_session,
         passkey::register_options,
@@ -263,6 +272,11 @@ pub struct ApiDoc;
             bots::BotEventView,
             bots::BotList,
             bots::BotDetail,
+            bots::BacktestRequest,
+            crate::strategy::backtest::BacktestWindow,
+            crate::strategy::backtest::BacktestResult,
+            crate::strategy::backtest::BacktestAccepted,
+            crate::strategy::backtest::BacktestRecord,
             crate::models::api::ApiFeeSchedule,
             crate::models::api::FeesResponse,
             crate::models::api::PreviewRequest,
@@ -363,6 +377,8 @@ pub fn create_customer() -> Router<crate::AppState> {
             get(risk::get_limits).put(risk::put_limits),
         )
         .route("/api/bots", post(bots::create_bot).get(bots::list_bots))
+        .route("/api/bots/backtests", post(bots::create_backtest))
+        .route("/api/bots/backtests/{id}", get(bots::get_backtest))
         .route("/api/bots/{id}", get(bots::get_bot))
         .route("/api/bots/{id}/arm", post(bots::arm_bot))
         .route("/api/bots/{id}/pause", post(bots::pause_bot))

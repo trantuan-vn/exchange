@@ -5,6 +5,7 @@
 //! DCA intents carry generation (`dca:{slice}:g{generation}`) because a cancelled slice cannot
 //! reuse the place command the engine already stored.
 
+pub mod backtest;
 mod dca;
 mod fills;
 mod grid;
@@ -31,6 +32,9 @@ use crate::venue;
 pub const USER_BOT_COMMAND_NS: Uuid = Uuid::from_u128(0x6f1c2a40_9b3e_4d17_8a55_0c7e4b2d91aa);
 
 const DCA_EXPIRE: Duration = Duration::from_secs(60);
+
+/// Long backtests left `running`, including across a restart, are picked up this often.
+const BACKTEST_POLL_TICKS: u64 = 5;
 
 fn gate() -> &'static Mutex<()> {
     static GATE: OnceLock<Mutex<()>> = OnceLock::new();
@@ -62,8 +66,13 @@ pub fn spawn(db: Db, engine_tx: mpsc::Sender<EngineRequest>) -> JoinHandle<()> {
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         ticker.tick().await;
+        let mut ticks: u64 = 0;
         loop {
             ticker.tick().await;
+            if ticks % BACKTEST_POLL_TICKS == 0 {
+                backtest::drive(db.clone());
+            }
+            ticks = ticks.wrapping_add(1);
             let _guard = gate().lock().await;
             if let Err(error) = tick(&db, &engine_tx).await {
                 log::error!("user bot tick failed: {error}");

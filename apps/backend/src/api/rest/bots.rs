@@ -1,9 +1,11 @@
 //! Customer grid and DCA bots. Create and arm take a session. Pause, resume and stop also take a trade key.
+//! Backtests take a session or a read key.
 
 use std::net::IpAddr;
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, Uri};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -15,6 +17,7 @@ use crate::db::bots::{BotEvent, BotRecord};
 use crate::errors::{ErrorResponse, ExchangeError, Result};
 use crate::models::api::ApiOrder;
 use crate::strategy;
+use crate::strategy::backtest::{self, BacktestAccepted, BacktestRecord, BacktestResult};
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CreateBotRequest {
@@ -28,6 +31,19 @@ pub struct ArmBotRequest {
     pub risk_ack: bool,
     /// Quote atoms the server computed, as an integer string.
     pub max_quote_locked: String,
+}
+
+/// Times are Unix seconds with `from < oos_from < to` and at most 366 days in total.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct BacktestRequest {
+    pub kind: String,
+    pub market_id: String,
+    pub config: Value,
+    pub from: i64,
+    pub oos_from: i64,
+    pub to: i64,
+    /// Default 10, at most 100. Zero is treated as 10.
+    pub slippage_bps: Option<u32>,
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
@@ -133,6 +149,34 @@ async fn control_account(
                 body,
                 peer,
                 use_kind: ApiKeyUse::Trade,
+                claimed_account: None,
+            },
+        )
+        .await
+    } else {
+        auth::account_from_bearer(&state.db, headers).await
+    }
+}
+
+async fn read_account(
+    state: &crate::AppState,
+    headers: &HeaderMap,
+    method: &str,
+    uri: &Uri,
+    body: &[u8],
+    peer: Option<IpAddr>,
+) -> Result<crate::models::domain::Account> {
+    if auth::api_key_attempt(headers) {
+        auth::authenticate_api_key(
+            &state.db,
+            &state.api_key_limits,
+            ApiKeyRequest {
+                headers,
+                method,
+                path_and_query: auth::path_and_query(uri),
+                body,
+                peer,
+                use_kind: ApiKeyUse::Read,
                 claimed_account: None,
             },
         )
@@ -397,4 +441,62 @@ pub async fn stop_bot(
     strategy::stop_bot(&state.db, &state.engine_tx, account.id, id).await?;
     let bot = state.db.user_bot_for_account(id, account.id).await?;
     Ok(Json(detail(&state, &bot).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/bots/backtests",
+    request_body = BacktestRequest,
+    responses(
+        (status = 200, description = "Finished run", body = BacktestResult),
+        (status = 202, description = "Over 50 000 candles. Read the result by id", body = BacktestAccepted),
+        (status = 400, description = "Invalid range, configuration or candle gap", body = ErrorResponse),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 403, description = "Missing read permission", body = ErrorResponse)
+    ),
+    tag = "bots"
+)]
+pub async fn create_backtest(
+    State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
+    headers: HeaderMap,
+    uri: Uri,
+    auth::RawBody(raw): auth::RawBody,
+) -> Result<Response> {
+    let account = read_account(&state, &headers, "POST", &uri, &raw, peer).await?;
+    let body: Value =
+        serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
+            message: "backtest body is not JSON".to_string(),
+        })?;
+    Ok(
+        match backtest::submit(&state.db, account.id, &body).await? {
+            backtest::Outcome::Ready(result) => (StatusCode::OK, Json(result)).into_response(),
+            backtest::Outcome::Accepted(id) => {
+                (StatusCode::ACCEPTED, Json(BacktestAccepted { id })).into_response()
+            }
+        },
+    )
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/bots/backtests/{id}",
+    params(("id" = Uuid, Path, description = "Backtest id")),
+    responses(
+        (status = 200, description = "Run status and result", body = BacktestRecord),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 403, description = "Missing read permission", body = ErrorResponse),
+        (status = 404, description = "Not found", body = ErrorResponse)
+    ),
+    tag = "bots"
+)]
+pub async fn get_backtest(
+    State(state): State<crate::AppState>,
+    PeerIp(peer): PeerIp,
+    headers: HeaderMap,
+    uri: Uri,
+    Path(id): Path<Uuid>,
+) -> Result<Json<BacktestRecord>> {
+    let account = read_account(&state, &headers, "GET", &uri, &[], peer).await?;
+    Ok(Json(backtest::load(&state.db, account.id, id).await?))
 }
