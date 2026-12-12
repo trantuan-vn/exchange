@@ -23,6 +23,10 @@ pub enum LedgerAccount {
     NetworkFee,
     BankClient,
     BankFeeTax,
+    House,
+    HouseLocked,
+    HouseCustody,
+    BankHouse,
 }
 
 /// Who may own a line of a ledger account (spec C 5.1 and section 14).
@@ -49,6 +53,10 @@ impl LedgerAccount {
             LedgerAccount::NetworkFee => "network_fee",
             LedgerAccount::BankClient => "bank_client",
             LedgerAccount::BankFeeTax => "bank_fee_tax",
+            LedgerAccount::House => "house",
+            LedgerAccount::HouseLocked => "house_locked",
+            LedgerAccount::HouseCustody => "house_custody",
+            LedgerAccount::BankHouse => "bank_house",
         }
     }
 
@@ -57,7 +65,9 @@ impl LedgerAccount {
             LedgerAccount::ClientAvailable
             | LedgerAccount::ClientLocked
             | LedgerAccount::WithdrawalBroadcast
-            | LedgerAccount::Shortfall => Owner::Required,
+            | LedgerAccount::Shortfall
+            | LedgerAccount::House
+            | LedgerAccount::HouseLocked => Owner::Required,
             LedgerAccount::Suspense => Owner::Optional,
             LedgerAccount::Fee
             | LedgerAccount::Opening
@@ -66,7 +76,9 @@ impl LedgerAccount {
             | LedgerAccount::OperatingFloat
             | LedgerAccount::NetworkFee
             | LedgerAccount::BankClient
-            | LedgerAccount::BankFeeTax => Owner::Forbidden,
+            | LedgerAccount::BankFeeTax
+            | LedgerAccount::HouseCustody
+            | LedgerAccount::BankHouse => Owner::Forbidden,
         }
     }
 
@@ -77,6 +89,8 @@ impl LedgerAccount {
             LedgerAccount::ClientAvailable
                 | LedgerAccount::ClientLocked
                 | LedgerAccount::WithdrawalBroadcast
+                | LedgerAccount::House
+                | LedgerAccount::HouseLocked
         )
     }
 }
@@ -314,8 +328,16 @@ impl Db {
                 (0, 0)
             }
         };
-        let (available_debit, available_credit) = side(LedgerAccount::ClientAvailable);
-        let (locked_debit, locked_credit) = side(LedgerAccount::ClientLocked);
+        let (available_debit, available_credit) = if line.account == LedgerAccount::House {
+            side(LedgerAccount::House)
+        } else {
+            side(LedgerAccount::ClientAvailable)
+        };
+        let (locked_debit, locked_credit) = if line.account == LedgerAccount::HouseLocked {
+            side(LedgerAccount::HouseLocked)
+        } else {
+            side(LedgerAccount::ClientLocked)
+        };
         let (withdrawing_debit, withdrawing_credit) = side(LedgerAccount::WithdrawalBroadcast);
 
         if available_debit > 0 || locked_debit > 0 || withdrawing_debit > 0 {

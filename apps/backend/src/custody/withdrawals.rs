@@ -145,27 +145,35 @@ pub(crate) async fn set_status(
     .await
 }
 
+fn cash_books(house: bool) -> (LedgerAccount, LedgerAccount) {
+    if house {
+        (LedgerAccount::House, LedgerAccount::HouseLocked)
+    } else {
+        (LedgerAccount::ClientAvailable, LedgerAccount::ClientLocked)
+    }
+}
+
 /// `withdrawal_release`: the lock goes back to `available`.
 pub(crate) async fn release(
     db: &Db,
     tx: &mut Transaction<'_, Postgres>,
     request: &Withdrawal,
 ) -> Result<()> {
+    let house: bool = sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+        .bind(request.account_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    let (available, locked) = cash_books(house);
     db.post_ledger(
         tx,
         Uuid::new_v4(),
         Uuid::new_v4(),
         "withdrawal_release",
         &[
-            LedgerLine::debit(
-                LedgerAccount::ClientLocked,
-                Some(request.account_id),
-                &request.token_ticker,
-                request.amount,
-            )
-            .with_withdrawal(request.id),
+            LedgerLine::debit(locked, Some(request.account_id), &request.token_ticker, request.amount)
+                .with_withdrawal(request.id),
             LedgerLine::credit(
-                LedgerAccount::ClientAvailable,
+                available,
                 Some(request.account_id),
                 &request.token_ticker,
                 request.amount,
@@ -290,6 +298,44 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
     {
         return Err(ExchangeError::BeneficiaryRequired);
     }
+    if account.kind == "house" {
+        let client_dest: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM custody_addresses
+                WHERE venue_id = $1 AND book = 'client' AND address = $2
+            )",
+        )
+        .bind(venue_id)
+        .bind(&destination)
+        .fetch_one(&db.postgres)
+        .await?;
+        let allowed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM house_beneficiaries WHERE venue_id = $1 AND address = $2
+            )",
+        )
+        .bind(venue_id)
+        .bind(&destination)
+        .fetch_one(&db.postgres)
+        .await?;
+        if client_dest || !allowed {
+            return Err(ExchangeError::HouseToClient);
+        }
+    } else {
+        let house_dest: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM custody_addresses
+                WHERE venue_id = $1 AND book = 'house' AND address = $2
+            )",
+        )
+        .bind(venue_id)
+        .bind(&destination)
+        .fetch_one(&db.postgres)
+        .await?;
+        if house_dest {
+            return Err(ExchangeError::ClientToHouse);
+        }
+    }
 
     if let Some(policy) = &policy {
         let today: String = sqlx::query_scalar(
@@ -366,26 +412,15 @@ pub async fn request(
     .bind(&gated.purpose)
     .fetch_one(&mut *tx)
     .await?;
+    let (available, locked) = cash_books(account.kind == "house");
     db.post_ledger(
         &mut tx,
         Uuid::new_v4(),
         input.command_id,
         "withdrawal_lock",
         &[
-            LedgerLine::debit(
-                LedgerAccount::ClientAvailable,
-                Some(account.id),
-                token,
-                gated.amount,
-            )
-            .with_withdrawal(id),
-            LedgerLine::credit(
-                LedgerAccount::ClientLocked,
-                Some(account.id),
-                token,
-                gated.amount,
-            )
-            .with_withdrawal(id),
+            LedgerLine::debit(available, Some(account.id), token, gated.amount).with_withdrawal(id),
+            LedgerLine::credit(locked, Some(account.id), token, gated.amount).with_withdrawal(id),
         ],
     )
     .await?;

@@ -12,14 +12,21 @@ SELECT 'projection' AS check_name,
        COALESCE(sums.account_id, projections.account_id)::text,
        COALESCE(sums.token_ticker, projections.token_ticker)
 FROM (
-    SELECT owner_account_id AS account_id,
-           token_ticker,
-           SUM(CASE WHEN account = 'client_available' THEN credit - debit ELSE 0 END) AS available,
-           SUM(CASE WHEN account = 'client_locked' THEN credit - debit ELSE 0 END) AS locked,
-           SUM(CASE WHEN account = 'withdrawal_broadcast' THEN credit - debit ELSE 0 END) AS withdrawing
-    FROM ledger_entries
-    WHERE account IN ('client_available', 'client_locked', 'withdrawal_broadcast')
-    GROUP BY owner_account_id, token_ticker
+    SELECT le.owner_account_id AS account_id,
+           le.token_ticker,
+           SUM(CASE
+               WHEN ac.kind = 'house' AND le.account = 'house' THEN le.credit - le.debit
+               WHEN ac.kind <> 'house' AND le.account = 'client_available' THEN le.credit - le.debit
+               ELSE 0 END) AS available,
+           SUM(CASE
+               WHEN ac.kind = 'house' AND le.account = 'house_locked' THEN le.credit - le.debit
+               WHEN ac.kind <> 'house' AND le.account = 'client_locked' THEN le.credit - le.debit
+               ELSE 0 END) AS locked,
+           SUM(CASE WHEN le.account = 'withdrawal_broadcast' THEN le.credit - le.debit ELSE 0 END) AS withdrawing
+    FROM ledger_entries le
+    JOIN accounts ac ON ac.id = le.owner_account_id
+    WHERE le.account IN ('client_available', 'client_locked', 'withdrawal_broadcast', 'house', 'house_locked')
+    GROUP BY le.owner_account_id, le.token_ticker
 ) sums
 FULL OUTER JOIN balance_projections projections
     ON projections.account_id = sums.account_id
@@ -252,3 +259,28 @@ UNION ALL
 SELECT 'issued_without_mof' AS check_name, id::text, code
 FROM procedure_versions
 WHERE status = 'issued' AND mof_opinion_ref IS NULL
+UNION ALL
+SELECT 'house_on_client_book' AS check_name, a.id::text, le.token_ticker
+FROM ledger_entries le
+JOIN accounts a ON a.id = le.owner_account_id
+WHERE a.kind = 'house' AND le.account IN ('client_available', 'client_locked')
+GROUP BY a.id, le.token_ticker
+HAVING SUM(le.credit - le.debit) <> 0
+UNION ALL
+SELECT 'customer_on_house_book' AS check_name, a.id::text, le.token_ticker
+FROM ledger_entries le
+JOIN accounts a ON a.id = le.owner_account_id
+WHERE a.kind = 'customer' AND le.account IN ('house', 'house_locked')
+GROUP BY a.id, le.token_ticker
+HAVING SUM(le.credit - le.debit) <> 0
+UNION ALL
+SELECT 'house_count' AS check_name, v.venue_id, ''
+FROM venue_controls v
+WHERE v.house_enabled
+  AND (SELECT COUNT(*) FROM accounts a WHERE a.venue_id = v.venue_id AND a.kind = 'house') <> 1
+UNION ALL
+SELECT 'trading_without_go_live' AS check_name, m.id, m.venue_id
+FROM markets m
+JOIN venue_controls v ON v.venue_id = m.venue_id
+WHERE v.pilot_open AND m.status = 'trading'
+  AND NOT EXISTS (SELECT 1 FROM go_live_events g WHERE g.market_id = m.id)

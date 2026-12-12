@@ -39,9 +39,19 @@ pub async fn trade(
             message: "unrecognized trade command".to_string(),
         })?;
     if body.get("source").is_some() {
-        return Err(ExchangeError::InvalidParameter {
-            message: "source is assigned by the server".to_string(),
-        });
+        let house = match body.get("signing_address").and_then(|value| value.as_str()) {
+            Some(address) => state
+                .db
+                .find_account_by_address(address)
+                .await?
+                .is_some_and(|account| account.kind == "house"),
+            None => false,
+        };
+        if !house {
+            return Err(ExchangeError::InvalidParameter {
+                message: "source is assigned by the server".to_string(),
+            });
+        }
     }
     let request: TradeRequest =
         serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
@@ -66,6 +76,11 @@ pub async fn trade(
     } else {
         auth::authenticate_command_with_source(&state.db, &headers, &body, request.account_id())
             .await?
+    };
+    let source = if account.kind == "house" {
+        OrderSource::HouseBot
+    } else {
+        source
     };
     let ip = auth::resolve_client_ip(&headers, peer);
     let device_id = if venue::is_vn() {

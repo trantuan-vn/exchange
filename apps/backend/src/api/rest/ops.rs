@@ -65,6 +65,14 @@ pub fn router() -> Router<AppState> {
         .route("/ops/reconciliation", get(reconciliation))
         .route("/ops/today", get(today))
         .route("/ops/engineering", get(engineering))
+        .route("/ops/pilot", get(pilot_status).post(pilot_arm))
+        .route("/ops/pilot/authorization", post(pilot_authorization))
+        .route("/ops/pilot/drill", post(pilot_drill))
+        .route("/ops/house", post(house_open))
+        .route("/ops/assets/go-live", post(go_live))
+        .route("/ops/daily-close", post(daily_close))
+        .route("/ops/filings", post(file_report))
+        .route("/ops/pool", get(pool_status).post(pool_sweep))
 }
 
 fn raised(error: sqlx::Error) -> ExchangeError {
@@ -886,6 +894,10 @@ pub struct IncidentRequest {
     pub level: String,
     pub customer_impact: bool,
     pub reason: String,
+    #[serde(default)]
+    pub drill: bool,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
 }
 
 #[utoipa::path(post, path = "/ops/incidents", request_body = IncidentRequest, responses((status = 200, description = "Incident opened")), tag = "ops")]
@@ -894,14 +906,20 @@ pub async fn open_incident(
     headers: HeaderMap,
     Json(request): Json<IncidentRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "market").await?;
-    let id: Uuid = sqlx::query_scalar("SELECT incident_open($1, $2, $3, $4, $5, $6)")
+    let session = if request.drill {
+        role(&state, &headers, "legal").await?
+    } else {
+        role(&state, &headers, "market").await?
+    };
+    let id: Uuid = sqlx::query_scalar("SELECT incident_open($1, $2, $3, $4, $5, $6, $7, $8)")
         .bind(crate::venue::id())
         .bind(&request.market_id)
         .bind(&request.level)
         .bind(request.customer_impact)
         .bind(&request.reason)
         .bind(session.staff_id)
+        .bind(request.drill)
+        .bind(request.actor_b)
         .fetch_one(&state.db.postgres)
         .await
         .map_err(raised)?;
@@ -1208,6 +1226,266 @@ pub async fn engineering(
     })))
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ActorPair {
+    pub actor_b: Uuid,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AuthorizationRequest {
+    pub actor_b: Uuid,
+    pub license_ref: String,
+    pub license_granted_on: String,
+    pub assessment_ref: String,
+    pub pentest_ref: String,
+    pub log_sink_ref: String,
+    pub network_ref: String,
+    pub cold_key_ref: String,
+    pub bank_attestation_ref: String,
+    #[serde(default)]
+    pub test_fixture: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DrillRecordRequest {
+    pub actor_b: Uuid,
+    pub kind: String,
+    pub outcome: String,
+    pub rpo_seconds: Option<i32>,
+    pub read_door_seconds: Option<i32>,
+    pub retired_address: Option<String>,
+    pub replacement_address: Option<String>,
+    #[serde(default)]
+    pub test_fixture: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct HouseOpenRequest {
+    pub actor_b: Uuid,
+    pub signing_address: String,
+    pub legal_name: String,
+    pub registration_number: String,
+    pub bank_account: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct GoLiveRequest {
+    pub actor_b: Uuid,
+    pub market_id: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DailyCloseRequest {
+    pub book_date: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct FilingRequest {
+    pub actor_b: Uuid,
+    pub month: String,
+    pub report_id: Uuid,
+    pub mof_ref: String,
+    pub mps_ref: String,
+    pub sbv_ref: String,
+    pub as_of: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PoolSweepRequest {
+    pub actor_b: Uuid,
+    pub token: String,
+    pub amount: String,
+    pub direction: String,
+}
+
+#[utoipa::path(get, path = "/ops/pilot", responses((status = 200, description = "Pilot gate")), tag = "ops")]
+pub async fn pilot_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let mut allowed = false;
+    for name in ["legal", "market", "reconciliation"] {
+        if role(&state, &headers, name).await.is_ok() {
+            allowed = true;
+            break;
+        }
+    }
+    if !allowed {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    Ok(Json(ops::pilot_status(&state.db).await?))
+}
+
+#[utoipa::path(post, path = "/ops/pilot", request_body = ActorPair, responses((status = 200, description = "Pilot armed")), tag = "ops")]
+pub async fn pilot_arm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ActorPair>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    Ok(Json(ops::pilot_arm(&state.db, session.staff_id, request.actor_b).await?))
+}
+
+#[utoipa::path(post, path = "/ops/pilot/authorization", request_body = AuthorizationRequest, responses((status = 200, description = "Authorization stored")), tag = "ops")]
+pub async fn pilot_authorization(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<AuthorizationRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let granted = chrono::NaiveDate::parse_from_str(&request.license_granted_on, "%Y-%m-%d")
+        .map_err(|_| ExchangeError::InvalidParameter { message: "date".into() })?;
+    let id = ops::authorization_record(
+        &state.db,
+        session.staff_id,
+        request.actor_b,
+        &request.license_ref,
+        granted,
+        &request.assessment_ref,
+        &request.pentest_ref,
+        &request.log_sink_ref,
+        &request.network_ref,
+        &request.cold_key_ref,
+        &request.bank_attestation_ref,
+        request.test_fixture,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(post, path = "/ops/pilot/drill", request_body = DrillRecordRequest, responses((status = 200, description = "Drill stored")), tag = "ops")]
+pub async fn pilot_drill(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<DrillRecordRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "engineering").await?;
+    let id = ops::drill_record(
+        &state.db,
+        &request.kind,
+        &request.outcome,
+        request.rpo_seconds,
+        request.read_door_seconds,
+        request.retired_address.as_deref(),
+        request.replacement_address.as_deref(),
+        request.test_fixture,
+        session.staff_id,
+        request.actor_b,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(post, path = "/ops/house", request_body = HouseOpenRequest, responses((status = 200, description = "House opened")), tag = "ops")]
+pub async fn house_open(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<HouseOpenRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    Ok(Json(
+        ops::house_open(
+            &state.db,
+            session.staff_id,
+            request.actor_b,
+            &request.signing_address,
+            &request.legal_name,
+            &request.registration_number,
+            request.bank_account.as_deref(),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/ops/assets/go-live", request_body = GoLiveRequest, responses((status = 200, description = "Market opened")), tag = "ops")]
+pub async fn go_live(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<GoLiveRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    ops::asset_go_live(&state.db, &request.market_id, session.staff_id, request.actor_b).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[utoipa::path(post, path = "/ops/daily-close", request_body = DailyCloseRequest, responses((status = 200, description = "Daily close")), tag = "ops")]
+pub async fn daily_close(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<DailyCloseRequest>,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "reconciliation").await?;
+    let date = chrono::NaiveDate::parse_from_str(&request.book_date, "%Y-%m-%d")
+        .map_err(|_| ExchangeError::InvalidParameter { message: "date".into() })?;
+    Ok(Json(serde_json::json!(ops::daily_close(&state.db, date).await?)))
+}
+
+#[utoipa::path(post, path = "/ops/filings", request_body = FilingRequest, responses((status = 200, description = "Filing stored")), tag = "ops")]
+pub async fn file_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<FilingRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let as_of = stamp(&request.as_of)?;
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT filing_record($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(crate::venue::id())
+    .bind(&request.month)
+    .bind(request.report_id)
+    .bind(&request.mof_ref)
+    .bind(&request.mps_ref)
+    .bind(&request.sbv_ref)
+    .bind(session.staff_id)
+    .bind(request.actor_b)
+    .bind(as_of)
+    .fetch_one(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(get, path = "/ops/pool", responses((status = 200, description = "Pool owed")), tag = "ops")]
+pub async fn pool_status(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "reconciliation").await?;
+    let rows = sqlx::query(
+        "SELECT token_ticker, owed_to_house::text AS owed FROM pool_positions WHERE venue_id = $1",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    Ok(Json(serde_json::json!({
+        "positions": rows.iter().map(|row| serde_json::json!({
+            "token": row.get::<String, _>("token_ticker"),
+            "owed_to_house": row.get::<String, _>("owed"),
+        })).collect::<Vec<_>>()
+    })))
+}
+
+#[utoipa::path(post, path = "/ops/pool", request_body = PoolSweepRequest, responses((status = 200, description = "Pool sweep")), tag = "ops")]
+pub async fn pool_sweep(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<PoolSweepRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    let amount: u128 = request.amount.parse().map_err(|_| ExchangeError::InvalidAmount)?;
+    let id = ops::pool_sweep(
+        &state.db,
+        &request.token,
+        amount,
+        &request.direction,
+        session.staff_id,
+        request.actor_b,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
 fn stamp(value: &str) -> Result<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(value)
         .map(|parsed| parsed.with_timezone(&Utc))
@@ -1226,14 +1504,18 @@ fn stamp(value: &str) -> Result<DateTime<Utc>> {
         list_sweeps, list_alerts, dispose_alert, close_only, list_complaints, assign_complaint,
         resolve_complaint, insert_procedure, list_procedures, publish_disclosure, list_disclosures,
         open_incident, incident_note, list_incidents, monthly_report, retention_export,
-        licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering
+        licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering,
+        pilot_status, pilot_arm, pilot_authorization, pilot_drill, house_open, go_live,
+        daily_close, file_report, pool_status, pool_sweep
     ),
     components(schemas(
         SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,
         CancelRequest, BookHaltRequest, BookResumeRequest, HaltClearRequest, FeeProposeRequest,
         SweepRequest, DispositionRequest, CloseOnlyRequest, ResolveRequest, ProcedureRequest,
         DisclosureRequest, IncidentRequest, IncidentNoteRequest, MonthlyRequest, RetentionRequest,
-        OutRequest, StaffRequest, RoleRequest
+        OutRequest, StaffRequest, RoleRequest, ActorPair, AuthorizationRequest,
+        DrillRecordRequest, HouseOpenRequest, GoLiveRequest, DailyCloseRequest, FilingRequest,
+        PoolSweepRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]

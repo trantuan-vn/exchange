@@ -24,6 +24,7 @@ export type InfoCopy = {
     kindsTitle: string;
     kinds: KindBlurb[];
     published: string;
+    drill: string;
     empty: string;
     missing: string;
     loading: string;
@@ -101,6 +102,7 @@ const vi: InfoCopy = {
       { kind: "knowledge", title: "Kiến thức", body: "Bài giải thích đã phát hành. Trang Kiến thức giữ phần đọc ngắn." },
     ],
     published: "Đã phát hành",
+    drill: "Diễn tập",
     empty: "Chưa có bản công bố.",
     missing: "Không tìm thấy bản này.",
     loading: "Đang tải",
@@ -226,6 +228,7 @@ const en: InfoCopy = {
       { kind: "knowledge", title: "Learn", body: "An issued explainer. The Learn page keeps the short reading." },
     ],
     published: "Issued",
+    drill: "Drill",
     empty: "Nothing has been published yet.",
     missing: "This notice was not found.",
     loading: "Loading",

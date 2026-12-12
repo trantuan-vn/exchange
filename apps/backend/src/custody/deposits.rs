@@ -73,10 +73,11 @@ async fn posted(tx: &mut Transaction<'_, Postgres>, transfer_id: Uuid) -> Result
         let debit = super::signed_atoms(&row, "debit")?;
         let credit = super::signed_atoms(&row, "credit")?;
         match account.as_str() {
-            "client_custody" => posted.custody += debit - credit,
+            "client_custody" | "house_custody" => posted.custody += debit - credit,
             "suspense" => posted.suspense += credit - debit,
             "shortfall" => posted.short += debit - credit,
             "operating_float" => posted.float += credit - debit,
+            "house" if code == "house_credit" => posted.credited = true,
             "client_available" => {
                 if code == "deposit_credit" {
                     posted.credited = true;
@@ -157,7 +158,7 @@ fn classify(
     memo: Option<&str>,
     amount: u128,
 ) -> (Option<Uuid>, Option<String>) {
-    if address.tier == "treasury" {
+    if address.book == "house" || address.tier == "treasury" {
         return (None, None);
     }
     let Some(owner) = address.account_id else {
@@ -382,6 +383,51 @@ async fn agreed(
     let token = policy.token_ticker.as_str();
     let posted = posted(tx, row.id).await?;
     let treasury = address.tier == "treasury";
+    if address.book == "house" {
+        if posted.custody == 0 && !posted.credited {
+            post(
+                db,
+                tx,
+                "house_seen",
+                &[
+                    LedgerLine::debit(LedgerAccount::HouseCustody, None, token, row.amount)
+                        .with_chain_transfer(row.id),
+                    LedgerLine::credit(LedgerAccount::Suspense, None, token, row.amount)
+                        .with_chain_transfer(row.id),
+                ],
+            )
+            .await?;
+            if confirmations >= policy.confirmations_credit {
+                let house_id: Option<Uuid> = sqlx::query_scalar(
+                    "SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'",
+                )
+                .bind(crate::venue::id())
+                .fetch_optional(&mut **tx)
+                .await?;
+                if let Some(owner) = house_id {
+                    post(
+                        db,
+                        tx,
+                        "house_credit",
+                        &[
+                            LedgerLine::debit(LedgerAccount::Suspense, None, token, row.amount)
+                                .with_chain_transfer(row.id),
+                            LedgerLine::credit(LedgerAccount::House, Some(owner), token, row.amount)
+                                .with_chain_transfer(row.id),
+                        ],
+                    )
+                    .await?;
+                    Db::open_deposit_lot_tx(tx, owner, token, row.id, row.amount).await?;
+                    set_status(tx, row, token, "credited", tx_hash).await?;
+                } else {
+                    set_status(tx, row, token, "seen", tx_hash).await?;
+                }
+            } else {
+                set_status(tx, row, token, "seen", tx_hash).await?;
+            }
+        }
+        return Ok(());
+    }
 
     if posted.custody == 0 {
         if posted.credited {

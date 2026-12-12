@@ -281,3 +281,72 @@ pub fn set_source_tip(token: &str, source: &str, height: i64) {
 pub fn set_fiat_unmatched(count: i64) {
     custody_instruments().fiat_unmatched.set(count as f64);
 }
+
+struct PilotInstruments {
+    daily_close_clean: Gauge,
+    filing_overdue: Gauge,
+    house_halted: Gauge,
+    pool_owed: GaugeVec,
+}
+
+fn pilot_instruments() -> &'static PilotInstruments {
+    static INSTRUMENTS: OnceLock<PilotInstruments> = OnceLock::new();
+    INSTRUMENTS.get_or_init(|| {
+        let registry = prometheus::default_registry();
+        let daily_close_clean = Gauge::with_opts(Opts::new(
+            "daily_close_clean",
+            "1 when the latest daily close is clean for every book",
+        ))
+        .expect("daily close gauge");
+        let filing_overdue = Gauge::with_opts(Opts::new(
+            "regulatory_filing_overdue",
+            "1 when a past pilot month has no on-time filing",
+        ))
+        .expect("filing gauge");
+        let house_halted = Gauge::with_opts(Opts::new(
+            "house_trading_halted",
+            "1 when the house book is halted",
+        ))
+        .expect("house halt gauge");
+        let pool_owed = GaugeVec::new(
+            Opts::new("pool_owed", "Signed atoms the client pool owes the house pool"),
+            &["token"],
+        )
+        .expect("pool gauge");
+        register(registry, Box::new(daily_close_clean.clone()));
+        register(registry, Box::new(filing_overdue.clone()));
+        register(registry, Box::new(house_halted.clone()));
+        register(registry, Box::new(pool_owed.clone()));
+        PilotInstruments {
+            daily_close_clean,
+            filing_overdue,
+            house_halted,
+            pool_owed,
+        }
+    })
+}
+
+pub fn set_daily_close(clean: bool) {
+    pilot_instruments()
+        .daily_close_clean
+        .set(if clean { 1.0 } else { 0.0 });
+}
+
+pub fn set_filing_overdue(overdue: bool) {
+    pilot_instruments()
+        .filing_overdue
+        .set(if overdue { 1.0 } else { 0.0 });
+}
+
+pub fn set_house_halted(halted: bool) {
+    pilot_instruments()
+        .house_halted
+        .set(if halted { 1.0 } else { 0.0 });
+}
+
+pub fn set_pool_owed(token: &str, owed: i128) {
+    pilot_instruments()
+        .pool_owed
+        .with_label_values(&[token])
+        .set(owed as f64);
+}

@@ -36,7 +36,9 @@ pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
     let custody: HashSet<String> =
         super::addresses::custody_addresses(&db.postgres, venue_id, token)
             .await?
-            .into_keys()
+            .into_iter()
+            .filter(|(_, address)| address.book == "client")
+            .map(|(address, _)| address)
             .collect();
     let sources = chain::source_tips(db, venue_id, token).await?;
     let observations = chain::observations(&db.postgres, venue_id, token).await?;
@@ -103,8 +105,10 @@ pub async fn reconcile(db: &Db, policy: &AssetPolicy) -> Result<ChainRecon> {
         r#"
         SELECT
             COALESCE(SUM(debit - credit) FILTER (WHERE account = 'client_custody'), 0)::TEXT AS custody,
-            COALESCE(SUM(credit - debit) FILTER (WHERE account IN
-                ('client_available', 'client_locked', 'suspense', 'withdrawal_broadcast')), 0)::TEXT AS claims,
+            (COALESCE(SUM(credit - debit) FILTER (WHERE account IN
+                ('client_available', 'client_locked', 'withdrawal_broadcast')
+                OR (account = 'suspense' AND COALESCE(business_code, '') NOT IN ('house_seen', 'house_credit'))), 0)
+             + COALESCE((SELECT owed_to_house FROM pool_positions WHERE venue_id = $1 AND token_ticker = $2), 0))::TEXT AS claims,
             COALESCE(SUM(debit - credit) FILTER (WHERE account = 'shortfall'), 0)::TEXT AS shortfall
         FROM ledger_entries
         WHERE venue_id = $1 AND token_ticker = $2

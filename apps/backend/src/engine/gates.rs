@@ -251,6 +251,7 @@ mod tests {
             party_id: None,
             investor_class,
             close_only: false,
+            kind: "customer".to_string(),
         }
     }
 

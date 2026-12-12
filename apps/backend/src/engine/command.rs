@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::Utc;
 use serde_json::{json, Value};
+use sqlx::Row;
 use uuid::Uuid;
 
 use crate::db::events::StoredOutcome;
@@ -237,6 +238,21 @@ impl MatchingEngine {
         };
 
         if !already_received {
+            if let Err(error) = self.gate_house_entry(account_id, &market, side).await {
+                return self
+                    .pre_journal(
+                        already_received,
+                        command_id,
+                        account_id,
+                        Some(&market_id),
+                        "place",
+                        &request,
+                        &origin,
+                        response_tx,
+                        error,
+                    )
+                    .await;
+            }
             if let Err(error) = self
                 .db
                 .insert_received(
@@ -311,9 +327,20 @@ impl MatchingEngine {
                 .await?;
                 crate::db::Db::insert_trade_tx(&mut tx, &fill.trade).await?;
             }
+            self.guard_house_cap(&mut tx, account_id, &plan.lock_token, plan.lock_amount)
+                .await?;
             self.db
                 .post_ledger(&mut tx, tx_id, command_id, "place", &plan.lines)
                 .await?;
+            for fill in &plan.fills {
+                crate::ops::record_trade_pool(
+                    &mut tx,
+                    &plan.quote_ticker,
+                    &plan.base_ticker,
+                    &fill.trade,
+                )
+                .await?;
+            }
             for fill in &plan.fills {
                 record_fill_tax(&mut tx, &plan.base_ticker, fill).await?;
             }
@@ -505,8 +532,14 @@ impl MatchingEngine {
             }
         };
         let (token, amount) = unlock_of(&order, &market);
+        let house = self
+            .db
+            .get_account(account_id)
+            .await
+            .map(|account| account.kind == "house")
+            .unwrap_or(false);
         let mut lines = Vec::new();
-        push_unlock(&mut lines, account_id, &token, amount);
+        push_unlock(&mut lines, account_id, &token, amount, house);
         if let Err(error) = self
             .commit_cancel_like(
                 command_id,
@@ -666,6 +699,12 @@ impl MatchingEngine {
                 std::process::exit(1);
             }
         }
+        let house = self
+            .db
+            .get_account(account_id)
+            .await
+            .map(|account| account.kind == "house")
+            .unwrap_or(false);
         let mut lines = Vec::new();
         let mut updates = Vec::new();
         let mut affected = HashSet::new();
@@ -679,7 +718,7 @@ impl MatchingEngine {
                 }
             };
             let (token, amount) = unlock_of(order, &market);
-            push_unlock(&mut lines, account_id, &token, amount);
+            push_unlock(&mut lines, account_id, &token, amount, house);
             if amount > 0 {
                 affected.insert((account_id, token));
             }
@@ -885,9 +924,11 @@ impl MatchingEngine {
             }
         };
         let mut party_kinds: HashMap<Uuid, Option<PartyKind>> = HashMap::new();
+        let mut houses: HashMap<Uuid, bool> = HashMap::new();
+        let taker_house = self.remember_house(&mut houses, account_id).await?;
 
         let mut lines = Vec::new();
-        push_lock(&mut lines, account_id, &lock_token, lock_amount);
+        push_lock(&mut lines, account_id, &lock_token, lock_amount, taker_house);
         let mut fills = Vec::new();
         let mut taker_filled = 0u128;
         for matched in &matches {
@@ -967,6 +1008,8 @@ impl MatchingEngine {
                 OrderStatus::PartiallyFilled
             };
             let trade_id = Uuid::new_v4();
+            let buyer_house = self.remember_house(&mut houses, buyer_account).await?;
+            let seller_house = self.remember_house(&mut houses, seller_account).await?;
             push_base_fill(
                 &mut lines,
                 trade_id,
@@ -975,6 +1018,8 @@ impl MatchingEngine {
                 &market.base_ticker,
                 fill,
                 &amounts,
+                seller_house,
+                buyer_house,
             );
             push_quote_fill(
                 &mut lines,
@@ -984,6 +1029,8 @@ impl MatchingEngine {
                 &market.quote_ticker,
                 release,
                 &amounts,
+                buyer_house,
+                seller_house,
             );
             let trade = Trade {
                 id: trade_id,
@@ -1052,7 +1099,7 @@ impl MatchingEngine {
                 Side::Buy => (market.quote_ticker.clone(), taker.quote_locked),
                 Side::Sell => (market.base_ticker.clone(), remaining),
             };
-            push_unlock(&mut lines, account_id, &token, amount);
+            push_unlock(&mut lines, account_id, &token, amount, taker_house);
             taker.quote_locked = 0;
         }
         taker.status = if taker_filled >= size
@@ -1076,7 +1123,10 @@ impl MatchingEngine {
             fills,
             lines,
             base_ticker: market.base_ticker.clone(),
+            quote_ticker: market.quote_ticker.clone(),
             fee_schedule_id: rates.schedule_id,
+            lock_token,
+            lock_amount,
         })
     }
 
@@ -1371,7 +1421,10 @@ struct PlacePlan {
     fills: Vec<FillPlan>,
     lines: Vec<LedgerLine>,
     base_ticker: String,
+    quote_ticker: String,
     fee_schedule_id: Option<Uuid>,
+    lock_token: String,
+    lock_amount: u128,
 }
 
 async fn party_kind(
@@ -1486,40 +1539,36 @@ fn validate_order(
     Ok(())
 }
 
-fn push_lock(lines: &mut Vec<LedgerLine>, account_id: Uuid, token: &str, amount: u128) {
-    if amount == 0 {
-        return;
+fn books(house: bool) -> (LedgerAccount, LedgerAccount) {
+    if house {
+        (LedgerAccount::House, LedgerAccount::HouseLocked)
+    } else {
+        (LedgerAccount::ClientAvailable, LedgerAccount::ClientLocked)
     }
-    lines.push(LedgerLine::debit(
-        LedgerAccount::ClientAvailable,
-        Some(account_id),
-        token,
-        amount,
-    ));
-    lines.push(LedgerLine::credit(
-        LedgerAccount::ClientLocked,
-        Some(account_id),
-        token,
-        amount,
-    ));
 }
 
-fn push_unlock(lines: &mut Vec<LedgerLine>, account_id: Uuid, token: &str, amount: u128) {
+fn push_lock(lines: &mut Vec<LedgerLine>, account_id: Uuid, token: &str, amount: u128, house: bool) {
     if amount == 0 {
         return;
     }
-    lines.push(LedgerLine::debit(
-        LedgerAccount::ClientLocked,
-        Some(account_id),
-        token,
-        amount,
-    ));
-    lines.push(LedgerLine::credit(
-        LedgerAccount::ClientAvailable,
-        Some(account_id),
-        token,
-        amount,
-    ));
+    let (available, locked) = books(house);
+    lines.push(LedgerLine::debit(available, Some(account_id), token, amount));
+    lines.push(LedgerLine::credit(locked, Some(account_id), token, amount));
+}
+
+fn push_unlock(
+    lines: &mut Vec<LedgerLine>,
+    account_id: Uuid,
+    token: &str,
+    amount: u128,
+    house: bool,
+) {
+    if amount == 0 {
+        return;
+    }
+    let (available, locked) = books(house);
+    lines.push(LedgerLine::debit(locked, Some(account_id), token, amount));
+    lines.push(LedgerLine::credit(available, Some(account_id), token, amount));
 }
 
 /// Base side of a slice. With `buyer_vat = 0` this is phase A's shape; VAT adds a separate
@@ -1532,6 +1581,8 @@ fn push_base_fill(
     token: &str,
     fill: u128,
     amounts: &FillAmounts,
+    seller_house: bool,
+    buyer_house: bool,
 ) {
     if fill == 0 {
         return;
@@ -1542,24 +1593,15 @@ fn push_base_fill(
         buyer_receives,
         ..
     } = *amounts;
+    let (_, seller_locked) = books(seller_house);
+    let (buyer_available, _) = books(buyer_house);
     lines.push(
-        LedgerLine::debit(
-            LedgerAccount::ClientLocked,
-            Some(seller),
-            token,
-            fill - buyer_vat,
-        )
-        .with_trade(trade_id),
+        LedgerLine::debit(seller_locked, Some(seller), token, fill - buyer_vat).with_trade(trade_id),
     );
     if buyer_receives > 0 {
         lines.push(
-            LedgerLine::credit(
-                LedgerAccount::ClientAvailable,
-                Some(buyer),
-                token,
-                buyer_receives,
-            )
-            .with_trade(trade_id),
+            LedgerLine::credit(buyer_available, Some(buyer), token, buyer_receives)
+                .with_trade(trade_id),
         );
     }
     if buyer_fee > 0 {
@@ -1569,7 +1611,7 @@ fn push_base_fill(
     }
     if buyer_vat > 0 {
         lines.push(
-            LedgerLine::debit(LedgerAccount::ClientLocked, Some(seller), token, buyer_vat)
+            LedgerLine::debit(seller_locked, Some(seller), token, buyer_vat)
                 .with_trade(trade_id)
                 .with_code(codes::FEE_VAT),
         );
@@ -1591,6 +1633,8 @@ fn push_quote_fill(
     token: &str,
     release: u128,
     amounts: &FillAmounts,
+    buyer_house: bool,
+    seller_house: bool,
 ) {
     if release == 0 {
         return;
@@ -1603,31 +1647,23 @@ fn push_quote_fill(
         seller_net,
         ..
     } = *amounts;
+    let (buyer_available, buyer_locked) = books(buyer_house);
+    let (seller_available, _) = books(seller_house);
     let tagged = |line: LedgerLine, code: &'static str| line.with_trade(trade_id).with_code(code);
     lines.push(tagged(
-        LedgerLine::debit(
-            LedgerAccount::ClientLocked,
-            Some(buyer),
-            token,
-            release - seller_vat - tax,
-        ),
+        LedgerLine::debit(buyer_locked, Some(buyer), token, release - seller_vat - tax),
         codes::TRADE_QUOTE,
     ));
     let refund = release - pay;
     if refund > 0 {
         lines.push(tagged(
-            LedgerLine::credit(LedgerAccount::ClientAvailable, Some(buyer), token, refund),
+            LedgerLine::credit(buyer_available, Some(buyer), token, refund),
             codes::TRADE_QUOTE_SURPLUS,
         ));
     }
     if seller_net > 0 {
         lines.push(tagged(
-            LedgerLine::credit(
-                LedgerAccount::ClientAvailable,
-                Some(seller),
-                token,
-                seller_net,
-            ),
+            LedgerLine::credit(seller_available, Some(seller), token, seller_net),
             codes::TRADE_QUOTE,
         ));
     }
@@ -1639,7 +1675,7 @@ fn push_quote_fill(
     }
     if seller_vat > 0 {
         lines.push(tagged(
-            LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, seller_vat),
+            LedgerLine::debit(buyer_locked, Some(buyer), token, seller_vat),
             codes::FEE_VAT,
         ));
         lines.push(tagged(
@@ -1649,7 +1685,7 @@ fn push_quote_fill(
     }
     if tax > 0 {
         lines.push(tagged(
-            LedgerLine::debit(LedgerAccount::ClientLocked, Some(buyer), token, tax),
+            LedgerLine::debit(buyer_locked, Some(buyer), token, tax),
             codes::TAX_WITHHOLDING,
         ));
         lines.push(tagged(
@@ -1751,7 +1787,132 @@ fn is_business_rejection(error: &ExchangeError) -> bool {
             | ExchangeError::RelatedParty
             | ExchangeError::TaxExceedsProceeds
             | ExchangeError::FeeScheduleMissing
+            | ExchangeError::HouseLimit
+            | ExchangeError::PilotClosed
+            | ExchangeError::HouseHalted
+            | ExchangeError::PoolMismatch
     )
+}
+
+impl MatchingEngine {
+    async fn remember_house(
+        &self,
+        cache: &mut HashMap<Uuid, bool>,
+        account_id: Uuid,
+    ) -> Result<bool, ExchangeError> {
+        if let Some(house) = cache.get(&account_id) {
+            return Ok(*house);
+        }
+        let house = self.db.get_account(account_id).await?.kind == "house";
+        cache.insert(account_id, house);
+        Ok(house)
+    }
+
+    /// House rate and missing-limit refusals happen before `received`. `max_atoms` is checked
+    /// inside the ledger transaction.
+    async fn gate_house_entry(
+        &self,
+        account_id: Uuid,
+        market: &Market,
+        side: Side,
+    ) -> Result<(), ExchangeError> {
+        let account = self.db.get_account(account_id).await?;
+        if account.kind != "house" {
+            return Ok(());
+        }
+        let row = sqlx::query(
+            "SELECT pilot_open, house_trading_halted FROM venue_controls WHERE venue_id = $1",
+        )
+        .bind(crate::venue::id())
+        .fetch_optional(&self.db.postgres)
+        .await?;
+        let Some(row) = row else {
+            return Err(ExchangeError::PilotClosed);
+        };
+        if !row.get::<bool, _>("pilot_open") {
+            return Err(ExchangeError::PilotClosed);
+        }
+        if row.get::<bool, _>("house_trading_halted") {
+            return Err(ExchangeError::HouseHalted);
+        }
+        let token = match side {
+            Side::Buy => &market.quote_ticker,
+            Side::Sell => &market.base_ticker,
+        };
+        let limit: Option<(i32, String)> = sqlx::query_as(
+            r#"
+            SELECT orders_per_second, max_atoms::text
+            FROM house_limits
+            WHERE venue_id = $1 AND token_ticker = $2 AND effective_at <= CURRENT_TIMESTAMP
+            ORDER BY effective_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(crate::venue::id())
+        .bind(token)
+        .fetch_optional(&self.db.postgres)
+        .await?;
+        let Some((per_second, _)) = limit else {
+            return Err(ExchangeError::HouseLimit);
+        };
+        let count: i64 = sqlx::query_scalar(
+            r#"
+            SELECT COUNT(*)::bigint FROM engine_events
+            WHERE account_id = $1 AND kind = 'place' AND state = 'received'
+              AND created_at >= date_trunc('second', CURRENT_TIMESTAMP)
+            "#,
+        )
+        .bind(account_id)
+        .fetch_one(&self.db.postgres)
+        .await?;
+        if count >= i64::from(per_second) {
+            return Err(ExchangeError::HouseLimit);
+        }
+        Ok(())
+    }
+
+    async fn guard_house_cap(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        account_id: Uuid,
+        token: &str,
+        add: u128,
+    ) -> Result<(), ExchangeError> {
+        let house: bool =
+            sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+                .bind(account_id)
+                .fetch_one(&mut **tx)
+                .await?;
+        if !house || add == 0 {
+            return Ok(());
+        }
+        let max: Option<String> = sqlx::query_scalar(
+            r#"
+            SELECT max_atoms::text FROM house_limits
+            WHERE venue_id = $1 AND token_ticker = $2 AND effective_at <= CURRENT_TIMESTAMP
+            ORDER BY effective_at DESC
+            LIMIT 1
+            "#,
+        )
+        .bind(crate::venue::id())
+        .bind(token)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some(max) = max else {
+            return Err(ExchangeError::HouseLimit);
+        };
+        let max: u128 = max.parse().unwrap_or(0);
+        let balance = crate::db::ledger::lock_balance_projection(tx, account_id, token).await?;
+        if balance
+            .available
+            .saturating_add(balance.locked)
+            .saturating_add(add)
+            > max
+        {
+            return Err(ExchangeError::HouseLimit);
+        }
+        Ok(())
+    }
 }
 
 fn error_code(error: &ExchangeError) -> String {

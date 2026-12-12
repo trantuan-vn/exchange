@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 pub struct Config {
     pub exchange: ExchangeConfig,
     pub markets: MarketsConfig,
+    #[serde(default)]
+    pub house: Option<HouseConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct HouseConfig {
+    #[serde(default)]
+    pub signing_key_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,11 +96,16 @@ pub struct SyntheticTraderConfig {
 }
 
 impl Config {
+    /// Path of the file [`Config::load`] reads. `BOTS_CONFIG` wins, which is how the image points at `/app/config.toml`.
+    pub fn path() -> String {
+        std::env::var("BOTS_CONFIG")
+            .unwrap_or_else(|_| format!("{}/config.toml", env!("CARGO_MANIFEST_DIR")))
+    }
+
     /// Load bots configuration from config.toml
     /// Uses CARGO_MANIFEST_DIR so the path is consistent regardless of where the binary is run from
     pub fn load() -> Result<Self, config::ConfigError> {
-        let config_path = std::env::var("BOTS_CONFIG")
-            .unwrap_or_else(|_| format!("{}/config.toml", env!("CARGO_MANIFEST_DIR")));
+        let config_path = Self::path();
 
         let builder = config::Config::builder()
             .add_source(config::File::with_name(&config_path).required(true));

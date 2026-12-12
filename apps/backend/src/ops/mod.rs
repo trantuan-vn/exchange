@@ -2,6 +2,7 @@
 //! The matcher does not read these tables except `circuit_check` after a committed trade.
 
 mod export;
+mod pilot;
 mod surveillance;
 mod sweep;
 
@@ -22,6 +23,10 @@ pub use export::{
     repo_root, retention_export, sha256,
 };
 pub use surveillance::{dispose as dispose_alert, refresh_metrics, run as run_surveillance, scan};
+pub use pilot::{
+    asset_go_live, authorization_record, daily_close, drill_record, house_open, pilot_arm,
+    pool_sweep, record_trade_pool, settle_pool, status as pilot_status,
+};
 pub use sweep::{post_ready, request as request_sweep};
 
 fn raised(error: sqlx::Error) -> ExchangeError {

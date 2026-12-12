@@ -349,6 +349,33 @@ impl BankFeed for Scripted {
 }
 
 /// Import one line into the venue bank account of `purpose`. A line seen before is skipped.
+async fn house_credit_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    venue_id: &str,
+    narrative: &str,
+    counterparty: Option<&[u8]>,
+) -> Result<Option<Uuid>> {
+    let rows = sqlx::query(
+        "SELECT account_id, reference, bank_hmac FROM house_deposit_refs WHERE venue_id = $1",
+    )
+    .bind(venue_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let upper = narrative.to_ascii_uppercase();
+    for row in rows {
+        let reference: String = row.get("reference");
+        let account: Uuid = row.get("account_id");
+        let bank: Option<Vec<u8>> = row.try_get("bank_hmac").unwrap_or(None);
+        if !reference.is_empty() && upper.contains(&reference.to_ascii_uppercase()) {
+            return Ok(Some(account));
+        }
+        if bank.as_deref().is_some_and(|want| counterparty == Some(want)) {
+            return Ok(Some(account));
+        }
+    }
+    Ok(None)
+}
+
 pub async fn import_line(
     db: &Db,
     keys: &PiiKeys,
@@ -402,6 +429,9 @@ pub async fn import_line(
         Credit {
             owner: Uuid,
         },
+        HouseCredit {
+            owner: Uuid,
+        },
         Settle {
             withdrawal_id: Uuid,
             owner: Uuid,
@@ -414,7 +444,19 @@ pub async fn import_line(
         },
     }
 
-    let plan = if purpose != "client" {
+    let plan = if purpose == "house" && line.amount > 0 {
+        match house_credit_owner(
+            &mut tx,
+            venue_id,
+            &line.narrative,
+            counterparty_account.as_deref(),
+        )
+        .await?
+        {
+            Some(owner) => Plan::HouseCredit { owner },
+            None => Plan::Unmatched,
+        }
+    } else if purpose != "client" {
         Plan::Imported
     } else if line.amount > 0 {
         match credit_owner(
@@ -480,7 +522,7 @@ pub async fn import_line(
     let status = match &plan {
         Plan::Imported => "imported",
         Plan::Unmatched => "unmatched",
-        Plan::Credit { .. } => "credited",
+        Plan::Credit { .. } | Plan::HouseCredit { .. } => "credited",
         Plan::Settle { .. } => "settled",
         Plan::Exception { status, .. } => status,
     };
@@ -538,6 +580,24 @@ pub async fn import_line(
             )
             .await?;
         }
+    }
+    if purpose == "house" && line.amount > 0 {
+        let amount = u128::try_from(line.amount).map_err(|_| ExchangeError::InvalidAmount)?;
+        let tx_id = Uuid::new_v4();
+        let mut lines = vec![
+            ledger(LedgerAccount::BankHouse, None, amount, true).with_code("house_seen"),
+            ledger(LedgerAccount::Suspense, None, amount, false).with_code("house_seen"),
+        ];
+        if let Plan::HouseCredit { owner } = &plan {
+            lines.push(
+                ledger(LedgerAccount::Suspense, None, amount, true).with_code("house_credit"),
+            );
+            lines.push(
+                ledger(LedgerAccount::House, Some(*owner), amount, false).with_code("house_credit"),
+            );
+        }
+        db.post_ledger(&mut tx, tx_id, Uuid::new_v4(), "house_seen", &lines)
+            .await?;
     }
     match &plan {
         Plan::Settle {
@@ -739,9 +799,11 @@ pub async fn reconcile(db: &Db) -> Result<Option<BankRecon>> {
                       WHERE v.venue_id = $1 AND v.purpose = 'client' AND l.status <> 'rejected'), 0)::TEXT AS bank_balance,
             COALESCE((SELECT SUM(debit - credit) FROM ledger_entries
                       WHERE venue_id = $1 AND token_ticker = 'VND' AND account = 'bank_client'), 0)::TEXT AS bank_net,
-            COALESCE((SELECT SUM(credit - debit) FROM ledger_entries
+            (COALESCE((SELECT SUM(credit - debit) FROM ledger_entries
                       WHERE venue_id = $1 AND token_ticker = 'VND'
-                        AND account IN ('client_available', 'client_locked', 'suspense')), 0)::TEXT AS claims,
+                        AND (account IN ('client_available', 'client_locked')
+                             OR (account = 'suspense' AND COALESCE(business_code, '') NOT IN ('house_seen', 'house_credit')))), 0)
+             + COALESCE((SELECT owed_to_house FROM pool_positions WHERE venue_id = $1 AND token_ticker = 'VND'), 0))::TEXT AS claims,
             COALESCE((SELECT SUM(debit - credit) FROM ledger_entries
                       WHERE venue_id = $1 AND token_ticker = 'VND' AND account = 'shortfall'), 0)::TEXT AS shortfall,
             (SELECT COUNT(*) FROM bank_statement_lines l

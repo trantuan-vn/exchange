@@ -49,7 +49,7 @@ pub async fn post_ready(db: &Db) -> Result<Vec<Uuid>> {
 
 pub async fn settle(db: &Db, id: Uuid) -> Result<Option<Uuid>> {
     let row = sqlx::query(
-        "SELECT kind, amount::text AS amount, reference, status, tx_id, venue_id
+        "SELECT kind, pool::text AS pool, amount::text AS amount, reference, status, tx_id, venue_id
          FROM sweep_requests WHERE id = $1",
     )
     .bind(id)
@@ -62,7 +62,13 @@ pub async fn settle(db: &Db, id: Uuid) -> Result<Option<Uuid>> {
     let amount: u128 = row.get::<String, _>("amount").parse()?;
     let reference: String = row.get("reference");
     let kind: String = row.get("kind");
+    let pool: String = row.get("pool");
     let venue_id: String = row.get("venue_id");
+    let (out_purpose, credit_account) = if pool == "house" {
+        ("house", LedgerAccount::BankHouse)
+    } else {
+        ("client", LedgerAccount::BankClient)
+    };
     let lines = sqlx::query(
         "SELECT l.amount::text AS amount, a.purpose::text AS purpose
          FROM bank_statement_lines l
@@ -78,7 +84,7 @@ pub async fn settle(db: &Db, id: Uuid) -> Result<Option<Uuid>> {
     for line in lines {
         let value: i128 = line.get::<String, _>("amount").parse().unwrap_or(0);
         let purpose: String = line.get("purpose");
-        if purpose == "client" && value == -(amount as i128) {
+        if purpose == out_purpose && value == -(amount as i128) {
             client_out = true;
         }
         if purpose == "fee_tax" && value == amount as i128 {
@@ -98,7 +104,7 @@ pub async fn settle(db: &Db, id: Uuid) -> Result<Option<Uuid>> {
     let mut tx = db.begin_transaction().await?;
     let ledger = vec![
         LedgerLine::debit(LedgerAccount::BankFeeTax, None, "VND", amount).with_code(code),
-        LedgerLine::credit(LedgerAccount::BankClient, None, "VND", amount).with_code(code),
+        LedgerLine::credit(credit_account, None, "VND", amount).with_code(code),
     ];
     db.post_ledger(&mut tx, tx_id, command_id, code, &ledger)
         .await?;

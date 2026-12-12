@@ -33,6 +33,8 @@ struct Params {
     shared_min_accounts: i32,
     pass_window_seconds: i32,
     pass_near_bps: i32,
+    house_share_bps: i32,
+    house_window_seconds: i32,
     scan_interval_seconds: i32,
 }
 
@@ -64,6 +66,7 @@ pub async fn scan(db: &Db, books: &BookCache) -> Result<usize> {
     created += risky_withdraw(db, &params).await?;
     created += shared_device(db, &params).await?;
     created += pass_through(db, &params).await?;
+    created += house_dominance(db, &params).await?;
     Ok(created)
 }
 
@@ -132,7 +135,7 @@ async fn load_params(db: &Db) -> Result<Option<Params>> {
                 cancel_ratio_bps, cancel_move_bps, push_window_seconds, push_min_prints,
                 push_max_print_quote::text AS push_max, push_band_bps, risky_window_seconds,
                 shared_window_seconds, shared_min_accounts, pass_window_seconds, pass_near_bps,
-                scan_interval_seconds
+                house_share_bps, house_window_seconds, scan_interval_seconds
          FROM surveillance_parameters
          WHERE venue_id = $1 AND effective_at <= CURRENT_TIMESTAMP
          ORDER BY effective_at DESC LIMIT 1",
@@ -159,6 +162,8 @@ async fn load_params(db: &Db) -> Result<Option<Params>> {
         shared_min_accounts: row.get("shared_min_accounts"),
         pass_window_seconds: row.get("pass_window_seconds"),
         pass_near_bps: row.get("pass_near_bps"),
+        house_share_bps: row.get("house_share_bps"),
+        house_window_seconds: row.get("house_window_seconds"),
         scan_interval_seconds: row.get("scan_interval_seconds"),
     }))
 }
@@ -209,6 +214,43 @@ async fn insert_alert(
     .execute(&db.postgres)
     .await?;
     Ok(inserted.rows_affected() > 0)
+}
+
+async fn house_dominance(db: &Db, params: &Params) -> Result<usize> {
+    let window = bucket(params.house_window_seconds);
+    let row = sqlx::query(
+        "SELECT
+            COALESCE(SUM(t.quote_amount) FILTER (
+                WHERE (ba.kind = 'house') <> (sa.kind = 'house')
+            ), 0)::text AS mixed,
+            COALESCE(SUM(t.quote_amount), 0)::text AS total,
+            (SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house' LIMIT 1) AS house_id
+         FROM trades t
+         JOIN accounts ba ON ba.id = t.buyer_account_id
+         JOIN accounts sa ON sa.id = t.seller_account_id
+         WHERE t.timestamp >= $2 AND ba.venue_id = $1",
+    )
+    .bind(venue::id())
+    .bind(since(params.house_window_seconds))
+    .fetch_one(&db.postgres)
+    .await?;
+    let mixed: i128 = row.get::<String, _>("mixed").parse().unwrap_or(0);
+    let total: i128 = row.get::<String, _>("total").parse().unwrap_or(0);
+    if total <= 0 || mixed * 10_000 / total < i128::from(params.house_share_bps) {
+        return Ok(0);
+    }
+    let Some(house_id) = row.get::<Option<Uuid>, _>("house_id") else {
+        return Ok(0);
+    };
+    let created = insert_alert(
+        db,
+        "house_dominance",
+        &[house_id],
+        window,
+        serde_json::json!({ "share_bps": mixed * 10_000 / total }),
+    )
+    .await?;
+    Ok(usize::from(created))
 }
 
 async fn wash(db: &Db, params: &Params) -> Result<usize> {

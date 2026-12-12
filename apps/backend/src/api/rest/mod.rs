@@ -79,6 +79,7 @@ pub mod user;
         transfers::link_bank_account,
         transfers::list_bank_accounts,
         transfers::transfer_policy,
+        public_d::venue,
         public_d::list_disclosures,
         public_d::get_disclosure,
         public_d::list_procedures,
@@ -247,6 +248,7 @@ pub struct ApiDoc;
         transfers::link_bank_account,
         transfers::list_bank_accounts,
         transfers::transfer_policy,
+        public_d::venue,
         public_d::list_disclosures,
         public_d::get_disclosure,
         public_d::list_procedures,
@@ -424,6 +426,7 @@ pub fn create_customer() -> Router<crate::AppState> {
             post(transfers::link_bank_account).get(transfers::list_bank_accounts),
         )
         .route("/api/transfers/policy", get(transfers::transfer_policy))
+        .route("/api/venue", get(public_d::venue))
         .route("/api/disclosures", get(public_d::list_disclosures))
         .route("/api/disclosures/{id}", get(public_d::get_disclosure))
         .route("/api/procedures", get(public_d::list_procedures))

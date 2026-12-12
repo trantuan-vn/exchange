@@ -393,10 +393,24 @@ async fn build_report(
             })
         })
         .collect();
+    let house_id: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'",
+    )
+    .bind(venue::id())
+    .fetch_optional(&db.postgres)
+    .await?;
+    let house_enabled: bool = sqlx::query_scalar(
+        "SELECT COALESCE(house_enabled, FALSE) FROM venue_controls WHERE venue_id = $1",
+    )
+    .bind(venue::id())
+    .fetch_optional(&db.postgres)
+    .await?
+    .unwrap_or(false);
     Ok(serde_json::json!({
         "venue_id": venue::id(),
         "month": month,
         "generated_at": end.to_rfc3339(),
+        "house": { "account_id": house_id, "enabled": house_enabled },
         "markets": market_rows,
         "accounts_by_status": by_status,
         "approved_in_month": approved.to_string(),
@@ -663,14 +677,34 @@ pub async fn licensing_pack(db: &Db, out: &Path) -> Result<()> {
             message: "method file claims the assessment".into(),
         });
     }
-    let gaps = serde_json::json!({
-        "assessment_ref": null,
-        "pentest_ref": null,
-        "central_logging_ref": null,
-        "network_segmentation_ref": null,
-        "hsm_or_cold_ref": null,
-        "hot_wallet_drill_ref": null
-    });
+    let auth = sqlx::query(
+        "SELECT assessment_ref, pentest_ref, log_sink_ref, network_ref, cold_key_ref, test_fixture
+         FROM operating_authorizations WHERE venue_id = $1
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(venue::id())
+    .fetch_optional(&db.postgres)
+    .await?;
+    let gaps = if let Some(row) = &auth {
+        serde_json::json!({
+            "assessment_ref": row.get::<String, _>("assessment_ref"),
+            "pentest_ref": row.get::<String, _>("pentest_ref"),
+            "central_logging_ref": row.get::<String, _>("log_sink_ref"),
+            "network_segmentation_ref": row.get::<String, _>("network_ref"),
+            "hsm_or_cold_ref": row.get::<String, _>("cold_key_ref"),
+            "hot_wallet_drill_ref": null,
+            "test_fixture": row.get::<bool, _>("test_fixture")
+        })
+    } else {
+        serde_json::json!({
+            "assessment_ref": null,
+            "pentest_ref": null,
+            "central_logging_ref": null,
+            "network_segmentation_ref": null,
+            "hsm_or_cold_ref": null,
+            "hot_wallet_drill_ref": null
+        })
+    };
     let gaps_bytes = serde_json::to_vec_pretty(&gaps).unwrap_or_default();
     if String::from_utf8_lossy(&gaps_bytes).contains("đạt cấp độ 4") {
         return Err(ExchangeError::InvalidParameter {
@@ -699,16 +733,17 @@ pub async fn licensing_pack(db: &Db, out: &Path) -> Result<()> {
             }));
         }
     }
+    let assessment_ref = auth.as_ref().map(|row| row.get::<String, _>("assessment_ref"));
     let manifest = serde_json::json!({
-        "assessment_ref": null,
+        "assessment_ref": assessment_ref,
         "method_sha256": hex::encode(sha256(&method)),
         "procedures": procedures,
+        "test_fixture": auth.as_ref().map(|row| row.get::<bool, _>("test_fixture")),
     });
     fs::write(
         out.join("pack.json"),
         serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
     )
     .map_err(|error| ExchangeError::Internal(error.to_string()))?;
-    let _ = db;
     Ok(())
 }

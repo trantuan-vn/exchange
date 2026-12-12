@@ -31,6 +31,24 @@ async fn main() -> Result<()> {
     info!("📡 Exchange URL: {}", exchange_url);
     info!("🏛️ Venue ID: {}", venue_id);
 
+    let config_text = std::fs::read_to_string(config::Config::path()).unwrap_or_default();
+    let mirror = mirror_enabled(&config);
+    let key_path = config
+        .house
+        .as_ref()
+        .and_then(|house| house.signing_key_path.as_deref());
+    if let Err(code) = exchange_bots::guard::check(
+        &config_text,
+        &venue_id,
+        None,
+        mirror,
+        key_path,
+        env!("CARGO_MANIFEST_DIR"),
+    ) {
+        eprintln!("{code}");
+        std::process::exit(1);
+    }
+
     // Hyperliquid mirror, LMSR, and the synthetic trader are for the internal
     // USDC book. Venue vn lists VND markets, has no faucet, and refuses new
     // orders while markets stay `pending_notice`. Starting those bots here
@@ -236,6 +254,26 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn mirror_enabled(config: &Config) -> bool {
+    let btc = config.markets.btc_usdc.as_ref().is_some_and(|market| {
+        market.enabled
+            && (market
+                .orderbook_mirror
+                .as_ref()
+                .is_some_and(|bot| bot.enabled)
+                || market.trade_mirror.as_ref().is_some_and(|bot| bot.enabled))
+    });
+    let bp = config.markets.bp_usdc.as_ref().is_some_and(|market| {
+        market.enabled
+            && (market.lmsr.as_ref().is_some_and(|bot| bot.enabled)
+                || market
+                    .synthetic_trader
+                    .as_ref()
+                    .is_some_and(|bot| bot.enabled))
+    });
+    btc || bp
 }
 
 async fn list_markets(exchange_url: &str) -> Result<Vec<backend::models::domain::Market>> {

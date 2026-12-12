@@ -37,7 +37,7 @@ impl Db {
             r#"
             SELECT a.id, a.venue_id, a.signing_address, a.created_at,
                    a.status::TEXT AS status, a.party_id, a.investor_class::TEXT AS investor_class,
-                   a.close_only
+                   a.close_only, a.kind::TEXT AS kind
             FROM sessions s
             JOIN accounts a ON a.id = s.account_id
             WHERE s.token_hash = $1 AND s.expires_at > NOW()

@@ -19,6 +19,8 @@ services:
   bots:
     environment:
       VENUE_ID: vn
+    # Mirror bots must exit on vn. `unless-stopped` would restart that exit forever.
+    restart: "no"
 
   frontend:
     build:

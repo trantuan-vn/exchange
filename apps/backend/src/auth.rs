@@ -284,6 +284,9 @@ pub async fn authenticate_command_with_source(
     let account = match (bearer_account, signed_account) {
         (Some(bearer_account), Some(signed_account)) => {
             if bearer_account.id != signed_account.id {
+                if signed_account.kind == "house" || bearer_account.kind == "house" {
+                    return Err(ExchangeError::HouseSession);
+                }
                 return Err(ExchangeError::Forbidden);
             }
             bearer_account

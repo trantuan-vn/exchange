@@ -18,6 +18,7 @@ pub struct CustodyAddress {
     pub account_id: Option<Uuid>,
     pub memo: Option<String>,
     pub active: bool,
+    pub book: String,
 }
 
 pub async fn custody_addresses<'e, E>(
@@ -29,7 +30,7 @@ where
     E: Executor<'e, Database = Postgres>,
 {
     let rows = sqlx::query(
-        "SELECT id, tier::TEXT AS tier, address, account_id, memo, active
+        "SELECT id, tier::TEXT AS tier, address, account_id, memo, active, book::TEXT AS book
          FROM custody_addresses WHERE venue_id = $1 AND token_ticker = $2",
     )
     .bind(venue_id)
@@ -45,6 +46,7 @@ where
             account_id: row.try_get("account_id")?,
             memo: row.try_get("memo")?,
             active: row.try_get("active")?,
+            book: row.try_get("book")?,
         };
         map.insert(address.address.clone(), address);
     }
@@ -64,6 +66,7 @@ where
     Ok(sqlx::query_scalar(
         "SELECT address FROM custody_addresses
          WHERE venue_id = $1 AND token_ticker = $2 AND tier = $3::wallet_tier AND account_id IS NULL AND active
+           AND book = 'client'
          ORDER BY created_at LIMIT 1",
     )
     .bind(venue_id)
@@ -117,6 +120,7 @@ pub async fn deposit_address(db: &Db, account: &Account, token: &str) -> Result<
             account_id: row.try_get("account_id")?,
             memo: row.try_get("memo")?,
             active: row.try_get("active")?,
+            book: "client".to_string(),
         });
     }
     let issued: i64 = sqlx::query_scalar(
@@ -149,5 +153,6 @@ pub async fn deposit_address(db: &Db, account: &Account, token: &str) -> Result<
         account_id: Some(account.id),
         memo,
         active: true,
+        book: "client".to_string(),
     })
 }

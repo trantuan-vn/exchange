@@ -267,6 +267,13 @@ pub struct Account {
     /// Set only while `restricted`. A sell may enter; a buy is `ORDER_NOT_CLOSING`.
     #[serde(default)]
     pub close_only: bool,
+    /// `house` is the single market-making account of the venue.
+    #[serde(default = "customer_kind")]
+    pub kind: String,
+}
+
+fn customer_kind() -> String {
+    "customer".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

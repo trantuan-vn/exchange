@@ -24,6 +24,7 @@ pub struct AccountRow {
     pub party_id: Option<Uuid>,
     pub investor_class: Option<String>, // 'investor_class' selected as TEXT
     pub close_only: bool,
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, FromRow)]
@@ -198,6 +199,11 @@ impl From<AccountRow> for Account {
             party_id: row.party_id,
             investor_class: row.investor_class.and_then(|value| value.parse().ok()),
             close_only: row.close_only,
+            kind: if row.kind.is_empty() {
+                "customer".to_string()
+            } else {
+                row.kind
+            },
         }
     }
 }

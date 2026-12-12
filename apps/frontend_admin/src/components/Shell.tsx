@@ -37,6 +37,7 @@ const NAV: { href: string; label: Key; role: string; icon: React.ComponentType<{
   { href: "/staff", label: "nav.staff", role: "legal", icon: Users },
   { href: "/reports", label: "nav.reports", role: "legal", icon: FileBarChart },
   { href: "/engineering", label: "nav.engineering", role: "engineering", icon: Wrench },
+  { href: "/pilot", label: "nav.pilot", role: "", icon: Scale },
 ];
 
 export function Shell({ role, children }: { role?: string; children: React.ReactNode }) {

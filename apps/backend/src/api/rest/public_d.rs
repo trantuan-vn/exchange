@@ -28,7 +28,7 @@ pub async fn list_disclosures(
     State(state): State<crate::AppState>,
 ) -> Result<Json<serde_json::Value>> {
     let rows = sqlx::query(
-        "SELECT id, kind, title, published_at FROM disclosures
+        "SELECT id, kind, title, published_at, drill FROM disclosures
          WHERE venue_id = $1 AND published_at IS NOT NULL
          ORDER BY published_at DESC",
     )
@@ -52,7 +52,7 @@ pub async fn get_disclosure(
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>> {
     let row = sqlx::query(
-        "SELECT id, kind, title, body, published_at, incident_id FROM disclosures
+        "SELECT id, kind, title, body, published_at, incident_id, drill FROM disclosures
          WHERE id = $1 AND venue_id = $2 AND published_at IS NOT NULL",
     )
     .bind(id)
@@ -82,12 +82,40 @@ pub async fn get_disclosure(
     Ok(Json(value))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/venue",
+    responses((status = 200, description = "Venue flags")),
+    tag = "venue"
+)]
+pub async fn venue(State(state): State<crate::AppState>) -> Result<Json<serde_json::Value>> {
+    let row = sqlx::query(
+        "SELECT pilot_open, house_enabled FROM venue_controls WHERE venue_id = $1",
+    )
+    .bind(crate::venue::id())
+    .fetch_optional(&state.db.postgres)
+    .await?;
+    let (pilot_open, house_enabled) = match row {
+        Some(row) => (
+            row.get::<bool, _>("pilot_open"),
+            row.get::<bool, _>("house_enabled"),
+        ),
+        None => (false, false),
+    };
+    Ok(Json(serde_json::json!({
+        "venue_id": crate::venue::id(),
+        "pilot_open": pilot_open,
+        "house_enabled": house_enabled,
+    })))
+}
+
 fn disclosure_summary(row: &sqlx::postgres::PgRow) -> serde_json::Value {
     serde_json::json!({
         "id": row.get::<Uuid, _>("id"),
         "kind": row.get::<String, _>("kind"),
         "title": row.get::<Option<String>, _>("title"),
         "published_at": row.get::<Option<chrono::DateTime<chrono::Utc>>, _>("published_at"),
+        "drill": row.try_get::<bool, _>("drill").unwrap_or(false),
     })
 }
 

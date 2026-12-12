@@ -229,6 +229,72 @@ pub enum ExchangeError {
     #[error("House trading is disabled")]
     HouseDisabled,
 
+    #[error("{message}")]
+    PilotBlocked { message: String },
+
+    #[error("Pilot is closed")]
+    PilotClosed,
+
+    #[error("House book is closed")]
+    HouseClosed,
+
+    #[error("House account already exists")]
+    HouseExists,
+
+    #[error("House book is busy")]
+    HouseBusy,
+
+    #[error("Asset is not ready")]
+    AssetNotReady { message: String },
+
+    #[error("Previous asset is still open")]
+    PreviousAssetOpen,
+
+    #[error("Simulated network is not allowed")]
+    SimAsset,
+
+    #[error("Network is unknown")]
+    NetworkUnknown,
+
+    #[error("Use asset go-live")]
+    UseGoLive,
+
+    #[error("Regulatory filing is overdue")]
+    FilingOverdue,
+
+    #[error("Filing is not the latest report")]
+    FilingStale,
+
+    #[error("Filing is incomplete")]
+    FilingIncomplete,
+
+    #[error("House order exceeds the house limit")]
+    HouseLimit,
+
+    #[error("House session does not match")]
+    HouseSession,
+
+    #[error("House trading is halted")]
+    HouseHalted,
+
+    #[error("House withdrawal cannot pay a client address")]
+    HouseToClient,
+
+    #[error("Client withdrawal cannot pay a house address")]
+    ClientToHouse,
+
+    #[error("Pool transfer exceeds the amount owed")]
+    PoolExceeds,
+
+    #[error("Ledger books do not match the trade")]
+    PoolMismatch,
+
+    #[error("Drill is unsafe while customer orders are open")]
+    DrillUnsafe,
+
+    #[error("Drill disclosure needs the drill label")]
+    DrillLabel,
+
     #[error("Audit detail contains a personal number")]
     PiiInAudit,
 
@@ -353,6 +419,46 @@ impl ExchangeError {
             "COMPLAINT_CONFLICT" => ExchangeError::ComplaintConflict,
             "ISSUANCE_DISABLED" => ExchangeError::IssuanceDisabled,
             "HOUSE_DISABLED" => ExchangeError::HouseDisabled,
+            "PILOT_BLOCKED" => ExchangeError::PilotBlocked {
+                message: match &error {
+                    sqlx::Error::Database(db) => db
+                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                        .and_then(|pg| pg.detail())
+                        .map(|detail| format!("PILOT_BLOCKED:{detail}"))
+                        .unwrap_or_else(|| "PILOT_BLOCKED".into()),
+                    _ => "PILOT_BLOCKED".into(),
+                },
+            },
+            "PILOT_CLOSED" => ExchangeError::PilotClosed,
+            "HOUSE_CLOSED" => ExchangeError::HouseClosed,
+            "HOUSE_EXISTS" => ExchangeError::HouseExists,
+            "HOUSE_BUSY" => ExchangeError::HouseBusy,
+            "ASSET_NOT_READY" => ExchangeError::AssetNotReady {
+                message: match &error {
+                    sqlx::Error::Database(db) => db
+                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                        .and_then(|pg| pg.detail())
+                        .map(|detail| format!("ASSET_NOT_READY:{detail}"))
+                        .unwrap_or_else(|| "ASSET_NOT_READY".into()),
+                    _ => "ASSET_NOT_READY".into(),
+                },
+            },
+            "PREVIOUS_ASSET_OPEN" => ExchangeError::PreviousAssetOpen,
+            "SIM_ASSET" => ExchangeError::SimAsset,
+            "NETWORK_UNKNOWN" => ExchangeError::NetworkUnknown,
+            "USE_GO_LIVE" => ExchangeError::UseGoLive,
+            "FILING_OVERDUE" => ExchangeError::FilingOverdue,
+            "FILING_STALE" => ExchangeError::FilingStale,
+            "FILING_INCOMPLETE" => ExchangeError::FilingIncomplete,
+            "HOUSE_LIMIT" => ExchangeError::HouseLimit,
+            "HOUSE_SESSION" => ExchangeError::HouseSession,
+            "HOUSE_HALTED" => ExchangeError::HouseHalted,
+            "HOUSE_TO_CLIENT" => ExchangeError::HouseToClient,
+            "CLIENT_TO_HOUSE" => ExchangeError::ClientToHouse,
+            "POOL_EXCEEDS" => ExchangeError::PoolExceeds,
+            "POOL_MISMATCH" => ExchangeError::PoolMismatch,
+            "DRILL_UNSAFE" => ExchangeError::DrillUnsafe,
+            "DRILL_LABEL" => ExchangeError::DrillLabel,
             "PII_IN_AUDIT" => ExchangeError::PiiInAudit,
             "STAFF_BOOTSTRAPPED" => ExchangeError::StaffBootstrapped,
             "API_KEY_SCOPE" => ExchangeError::ApiKeyScope,
@@ -449,6 +555,28 @@ impl ExchangeError {
             ExchangeError::ComplaintConflict => "COMPLAINT_CONFLICT".to_string(),
             ExchangeError::IssuanceDisabled => "ISSUANCE_DISABLED".to_string(),
             ExchangeError::HouseDisabled => "HOUSE_DISABLED".to_string(),
+            ExchangeError::PilotBlocked { .. } => "PILOT_BLOCKED".to_string(),
+            ExchangeError::PilotClosed => "PILOT_CLOSED".to_string(),
+            ExchangeError::HouseClosed => "HOUSE_CLOSED".to_string(),
+            ExchangeError::HouseExists => "HOUSE_EXISTS".to_string(),
+            ExchangeError::HouseBusy => "HOUSE_BUSY".to_string(),
+            ExchangeError::AssetNotReady { .. } => "ASSET_NOT_READY".to_string(),
+            ExchangeError::PreviousAssetOpen => "PREVIOUS_ASSET_OPEN".to_string(),
+            ExchangeError::SimAsset => "SIM_ASSET".to_string(),
+            ExchangeError::NetworkUnknown => "NETWORK_UNKNOWN".to_string(),
+            ExchangeError::UseGoLive => "USE_GO_LIVE".to_string(),
+            ExchangeError::FilingOverdue => "FILING_OVERDUE".to_string(),
+            ExchangeError::FilingStale => "FILING_STALE".to_string(),
+            ExchangeError::FilingIncomplete => "FILING_INCOMPLETE".to_string(),
+            ExchangeError::HouseLimit => "HOUSE_LIMIT".to_string(),
+            ExchangeError::HouseSession => "HOUSE_SESSION".to_string(),
+            ExchangeError::HouseHalted => "HOUSE_HALTED".to_string(),
+            ExchangeError::HouseToClient => "HOUSE_TO_CLIENT".to_string(),
+            ExchangeError::ClientToHouse => "CLIENT_TO_HOUSE".to_string(),
+            ExchangeError::PoolExceeds => "POOL_EXCEEDS".to_string(),
+            ExchangeError::PoolMismatch => "POOL_MISMATCH".to_string(),
+            ExchangeError::DrillUnsafe => "DRILL_UNSAFE".to_string(),
+            ExchangeError::DrillLabel => "DRILL_LABEL".to_string(),
             ExchangeError::PiiInAudit => "PII_IN_AUDIT".to_string(),
             ExchangeError::StaffBootstrapped => "STAFF_BOOTSTRAPPED".to_string(),
             ExchangeError::ApiKeyScope => "API_KEY_SCOPE".to_string(),
@@ -564,7 +692,29 @@ impl ExchangeError {
             ExchangeError::NotFound | ExchangeError::ComplaintNotFound => StatusCode::NOT_FOUND,
             ExchangeError::ComplaintConflict => StatusCode::CONFLICT,
             ExchangeError::IssuanceDisabled => StatusCode::CONFLICT,
-            ExchangeError::HouseDisabled => StatusCode::CONFLICT,
+            ExchangeError::HouseDisabled
+            | ExchangeError::PilotBlocked { .. }
+            | ExchangeError::PilotClosed
+            | ExchangeError::HouseClosed
+            | ExchangeError::HouseExists
+            | ExchangeError::HouseBusy
+            | ExchangeError::AssetNotReady { .. }
+            | ExchangeError::PreviousAssetOpen
+            | ExchangeError::SimAsset
+            | ExchangeError::NetworkUnknown
+            | ExchangeError::UseGoLive
+            | ExchangeError::FilingOverdue
+            | ExchangeError::FilingStale
+            | ExchangeError::HouseHalted
+            | ExchangeError::PoolExceeds
+            | ExchangeError::PoolMismatch
+            | ExchangeError::DrillUnsafe
+            | ExchangeError::DrillLabel => StatusCode::CONFLICT,
+            ExchangeError::FilingIncomplete
+            | ExchangeError::HouseToClient
+            | ExchangeError::ClientToHouse => StatusCode::BAD_REQUEST,
+            ExchangeError::HouseLimit => StatusCode::TOO_MANY_REQUESTS,
+            ExchangeError::HouseSession => StatusCode::FORBIDDEN,
             ExchangeError::PiiInAudit => StatusCode::BAD_REQUEST,
             ExchangeError::StaffBootstrapped => StatusCode::CONFLICT,
             ExchangeError::ApiKeyScope | ExchangeError::ApiKeyIp => StatusCode::FORBIDDEN,
