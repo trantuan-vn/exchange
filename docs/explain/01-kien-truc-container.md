@@ -2,7 +2,11 @@
 
 Tài liệu này mô tả stack local: từng container làm gì, chúng nối với nhau thế nào, và cổng nào lộ ra máy host.
 
-Local có hai stack Docker riêng: `just compose-internal-up` (`VENUE_ID=internal`, `BTC/USDC`, `test-tools`, dữ liệu `data/internal`) và `just compose-vn-up` (`VENUE_ID=vn`, `BTC/VND`, không `test-tools`, dữ liệu `data/vn`). Hai stack không dùng chung Postgres, ClickHouse, Vault hay kho KYC. Chúng dùng cùng cổng host nên mỗi lúc chỉ chạy một stack. Tài liệu này mô tả stack `vn`; tên container của stack đó có tiền tố `exchange-vn-`.
+Local có hai stack Docker riêng. Khác nhau về sổ, feature và dữ liệu nằm ở [hai sổ](04-hai-so.md). Hai stack không dùng chung Postgres, ClickHouse, Vault hay kho KYC, và dùng cùng cổng host nên mỗi lúc chỉ chạy một stack.
+
+Sơ đồ và bảng ghi tên ngắn `exchange-<vai trò>`, đúng với giá trị mặc định của `STACK_NAME` khi không có env. Tên thật trên máy là `${STACK_NAME}-<vai trò>`: `exchange-vn-backend` hoặc `exchange-internal-backend`.
+
+Chỉ `just compose-vn-up` truyền `--profile mpc`. Signer, `mpc-keygen`, ba participant và coordinator không có trên stack `internal`. `frontend` còn bắt file `apps/frontend/.env` trên máy host (`env_file` bắt buộc).
 
 ## 1. Nhóm trách nhiệm
 
@@ -19,7 +23,7 @@ Local có hai stack Docker riêng: `just compose-internal-up` (`VENUE_ID=interna
 | Ký rút | `exchange-signer` | Chỉ gửi yêu cầu `approved` sang coordinator |
 | Điều phối ký | `exchange-mpc-coordinator` | Policy, whitelist, trần, ghép chữ ký ngưỡng |
 | Mảnh khóa | `exchange-mpc-han`, `exchange-mpc-hcm`, `exchange-mpc-sgn` | Mỗi process giữ một mảnh, ngưỡng 2-of-3 |
-| Tạo khóa một lần | `exchange-mpc-keygen` | Job chạy xong rồi thoát `0`; không còn trong `docker ps` |
+| Tạo khóa một lần | `exchange-mpc-keygen` | Chỉ profile `mpc`. Job chạy xong rồi thoát `0`, không còn trong `docker ps` |
 
 ## 2. Sơ đồ kiến trúc tổng thể
 
@@ -232,10 +236,10 @@ Matching engine nằm trong process `exchange-backend`. Engine không gọi cụ
 
 `buildx_buildkit_netbuilder0` chạy `buildkitd`. Docker dùng process này khi build image (`docker compose build`, Buildx). Nó không nối `exchange-network` và không phục vụ giao dịch.
 
-## 8. Trạng thái local cần nhớ khi đọc sơ đồ
+## 8. Việc Compose cố định, không phải trạng thái một lần `docker ps`
 
-- Stack `vn` dùng database, Vault và kho KYC trong project `exchange-vn` / `data/vn`. Stack `internal` dùng `exchange-internal` / `data/internal`.
-- Backend stack `vn` là sổ `vn`, config `BTC/VND` và `BP/VND`.
-- `exchange-bots` nhận `VENUE_ID=vn` từ compose. Process không khởi động bot `BTC/USDC` / `BP/USDC` trên sổ này, giữ container ở trạng thái idle nên Docker không restart vòng.
-- `exchange-mpc-keygen` đã thoát thành công sau khi ghi mảnh; ba participant và coordinator đang chạy trên các mảnh đó.
-- Policy MPC local đang tạm dừng, nên luồng ký trong [các luồng chính](02-luong-chinh.md) mô tả đường đi thiết kế; trên máy này coordinator từ chối ký cho đến khi policy được mở có kiểm soát.
+- Stack `vn` dùng project `exchange-vn` và `data/vn`. Stack `internal` dùng `exchange-internal` và `data/internal`.
+- Backend stack `vn` nạp `config.vn.toml`: `BTC/VND` và `BP/VND`. Thị trường mới ở `pending_notice`.
+- Trên stack `vn`, `bots` nhận `VENUE_ID=vn`, không khởi động bot `BTC/USDC` / `BP/USDC`, và giữ process idle. Overlay đặt `restart: "no"` để một lần thoát không bị kéo lên lại.
+- `mpc-keygen` là job một lần. Participant và coordinator chỉ healthy sau khi job đó thoát `0` và đã ghi mảnh. Lần `up` sau không chạy lại keygen nếu container đã hoàn thành.
+- File `deploy/mpc/policy.toml` trong repo đang `paused = true`. Luồng ký trong [các luồng chính](02-luong-chinh.md) là đường đi của mã. Coordinator local từ chối ký cho đến khi file policy đó đổi.

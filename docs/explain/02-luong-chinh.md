@@ -1,6 +1,6 @@
 # Các luồng chính
 
-Mỗi mục gồm: danh sách bước, giải thích, rồi sơ đồ Mermaid. Các luồng bám container đang chạy trên stack local.
+Mỗi mục gồm: danh sách bước, giải thích, rồi sơ đồ Mermaid. Các luồng bám container của stack local. Khác nhau giữa sổ `internal` và sổ `vn` nằm ở [hai sổ](04-hai-so.md). Process không có trong Compose nằm ở [tiến trình](06-tien-trinh.md).
 
 Mục lục:
 
@@ -12,8 +12,9 @@ Mục lục:
 6. [Khách tạo yêu cầu rút](#6-khách-tạo-yêu-cầu-rút)
 7. [Nhân sự duyệt rút](#7-nhân-sự-duyệt-rút)
 8. [Signer nhờ cụm MPC ký](#8-signer-nhờ-cụm-mpc-ký)
-9. [Bot nhà cái gọi API](#9-bot-nhà-cái-gọi-api)
+9. [Bot nhà cái lấy sổ ngoài rồi đặt lệnh](#9-bot-nhà-cái-lấy-sổ-ngoài-rồi-đặt-lệnh)
 10. [Workload lấy secret từ Vault](#10-workload-lấy-secret-từ-vault)
+11. [Khách nộp hồ sơ định danh](#11-khách-nộp-hồ-sơ-định-danh)
 
 ## 1. Khách mở sàn và đăng nhập passkey
 
@@ -57,16 +58,20 @@ sequenceDiagram
 ### Các bước
 
 1. UI khách gửi `POST /api/trade` tới backend `:8888`, kèm phiên hoặc khóa API.
-2. Cổng vào kiểm tra phiên, trạng thái tài khoản, thị trường, tick, lot, hạn mức.
-3. Backend đưa lệnh vào hàng của matching engine trong cùng process.
-4. Engine khóa số dư trên Postgres, ghi lệnh, khớp trên sổ nhớ.
-5. Engine ghi giao dịch, phí và cập nhật số dư trên Postgres.
-6. Backend trả kết quả REST cho UI.
-7. Sự kiện khớp được phát nội bộ để WebSocket và bộ đệm sổ lệnh dùng tiếp.
+2. HTTP từ chối đòn bẩy, `venue_id` lệch process, và trường `source` nếu người gửi không phải tài khoản nhà cái.
+3. Cửa trước nhật ký kiểm phiên, trạng thái tài khoản, thị trường, tick, lot, hạn mức, IP trên sổ `vn`. Sai thì trả lỗi, không ghi `received`.
+4. Engine ghi một dòng `received` và commit. Sổ nhớ chưa đổi.
+5. Engine đọc sổ nhớ, lập danh sách khớp và các dòng bút toán. Bước này chưa ghi.
+6. Không đủ số dư hoặc vướng cửa nghiệp vụ: ghi `rejected`, không bút toán, không sửa sổ nhớ.
+7. Một transaction PostgreSQL ghi lệnh, giao dịch, bút toán, hình chiếu số dư và dòng `committed`, rồi commit.
+8. Sau commit, engine mới sửa sổ nhớ, phát `EngineEvent`, trả JSON cho UI.
+9. Một task nền chèn giao dịch vào ClickHouse. Lỗi ở bước này không hoàn tác khớp.
 
 ### Giải thích
 
-Trên stack local, backend là sổ `vn`: cặp đang cấu hình là `BTC/VND` và `BP/VND`. Engine chạy một luồng trong `exchange-backend`. ClickHouse không tham gia bước khớp. Bot nhà cái cũng đi đúng cửa `POST /api/trade`, không có socket riêng vào engine.
+Khóa số dư là bút toán trong transaction ở bước 7, từ `client_available` sang `client_locked`, cùng lúc với phí. Không có bước khóa rồi mới khớp rồi mới ghi.
+
+Sổ `vn` tạo `BTC/VND` và `BP/VND` ở `pending_notice`. Lệnh mới bị `MarketNotTrading` cho đến khi nhân sự chuyển thị trường sang `trading`. Sổ `internal` mở thị trường `*/USDC` ở `trading` ngay. Engine chạy một luồng trong process backend. Bot nhà cái cũng đi đúng cửa `POST /api/trade`.
 
 ```mermaid
 sequenceDiagram
@@ -74,18 +79,25 @@ sequenceDiagram
   participant BE as exchange-backend
   participant Eng as Matching engine<br/>trong backend
   participant PG as exchange-postgres
+  participant Mem as Sổ nhớ
 
   Khach->>BE: POST /api/trade
-  BE->>BE: Kiểm phiên, tick, lot, hạn mức
-  alt Cổng vào từ chối
-    BE-->>Khach: Lỗi, không ghi lệnh
-  else Cổng vào chấp nhận
+  BE->>BE: Cửa HTTP
+  alt Cửa từ chối trước nhật ký
+    BE-->>Khach: Lỗi, không ghi received
+  else Cửa cho qua
     BE->>Eng: EngineRequest đặt lệnh
-    Eng->>PG: Khóa số dư, ghi lệnh
-    Eng->>Eng: Khớp trên sổ nhớ
-    Eng->>PG: Ghi trade, phí, số dư
-    Eng-->>BE: Kết quả + EngineEvent
-    BE-->>Khach: JSON lệnh / khớp
+    Eng->>PG: Commit received
+    Eng->>Eng: Lập khớp trên bản sao sổ nhớ
+    alt Không đủ số dư hoặc bị từ chối
+      Eng->>PG: Ghi rejected
+      Eng-->>Khach: Lỗi, sổ nhớ giữ nguyên
+    else Khớp lập được
+      Eng->>PG: Một transaction lệnh, trade, sổ cái, committed
+      Eng->>Mem: Sửa sổ nhớ sau commit
+      Eng-->>BE: Kết quả + EngineEvent
+      BE-->>Khach: JSON lệnh / khớp
+    end
   end
 ```
 
@@ -130,7 +142,7 @@ sequenceDiagram
 
 ### Giải thích
 
-ClickHouse là kho nến và thống kê. Số dư và trạng thái lệnh vẫn lấy từ Postgres. Host cũng mở `localhost:8123` và `localhost:9000` để debug, còn frontend chỉ nói chuyện với backend.
+ClickHouse là kho nến. Mỗi giao dịch đã commit được một task nền chèn sang ClickHouse; lỗi chèn chỉ thành cảnh báo. Số dư và trạng thái lệnh vẫn lấy từ Postgres. Host cũng mở `localhost:8123` và `localhost:9000` để debug, còn frontend chỉ nói chuyện với backend.
 
 ```mermaid
 sequenceDiagram
@@ -310,34 +322,40 @@ sequenceDiagram
 
 Sơ đồ đủ ba participant để thấy coordinator luôn nói được với cả cụm. Chữ ký chỉ cần hai phần hợp lệ.
 
-## 9. Bot nhà cái gọi API
+## 9. Bot nhà cái lấy sổ ngoài rồi đặt lệnh
 
 ### Các bước
 
-1. `exchange-bots` khởi động, đọc `apps/bots/config.toml`, lấy `EXCHANGE_URL=http://backend:8888`.
-2. Bot mirror sổ `BTC/USDC` hỏi backend xem market có tồn tại không.
-3. Nếu market có, bot đặt/hủy lệnh qua REST như một user nội bộ (`maker_bot`, `taker_bot`, …).
-4. Backend đưa lệnh bot vào cùng matching engine với lệnh khách.
-5. Bot LMSR và synthetic trader cho `BP/USDC` cũng đi cửa API đó.
+1. `exchange-bots` khởi động, đọc `apps/bots/config.toml`, lấy `EXCHANGE_URL=http://backend:8888` và `VENUE_ID`.
+2. `VENUE_ID=vn` mà mục mirror trong config đang bật: process in `MIRROR_FORBIDDEN` rồi thoát. Chưa gọi API sàn, chưa mở socket ra ngoài.
+3. `VENUE_ID=internal`: bot gọi `POST /api/info`, giữ các cặp quote `USDC`, bỏ `BP`.
+4. Với mỗi cặp, `orderbook_mirror` mở `wss://api.hyperliquid.xyz/ws` và subscribe kênh `l2Book` của perpetual cùng ticker cơ sở (`BTC` cho `BTC/USDC`).
+5. Mỗi bản tin thay ảnh bid/ask trong bộ nhớ bot. Cách `update_interval_ms` (2500), bot lấy `depth_levels` mức đầu mỗi phía, làm tròn giá theo tick, cắt khối lượng theo lot và trần quote, rồi đặt lệnh limit hoặc hủy mức không còn trên sổ ngoài.
+6. `trade_mirror` mở socket riêng, subscribe kênh `trades` của cùng perpetual. Mỗi giao dịch (`px`, `sz`, phía `B` là mua, `A` là bán) thành một lệnh market trên sàn, giá bảo vệ theo `max_slippage_bps`.
+7. Backend đưa lệnh vào cùng matching engine với lệnh khách, cửa `POST /api/trade`.
+8. `lmsr` và `synthetic_trader` trên `BP/USDC` không đọc nguồn ngoài. LMSR tính giá từ công thức và `spread_bps` trong config. Trader giả chờ quote đó rồi mua hoặc bán ngẫu nhiên.
 
 ### Giải thích
 
-Bot không mở cổng host. Nó chỉ là client HTTP trong `exchange-network`. Trên stack local hiện tại backend chạy sổ `vn` (`BTC/VND`, `BP/VND`). `exchange-bots` đọc `VENUE_ID=vn`, không khởi động bot `BTC/USDC` / `BP/USDC`, và giữ process idle. Luồng đặt lệnh ở sơ đồ dưới là đường thiết kế khi bot được phép chạy trên sổ nội bộ.
+Căn cứ giá và khối lượng của cặp spot USDC là sổ và giao dịch perpetual trên Hyperliquid, không phải sổ của sàn này. Client nối cứng `wss://api.hyperliquid.xyz/ws`. Mục `ws_url` trong `config.toml` không được đọc. Bot không publish cổng host. Mất stream thì nối lại sau 2 giây. Lệnh đi dưới `maker_bot` và `taker_bot`; cặp không phải BTC dùng `maker_<ticker>` và `taker_<ticker>`. Sổ `vn` không có đường này: config đang bật mirror nên cửa khởi động chặn trước socket.
 
 ```mermaid
 sequenceDiagram
+  participant HL as Hyperliquid<br/>wss://api.hyperliquid.xyz/ws
   participant Bots as exchange-bots
   participant BE as exchange-backend
   participant Eng as Matching engine
   participant PG as exchange-postgres
 
-  Bots->>BE: HTTP http://backend:8888
-  alt VENUE_ID=vn
-    Bots->>Bots: Không khởi động bot USDC, giữ process idle
-  else Sổ nội bộ và market tồn tại
-    Bots->>BE: Đọc market / orderbook
+  alt VENUE_ID=vn và mirror đang bật
+    Bots->>Bots: Thoát MIRROR_FORBIDDEN, không gọi API, không mở socket
+  else Sổ nội bộ, cặp USDC tồn tại
+    Bots->>BE: POST /api/info danh sách market
+    Bots->>HL: Subscribe l2Book và trades của perpetual
+    HL-->>Bots: Sổ L2 / từng giao dịch
+    Note over Bots: Giá và khối lượng ngoài<br/>thành lệnh limit hoặc market
     Bots->>BE: POST /api/trade đặt hoặc hủy
-    BE->>Eng: Lệnh house bot
+    BE->>Eng: Lệnh bot
     Eng->>PG: Khóa số dư, khớp, ghi sổ
     BE-->>Bots: Kết quả lệnh
   end
@@ -381,7 +399,40 @@ sequenceDiagram
   Signer->>PG: Kết nối bằng cred signer
 ```
 
-## 11. Cách đọc các sơ đồ cùng lúc
+## 11. Khách nộp hồ sơ định danh
+
+### Các bước
+
+1. Khách đã có phiên gửi `POST /api/kyc/documents`, rồi `POST /api/kyc/applications`, trên cổng `8888`.
+2. Byte hồ sơ ghi vào `KYC_STORE` (`data/<stack>/kyc`). PostgreSQL giữ metadata, không giữ file.
+3. Nhân sự đọc `GET /ops/kyc/queue` và quyết định bằng `POST /ops/kyc/decide` qua loopback `8002`.
+4. Tài khoản chuyển trạng thái. Lệnh mới cần `approved`. Tài khoản `restricted` có cờ đóng thì chỉ được bán.
+
+### Giải thích
+
+Sổ `internal` không cài khóa PII. Route KYC trên sổ đó trả `KycDisabled`. Sổ `vn` bắt `KYC_STORE` và hai khóa PII khác nhau, lấy qua Vault lúc process lên. Cổng nhân sự không tải file hồ sơ về trình duyệt khách.
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt khách
+  participant BE as exchange-backend
+  participant Disk as KYC_STORE
+  participant PG as exchange-postgres
+  actor Staff as Nhân sự
+  participant Ops as ops qua loopback 8002
+
+  Khach->>BE: POST /api/kyc/documents
+  BE->>Disk: Ghi byte hồ sơ
+  BE->>PG: Metadata
+  Khach->>BE: POST /api/kyc/applications
+  BE->>PG: Đơn in_review
+  Staff->>Ops: GET /ops/kyc/queue
+  Ops->>PG: Hàng chờ
+  Staff->>Ops: POST /ops/kyc/decide
+  Ops->>PG: approved hoặc từ chối
+```
+
+## 12. Cách đọc các sơ đồ cùng lúc
 
 Ba mặt phẳng tách nhau:
 
@@ -389,4 +440,4 @@ Ba mặt phẳng tách nhau:
 2. **Mặt nhân sự:** admin `:3001` → loopback `:8002` → ops-proxy → router ops của backend → Postgres.
 3. **Mặt ký:** signer → coordinator → hai hoặc ba participant. Mặt này không publish cổng host và không đi qua frontend.
 
-Bot nằm trên mặt khách vì nó chỉ là một client API. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image.
+Bot nằm trên mặt khách vì lệnh của nó đi API `:8888`. Trên sổ `internal` process còn mở WebSocket ra Hyperliquid; sổ và giao dịch perpetual đó là căn cứ lệnh. Sổ `vn` thoát trước khi mở socket đó. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image. Nhìn chain và đọc sao kê VND không thuộc ba mặt này: `custodyd` và `fiatd` có trong mã, không có container.
