@@ -25,7 +25,7 @@ export function BotList() {
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const { markets, tokens } = useMarkets();
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [problem, setProblem] = useState<{ sentence: string; code?: string } | null>(null);
+  const [problem, setProblem] = useState<{ sentence: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -98,9 +98,7 @@ export function BotList() {
   return (
     <div className="space-y-4">
       {problem && (
-        <p className="text-sm text-down">
-          {problem.sentence} {problem.code && <span className="text-text-dim">{problem.code}</span>}
-        </p>
+        <p className="text-sm text-down">{problem.sentence}</p>
       )}
       {rows === null ? (
         problem ? null : <p className="text-sm text-text-dim">Đang đọc bot.</p>

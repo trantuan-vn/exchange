@@ -22,7 +22,7 @@ import {
 } from "@/lib/bots";
 import { cn } from "@/lib/utils";
 
-type Problem = { sentence: string; code?: string; detail?: string };
+type Problem = { sentence: string };
 
 const inputClass = "mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text";
 const DAY = 24 * 60 * 60;
@@ -368,14 +368,7 @@ function NumberField({
 }
 
 function ProblemLine({ problem }: { problem: Problem }) {
-  return (
-    <div className="text-sm text-down">
-      <p>
-        {problem.sentence} {problem.code && <span className="text-text-dim">{problem.code}</span>}
-      </p>
-      {problem.detail && <p className="mt-0.5 font-mono text-xs text-text-dim">{problem.detail}</p>}
-    </div>
-  );
+  return <p className="text-sm text-down">{problem.sentence}</p>;
 }
 
 function BacktestPanel({
