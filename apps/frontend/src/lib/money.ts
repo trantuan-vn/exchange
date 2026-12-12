@@ -1,4 +1,10 @@
+import { useUiStore } from "@/lib/ui-store";
+
 /** Integer atom helpers. Display and preview must not multiply prices with floats. */
+
+function dateLocale(): string {
+  return useUiStore.getState().locale === "en" ? "en-GB" : "vi-VN";
+}
 
 export function decimalToAtoms(input: string, decimals: number): string | null {
   const trimmed = input.trim();
@@ -60,7 +66,7 @@ export function formatWhen(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat(dateLocale(), {
     timeZone: "Asia/Ho_Chi_Minh",
     day: "2-digit",
     month: "2-digit",
@@ -72,7 +78,7 @@ export function formatWhenTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("vi-VN", {
+  return new Intl.DateTimeFormat(dateLocale(), {
     timeZone: "Asia/Ho_Chi_Minh",
     day: "2-digit",
     month: "2-digit",

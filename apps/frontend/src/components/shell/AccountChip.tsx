@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils";
 
 const testToolsEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
 
-function chipLabel(displayName: string | null, userAddress: string): string {
+function chipLabel(displayName: string | null, userAddress: string, accountLabel: string): string {
   if (displayName) return displayName;
-  if (userAddress.startsWith("passkey:")) return "Tài khoản";
+  if (userAddress.startsWith("passkey:")) return accountLabel;
   return shortenAddress(userAddress);
 }
 
@@ -28,6 +28,7 @@ export function AccountChip() {
   const displayName = useExchangeStore((state) => state.displayName);
   const kycGate = useExchangeStore((state) => state.kycGate);
   const [open, setOpen] = useState(false);
+  const [faucetOpen, setFaucetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -37,7 +38,7 @@ export function AccountChip() {
   }, [pathname]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || faucetOpen) return;
     const onPointer = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -50,11 +51,11 @@ export function AccountChip() {
       window.removeEventListener("mousedown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, faucetOpen]);
 
   const signOut = () => {
     setOpen(false);
-    void endSession().finally(() => toast.success("Đã thoát"));
+    void endSession().finally(() => toast.success(t("auth.signedOut")));
   };
 
   const start = (mode: "login" | "register") => {
@@ -84,14 +85,14 @@ export function AccountChip() {
               className="flex w-full px-3 py-2 text-left text-text hover:bg-surface-2"
               onClick={() => start("login")}
             >
-              Đăng nhập bằng passkey
+              {t("auth.passkeyLogin")}
             </button>
             <button
               type="button"
               className="flex w-full px-3 py-2 text-left text-text hover:bg-surface-2"
               onClick={() => start("register")}
             >
-              Tạo passkey mới
+              {t("auth.passkeyRegister")}
             </button>
           </div>
         )}
@@ -100,10 +101,10 @@ export function AccountChip() {
   }
 
   if (kycGate === "loading") {
-    return <span className="px-3 text-sm text-text-dim">Đang đọc hồ sơ</span>;
+    return <span className="px-3 text-sm text-text-dim">{t("auth.readingProfile")}</span>;
   }
 
-  const label = chipLabel(displayName, userAddress);
+  const label = chipLabel(displayName, userAddress, t("auth.account"));
   const menu = kycGate === "disabled" || accountStatus === "approved";
 
   if (!menu) {
@@ -121,14 +122,14 @@ export function AccountChip() {
     }
     const text =
       accountStatus === "in_review"
-        ? "Đang xét duyệt"
+        ? t("auth.inReview")
         : accountStatus === "restricted"
-          ? "Bị hạn chế"
+          ? t("auth.restricted")
           : accountStatus === "suspended"
-            ? "Bị tạm ngưng"
+            ? t("auth.suspended")
             : accountStatus === "closed"
-              ? "Đã đóng"
-              : "Hồ sơ";
+              ? t("auth.closed")
+              : t("auth.profilePending");
     return (
       <div className="flex items-center gap-2">
         <Link
@@ -187,12 +188,22 @@ export function AccountChip() {
           </button>
           {testToolsEnabled && (
             <div className="border-t border-line px-3 py-2">
-              <FaucetDialog />
-              <p className="mt-1 text-xs text-text-dim">Không có trên bản vận hành</p>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 rounded-md px-0 py-1 text-left text-text hover:text-text"
+                onClick={() => {
+                  setOpen(false);
+                  setFaucetOpen(true);
+                }}
+              >
+                {t("faucet.title")}
+              </button>
+              <p className="mt-1 text-xs text-text-dim">{t("faucet.notProduction")}</p>
             </div>
           )}
         </div>
       )}
+      {testToolsEnabled && <FaucetDialog controlled open={faucetOpen} onOpenChange={setFaucetOpen} />}
     </div>
   );
 }

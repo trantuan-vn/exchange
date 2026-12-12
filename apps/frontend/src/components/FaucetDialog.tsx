@@ -16,6 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { loginWithPasskey } from "@/lib/session";
+import { dripTestFunds, testToolsEnabled } from "@/lib/faucet";
+import { useT, useTf } from "@/lib/i18n";
 import { Droplet } from "lucide-react";
 
 interface FaucetDialogProps {
@@ -29,16 +31,15 @@ interface FaucetDialogProps {
   trigger?: React.ReactNode;
 }
 
-const testToolsEnabled = process.env.NEXT_PUBLIC_TEST_TOOLS === "1";
-
 export function FaucetDialog({
   controlled = false,
   open: externalOpen,
   onOpenChange: externalOnOpenChange,
   trigger,
 }: FaucetDialogProps) {
+  const t = useT();
+  const tf = useTf();
   const tokensRecord = useExchangeStore((state) => state.tokens);
-  const userAddress = useExchangeStore((state) => state.userAddress);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
 
   // Convert Record to array with useMemo to avoid recreating on every render
@@ -83,11 +84,11 @@ export function FaucetDialog({
   }, [isAuthenticated, setOpen]);
 
   const handleFaucet = async () => {
-    if (!userAddress || !selectedToken) {
+    if (!selectedToken) {
       return;
     }
     if (custody.has(selectedToken)) {
-      toast.error("Tài sản này dùng lưu ký, không cấp số thử");
+      toast.error(t("faucet.custody"));
       return;
     }
 
@@ -96,44 +97,27 @@ export function FaucetDialog({
     try {
       const token = tokens.find((item) => item.ticker === selectedToken);
       const decimals = token?.decimals ?? 0;
-      const amount = BigInt(Math.floor(1000 * 10 ** decimals)).toString();
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888";
-      const response = await fetch(`${apiUrl}/api/admin`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "faucet",
-          signing_address: userAddress.toLowerCase(),
-          token_ticker: selectedToken,
-          amount,
-        }),
-      });
-      if (response.status === 404) {
-        toast.error("Máy chủ này không cấp số thử");
+      await dripTestFunds(selectedToken, decimals);
+      toast.success(tf("faucet.success", { token: selectedToken }));
+      setSelectedToken("");
+      setOpen(false);
+    } catch (err) {
+      const tagged = err as Error & { code?: string };
+      if (tagged.code === "UNAVAILABLE") {
+        toast.error(t("faucet.unavailable"));
         return;
       }
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
-        if (body?.code === "CUSTODY_ASSET") {
-          const ticker = selectedToken;
-          setCustody((prev) => new Set([...prev, ticker]));
-          setSelectedToken("");
-          toast.error("Tài sản này dùng lưu ký, không cấp số thử", {
-            description: "Nạp tài sản này qua trang Ví.",
-          });
-          return;
-        }
-        throw new Error(body?.error || "Không cấp được số thử");
+      if (tagged.code === "CUSTODY_ASSET") {
+        const ticker = selectedToken;
+        setCustody((prev) => new Set([...prev, ticker]));
+        setSelectedToken("");
+        toast.error(t("faucet.custody"), {
+          description: t("faucet.custodyHint"),
+        });
+        return;
       }
-
-      toast.success(`Đã nhận 1000 ${selectedToken}`);
-
-      // Reset selection after success
-      setSelectedToken("");
-    } catch (err) {
-      console.error("Test credit error:", err);
-      toast.error("Không cấp được số thử", {
-        description: err instanceof Error ? err.message : "Thử lại sau",
+      toast.error(t("faucet.failed"), {
+        description: tagged.message && tagged.message !== "FAILED" ? tagged.message : t("faucet.retry"),
       });
     } finally {
       setLoading(false);
@@ -148,7 +132,7 @@ export function FaucetDialog({
       className="gap-2 transition-all duration-200 hover:scale-[1.02] hover:shadow-md hover:bg-primary/5 hover:border-primary/50 active:scale-[0.98]"
     >
       <Droplet className="h-4 w-4" />
-      Cấp số thử
+      {t("faucet.title")}
     </Button>
   );
 
@@ -159,16 +143,16 @@ export function FaucetDialog({
       {!controlled && <DialogTrigger asChild>{trigger ?? defaultTrigger}</DialogTrigger>}
       <DialogContent className="border-line bg-surface sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-xl text-text">Cấp số thử</DialogTitle>
+          <DialogTitle className="text-xl text-text">{t("faucet.title")}</DialogTitle>
           <DialogDescription className="text-text-dim">
-            Không có trên bản vận hành.
-            {isAuthenticated ? " Chọn một tài sản để nhận 1000 đơn vị thử." : " Đăng nhập trước khi nhận số thử."}
+            {t("faucet.notProduction")}
+            {isAuthenticated ? ` ${t("faucet.lead")}` : ` ${t("faucet.needLogin")}`}
           </DialogDescription>
         </DialogHeader>
 
         {!isAuthenticated ? (
           <div className="flex flex-col items-center gap-4 py-6">
-            <p className="text-sm text-muted-foreground text-center">Đăng nhập trước khi nhận số thử.</p>
+            <p className="text-sm text-muted-foreground text-center">{t("faucet.needLogin")}</p>
             <Button
               onClick={() => {
                 waitingForAuthRef.current = true;
@@ -177,21 +161,21 @@ export function FaucetDialog({
               }}
               className="bg-primary/90 hover:bg-primary border border-primary/30 shadow-lg transition-all"
             >
-              Đăng nhập
+              {t("auth.login")}
             </Button>
           </div>
         ) : (
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <Label htmlFor="token-select" className="text-sm font-medium">
-                Tài sản
+                {t("faucet.asset")}
               </Label>
               <Select value={selectedToken} onValueChange={setSelectedToken}>
                 <SelectTrigger
                   id="token-select"
                   className="w-full bg-background/60 border-border/40 hover:bg-background/80 hover:border-border/60 transition-colors"
                 >
-                  <SelectValue placeholder="Chọn tài sản" />
+                  <SelectValue placeholder={t("faucet.pick")} />
                 </SelectTrigger>
                 <SelectContent className="bg-muted/95 backdrop-blur-xl border-border/50">
                   {faucetTokens.map((token) => (
@@ -207,13 +191,14 @@ export function FaucetDialog({
             </div>
 
             <Button
-              onClick={handleFaucet}
+              type="button"
+              onClick={() => void handleFaucet()}
               disabled={!selectedToken || loading}
               className="w-full bg-linear-to-br from-primary/90 to-primary/70 hover:from-primary hover:to-primary/80 shadow-lg hover:shadow-xl border border-primary/30 transition-all gap-2"
               size="lg"
             >
               <Droplet className="h-4 w-4" />
-              {loading ? "Đang cấp" : "Nhận 1000"}
+              {loading ? t("faucet.granting") : t("faucet.grant")}
             </Button>
           </div>
         )}

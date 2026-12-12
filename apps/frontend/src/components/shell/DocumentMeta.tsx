@@ -22,8 +22,15 @@ export function DocumentMeta() {
   const title = t("brand.name");
 
   useEffect(() => {
-    document.title = title;
-    document.querySelector('meta[name="description"]')?.setAttribute("content", DESCRIPTION[locale]);
+    const apply = () => {
+      if (document.title !== title) document.title = title;
+      document.querySelector('meta[name="description"]')?.setAttribute("content", DESCRIPTION[locale]);
+    };
+    apply();
+    const titleEl = document.querySelector("title");
+    const observer = titleEl ? new MutationObserver(apply) : null;
+    if (titleEl && observer) observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    return () => observer?.disconnect();
   }, [locale, title, pathname]);
 
   return <link rel="icon" type="image/svg+xml" href={locale === "en" ? "/favicon-en.svg" : "/favicon-vi.svg"} />;

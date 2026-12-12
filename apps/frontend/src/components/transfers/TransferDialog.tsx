@@ -11,6 +11,9 @@ import { Input } from "@/components/ui/input";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { isForeignParty } from "@/lib/labels";
+import { testToolsEnabled } from "@/lib/faucet";
+import { useT, useTf } from "@/lib/i18n";
+import { useUiStore } from "@/lib/ui-store";
 import {
   atomsToDecimal,
   compareAtoms,
@@ -52,13 +55,14 @@ export function TransferDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const tf = useTf();
   const transfers = useTransfers(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-line bg-surface duration-150 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl text-text">{token}</DialogTitle>
-          <DialogDescription className="text-text-dim">Nạp và rút {token}.</DialogDescription>
+          <DialogDescription className="text-text-dim">{tf("transfer.dialogLead", { token: token ?? "" })}</DialogDescription>
         </DialogHeader>
         {token && <TransferPanel key={`${token}:${initialTab}`} token={token} initialTab={initialTab} transfers={transfers} />}
       </DialogContent>
@@ -75,18 +79,19 @@ export function TransferPanel({
   initialTab?: TransferTab;
   transfers: Transfers;
 }) {
+  const t = useT();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const accountStatus = useExchangeStore((state) => state.accountStatus);
   const kycGate = useExchangeStore((state) => state.kycGate);
   const [tab, setTab] = useState<TransferTab>(initialTab);
 
-  if (!isAuthenticated) return <p className="text-sm text-text">Đăng nhập để nạp và rút.</p>;
+  if (!isAuthenticated) return <p className="text-sm text-text">{t("transfer.login")}</p>;
   if (kycGate === "ready" && accountStatus !== null && accountStatus !== "approved") {
     return (
       <p className="text-sm text-text">
-        Nạp và rút mở khi hồ sơ được duyệt.{" "}
+        {t("transfer.kyc")}{" "}
         <Link href="/account" className="text-brand">
-          Mở hồ sơ
+          {t("transfer.openProfile")}
         </Link>
       </p>
     );
@@ -95,8 +100,8 @@ export function TransferPanel({
   return (
     <Tabs value={tab} onValueChange={(value) => setTab(value as TransferTab)}>
       <TabsList className="w-full border-b border-line">
-        <TabsTrigger value="deposit">Nạp</TabsTrigger>
-        <TabsTrigger value="withdraw">Rút</TabsTrigger>
+        <TabsTrigger value="deposit">{t("wallet.deposit")}</TabsTrigger>
+        <TabsTrigger value="withdraw">{t("wallet.withdraw")}</TabsTrigger>
       </TabsList>
       <TabsContent value="deposit" className="space-y-4 pt-3">
         {token === VND ? (
@@ -117,6 +122,8 @@ export function TransferPanel({
 // ============================================================================
 
 function ChainDeposit({ token, deposits }: { token: string; deposits: Deposit[] }) {
+  const t = useT();
+  const tf = useTf();
   const client = useExchangeClient();
   const decimals = useExchangeStore((state) => state.tokens[token]?.decimals ?? 0);
   const [address, setAddress] = useState<DepositAddress | null>(null);
@@ -137,30 +144,38 @@ function ChainDeposit({ token, deposits }: { token: string; deposits: Deposit[] 
         if (!cancelled) setAddress(next);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(transferError(error, "Chưa cấp được địa chỉ nạp."));
+        if (!cancelled) setProblem(transferError(error, t("transfer.issueFailed")));
       });
     return () => {
       cancelled = true;
     };
-  }, [client, token]);
+  }, [client, token, t]);
+
+  const testCredit = testToolsEnabled && problem?.code === "CUSTODY_DISABLED";
 
   return (
     <>
       {problem ? (
-        <ProblemLine problem={problem} />
+        testCredit ? (
+          <ClosedTransfer
+            sentence={tf("transfer.depositClosed", { token })}
+            hint={t("transfer.depositClosedHint")}
+            code={problem.code}
+          />
+        ) : (
+          <ProblemLine problem={problem} />
+        )
       ) : !address ? (
-        <p className="text-sm text-text-dim">Đang cấp địa chỉ nạp.</p>
+        <p className="text-sm text-text-dim">{t("transfer.issuing")}</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-sm text-warn">
-            Chỉ gửi {token} trên đúng mạng của tài sản này. Gửi sai mạng hoặc sai tài sản có thể mất tiền.
-          </p>
-          <DepositQr value={address.address} label="QR địa chỉ nạp" />
-          <CopyField label="Địa chỉ nạp" value={address.address} />
+          <p className="text-sm text-warn">{tf("transfer.onlyNetwork", { token })}</p>
+          <DepositQr value={address.address} label={t("transfer.qr")} />
+          <CopyField label={t("transfer.address")} value={address.address} />
           {address.memo && (
             <>
-              <p className="text-sm text-warn">Phải ghi đúng memo. Thiếu hoặc sai memo thì không ghi có.</p>
-              <CopyField label="Memo" value={address.memo} />
+              <p className="text-sm text-warn">{t("transfer.memoRequired")}</p>
+              <CopyField label={t("transfer.memo")} value={address.memo} />
             </>
           )}
         </div>
@@ -168,11 +183,11 @@ function ChainDeposit({ token, deposits }: { token: string; deposits: Deposit[] 
 
       {policy && (
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-text-dim">Số xác nhận để ghi có</dt>
+          <dt className="text-text-dim">{t("transfer.confirmCredit")}</dt>
           <dd className="num">{policy.confirmations_credit}</dd>
-          <dt className="text-text-dim">Số xác nhận để chốt</dt>
+          <dt className="text-text-dim">{t("transfer.confirmFinal")}</dt>
           <dd className="num">{policy.confirmations_final}</dd>
-          <dt className="text-text-dim">Khoản nhỏ hơn mức này không được ghi có</dt>
+          <dt className="text-text-dim">{t("transfer.dust")}</dt>
           <dd className="num">
             {formatAtoms(policy.dust_atoms, decimals)} <span className="text-text-dim">{token}</span>
           </dd>
@@ -180,9 +195,9 @@ function ChainDeposit({ token, deposits }: { token: string; deposits: Deposit[] 
       )}
 
       <section>
-        <h3 className="text-xs text-text-dim">Các khoản nạp</h3>
+        <h3 className="text-xs text-text-dim">{t("transfer.deposits")}</h3>
         {deposits.length === 0 ? (
-          <p className="mt-2 text-sm text-text">Chưa có khoản nạp {token}.</p>
+          <p className="mt-2 text-sm text-text">{tf("transfer.noDeposits", { token })}</p>
         ) : (
           <ul className="mt-2 divide-y divide-line">
             {deposits.map((row) => (
@@ -197,7 +212,20 @@ function ChainDeposit({ token, deposits }: { token: string; deposits: Deposit[] 
   );
 }
 
+function ClosedTransfer({ sentence, hint, code }: { sentence: string; hint?: string; code?: string }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-text">
+        {sentence} {code && <span className="text-text-dim">{code}</span>}
+      </p>
+      {hint && <p className="text-sm text-text-dim">{hint}</p>}
+    </div>
+  );
+}
+
 export function DepositRow({ row, decimals, creditAt }: { row: Deposit; decimals: number; creditAt: number | null }) {
+  const t = useT();
+  useUiStore((state) => state.locale);
   const needed = row.confirmations_credit ?? creditAt;
   const tone = row.status === "credited" ? "text-ok" : row.status === "reversed" ? "text-danger" : "text-warn";
   return (
@@ -216,7 +244,7 @@ export function DepositRow({ row, decimals, creditAt }: { row: Deposit; decimals
         </p>
         <p className="num text-xs text-text-dim">
           {row.confirmations}
-          {needed !== null ? `/${needed}` : ""} xác nhận
+          {needed !== null ? `/${needed}` : ""} {t("transfer.confirmations")}
         </p>
       </div>
     </div>
@@ -224,6 +252,7 @@ export function DepositRow({ row, decimals, creditAt }: { row: Deposit; decimals
 }
 
 function VndDeposit() {
+  const t = useT();
   const client = useExchangeClient();
   const foreign = isForeignParty(useExchangeStore((state) => state.partyKind));
   const [reference, setReference] = useState<{ code: string; account_number: string } | null>(null);
@@ -238,7 +267,7 @@ function VndDeposit() {
         if (!cancelled) setReference({ code: next.code, account_number: next.account_number });
       })
       .catch((error: unknown) => {
-        if (!cancelled) setProblem(transferError(error, "Chưa đọc được mã tham chiếu."));
+        if (!cancelled) setProblem(transferError(error, t("transfer.refFailed")));
       });
     client.rest
       .getBankAccounts()
@@ -251,34 +280,34 @@ function VndDeposit() {
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, t]);
 
   const dedicated = accounts?.find((row) => row.kind === "dedicated") ?? null;
   const linked = accounts?.filter((row) => row.kind === "linked") ?? [];
 
   if (problem) return <ProblemLine problem={problem} />;
-  if (!reference) return <p className="text-sm text-text-dim">Đang đọc mã tham chiếu.</p>;
+  if (!reference) return <p className="text-sm text-text-dim">{t("transfer.readingRef")}</p>;
 
   return (
     <div className="space-y-3">
-      <CopyField label="Số tài khoản nhận" value={reference.account_number} />
-      <CopyField label="Nội dung chuyển khoản" value={reference.code} />
-      <p className="text-sm text-text">Chỉ ghi có khi tên chủ tài khoản, số tài khoản và nội dung khớp.</p>
+      <CopyField label={t("transfer.accountNumber")} value={reference.account_number} />
+      <CopyField label={t("transfer.transferMemo")} value={reference.code} />
+      <p className="text-sm text-text">{t("transfer.fiatMatch")}</p>
       {foreign ? (
         <p className="text-sm text-text">
-          Nhà đầu tư nước ngoài chỉ chuyển từ tài khoản chuyên dùng đã khai trên hồ sơ
+          {t("transfer.foreignDedicated")}
           {dedicated ? <span className="num"> ••••{dedicated.last4}</span> : null}.
         </p>
       ) : accounts === null ? null : linked.length > 0 ? (
         <p className="text-sm text-text">
-          Chuyển từ tài khoản đứng tên bạn đã liên kết:{" "}
+          {t("transfer.fromLinked")}{" "}
           <span className="num">{linked.map((row) => `••••${row.last4}`).join(", ")}</span>.
         </p>
       ) : (
         <p className="text-sm text-text">
-          Chưa liên kết tài khoản ngân hàng.{" "}
+          {t("transfer.noBank")}{" "}
           <Link href="/account" className="text-brand">
-            Liên kết ở trang Tài khoản
+            {t("transfer.linkOnAccount")}
           </Link>
         </p>
       )}
@@ -291,6 +320,8 @@ function VndDeposit() {
 // ============================================================================
 
 function WithdrawForm({ token, transfers }: { token: string; transfers: Transfers }) {
+  const t = useT();
+  const tf = useTf();
   const client = useExchangeClient();
   const fiat = token === VND;
   const decimals = useExchangeStore((state) => state.tokens[token]?.decimals ?? 0);
@@ -374,7 +405,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
         })
         .catch((error: unknown) => {
           if (cancelled) return;
-          const problem = transferError(error, "Chưa xem trước được yêu cầu rút.");
+          const problem = transferError(error, t("transfer.previewFailed"));
           setPreviewProblem({ key: previewKey, problem });
           if (problem.code && BLOCKING.has(problem.code)) setBlocked(problem);
         });
@@ -383,7 +414,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [client, token, previewKey, amountAtoms, destination, destinationOk]);
+  }, [client, token, previewKey, amountAtoms, destination, destinationOk, t]);
 
   const currentPreview = preview?.key === previewKey ? preview.result : null;
   const currentPreviewProblem = previewProblem?.key === previewKey ? previewProblem.problem : null;
@@ -403,27 +434,27 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
   const reason: Problem | null = blocked
     ? blocked
     : !amountText
-      ? { sentence: "Nhập số lượng." }
+      ? { sentence: t("transfer.enterAmount") }
       : tooPrecise
-        ? { sentence: `${token} có tối đa ${decimals} chữ số thập phân.` }
+        ? { sentence: tf("transfer.tooPrecise", { token, decimals }) }
         : !amountAtoms
-          ? { sentence: "Số lượng không hợp lệ." }
+          ? { sentence: t("transfer.invalidAmount") }
           : overAvailable
-            ? { sentence: "Vượt số dư khả dụng." }
+            ? { sentence: t("transfer.overAvailable") }
             : belowMinimum && policy
-              ? { sentence: `Tối thiểu ${formatAtoms(policy.min_withdrawal_atoms, decimals)} ${token}.` }
+              ? { sentence: tf("transfer.belowMin", { amount: formatAtoms(policy.min_withdrawal_atoms, decimals), token }) }
               : !destinationOk
-                ? { sentence: destinationSentence(fiat, foreign, accounts, chosenAccount) }
+                ? { sentence: destinationSentence(t, tf, fiat, foreign, accounts, chosenAccount) }
                 : !purposeOk
-                  ? { sentence: "Nhập mục đích chuyển, từ 1 đến 140 ký tự." }
+                  ? { sentence: t("transfer.enterPurpose") }
                   : currentPreviewProblem
                     ? currentPreviewProblem
                     : !currentPreview
-                      ? { sentence: "Đang xem trước." }
+                      ? { sentence: t("transfer.previewing") }
                       : cold
-                        ? { sentence: "Số tiền này cần ví lạnh, chưa rút được qua cổng này. Giảm số lượng." }
+                        ? { sentence: t("transfer.cold") }
                         : !beneficiaryOk
-                          ? { sentence: "Nhập họ tên và địa chỉ người thụ hưởng." }
+                          ? { sentence: t("transfer.enterBeneficiary") }
                           : currentSubmitProblem;
   const canSubmit = !submitting && currentPreview !== null && amountAtoms !== null && (reason === null || reason === currentSubmitProblem);
 
@@ -448,10 +479,10 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
       });
       command.current = null;
       setAmountInput("");
-      toast.success("Đã gửi yêu cầu rút");
+      toast.success(t("transfer.withdrawSent"));
       void transfers.reload();
     } catch (error) {
-      const problem = transferError(error, "Không gửi được yêu cầu rút.");
+      const problem = transferError(error, t("transfer.withdrawFailed"));
       if (problem.code && BLOCKING.has(problem.code)) setBlocked(problem);
       else setSubmitProblem({ key: bodyKey, problem });
       toast.error(problem.sentence);
@@ -464,6 +495,9 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
 
   return (
     <>
+      {blocked?.code === "CUSTODY_DISABLED" ? (
+        <ClosedTransfer sentence={tf("transfer.withdrawClosed", { token })} code={blocked.code} />
+      ) : (
       <form
         className="space-y-3"
         onSubmit={(event) => {
@@ -473,13 +507,13 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
       >
         <label className="block text-xs text-text-dim">
           <span className="flex items-center justify-between">
-            <span>Số lượng</span>
+            <span>{t("transfer.amount")}</span>
             <button
               type="button"
               className="text-brand"
               onClick={() => setAmountInput(atomsToDecimal(available, decimals))}
             >
-              Khả dụng <span className="num">{formatAtoms(available, decimals)}</span> {token}
+              {t("transfer.available")} <span className="num">{formatAtoms(available, decimals)}</span> {token}
             </button>
           </span>
           <Input
@@ -493,7 +527,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
         </label>
         {policy && (
           <p className="text-xs text-text-dim">
-            Rút tối thiểu <span className="num">{formatAtoms(policy.min_withdrawal_atoms, decimals)}</span> {token}.
+            {t("transfer.minWithdraw")} <span className="num">{formatAtoms(policy.min_withdrawal_atoms, decimals)}</span> {token}.
           </p>
         )}
 
@@ -503,24 +537,24 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
               <p className="text-sm text-text">
                 {dedicated ? (
                   <>
-                    Rút về tài khoản chuyên dùng <span className="num">••••{dedicated.last4}</span>.
+                    {t("transfer.withdrawToDedicated")} <span className="num">••••{dedicated.last4}</span>.
                   </>
                 ) : accounts === null ? (
-                  "Đang đọc tài khoản chuyên dùng."
+                  t("transfer.readingDedicated")
                 ) : (
-                  "Chưa có tài khoản chuyên dùng trên hồ sơ đã duyệt."
+                  t("transfer.noDedicated")
                 )}
               </p>
             ) : (
               <label className="block text-xs text-text-dim">
-                Tài khoản nhận đã liên kết
+                {t("transfer.linkedAccount")}
                 <select
                   className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
                   value={selectedAccountId}
                   onChange={(event) => setSelectedAccountId(event.target.value)}
                   disabled={linked.length === 0}
                 >
-                  <option value="">{linked.length === 0 ? "Chưa liên kết tài khoản" : "Chọn tài khoản"}</option>
+                  <option value="">{linked.length === 0 ? t("transfer.noLinked") : t("transfer.pickAccount")}</option>
                   {linked.map((row) => (
                     <option key={row.id} value={row.id}>
                       ••••{row.last4} · {row.bank_code}
@@ -531,7 +565,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
             )}
             {chosenAccount && (
               <label className="block text-xs text-text-dim">
-                Nhập đủ số tài khoản, khớp ••••{chosenAccount.last4}
+                {tf("transfer.enterAccount", { last4: chosenAccount.last4 })}
                 <Input
                   className="num mt-1"
                   inputMode="numeric"
@@ -542,7 +576,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
               </label>
             )}
             <label className="block text-xs text-text-dim">
-              Mục đích chuyển
+              {t("transfer.purpose")}
               <Input
                 className="mt-1"
                 maxLength={140}
@@ -553,7 +587,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
           </>
         ) : (
           <label className="block text-xs text-text-dim">
-            Địa chỉ đích
+            {t("transfer.destination")}
             <Input
               className="mt-1 font-mono"
               autoComplete="off"
@@ -567,19 +601,19 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
         {needBeneficiary && (
           <div className="space-y-2 rounded-md border border-line p-3">
             <p className="text-xs text-text-dim">
-              Người thụ hưởng
+              {t("transfer.beneficiary")}
               {currentPreview?.beneficiary_reason === "NO_VND_PRICE"
-                ? ". Chưa có giá VND cho tài sản này nên cần thông tin này."
-                : ". Giá trị lệnh rút tới ngưỡng phải khai báo."}
+                ? t("transfer.beneficiaryNoPrice")
+                : t("transfer.beneficiaryThreshold")}
             </p>
-            <Input placeholder="Họ tên" value={fullName} onChange={(event) => setFullName(event.target.value)} />
+            <Input placeholder={t("transfer.fullName")} value={fullName} onChange={(event) => setFullName(event.target.value)} />
             <Input
-              placeholder="Địa chỉ"
+              placeholder={t("transfer.homeAddress")}
               value={beneficiaryAddress}
               onChange={(event) => setBeneficiaryAddress(event.target.value)}
             />
             <p className="text-xs text-text-dim">
-              {fiat ? "Số tài khoản" : "Địa chỉ ví"} người thụ hưởng là đích ở trên.
+              {tf("transfer.beneficiaryDest", { kind: fiat ? t("transfer.bankAccount") : t("transfer.walletAddress") })}
             </p>
           </div>
         )}
@@ -587,12 +621,12 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
         {currentPreview && (
           <div className="space-y-1 text-sm">
             {!fiat && currentPreview.gas_payer === "venue" && (
-              <p className="text-text">Phí mạng do sàn trả, không trừ vào số rút. Số thực nhận bằng số rút.</p>
+              <p className="text-text">{t("transfer.venuePaysGas")}</p>
             )}
-            {currentPreview.tier === "warm" && <p className="text-warn">Yêu cầu này sẽ chờ duyệt trước khi phát.</p>}
+            {currentPreview.tier === "warm" && <p className="text-warn">{t("transfer.warmWait")}</p>}
             {currentPreview.value_vnd && !fiat && (
               <p className="text-text-dim">
-                Giá trị theo giá đánh dấu <span className="num">{formatAtoms(currentPreview.value_vnd, vndDecimals)}</span> VND
+                {t("transfer.markValue")} <span className="num">{formatAtoms(currentPreview.value_vnd, vndDecimals)}</span> VND
               </p>
             )}
           </div>
@@ -603,7 +637,7 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
           disabled={!canSubmit}
           className="h-9 w-full rounded-md bg-surface-2 px-3 text-sm text-text transition-colors duration-150 disabled:opacity-50"
         >
-          {submitting ? "Đang gửi" : `Rút ${token}`}
+          {submitting ? t("transfer.sending") : tf("transfer.withdrawToken", { token })}
         </button>
         {reason && (
           <p className={cn("text-sm", reason === blocked || reason === currentSubmitProblem ? "text-danger" : "text-text-dim")}>
@@ -611,11 +645,12 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
           </p>
         )}
       </form>
+      )}
 
       <section>
-        <h3 className="text-xs text-text-dim">Các yêu cầu rút</h3>
+        <h3 className="text-xs text-text-dim">{t("transfer.withdrawals")}</h3>
         {rows.length === 0 ? (
-          <p className="mt-2 text-sm text-text">Chưa có yêu cầu rút {token}.</p>
+          <p className="mt-2 text-sm text-text">{tf("transfer.noWithdrawals", { token })}</p>
         ) : (
           <ul className="mt-2 divide-y divide-line">
             {rows.map((row) => (
@@ -631,19 +666,21 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
 }
 
 function destinationSentence(
+  t: ReturnType<typeof useT>,
+  tf: ReturnType<typeof useTf>,
   fiat: boolean,
   foreign: boolean,
   accounts: BankAccount[] | null,
   chosen: BankAccount | null
 ): string {
-  if (!fiat) return "Nhập địa chỉ đích.";
-  if (accounts === null) return "Đang đọc tài khoản ngân hàng.";
-  if (foreign && !chosen) return "Chưa có tài khoản chuyên dùng trên hồ sơ đã duyệt.";
+  if (!fiat) return t("transfer.enterDestination");
+  if (accounts === null) return t("transfer.readingBanks");
+  if (foreign && !chosen) return t("transfer.noDedicated");
   if (!foreign && !accounts.some((row) => row.kind === "linked")) {
-    return "Liên kết tài khoản ngân hàng ở trang Tài khoản trước khi rút.";
+    return t("transfer.linkBeforeWithdraw");
   }
-  if (!chosen) return "Chọn tài khoản nhận.";
-  return `Nhập đủ số tài khoản, khớp ••••${chosen.last4}.`;
+  if (!chosen) return t("transfer.pickReceive");
+  return tf("transfer.enterFullAccount", { last4: chosen.last4 });
 }
 
 export function WithdrawalRow({
@@ -655,6 +692,8 @@ export function WithdrawalRow({
   decimals: number;
   onChanged: () => Promise<void> | void;
 }) {
+  const t = useT();
+  useUiStore((state) => state.locale);
   const client = useExchangeClient();
   const [cancelling, setCancelling] = useState(false);
   const fiat = row.token_ticker === VND;
@@ -665,10 +704,10 @@ export function WithdrawalRow({
     setCancelling(true);
     try {
       await client.rest.cancelWithdrawal(row.id);
-      toast.success("Đã hủy yêu cầu, số dư đã mở khóa");
+      toast.success(t("transfer.cancelled"));
       await onChanged();
     } catch (error) {
-      toast.error(transferError(error, "Không hủy được yêu cầu.").sentence);
+      toast.error(transferError(error, t("transfer.cancelFailed")).sentence);
     } finally {
       setCancelling(false);
     }
@@ -705,7 +744,7 @@ export function WithdrawalRow({
           disabled={cancelling}
           onClick={() => void cancel()}
         >
-          {cancelling ? "Đang hủy" : "Hủy yêu cầu"}
+          {cancelling ? t("transfer.cancelling") : t("transfer.cancel")}
         </button>
       )}
     </div>
@@ -731,6 +770,7 @@ const STEP_DOT: Record<StepState, string> = {
 // ============================================================================
 
 function CopyField({ label, value }: { label: string; value: string }) {
+  const t = useT();
   return (
     <div className="rounded-md border border-line bg-surface-2 p-3">
       <div className="flex items-center justify-between gap-2">
@@ -738,10 +778,10 @@ function CopyField({ label, value }: { label: string; value: string }) {
         <button
           type="button"
           className="inline-flex items-center gap-1 text-xs text-brand"
-          onClick={() => void copyText(value)}
+          onClick={() => void copyText(value, t("transfer.copied"), t("transfer.copyFailed"))}
         >
           <Copy className="size-3.5" />
-          Sao chép
+          {t("transfer.copy")}
         </button>
       </div>
       <p className="mt-1 break-all font-mono text-[13px] text-text">{value}</p>
@@ -749,12 +789,12 @@ function CopyField({ label, value }: { label: string; value: string }) {
   );
 }
 
-async function copyText(value: string) {
+async function copyText(value: string, copied: string, failed: string) {
   try {
     await navigator.clipboard.writeText(value);
-    toast.success("Đã sao chép");
+    toast.success(copied);
   } catch {
-    toast.error("Không sao chép được");
+    toast.error(failed);
   }
 }
 

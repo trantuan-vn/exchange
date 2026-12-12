@@ -71,17 +71,17 @@ export default function WalletPage() {
             <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
               <h2 className="text-sm text-text-dim">{t("wallet.balances")}</h2>
               {rows.length === 0 ? (
-                <p className="mt-3 text-sm text-text">Chưa có số dư. Chọn một tài sản để nạp.</p>
+                <p className="mt-3 text-sm text-text">{t("wallet.empty")}</p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[36rem] text-sm">
                   <thead className="text-xs text-text-dim">
                     <tr>
-                      <th className="py-2 text-left font-normal">Tài sản</th>
-                      <th className="py-2 text-right font-normal">Khả dụng</th>
-                      <th className="py-2 text-right font-normal">Đang khóa</th>
-                      <th className="py-2 text-right font-normal">Đang rút</th>
-                      <th className="py-2 text-right font-normal">Tổng</th>
+                      <th className="py-2 text-left font-normal">{t("wallet.asset")}</th>
+                      <th className="py-2 text-right font-normal">{t("wallet.available")}</th>
+                      <th className="py-2 text-right font-normal">{t("wallet.locked")}</th>
+                      <th className="py-2 text-right font-normal">{t("wallet.withdrawing")}</th>
+                      <th className="py-2 text-right font-normal">{t("wallet.total")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -115,7 +115,7 @@ export default function WalletPage() {
               )}
               {grandVnd !== null && (
                 <p className="mt-3 text-right text-sm text-text-dim">
-                  Tổng quy đổi theo giá khớp gần nhất{" "}
+                  {t("wallet.converted")}{" "}
                   <span className="num text-text">{formatAtoms(grandVnd, vndDecimals)}</span> VND
                 </p>
               )}
@@ -129,7 +129,7 @@ export default function WalletPage() {
                 </h2>
                 {tickers.length > 0 && (
                   <select
-                    aria-label="Tài sản"
+                    aria-label={t("wallet.asset")}
                     className="h-8 rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
                     value={selected ?? ""}
                     onChange={(event) => setPicked(event.target.value)}
@@ -146,7 +146,7 @@ export default function WalletPage() {
                 {selected ? (
                   <TransferPanel key={selected} token={selected} transfers={transfers} />
                 ) : (
-                  <p className="text-sm text-text-dim">Đang đọc danh sách tài sản.</p>
+                  <p className="text-sm text-text-dim">{t("wallet.loadingAssets")}</p>
                 )}
               </div>
             </section>
@@ -159,16 +159,18 @@ export default function WalletPage() {
             </h2>
             {transfers.error && <p className="mt-2 text-sm text-danger">{transfers.error}</p>}
             {!transfers.loaded ? (
-              <p className="mt-3 text-sm text-text-dim">Đang đọc lịch sử.</p>
+              <p className="mt-3 text-sm text-text-dim">{t("wallet.loadingHistory")}</p>
             ) : history.length === 0 ? (
-              <p className="mt-3 text-sm text-text">Chưa có khoản nạp hay rút.</p>
+              <p className="mt-3 text-sm text-text">{t("wallet.historyEmpty")}</p>
             ) : (
               <ul className="mt-2 divide-y divide-line">
                 {history.map((item) => {
                   const decimals = tokens[item.row.token_ticker]?.decimals ?? 0;
                   return (
                     <li key={`${item.kind}:${item.row.id}`} className="grid items-start gap-x-6 md:grid-cols-[4.5rem_minmax(0,1fr)]">
-                      <span className="pt-2 text-xs font-medium text-text-dim">{item.kind === "deposit" ? "Nạp" : "Rút"}</span>
+                      <span className="pt-2 text-xs font-medium text-text-dim">
+                        {item.kind === "deposit" ? t("wallet.deposit") : t("wallet.withdraw")}
+                      </span>
                       {item.kind === "deposit" ? (
                         <DepositRow row={item.row} decimals={decimals} creditAt={null} />
                       ) : (

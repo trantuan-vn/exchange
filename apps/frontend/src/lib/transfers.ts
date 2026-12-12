@@ -3,38 +3,49 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type Deposit, type Withdrawal } from "@exchange/sdk";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
+import { translate } from "@/lib/i18n";
 import { useExchangeStore } from "@/lib/store";
+import { useUiStore, type Locale } from "@/lib/ui-store";
 
 export const VND = "VND";
 
-const DEPOSIT_STATUS: Record<string, string> = {
-  review: "Đang đối chiếu",
-  seen: "Đã thấy, chờ đủ xác nhận",
-  held: "Tạm giữ, chưa ghi có",
-  credited: "Đã ghi có",
-  reversed: "Đã đảo",
+type Copy = Record<Locale, string>;
+
+function pick(map: Record<string, Copy>, status: string, fallback: Copy): string {
+  const locale = useUiStore.getState().locale;
+  return map[status]?.[locale] ?? fallback[locale];
+}
+
+const UNKNOWN_STATUS: Copy = { vi: "Chưa rõ trạng thái", en: "Unknown status" };
+
+const DEPOSIT_STATUS: Record<string, Copy> = {
+  review: { vi: "Đang đối chiếu", en: "Under review" },
+  seen: { vi: "Đã thấy, chờ đủ xác nhận", en: "Seen, waiting for confirmations" },
+  held: { vi: "Tạm giữ, chưa ghi có", en: "Held, not credited yet" },
+  credited: { vi: "Đã ghi có", en: "Credited" },
+  reversed: { vi: "Đã đảo", en: "Reversed" },
 };
 
 export function depositStatusLabel(status: string): string {
-  return DEPOSIT_STATUS[status] ?? "Chưa rõ trạng thái";
+  return pick(DEPOSIT_STATUS, status, UNKNOWN_STATUS);
 }
 
-const WITHDRAWAL_STATUS: Record<string, string> = {
-  requested: "Đã khóa số dư",
-  awaiting_approval: "Chờ duyệt",
-  needs_liquidity: "Chờ duyệt",
-  needs_cold: "Chờ duyệt",
-  approved: "Đã duyệt, chờ phát",
-  signed: "Đang phát",
-  broadcast: "Đã phát, chờ đủ xác nhận",
-  final: "Hoàn tất",
-  dead: "Giao dịch không còn trên chuỗi, số dư vẫn khóa",
-  cancelled: "Đã hủy, đã mở khóa",
-  rejected: "Từ chối, đã mở khóa",
+const WITHDRAWAL_STATUS: Record<string, Copy> = {
+  requested: { vi: "Đã khóa số dư", en: "Balance locked" },
+  awaiting_approval: { vi: "Chờ duyệt", en: "Awaiting approval" },
+  needs_liquidity: { vi: "Chờ duyệt", en: "Awaiting approval" },
+  needs_cold: { vi: "Chờ duyệt", en: "Awaiting approval" },
+  approved: { vi: "Đã duyệt, chờ phát", en: "Approved, waiting to broadcast" },
+  signed: { vi: "Đang phát", en: "Broadcasting" },
+  broadcast: { vi: "Đã phát, chờ đủ xác nhận", en: "Broadcast, waiting for confirmations" },
+  final: { vi: "Hoàn tất", en: "Final" },
+  dead: { vi: "Giao dịch không còn trên chuỗi, số dư vẫn khóa", en: "The transaction left the chain. The balance stays locked." },
+  cancelled: { vi: "Đã hủy, đã mở khóa", en: "Cancelled, unlocked" },
+  rejected: { vi: "Từ chối, đã mở khóa", en: "Rejected, unlocked" },
 };
 
 export function withdrawalStatusLabel(status: string): string {
-  return WITHDRAWAL_STATUS[status] ?? "Chưa rõ trạng thái";
+  return pick(WITHDRAWAL_STATUS, status, UNKNOWN_STATUS);
 }
 
 /** Statuses from which the owner may still cancel (spec C 8.1). */
@@ -42,16 +53,32 @@ export const CANCELLABLE = new Set(["requested", "awaiting_approval", "needs_liq
 
 export type StepState = "done" | "current" | "todo" | "failed";
 
+const STEP = {
+  locked: { vi: "Đã khóa", en: "Locked" },
+  approval: { vi: "Chờ duyệt", en: "Awaiting approval" },
+  payout: { vi: "Đã gửi lệnh chi", en: "Payout sent" },
+  broadcast: { vi: "Đã phát", en: "Broadcast" },
+  confirmed: { vi: "Đủ xác nhận", en: "Confirmed" },
+  final: { vi: "Hoàn tất", en: "Final" },
+  cancelled: { vi: "Đã hủy", en: "Cancelled" },
+  rejected: { vi: "Từ chối", en: "Rejected" },
+  unlocked: { vi: "Đã mở khóa", en: "Unlocked" },
+} as const;
+
+function stepLabel(key: keyof typeof STEP): string {
+  return STEP[key][useUiStore.getState().locale];
+}
+
 /** Timeline of one withdrawal. No staff identity is ever part of it. */
 export function withdrawalSteps(status: string, fiat: boolean): { label: string; state: StepState }[] {
   const labels = fiat
-    ? ["Đã khóa", "Chờ duyệt", "Đã gửi lệnh chi", "Hoàn tất"]
-    : ["Đã khóa", "Chờ duyệt", "Đã phát", "Đủ xác nhận", "Hoàn tất"];
+    ? [stepLabel("locked"), stepLabel("approval"), stepLabel("payout"), stepLabel("final")]
+    : [stepLabel("locked"), stepLabel("approval"), stepLabel("broadcast"), stepLabel("confirmed"), stepLabel("final")];
   if (status === "cancelled" || status === "rejected") {
     return [
-      { label: "Đã khóa", state: "done" },
-      { label: status === "cancelled" ? "Đã hủy" : "Từ chối", state: "failed" },
-      { label: "Đã mở khóa", state: "done" },
+      { label: stepLabel("locked"), state: "done" },
+      { label: status === "cancelled" ? stepLabel("cancelled") : stepLabel("rejected"), state: "failed" },
+      { label: stepLabel("unlocked"), state: "done" },
     ];
   }
   const reached: Record<string, number> = {
@@ -73,38 +100,48 @@ export function withdrawalSteps(status: string, fiat: boolean): { label: string;
   });
 }
 
-const TRANSFER_ERRORS: Record<string, string> = {
-  CUSTODY_DISABLED: "Tài sản này chưa mở nạp và rút.",
-  CUSTODY_INCOMPLETE: "Cổng lưu ký chưa cấu hình đủ.",
-  CUSTODY_ASSET: "Tài sản này dùng lưu ký, không cấp số thử.",
-  FIAT_DISABLED: "Cổng VND chưa bật trên sàn này.",
-  FIAT_INCOMPLETE: "Cổng VND chưa cấu hình đủ.",
-  RECON_HALT: "Rút tài sản này đang tạm ngắt để đối soát. Số dư của bạn không đổi.",
-  BENEFICIARY_REQUIRED: "Cần đủ họ tên và địa chỉ người thụ hưởng, và đích phải trùng.",
-  ADDRESS_INVALID: "Đích không hợp lệ hoặc chưa liên kết.",
-  ADDRESS_BLOCKED: "Không rút về địa chỉ lưu ký của sàn.",
-  LIMIT_EXCEEDED: "Vượt hạn mức rút của tài khoản.",
-  PURPOSE_REQUIRED: "Cần mục đích chuyển, từ 1 đến 140 ký tự.",
-  BANK_NAME_MISMATCH: "Tên chủ tài khoản không khớp hồ sơ đã duyệt.",
-  DEDICATED_ACCOUNT_INVALID: "Tài khoản chuyên dùng trên hồ sơ không hợp lệ.",
-  WITHDRAWAL_SIGNED: "Yêu cầu đã ký, không hủy được nữa.",
-  COLD_REQUIRED: "Số tiền này cần ví lạnh, chưa xử lý được.",
-  NO_VND_PRICE: "Chưa có giá VND cho tài sản này, nên cần thông tin người thụ hưởng.",
-  INSUFFICIENT_BALANCE: "Không đủ số dư khả dụng.",
-  INVALID_AMOUNT: "Số lượng không hợp lệ hoặc nhỏ hơn mức rút tối thiểu.",
-  INVALID_PARAMETER: "Thông tin chưa đúng mẫu.",
-  ACCOUNT_NOT_APPROVED: "Hồ sơ chưa được duyệt.",
-  COMMAND_CONFLICT: "Yêu cầu trùng mã lệnh. Thử lại.",
-  CLIENT_IP_REQUIRED: "Thiếu địa chỉ kết nối.",
-  UNAUTHENTICATED: "Phiên đã hết. Đăng nhập lại.",
-  BAD_SIGNATURE: "Phiên đã hết. Đăng nhập lại.",
-  FORBIDDEN: "Không thực hiện được yêu cầu này.",
+const TRANSFER_ERRORS: Record<string, Copy> = {
+  CUSTODY_DISABLED: { vi: "Tài sản này chưa mở nạp và rút.", en: "Deposits and withdrawals are closed for this asset." },
+  CUSTODY_INCOMPLETE: { vi: "Cổng lưu ký chưa cấu hình đủ.", en: "Custody is not fully configured." },
+  CUSTODY_ASSET: { vi: "Tài sản này dùng lưu ký, không cấp số thử.", en: "This asset uses custody, so test funds are closed." },
+  FIAT_DISABLED: { vi: "Cổng VND chưa bật trên sàn này.", en: "The VND gateway is off on this venue." },
+  FIAT_INCOMPLETE: { vi: "Cổng VND chưa cấu hình đủ.", en: "The VND gateway is not fully configured." },
+  RECON_HALT: {
+    vi: "Rút tài sản này đang tạm ngắt để đối soát. Số dư của bạn không đổi.",
+    en: "Withdrawals of this asset are paused for reconciliation. Your balance is unchanged.",
+  },
+  BENEFICIARY_REQUIRED: {
+    vi: "Cần đủ họ tên và địa chỉ người thụ hưởng, và đích phải trùng.",
+    en: "Beneficiary name and address are required, and they must match the destination.",
+  },
+  ADDRESS_INVALID: { vi: "Đích không hợp lệ hoặc chưa liên kết.", en: "The destination is invalid or not linked." },
+  ADDRESS_BLOCKED: { vi: "Không rút về địa chỉ lưu ký của sàn.", en: "Withdrawals cannot go to a venue custody address." },
+  LIMIT_EXCEEDED: { vi: "Vượt hạn mức rút của tài khoản.", en: "This exceeds the account withdrawal limit." },
+  PURPOSE_REQUIRED: { vi: "Cần mục đích chuyển, từ 1 đến 140 ký tự.", en: "A transfer purpose of 1 to 140 characters is required." },
+  BANK_NAME_MISMATCH: { vi: "Tên chủ tài khoản không khớp hồ sơ đã duyệt.", en: "The account holder name does not match the approved profile." },
+  DEDICATED_ACCOUNT_INVALID: { vi: "Tài khoản chuyên dùng trên hồ sơ không hợp lệ.", en: "The dedicated account on the profile is invalid." },
+  WITHDRAWAL_SIGNED: { vi: "Yêu cầu đã ký, không hủy được nữa.", en: "The request is already signed and cannot be cancelled." },
+  COLD_REQUIRED: { vi: "Số tiền này cần ví lạnh, chưa xử lý được.", en: "This amount needs a cold wallet and cannot be processed yet." },
+  NO_VND_PRICE: {
+    vi: "Chưa có giá VND cho tài sản này, nên cần thông tin người thụ hưởng.",
+    en: "This asset has no VND price, so beneficiary details are required.",
+  },
+  INSUFFICIENT_BALANCE: { vi: "Không đủ số dư khả dụng.", en: "Available balance is not enough." },
+  INVALID_AMOUNT: { vi: "Số lượng không hợp lệ hoặc nhỏ hơn mức rút tối thiểu.", en: "The amount is invalid or below the minimum withdrawal." },
+  INVALID_PARAMETER: { vi: "Thông tin chưa đúng mẫu.", en: "The details do not match the required format." },
+  ACCOUNT_NOT_APPROVED: { vi: "Hồ sơ chưa được duyệt.", en: "The profile is not approved yet." },
+  COMMAND_CONFLICT: { vi: "Yêu cầu trùng mã lệnh. Thử lại.", en: "This command id was reused. Try again." },
+  CLIENT_IP_REQUIRED: { vi: "Thiếu địa chỉ kết nối.", en: "The connection address is missing." },
+  UNAUTHENTICATED: { vi: "Phiên đã hết. Đăng nhập lại.", en: "The session expired. Log in again." },
+  BAD_SIGNATURE: { vi: "Phiên đã hết. Đăng nhập lại.", en: "The session expired. Log in again." },
+  FORBIDDEN: { vi: "Không thực hiện được yêu cầu này.", en: "This request is not allowed." },
 };
 
-export function transferError(error: unknown, fallback = "Không thực hiện được yêu cầu."): { sentence: string; code?: string } {
+export function transferError(error: unknown, fallback?: string): { sentence: string; code?: string } {
+  const locale = useUiStore.getState().locale;
   const code = error instanceof ApiError ? error.code : undefined;
-  if (code && TRANSFER_ERRORS[code]) return { sentence: TRANSFER_ERRORS[code], code };
-  return { sentence: fallback, code };
+  if (code && TRANSFER_ERRORS[code]) return { sentence: TRANSFER_ERRORS[code][locale], code };
+  return { sentence: fallback ?? translate(locale, "transfer.failed"), code };
 }
 
 export function errorCode(error: unknown): string | undefined {
@@ -119,6 +156,7 @@ export function useTransfers(enabled = true) {
   const client = useExchangeClient();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const accountId = useExchangeStore((state) => state.accountId);
+  const locale = useUiStore((state) => state.locale);
   const active = isAuthenticated && enabled;
   const [state, setState] = useState<{
     owner: string | null;
@@ -139,12 +177,12 @@ export function useTransfers(enabled = true) {
               deposits: nextDeposits.status === "fulfilled" ? nextDeposits.value : same ? prev.deposits : [],
               withdrawals:
                 nextWithdrawals.status === "fulfilled" ? nextWithdrawals.value : same ? prev.withdrawals : [],
-              error: failed ? transferError(failed.reason, "Không đọc được lịch sử chuyển.").sentence : null,
+              error: failed ? transferError(failed.reason, translate(locale, "transfer.historyFailed")).sentence : null,
             };
           });
         }
       ),
-    [client, accountId]
+    [client, accountId, locale]
   );
 
   useEffect(() => {
