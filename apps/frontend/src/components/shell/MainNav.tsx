@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, Wallet } from "lucide-react";
+import { BarChart3, Bot, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, Wallet } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +43,12 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
       label: t("nav.orders"),
       active: pathname === "/orders",
       icon: <Receipt className="h-3.5 w-3.5" />,
+    },
+    {
+      href: "/bots",
+      label: t("nav.bots"),
+      active: pathname.startsWith("/bots"),
+      icon: <Bot className="h-3.5 w-3.5" />,
     },
   ];
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getApiUrl } from "@/lib/api";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
-import { translate, useT } from "@/lib/i18n";
+import { SessionApiError, sessionJson } from "@/lib/bots";
+import { translate, useT, type I18nKey } from "@/lib/i18n";
 import { useUiStore } from "@/lib/ui-store";
 
 type RiskLimitValues = {
@@ -23,17 +23,25 @@ type RiskLimitsResponse = {
   effective: RiskLimitValues;
 };
 
-async function apiJson<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-  if (init?.body) headers.set("Content-Type", "application/json");
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${getApiUrl()}${path}`, { ...init, headers });
-  const payload = (await response.json().catch(() => null)) as { error?: string } | T | null;
-  if (!response.ok) {
-    const message = payload && typeof payload === "object" && "error" in payload ? payload.error : undefined;
-    throw new Error(message || "Request failed");
-  }
-  return payload as T;
+type Field = keyof RiskLimitValues;
+
+/** Quote amounts travel as integer strings; the rest are integers. */
+const FIELDS: { key: Field; label: I18nKey; quote: boolean }[] = [
+  { key: "max_order_quote", label: "account.limits.order", quote: true },
+  { key: "max_open_orders", label: "account.limits.open", quote: false },
+  { key: "max_orders_per_minute", label: "account.limits.perMinute", quote: false },
+  { key: "max_daily_loss_quote", label: "account.limits.dailyLoss", quote: true },
+  { key: "price_band_bps", label: "account.limits.band", quote: false },
+  { key: "api_read_per_10s", label: "account.limits.apiRead", quote: false },
+  { key: "api_trade_per_10s", label: "account.limits.apiTrade", quote: false },
+];
+
+type Draft = Record<Field, string>;
+
+function toDraft(values: RiskLimitValues): Draft {
+  return Object.fromEntries(
+    FIELDS.map(({ key }) => [key, values[key] == null ? "" : String(values[key])])
+  ) as Draft;
 }
 
 function formatAmount(value: string | number | null | undefined, locale: string): string {
@@ -51,27 +59,27 @@ export function RiskLimitsPanel() {
   const locale = useUiStore((state) => state.locale);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const [venue, setVenue] = useState<RiskLimitValues | null>(null);
-  const [account, setAccount] = useState<RiskLimitValues | null>(null);
-  const [orderQuote, setOrderQuote] = useState("");
-  const [openOrders, setOpenOrders] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(() => toDraft({}));
+  const [error, setError] = useState<{ sentence: string; code?: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const token = client.rest.getSessionToken();
-    const next = await apiJson<RiskLimitsResponse>("/api/risk-limits", token);
+  const apply = (next: RiskLimitsResponse) => {
     setVenue(next.venue);
-    setAccount(next.account);
-    setOrderQuote(next.account.max_order_quote ?? "");
-    setOpenOrders(next.account.max_open_orders == null ? "" : String(next.account.max_open_orders));
+    setDraft(toDraft(next.account));
+  };
+
+  const load = useCallback(async () => {
+    const next = await sessionJson<RiskLimitsResponse>("/api/risk-limits", client.rest.getSessionToken());
+    setVenue(next.body.venue);
+    setDraft(toDraft(next.body.account));
   }, [client]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
     void load().catch(() => {
-      if (!cancelled) setError(translate(useUiStore.getState().locale, "account.limits.failed"));
+      if (!cancelled) setError({ sentence: translate(useUiStore.getState().locale, "account.limits.failed") });
     });
     return () => {
       cancelled = true;
@@ -83,38 +91,32 @@ export function RiskLimitsPanel() {
   }
 
   const save = async () => {
-    const quote = orderQuote.trim();
-    const opens = openOrders.trim();
-    if ((quote && !/^\d+$/.test(quote)) || (opens && !/^\d+$/.test(opens))) {
-      setSaved(false);
-      setError(t("account.limits.failed"));
-      return;
+    const body: RiskLimitValues = {};
+    for (const { key, quote } of FIELDS) {
+      const value = draft[key].trim();
+      if (value && !/^\d+$/.test(value)) {
+        setSaved(false);
+        setError({ sentence: t("account.limits.integer") });
+        return;
+      }
+      (body as Record<Field, string | number | null>)[key] = value ? (quote ? value : Number(value)) : null;
     }
-    const body: RiskLimitValues = {
-      max_orders_per_minute: account?.max_orders_per_minute ?? null,
-      max_daily_loss_quote: account?.max_daily_loss_quote ?? null,
-      price_band_bps: account?.price_band_bps ?? null,
-      api_read_per_10s: account?.api_read_per_10s ?? null,
-      api_trade_per_10s: account?.api_trade_per_10s ?? null,
-      max_order_quote: quote || null,
-      max_open_orders: opens ? Number(opens) : null,
-    };
     setBusy(true);
     setError(null);
     setSaved(false);
     try {
-      const token = client.rest.getSessionToken();
-      const next = await apiJson<RiskLimitsResponse>("/api/risk-limits", token, {
+      const next = await sessionJson<RiskLimitsResponse>("/api/risk-limits", client.rest.getSessionToken(), {
         method: "PUT",
         body: JSON.stringify(body),
       });
-      setVenue(next.venue);
-      setAccount(next.account);
-      setOrderQuote(next.account.max_order_quote ?? "");
-      setOpenOrders(next.account.max_open_orders == null ? "" : String(next.account.max_open_orders));
+      apply(next.body);
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t("account.limits.failed"));
+      const code = err instanceof SessionApiError ? err.code : undefined;
+      setError({
+        sentence: code === "RISK_LIMIT" ? t("account.limits.overVenue") : t("account.limits.failed"),
+        code,
+      });
     } finally {
       setBusy(false);
     }
@@ -131,41 +133,31 @@ export function RiskLimitsPanel() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-        <label className="block text-xs text-text-dim">
-          {t("account.limits.order")}
-          <input
-            inputMode="numeric"
-            className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 font-mono text-sm text-text"
-            value={orderQuote}
-            placeholder={venue?.max_order_quote ?? ""}
-            onChange={(event) => {
-              setSaved(false);
-              setOrderQuote(event.target.value);
-            }}
-          />
-          <span className="mt-1 block">
-            {t("account.limits.venue")}: {formatAmount(venue?.max_order_quote, locale)}
-          </span>
-        </label>
-        <label className="block text-xs text-text-dim">
-          {t("account.limits.open")}
-          <input
-            inputMode="numeric"
-            className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 font-mono text-sm text-text"
-            value={openOrders}
-            placeholder={venue?.max_open_orders == null ? "" : String(venue.max_open_orders)}
-            onChange={(event) => {
-              setSaved(false);
-              setOpenOrders(event.target.value);
-            }}
-          />
-          <span className="mt-1 block">
-            {t("account.limits.venue")}: {formatAmount(venue?.max_open_orders, locale)}
-          </span>
-        </label>
+          {FIELDS.map(({ key, label }) => (
+            <label key={key} className="block text-xs text-text-dim">
+              {t(label)}
+              <input
+                inputMode="numeric"
+                className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 font-mono text-sm text-text"
+                value={draft[key]}
+                placeholder={venue?.[key] == null ? "" : String(venue[key])}
+                onChange={(event) => {
+                  setSaved(false);
+                  setDraft((current) => ({ ...current, [key]: event.target.value }));
+                }}
+              />
+              <span className="mt-1 block">
+                {t("account.limits.venue")}: {formatAmount(venue?.[key], locale)}
+              </span>
+            </label>
+          ))}
         </div>
         <p className="text-xs text-text-dim">{t("account.limits.blank")}</p>
-        {error && <p className="text-sm text-down">{error}</p>}
+        {error && (
+          <p className="text-sm text-down">
+            {error.sentence} {error.code && <span className="text-text-dim">{error.code}</span>}
+          </p>
+        )}
         {saved && !error && <p className="text-sm text-text">{t("account.limits.saved")}</p>}
         <button
           type="submit"

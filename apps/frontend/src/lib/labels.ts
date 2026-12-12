@@ -79,6 +79,10 @@ const ORDER_ERRORS: Record<string, string> = {
   CLIENT_IP_REQUIRED: "Thiếu địa chỉ kết nối.",
   TAX_EXCEEDS_PROCEEDS: "Thuế vượt số tiền nhận.",
   FORBIDDEN: "Không gửi được lệnh này.",
+  RISK_LIMIT: "Vượt trần lệnh của tài khoản.",
+  PRICE_BAND: "Giá lệch quá biên so với giá tham chiếu.",
+  RISK_CAP_MISSING: "Sàn chưa có trần lệnh.",
+  RATE_LIMIT: "Gửi lệnh quá nhanh. Thử lại sau.",
 };
 
 export function orderError(code: string | undefined, fallback?: string): { sentence: string; code?: string } {
