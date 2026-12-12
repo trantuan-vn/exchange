@@ -12,37 +12,119 @@ bots:
   cd apps/bots && cargo run
 
 compose:
-  docker compose up --build
+  just compose-vn
+
+compose-internal:
+  just stack-stop-others internal
+  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up --build
+
+compose-vn:
+  just stack-stop-others vn
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up --build
+
+compose-internal-up:
+  just stack-stop-others internal
+  just db-internal
+  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --build
+  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --force-recreate ops-proxy
+
+compose-vn-up:
+  just stack-stop-others vn
+  just db-vn
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --build
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate ops-proxy
+
+# Stop the other local stacks so host ports 3000/8888/5433 stay free. Volumes stay.
+stack-stop-others stack:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  keep="{{stack}}"
+  stop_project() {
+    local project="$1"
+    shift
+    docker compose -p "$project" "$@" down --remove-orphans >/dev/null 2>&1 || true
+  }
+  if [ "$keep" != "internal" ]; then
+    stop_project exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml
+  fi
+  if [ "$keep" != "vn" ]; then
+    stop_project exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc
+  fi
+  # Previous single-project layout. Data on the old volume is left on disk.
+  stop_project exchange -f docker-compose.yaml -f docker-compose.internal.yaml -f docker-compose.vn.yaml --profile mpc
 
 # ================================
 
 db:
+  just db-internal
+
+db-internal:
+  just _db internal
+
+db-vn:
+  just _db vn
+
+_db stack:
   #!/usr/bin/env bash
   set -euo pipefail
-  echo "Starting Vault, PostgreSQL, and ClickHouse..."
-  mkdir -p data/vault data/kyc
-  docker compose up -d --wait vault
-  docker compose up -d --wait postgres clickhouse
+  stack="{{stack}}"
+  echo "Starting $stack Vault, PostgreSQL, and ClickHouse..."
+  just "_db-run" "$stack"
   echo "Running migrations..."
-  just db-migrate
+  just "_db-migrate" "$stack"
   echo "Initializing exchange..."
-  just db-init
+  just "_db-init" "$stack"
   echo "Database is ready."
 
 db-run:
+  just _db-run internal
+
+_db-run stack:
   #!/usr/bin/env bash
   set -euo pipefail
-  mkdir -p data/vault data/kyc
-  docker compose up -d --wait vault
-  docker compose up -d --wait postgres clickhouse
+  stack="{{stack}}"
+  case "$stack" in
+    internal)
+      data_root="data/internal"
+      compose=(docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml)
+      ;;
+    vn)
+      data_root="data/vn"
+      compose=(docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml)
+      ;;
+    *)
+      echo "stack must be internal or vn" >&2
+      exit 1
+      ;;
+  esac
+  mkdir -p "$data_root/vault" "$data_root/kyc"
+  "${compose[@]}" up -d --wait vault
+  "${compose[@]}" up -d --wait postgres clickhouse
 
 db-stop:
-  @docker compose down
-  @echo "✅ Databases stopped (data preserved)"
+  @just stack-stop-others none
+  @echo "✅ Stacks stopped (data preserved)"
 
 db-init:
+  just _db-init internal
+
+_db-init stack:
   #!/usr/bin/env bash
   set -euo pipefail
+  stack="{{stack}}"
+  case "$stack" in
+    internal) export VAULT_TOKEN_DIR="$PWD/data/internal/vault/tokens" ;;
+    vn) export VAULT_TOKEN_DIR="$PWD/data/vn/vault/tokens" ;;
+    *)
+      echo "stack must be internal or vn" >&2
+      exit 1
+      ;;
+  esac
+  export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
+  export PG_HOST="${PG_HOST:-127.0.0.1}"
+  export PG_PORT="${PG_PORT:-5433}"
+  export CH_HOST="${CH_HOST:-127.0.0.1}"
+  export CH_PORT="${CH_PORT:-8123}"
   # Prefer Rust 1.90 when installed; fall back to the default toolchain.
   cargo_bin=(cargo)
   if cargo +1.90.0 -V >/dev/null 2>&1; then
@@ -50,49 +132,91 @@ db-init:
   fi
   cd apps/backend
   # Host init reads CARGO_MANIFEST_DIR/config.toml; venue vn needs config.vn.toml.
-  if [ "${VENUE_ID:-}" = "vn" ] || grep -Eq '^VENUE_ID=vn[[:space:]]*$' ../../.env 2>/dev/null; then
+  if [ "$stack" = "vn" ]; then
     cp config.toml /tmp/exchange-config.toml.bak
     cp config.vn.toml config.toml
     set +e
-    "${cargo_bin[@]}" run --bin init_exchange
+    VENUE_ID=vn "${cargo_bin[@]}" run --bin init_exchange
     init_rc=$?
     set -e
     mv /tmp/exchange-config.toml.bak config.toml
     exit "$init_rc"
   fi
-  "${cargo_bin[@]}" run --bin init_exchange
+  VENUE_ID=internal "${cargo_bin[@]}" run --bin init_exchange
 
 db-migrate:
+  just _db-migrate internal
+
+_db-migrate stack:
   #!/usr/bin/env bash
   set -euo pipefail
+  stack="{{stack}}"
+  case "$stack" in
+    internal)
+      export VAULT_TOKEN_DIR="$PWD/data/internal/vault/tokens"
+      clickhouse_container="exchange-internal-clickhouse"
+      ;;
+    vn)
+      export VAULT_TOKEN_DIR="$PWD/data/vn/vault/tokens"
+      clickhouse_container="exchange-vn-clickhouse"
+      ;;
+    *)
+      echo "stack must be internal or vn" >&2
+      exit 1
+      ;;
+  esac
   eval "$(python3 scripts/vault_env.py)"
   (
     cd apps/backend/src/db/pg
     cargo sqlx migrate run --database-url "$PG_URL"
   )
   # Prefer the ClickHouse container so hosts without clickhouse-client still migrate.
-  if docker compose ps --status running --services 2>/dev/null | grep -qx clickhouse; then
-    docker exec -i exchange-clickhouse clickhouse-client --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < apps/backend/src/db/ch/schema.sql
+  if docker inspect "$clickhouse_container" >/dev/null 2>&1; then
+    docker exec -i "$clickhouse_container" clickhouse-client --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < apps/backend/src/db/ch/schema.sql
   else
     clickhouse-client --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < apps/backend/src/db/ch/schema.sql
   fi
 
 db-reset:
+  just db-reset-internal
+
+db-reset-internal:
+  just _db-reset internal
+
+db-reset-vn:
+  just _db-reset vn
+
+_db-reset stack:
   #!/usr/bin/env bash
   set -euo pipefail
-  echo "Resetting databases. Vault data under data/vault is kept so the new volumes use the same generated passwords."
-  echo "A volume created before secret bootstrapping will not accept the new password; this reset recreates it."
-  docker compose down -v
-  # Vault must write pg_password / clickhouse.env before those bind mounts exist as files.
-  mkdir -p data/vault data/kyc
-  docker compose up -d --wait vault
-  docker compose up -d --wait postgres clickhouse
-  just db-migrate
-  just db-init
+  stack="{{stack}}"
+  echo "Resetting $stack databases. Vault files for that stack are kept so the new volumes use the same generated passwords."
+  case "$stack" in
+    internal)
+      docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml down -v
+      ;;
+    vn)
+      docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc down -v
+      ;;
+    *)
+      echo "stack must be internal or vn" >&2
+      exit 1
+      ;;
+  esac
+  just "_db-run" "$stack"
+  just "_db-migrate" "$stack"
+  just "_db-init" "$stack"
 
 db-prepare:
   #!/usr/bin/env bash
   set -euo pipefail
+  if [ -z "${VAULT_TOKEN_DIR:-}" ]; then
+    if [ -f data/vn/vault/tokens/migrate.role_id ] && docker inspect exchange-vn-postgres >/dev/null 2>&1; then
+      export VAULT_TOKEN_DIR="$PWD/data/vn/vault/tokens"
+    else
+      export VAULT_TOKEN_DIR="$PWD/data/internal/vault/tokens"
+    fi
+  fi
   eval "$(python3 scripts/vault_env.py)"
   cd apps/backend && cargo sqlx prepare --database-url "$PG_URL"
 

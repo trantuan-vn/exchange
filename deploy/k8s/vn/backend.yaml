@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kyc-store
+  namespace: exchange-vn
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: exchange-backend:vn
+          ports:
+            - containerPort: 8888
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          volumeMounts:
+            - name: kyc
+              mountPath: /data/kyc
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 20
+      volumes:
+        - name: kyc
+          persistentVolumeClaim:
+            claimName: kyc-store
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: exchange-vn
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8888
+      targetPort: 8888

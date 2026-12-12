@@ -26,5 +26,7 @@ bun.lockb
 .env
 data/kyc/
 data/vault/
+data/internal/
+data/vn/
 data/mpc/
 data/assurance/

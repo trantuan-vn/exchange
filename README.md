@@ -71,8 +71,11 @@ https://github.com/user-attachments/assets/cd2c3132-4aea-4137-b724-6d2ecf1a536b
 git clone git@github.com:trevor-trinh/exchange.git
 cd exchange
 
-# Start everything with docker compose
-docker compose up -d
+# Local internal test stack (own database, faucet, USDC markets, external bots)
+just compose-internal-up
+
+# Local Vietnam venue stack (own database, no test-tools) before Railway/k8s
+just compose-vn-up
 ```
 
 ### Start Services Individually

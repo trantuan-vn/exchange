@@ -47,8 +47,10 @@ RUN apt-get update && apt-get install -y \
 COPY --from=builder /app/target/release/backend /usr/local/bin/backend
 COPY --from=builder /app/target/release/init_exchange /usr/local/bin/init_exchange
 
-# Copy config to the path expected by CARGO_MANIFEST_DIR (compiled into binary)
-COPY --from=builder /app/apps/backend/config.toml /app/apps/backend/config.toml
+# Copy config to the path expected by CARGO_MANIFEST_DIR (compiled into binary).
+# Internal books use config.toml (USDC). Vietnam books use config.vn.toml (VND).
+ARG BACKEND_CONFIG=config.toml
+COPY --from=builder /app/apps/backend/${BACKEND_CONFIG} /app/apps/backend/config.toml
 
 ENV HOST=0.0.0.0
 ENV PORT=8888

@@ -1,0 +1,23 @@
+# Local internal test stack. Separate project, volumes, Vault, KYC store.
+#   just compose-internal-up
+# Backend is compiled with test-tools. Markets come from apps/backend/config.toml.
+
+services:
+  backend:
+    build:
+      args:
+        CARGO_FEATURES: --features test-tools
+        BACKEND_CONFIG: config.toml
+    environment:
+      VENUE_ID: internal
+
+  bots:
+    environment:
+      VENUE_ID: internal
+
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_TEST_TOOLS: "1"
+    environment:
+      NEXT_PUBLIC_TEST_TOOLS: "1"

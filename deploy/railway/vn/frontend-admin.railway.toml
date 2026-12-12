@@ -1,0 +1,6 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "apps/frontend_admin/Dockerfile"
+
+[deploy]
+restartPolicyType = "ON_FAILURE"

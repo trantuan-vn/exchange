@@ -1,0 +1,61 @@
+# Minimal Vault for a first cluster. Replace with onshore HA Vault before real funds.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  serviceName: vault
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault
+  template:
+    metadata:
+      labels:
+        app: vault
+    spec:
+      containers:
+        - name: vault
+          image: hashicorp/vault:1.18.5
+          args: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
+          ports:
+            - containerPort: 8200
+          env:
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              value: CHANGE_ME_DEV_ONLY
+          volumeMounts:
+            - name: data
+              mountPath: /vault/file
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health
+              port: 8200
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  selector:
+    app: vault
+  ports:
+    - port: 8200
+      targetPort: 8200

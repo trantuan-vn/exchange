@@ -21,3 +21,5 @@ Giai đoạn 2 đọc mục 18 của spec C. Bước cuối của spec C là h�
 Giai đoạn 3 đọc mục 21 của spec D. Bước 7 của mục đó là trang khách và `apps/frontend_admin`, làm theo đợt 4 và đợt 5 của spec giao diện.
 
 Giai đoạn 4 và 5 không thêm sản phẩm ngoài spec được trỏ.
+
+Khi chưa có hồ sơ pháp lý, vẫn làm đủ chức năng giai đoạn 4 rồi 5 theo [11 lệnh E/F](11-lenh-giai-doan-e-f.md): lập trình và test fixture trước; mở thí điểm thật chỉ bằng cấu hình ref sau. `Làm giai đoạn 4` không chờ giấy phép. `Làm giai đoạn 5` chờ test giai đoạn 4 xanh, không chờ `pilot_open` trên máy vận hành.

@@ -2,6 +2,8 @@
 
 Spec con của [00-khung-san-pham.md](00-khung-san-pham.md). Đọc cùng [01-giai-doan-a.md](01-giai-doan-a.md), [02-giai-doan-b.md](02-giai-doan-b.md), [03-giai-doan-c.md](03-giai-doan-c.md), [04-giai-doan-d.md](04-giai-doan-d.md), [sổ cái](../core/07-ledger.md), [quản trị rủi ro](../core/09-quan-tri-rui-ro.md) và [runbook](../core/12-runbook-ir-dr.md). Giai đoạn này chỉ bắt đầu trên một nhánh đã đóng giai đoạn D: cổng vận hành, sáu mẫu giám sát, gói báo cáo tháng và cửa công bố 24 giờ đã có. Nhận khách thật nằm trong giai đoạn này, sau khi `pilot_arm` thành công, và chỉ từng tài sản một.
 
+Lập trình giai đoạn này không chờ giấy phép. `Làm giai đoạn 4` viết đủ cổng và chứng minh bằng `PILOT-DAY` trên fixture, theo [11 lệnh E/F](11-lenh-giai-doan-e-f.md). Máy vận hành chỉ mở thí điểm khi pháp chế đưa ref thật.
+
 Giai đoạn này ghi nhận các cổng pháp lý và kỹ thuật mà phần mềm không được tự điền, mở sổ nhà cái bằng vốn riêng, gắn bot tạo thanh khoản vào đúng khách nội bộ đó, chốt đối soát ngày, ghi việc đã gửi báo cáo tháng, và diễn tập một sự cố công nghệ ra bản công bố. Chưa phát hành tài sản mã hóa mới. Chưa có lệnh dừng. Chưa có sổ nước ngoài.
 
 **Không phải tư vấn pháp lý.** Giấy phép, số văn bản thẩm định cấp độ 4 và thư ngân hàng là dữ liệu pháp chế đưa vào. Phần mềm từ chối mở thí điểm khi thiếu, và không có câu chữ nào tự nhận là đã được cấp phép hay đã đạt cấp độ 4.

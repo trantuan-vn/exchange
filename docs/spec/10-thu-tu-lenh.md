@@ -27,13 +27,15 @@ Spec này không thêm sản phẩm và không đổi tiêu chí “xong khi” 
 
 Lệnh tiếp theo tại thời điểm spec này được viết là `Làm bảo mật 0`.
 
+Trên nhánh hiện tại, Bảo mật 0–6 và giai đoạn 3 đã có trong lịch sử. Lệnh sản phẩm tiếp theo là `Làm giai đoạn 4`, rồi `Làm giai đoạn 5`. Hai lệnh đó làm đủ chức năng và test fixture theo [11 lệnh E/F](11-lenh-giai-doan-e-f.md). Giấy phép thật không phải điều kiện bắt đầu lập trình.
+
 ## 2. Khóa thứ tự
 
 1. Bảo mật 1 xong rồi mới Bảo mật 2. Bảo mật 2 xong rồi mới Bảo mật 3. Bảo mật 3 xong rồi mới tới Bảo mật 5 trong hàng đợi này.
 2. Bảo mật 5 vẫn là bước 09 cho phép sau Bảo mật 0, không cần MPC. Hàng đợi này hoãn nó tới sau Bảo mật 3 để khỏi xen vào chuỗi Vault → KMS → HSM.
 3. Giai đoạn 3 dùng cửa duyệt và ngắt của spec D. Bảo mật 4 giữ biên giai đoạn C: `backend` khóa rút, `signer` ký, `custodyd` phát. Không nhét MPC vào matching engine.
-4. Giai đoạn 4 không bắt đầu khi còn thiếu một trong Bảo mật 4, Bảo mật 5, Bảo mật 6. Spec E chỉ bắt đầu trên nhánh đã đóng giai đoạn D.
-5. Giai đoạn 5 đứng sau giai đoạn 4. Sổ nước ngoài không dùng chung cụm MPC của sổ Việt Nam.
+4. Giai đoạn 4 không bắt đầu khi còn thiếu một trong Bảo mật 4, Bảo mật 5, Bảo mật 6. Spec E chỉ bắt đầu trên nhánh đã đóng giai đoạn D. Thiếu giấy phép không chặn `Làm giai đoạn 4`.
+5. Giai đoạn 5 đứng sau giai đoạn 4 đã đóng bằng test. Sổ nước ngoài không dùng chung cụm MPC của sổ Việt Nam. Không chờ `pilot_open` trên máy vận hành mới làm F.
 6. Trong mỗi lệnh, làm đúng mục “Thứ tự làm” của spec được trỏ, từ bước 1 đến bước cuối. Giữ test của giai đoạn sản phẩm đã đóng. Phí và thuế trên phiếu vẫn lấy từ `POST /api/preview`.
 
 ## 3. Việc cấm
@@ -42,5 +44,7 @@ Lệnh tiếp theo tại thời điểm spec này được viết là `Làm bả
 - Thêm lại Turnkey cho sổ `vn` trong giai đoạn 3 hoặc trong lúc chờ Bảo mật 5.
 - Trộn hai lệnh trong một tin nhắn.
 - Đổi bút toán sổ cái hoặc nới hạn mức nóng để lách thiếu HSM/MPC.
+- Mở `pilot_open` / `foreign_arm` bằng fixture hoặc biến môi trường trên binary vận hành.
+- Làm giai đoạn 5 trước khi test giai đoạn 4 xanh.
 
 Tiêu chí bàn giao của mỗi `Làm bảo mật N` vẫn là mục 6 của spec 09. Giai đoạn 3, 4, 5 không thêm sản phẩm ngoài spec được trỏ ở spec 08.

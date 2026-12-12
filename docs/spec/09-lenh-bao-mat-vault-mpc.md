@@ -36,8 +36,8 @@ Bảo mật 0 được làm ngay, kể cả khi đang làm giai đoạn sản ph
 | Giai đoạn 1 (UI) | Không nhúng lại Turnkey; chỗ đăng nhập để sẵn cho Bảo mật 5 |
 | Giai đoạn 2 (C + ví) | API không ký; `signer` sẵn sàng thay bằng MPC ở Bảo mật 4 |
 | Giai đoạn 3 (D + ops) | Cổng nhân sự không dùng SDK ví khách; duyệt ấm/lạnh theo dual control |
-| Giai đoạn 4 (E) | Trước tiền thật: Bảo mật 4–6 đạt tiêu chí nghiệm thu onshore |
-| Giai đoạn 5 (F) | Key domain và database tách; không chia sẻ cụm MPC sổ VN |
+| Giai đoạn 4 (E) | Lập trình và test fixture được làm khi Bảo mật 4–6 đã đóng. Tiền thật vẫn chờ nghiệm thu onshore và hồ sơ pháp lý |
+| Giai đoạn 5 (F) | Key domain và database tách; không chia sẻ cụm MPC sổ VN. Lập trình F không chờ giấy phép sở tại |
 
 ## 4. Thứ tự làm chi tiết
 

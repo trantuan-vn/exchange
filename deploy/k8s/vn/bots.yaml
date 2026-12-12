@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bots
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bots
+  template:
+    metadata:
+      labels:
+        app: bots
+    spec:
+      containers:
+        - name: bots
+          image: exchange-bots:vn
+          env:
+            - name: EXCHANGE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-vn
+                  key: EXCHANGE_URL
+            - name: VENUE_ID
+              value: vn

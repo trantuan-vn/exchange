@@ -1,0 +1,28 @@
+# Local Vietnam venue stack. Separate project, volumes, Vault, KYC store.
+#   just compose-vn-up
+# Backend is compiled without test-tools. Markets come from config.vn.toml.
+# This is the legal-shaped binary used to check vn before Railway or Kubernetes.
+
+services:
+  backend:
+    build:
+      args:
+        CARGO_FEATURES: ""
+        BACKEND_CONFIG: config.vn.toml
+    environment:
+      VENUE_ID: vn
+    volumes:
+      - ${DATA_ROOT:-./data/vn}/kyc:/data/kyc
+      - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
+      - ./apps/backend/config.vn.toml:/app/apps/backend/config.toml:ro
+
+  bots:
+    environment:
+      VENUE_ID: vn
+
+  frontend:
+    build:
+      args:
+        NEXT_PUBLIC_TEST_TOOLS: ""
+    environment:
+      NEXT_PUBLIC_TEST_TOOLS: ""

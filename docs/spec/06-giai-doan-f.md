@@ -1,6 +1,6 @@
 # Spec giai đoạn F: pháp nhân nước ngoài
 
-Spec con của [00-khung-san-pham.md](00-khung-san-pham.md). Đọc cùng [01-giai-doan-a.md](01-giai-doan-a.md) đến [05-giai-doan-e.md](05-giai-doan-e.md), [BRD](../core/01-brd-phap-ly.md), [KYC/AML](../core/02-chinh-sach-kyc-aml.md), [kiến trúc](../core/04-kien-truc-he-thong.md), [bảo mật](../core/05-kien-truc-bao-mat.md) và [kế hoạch kiểm thử](../core/11-ke-hoach-kiem-thu.md). Giai đoạn này chỉ bắt đầu trên một nhánh đã đóng giai đoạn E: sổ `vn` đã có `pilot_open`, sổ nhà cái, đối soát ngày và cửa công bố.
+Spec con của [00-khung-san-pham.md](00-khung-san-pham.md). Đọc cùng [01-giai-doan-a.md](01-giai-doan-a.md) đến [05-giai-doan-e.md](05-giai-doan-e.md), [BRD](../core/01-brd-phap-ly.md), [KYC/AML](../core/02-chinh-sach-kyc-aml.md), [kiến trúc](../core/04-kien-truc-he-thong.md), [bảo mật](../core/05-kien-truc-bao-mat.md) và [kế hoạch kiểm thử](../core/11-ke-hoach-kiem-thu.md). Giai đoạn này chỉ bắt đầu trên một nhánh đã đóng giai đoạn E theo test: `PILOT-DAY` xanh, đã có sổ nhà cái, đối soát ngày và cửa công bố trên binary `test-tools`. Không chờ giấy phép thật và không chờ `pilot_open` trên máy vận hành. Cách lập trình và cấu hình sau nằm ở [11 lệnh E/F](11-lenh-giai-doan-e-f.md).
 
 Giai đoạn này thêm một sổ của pháp nhân nước ngoài, cùng mã nguồn, khác database, khác khóa, khác vùng. Sổ đó có đồng thanh toán do hồ sơ giấy phép ghi, chính sách lưu trú của chính nó, và chương trình tạo thanh khoản của chính nó. Sổ Việt Nam giữ nguyên cặp `*/VND`, thuế Thông tư 32, cổng `pilot_arm` và lệnh cấm bot phản chiếu.
 
