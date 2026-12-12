@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { endSession } from "@/lib/session";
-import { formatWhenTime, maskId, shortenName } from "@/lib/money";
+import { formatWhenTime, maskId, shortenAddress, shortenName } from "@/lib/money";
 import {
   PARTY_KINDS,
   accountSentence,
@@ -14,8 +14,9 @@ import {
   type PartyKind,
 } from "@/lib/labels";
 import { transferError } from "@/lib/transfers";
-import type { BankAccount } from "@exchange/sdk";
+import { ApiError, type BankAccount } from "@exchange/sdk";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
 
 type Doc = {
   document_id: string;
@@ -66,11 +67,15 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export function AccountView() {
+  const t = useT();
   const client = useExchangeClient();
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
+  const userAddress = useExchangeStore((state) => state.userAddress);
+  const kycGate = useExchangeStore((state) => state.kycGate);
   const setAccountProfile = useExchangeStore((state) => state.setAccountProfile);
   const [app, setApp] = useState<Application | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [kycOff, setKycOff] = useState(false);
   const [kind, setKind] = useState<PartyKind>("vn_individual");
   const [fields, setFields] = useState<Record<string, string>>({ nationality: "VN" });
   const [docs, setDocs] = useState<Record<string, string>>({});
@@ -112,27 +117,61 @@ export function AccountView() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
+    if (kycGate === "disabled") {
+      setKycOff(true);
+      setError(null);
+      return;
+    }
+    if (kycGate === "loading") return;
     let cancelled = false;
     void load().catch((err: unknown) => {
-      if (!cancelled) setError(err instanceof Error ? "Không đọc được hồ sơ." : "Không đọc được hồ sơ.");
+      if (cancelled) return;
+      const disabled = err instanceof ApiError && (err.code === "KYC_DISABLED" || err.status === 503);
+      if (disabled) {
+        setKycOff(true);
+        setError(null);
+        return;
+      }
+      setError("Không đọc được hồ sơ.");
     });
     return () => {
       cancelled = true;
     };
     // load closes over the client; re-run when the session changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, isAuthenticated]);
+  }, [client, isAuthenticated, kycGate]);
 
   const signOut = () => {
     void endSession().finally(() => toast.success("Đã thoát"));
   };
 
   if (!isAuthenticated) {
-    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để mở hồ sơ.</p>;
+    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">{t("account.login")}</p>;
+  }
+
+  if (kycOff || kycGate === "disabled") {
+    return (
+      <div className="grid gap-4">
+        <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
+          <h2 className="text-sm text-text-dim">{t("account.internalTitle")}</h2>
+          <p className="mt-2 text-sm text-text">{t("account.internalLead")}</p>
+          {userAddress && (
+            <p className="mt-3 text-sm text-text">
+              <span className="text-text-dim">{t("account.signing")}. </span>
+              <span className="num">{userAddress.startsWith("passkey:") ? t("auth.account") : shortenAddress(userAddress)}</span>
+            </p>
+          )}
+          <p className="mt-2 text-sm text-text">{t("account.internalReady")}</p>
+          <button type="button" className="mt-3 text-sm text-brand" onClick={signOut}>
+            {t("auth.logout")}
+          </button>
+        </section>
+      </div>
+    );
   }
 
   if (!app) {
-    return <p className="text-sm text-text-dim">{error ?? "Đang đọc hồ sơ."}</p>;
+    return <p className="text-sm text-text-dim">{error ?? t("account.reading")}</p>;
   }
 
   const readOnly = app.status !== "draft";

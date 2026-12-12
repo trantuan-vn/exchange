@@ -1,5 +1,5 @@
 use super::hyperliquid::{HlMessage, HyperliquidClient, Orderbook};
-use crate::utils::bot_helpers;
+use crate::utils::bot_helpers::{self, PlaceBudget, VenueCaps};
 use anyhow::Result;
 use backend::models::domain::{Market, OrderType, Side};
 use exchange_sdk::ExchangeClient;
@@ -23,6 +23,10 @@ pub struct OrderbookMirrorBot {
     exchange_client: ExchangeClient,
     orderbook: Orderbook,
     active_orders: HashMap<String, Uuid>, // price_side -> order_id
+    budget: PlaceBudget,
+    caps: VenueCaps,
+    base_decimals: u8,
+    quote_decimals: u8,
 
     // Market configuration fetched from backend
     market: Market,
@@ -45,6 +49,22 @@ impl OrderbookMirrorBot {
             &config.user_address,
         )
         .await?;
+        let caps = bot_helpers::load_caps(&exchange_client).await;
+        let base_decimals = exchange_client
+            .get_token(&market.base_ticker)
+            .await?
+            .decimals;
+        let quote_decimals = exchange_client
+            .get_token(&market.quote_ticker)
+            .await?
+            .decimals;
+        info!(
+            "House caps for {}: quote {}, {} places/min, {} open",
+            config.market_id,
+            caps.max_order_quote,
+            caps.max_orders_per_minute,
+            caps.max_open_orders
+        );
 
         // Use base ticker as coin symbol for Hyperliquid (e.g., "BTC" from "BTC/USDC")
         let coin = market.base_ticker.clone();
@@ -55,6 +75,10 @@ impl OrderbookMirrorBot {
             exchange_client,
             orderbook,
             active_orders: HashMap::new(),
+            budget: PlaceBudget::new(caps.max_orders_per_minute.saturating_sub(4).max(8)),
+            caps,
+            base_decimals,
+            quote_decimals,
             market,
         })
     }
@@ -112,94 +136,102 @@ impl OrderbookMirrorBot {
         Ok(())
     }
 
-    /// Sync our exchange's orderbook with Hyperliquid
+    /// Sync our exchange's orderbook with Hyperliquid without blowing the venue caps.
     async fn sync_orderbook(&mut self) -> Result<()> {
-        let (bids, asks) = self.orderbook.get_top_levels(self.config.depth_levels);
+        let depth = self
+            .config
+            .depth_levels
+            .min(self.caps.max_open_orders.saturating_div(2).max(1));
+        let (bids, asks) = self.orderbook.get_top_levels(depth);
 
-        // Separate old orders by side to prevent crossing
-        let mut old_bids = Vec::new();
-        let mut old_asks = Vec::new();
-
-        for (key, order_id) in self.active_orders.drain() {
-            if key.ends_with("_buy") {
-                old_bids.push(order_id);
-            } else {
-                old_asks.push(order_id);
+        let mut desired: HashMap<String, (Side, String, String)> = HashMap::new();
+        for (side, levels) in [(Side::Sell, asks), (Side::Buy, bids)] {
+            for level in levels {
+                let Some(price) = bot_helpers::snap_price_to_tick(
+                    &level.price.to_string(),
+                    self.market.tick_size,
+                    self.quote_decimals,
+                ) else {
+                    continue;
+                };
+                let Some(size) = bot_helpers::clip_size(
+                    &price,
+                    &level.quantity.to_string(),
+                    self.base_decimals,
+                    self.quote_decimals,
+                    self.market.lot_size,
+                    self.market.min_size,
+                    self.caps.max_order_quote,
+                    0,
+                ) else {
+                    continue;
+                };
+                let key = format!(
+                    "{}_{}",
+                    price,
+                    if side == Side::Buy { "buy" } else { "sell" }
+                );
+                desired.insert(key, (side, price, size));
             }
         }
 
-        // Strategy to avoid crossing while maintaining liquidity:
-        // 1. Cancel old asks first (keeps bid side liquid)
-        // 2. Place new asks (now we have bids + new asks)
-        // 3. Cancel old bids (keeps ask side liquid)
-        // 4. Place new bids (now we have complete new book)
+        let stale: Vec<String> = self
+            .active_orders
+            .keys()
+            .filter(|key| !desired.contains_key(*key))
+            .cloned()
+            .collect();
+        let stale_ids: Vec<Uuid> = stale
+            .iter()
+            .filter_map(|key| self.active_orders.remove(key))
+            .collect();
+        self.cancel_orders_list(stale_ids).await;
 
-        // Step 1: Cancel old asks
-        self.cancel_orders_list(old_asks).await;
-
-        // Step 2: Place new ask orders
-        for level in asks {
-            let price = level.price.to_string();
-            let size = level.quantity.to_string();
-
+        let mut placed = 0usize;
+        for (key, (side, price, size)) in desired {
+            if self.active_orders.contains_key(&key) {
+                continue;
+            }
+            if self.budget.remaining() == 0 {
+                break;
+            }
+            if self.active_orders.len() >= self.caps.max_open_orders {
+                break;
+            }
+            self.budget.record();
             match self
                 .exchange_client
                 .place_order_decimal(
                     self.config.market_id.clone(),
-                    Side::Sell,
+                    side,
                     OrderType::Limit,
                     price.clone(),
-                    size.clone(),
+                    size,
                 )
                 .await
             {
                 Ok(result) => {
-                    let order_id = result.order.id;
-                    let key = format!("{}_{}", price, "sell");
-                    self.active_orders.insert(key, order_id);
+                    placed += 1;
+                    self.active_orders.insert(key, result.order.id);
                 }
                 Err(e) => {
                     let err_msg = e.to_string();
-                    warn!("Failed to place ask order at {}: {}", price, err_msg);
-
-                    // Try to auto-faucet if it's a balance error
+                    warn!("Failed to place {:?} order at {}: {}", side, price, err_msg);
                     self.auto_faucet_on_error(&err_msg).await;
+                    if err_msg.contains("risk limit") {
+                        break;
+                    }
                 }
             }
         }
 
-        // Step 3: Cancel old bids
-        self.cancel_orders_list(old_bids).await;
-
-        // Step 4: Place new bid orders
-        for level in bids {
-            let price = level.price.to_string();
-            let size = level.quantity.to_string();
-
-            match self
-                .exchange_client
-                .place_order_decimal(
-                    self.config.market_id.clone(),
-                    Side::Buy,
-                    OrderType::Limit,
-                    price.clone(),
-                    size.clone(),
-                )
-                .await
-            {
-                Ok(result) => {
-                    let order_id = result.order.id;
-                    let key = format!("{}_{}", price, "buy");
-                    self.active_orders.insert(key, order_id);
-                }
-                Err(e) => {
-                    let err_msg = e.to_string();
-                    warn!("Failed to place bid order at {}: {}", price, err_msg);
-
-                    // Try to auto-faucet if it's a balance error
-                    self.auto_faucet_on_error(&err_msg).await;
-                }
-            }
+        if placed > 0 {
+            info!(
+                "Quoted {} new levels on {} ({} resting)",
+                placed,
+                self.config.market_id,
+                self.active_orders.len()
+            );
         }
 
         Ok(())

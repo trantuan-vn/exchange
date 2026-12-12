@@ -14,8 +14,8 @@ enabled = true
 [markets.btc_usdc.orderbook_mirror]
 enabled = true
 user_address = "maker_bot"
-depth_levels = 15               # Number of price levels to mirror
-update_interval_ms = 2000       # Only sync orders every 2000ms (throttling)
+depth_levels = 4                # Stay inside max_open_orders and the place-rate cap
+update_interval_ms = 2500       # Refresh the top of book without flooding places
 
 [markets.btc_usdc.trade_mirror]
 enabled = true

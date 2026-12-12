@@ -44,9 +44,13 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let available_markets = list_market_ids(&exchange_url)
+    let listed_markets = list_markets(&exchange_url)
         .await
         .context("Failed to list markets from exchange")?;
+    let available_markets: HashSet<String> = listed_markets
+        .iter()
+        .map(|market| market.id.clone())
+        .collect();
     info!(
         "📈 Markets on exchange: {}",
         if available_markets.is_empty() {
@@ -62,54 +66,96 @@ async fn main() -> Result<()> {
 
     if let Some(btc_config) = &config.markets.btc_usdc {
         if btc_config.enabled {
-            if !available_markets.contains("BTC/USDC") {
-                warn!("Skipping BTC/USDC bots: market is not listed on this exchange");
-            } else {
-                info!("🟡 BTC/USDC market enabled");
+            let spot_markets: Vec<_> = listed_markets
+                .iter()
+                .filter(|market| market.quote_ticker == "USDC" && market.base_ticker != "BP")
+                .cloned()
+                .collect();
+            if spot_markets.is_empty() {
+                warn!("Skipping Hyperliquid mirrors: no USDC spot market is listed");
+            }
+            for market in spot_markets {
+                info!("🟡 {} market enabled", market.id);
+                let maker = if market.base_ticker == "BTC" {
+                    btc_config
+                        .orderbook_mirror
+                        .as_ref()
+                        .map(|cfg| cfg.user_address.clone())
+                        .unwrap_or_else(|| "maker_bot".to_string())
+                } else {
+                    format!("maker_{}", market.base_ticker.to_ascii_lowercase())
+                };
+                let taker = if market.base_ticker == "BTC" {
+                    btc_config
+                        .trade_mirror
+                        .as_ref()
+                        .map(|cfg| cfg.user_address.clone())
+                        .unwrap_or_else(|| "taker_bot".to_string())
+                } else {
+                    format!("taker_{}", market.base_ticker.to_ascii_lowercase())
+                };
+                let depth = btc_config
+                    .orderbook_mirror
+                    .as_ref()
+                    .map(|cfg| cfg.depth_levels)
+                    .unwrap_or(4);
+                let interval = btc_config
+                    .orderbook_mirror
+                    .as_ref()
+                    .map(|cfg| cfg.update_interval_ms)
+                    .unwrap_or(2500);
 
-                if let Some(ob_config) = &btc_config.orderbook_mirror {
-                    if ob_config.enabled {
-                        let bot_config = OrderbookMirrorConfig {
-                            market_id: "BTC/USDC".to_string(),
-                            user_address: ob_config.user_address.clone(),
-                            depth_levels: ob_config.depth_levels,
-                            update_interval_ms: ob_config.update_interval_ms,
-                        };
+                if btc_config
+                    .orderbook_mirror
+                    .as_ref()
+                    .map(|cfg| cfg.enabled)
+                    .unwrap_or(true)
+                {
+                    let bot_config = OrderbookMirrorConfig {
+                        market_id: market.id.clone(),
+                        user_address: maker,
+                        depth_levels: depth,
+                        update_interval_ms: interval,
+                    };
 
-                        info!("📖 Initializing orderbook mirror bot for BTC/USDC");
-                        let client = ExchangeClient::new(&exchange_url);
-                        let mut bot = OrderbookMirrorBot::new(bot_config, client)
-                            .await
-                            .context("Failed to initialize orderbook mirror bot")?;
-
-                        let handle = tokio::spawn(async move {
-                            if let Err(e) = bot.start().await {
-                                tracing::error!("❌ Orderbook bot error: {}", e);
-                            }
-                        });
-                        handles.push(handle);
+                    info!("📖 Initializing orderbook mirror bot for {}", market.id);
+                    let client = ExchangeClient::new(&exchange_url);
+                    match OrderbookMirrorBot::new(bot_config, client).await {
+                        Ok(mut bot) => {
+                            let handle = tokio::spawn(async move {
+                                if let Err(e) = bot.start().await {
+                                    tracing::error!("❌ Orderbook bot error: {}", e);
+                                }
+                            });
+                            handles.push(handle);
+                        }
+                        Err(e) => warn!("Skipping orderbook mirror for {}: {e}", market.id),
                     }
                 }
 
-                if let Some(tm_config) = &btc_config.trade_mirror {
-                    if tm_config.enabled {
-                        let bot_config = TradeMirrorConfig {
-                            market_id: "BTC/USDC".to_string(),
-                            user_address: tm_config.user_address.clone(),
-                        };
+                if btc_config
+                    .trade_mirror
+                    .as_ref()
+                    .map(|cfg| cfg.enabled)
+                    .unwrap_or(true)
+                {
+                    let bot_config = TradeMirrorConfig {
+                        market_id: market.id.clone(),
+                        user_address: taker,
+                    };
 
-                        info!("💱 Initializing trade mirror bot for BTC/USDC");
-                        let client = ExchangeClient::new(&exchange_url);
-                        let mut bot = TradeMirrorBot::new(bot_config, client)
-                            .await
-                            .context("Failed to initialize trade mirror bot")?;
-
-                        let handle = tokio::spawn(async move {
-                            if let Err(e) = bot.start().await {
-                                tracing::error!("❌ Trade bot error: {}", e);
-                            }
-                        });
-                        handles.push(handle);
+                    info!("💱 Initializing trade mirror bot for {}", market.id);
+                    let client = ExchangeClient::new(&exchange_url);
+                    match TradeMirrorBot::new(bot_config, client).await {
+                        Ok(mut bot) => {
+                            let handle = tokio::spawn(async move {
+                                if let Err(e) = bot.start().await {
+                                    tracing::error!("❌ Trade bot error: {}", e);
+                                }
+                            });
+                            handles.push(handle);
+                        }
+                        Err(e) => warn!("Skipping trade mirror for {}: {e}", market.id),
                     }
                 }
             }
@@ -192,13 +238,12 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn list_market_ids(exchange_url: &str) -> Result<HashSet<String>> {
+async fn list_markets(exchange_url: &str) -> Result<Vec<backend::models::domain::Market>> {
     let client = ExchangeClient::new(exchange_url);
-    let markets = client
+    client
         .get_markets()
         .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
-    Ok(markets.into_iter().map(|market| market.id).collect())
+        .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 async fn park_until_shutdown() {

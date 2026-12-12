@@ -1,5 +1,5 @@
 use super::hyperliquid::{HlMessage, HyperliquidClient};
-use crate::utils::bot_helpers;
+use crate::utils::bot_helpers::{self, PlaceBudget, VenueCaps};
 use anyhow::Result;
 use backend::models::domain::{Market, OrderType, Side};
 use exchange_sdk::ExchangeClient;
@@ -16,6 +16,10 @@ pub struct TradeMirrorConfig {
 pub struct TradeMirrorBot {
     config: TradeMirrorConfig,
     exchange_client: ExchangeClient,
+    budget: PlaceBudget,
+    caps: VenueCaps,
+    base_decimals: u8,
+    quote_decimals: u8,
 
     // Market configuration fetched from backend
     market: Market,
@@ -35,10 +39,23 @@ impl TradeMirrorBot {
             &config.user_address,
         )
         .await?;
+        let caps = bot_helpers::load_caps(&exchange_client).await;
+        let base_decimals = exchange_client
+            .get_token(&market.base_ticker)
+            .await?
+            .decimals;
+        let quote_decimals = exchange_client
+            .get_token(&market.quote_ticker)
+            .await?
+            .decimals;
 
         Ok(Self {
             config,
             exchange_client,
+            budget: PlaceBudget::new(caps.max_orders_per_minute.saturating_sub(4).max(8)),
+            caps,
+            base_decimals,
+            quote_decimals,
             market,
         })
     }
@@ -53,7 +70,7 @@ impl TradeMirrorBot {
         // Connect to Hyperliquid (perps by default)
         let hl_client = HyperliquidClient::new(self.market.base_ticker.clone());
 
-        let (mut rx, _handle) = hl_client.start().await?;
+        let (mut rx, _handle) = hl_client.start_trades().await?;
 
         // Process messages
         while let Some(msg) = rx.recv().await {
@@ -76,7 +93,12 @@ impl TradeMirrorBot {
     }
 
     /// Mirror a Hyperliquid trade on our exchange
-    async fn mirror_trade(&self, price_str: &str, size_str: &str, side_str: &str) -> Result<()> {
+    async fn mirror_trade(
+        &mut self,
+        price_str: &str,
+        size_str: &str,
+        side_str: &str,
+    ) -> Result<()> {
         // Determine side from Hyperliquid:
         // "A" = ask/sell (seller initiated), "B" = bid/buy (buyer initiated)
         let side = match side_str {
@@ -88,21 +110,48 @@ impl TradeMirrorBot {
             }
         };
 
+        if self.budget.remaining() == 0 {
+            return Ok(());
+        }
+
+        let buy = side == Side::Buy;
+        let Some(price) = bot_helpers::market_protection_price(
+            price_str,
+            buy,
+            self.market.tick_size,
+            self.quote_decimals,
+            self.market.max_slippage_bps,
+        ) else {
+            return Ok(());
+        };
+        let Some(size) = bot_helpers::clip_size(
+            &price,
+            size_str,
+            self.base_decimals,
+            self.quote_decimals,
+            self.market.lot_size,
+            self.market.min_size,
+            self.caps.max_order_quote,
+            0,
+        ) else {
+            return Ok(());
+        };
+        // Count the attempt before sending: rejected places still consume the venue minute cap.
+        self.budget.record();
+
         info!(
             "Mirroring {} trade: {:?} {} @ {}",
-            self.market.base_ticker, side, size_str, price_str
+            self.market.base_ticker, side, size, price
         );
 
-        // Place market order with human-readable decimal values
-        // The SDK will handle conversion to atoms
         match self
             .exchange_client
             .place_order_decimal(
                 self.config.market_id.clone(),
                 side,
                 OrderType::Market,
-                price_str.to_string(),
-                size_str.to_string(),
+                price,
+                size,
             )
             .await
         {
@@ -115,8 +164,6 @@ impl TradeMirrorBot {
             Err(e) => {
                 let err_msg = e.to_string();
                 warn!("Failed to place trade mirror order: {}", err_msg);
-
-                // Try to auto-faucet if it's a balance error
                 self.auto_faucet_on_error(&err_msg).await;
             }
         }

@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Moon, Settings, Sun, User } from "lucide-react";
+import { Moon, Settings, Sun } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { useUiStore, type Locale } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -79,12 +78,6 @@ export function SettingsMenu() {
               <LocaleBtn active={locale === "vi"} label="VI" onClick={() => setLocale("vi" satisfies Locale)} />
               <LocaleBtn active={locale === "en"} label="EN" onClick={() => setLocale("en" satisfies Locale)} />
             </div>
-          </div>
-          <div className="border-t border-line py-1">
-            <Link href="/account" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
-              <User className="h-3.5 w-3.5 text-text-dim" />
-              {t("nav.account")}
-            </Link>
           </div>
         </div>
       )}

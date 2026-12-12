@@ -1,34 +1,286 @@
 # Default tokens to create on startup
 [[tokens]]
 ticker = "BTC"
-decimals = 8                 # Standard Bitcoin: 1 BTC = 100,000,000 satoshis
+decimals = 8
 name = "Bitcoin"
 
 [[tokens]]
+ticker = "ETH"
+decimals = 8
+name = "Ether"
+
+[[tokens]]
+ticker = "SOL"
+decimals = 6
+name = "Solana"
+
+[[tokens]]
+ticker = "BNB"
+decimals = 8
+name = "BNB"
+
+[[tokens]]
+ticker = "XRP"
+decimals = 6
+name = "XRP"
+
+[[tokens]]
+ticker = "DOGE"
+decimals = 6
+name = "Dogecoin"
+
+[[tokens]]
+ticker = "ADA"
+decimals = 6
+name = "Cardano"
+
+[[tokens]]
+ticker = "AVAX"
+decimals = 6
+name = "Avalanche"
+
+[[tokens]]
+ticker = "LINK"
+decimals = 6
+name = "Chainlink"
+
+[[tokens]]
+ticker = "DOT"
+decimals = 6
+name = "Polkadot"
+
+[[tokens]]
+ticker = "LTC"
+decimals = 8
+name = "Litecoin"
+
+[[tokens]]
+ticker = "TRX"
+decimals = 6
+name = "TRON"
+
+[[tokens]]
+ticker = "ATOM"
+decimals = 6
+name = "Cosmos"
+
+[[tokens]]
+ticker = "NEAR"
+decimals = 6
+name = "NEAR"
+
+[[tokens]]
+ticker = "APT"
+decimals = 6
+name = "Aptos"
+
+[[tokens]]
+ticker = "SUI"
+decimals = 6
+name = "Sui"
+
+[[tokens]]
+ticker = "UNI"
+decimals = 6
+name = "Uniswap"
+
+[[tokens]]
+ticker = "AAVE"
+decimals = 6
+name = "Aave"
+
+[[tokens]]
+ticker = "BCH"
+decimals = 8
+name = "Bitcoin Cash"
+
+[[tokens]]
 ticker = "BP"
-decimals = 6                 # Binary Prediction token: 1 BP = 1,000,000 base units (like USDC)
+decimals = 6
 name = "Binary Prediction"
 
 [[tokens]]
 ticker = "USDC"
-decimals = 6                 # Standard USDC: 1 USDC = 1,000,000 base units
+decimals = 6
 name = "USD Coin"
 
 # Default markets to create on startup
 [[markets]]
 base_ticker = "BTC"
 quote_ticker = "USDC"
-tick_size = "10000"                      # 0.01 USDC (6 decimals) - $0.01 price increments
-lot_size = "10000"                       # 0.0001 BTC (8 decimals) - ~$9 at $90k BTC
-min_size = "10000"                       # 0.0001 BTC minimum order (~$9 at $90k BTC)
-maker_fee_bps = 5                        # 0.05% maker fee
-taker_fee_bps = 10                       # 0.10% taker fee
+tick_size = "10000"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "ETH"
+quote_ticker = "USDC"
+tick_size = "100000"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "SOL"
+quote_ticker = "USDC"
+tick_size = "1000"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "BNB"
+quote_ticker = "USDC"
+tick_size = "10000"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "XRP"
+quote_ticker = "USDC"
+tick_size = "10"
+lot_size = "1000000"
+min_size = "1000000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "DOGE"
+quote_ticker = "USDC"
+tick_size = "1"
+lot_size = "1000000"
+min_size = "1000000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "ADA"
+quote_ticker = "USDC"
+tick_size = "10"
+lot_size = "1000000"
+min_size = "1000000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "AVAX"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "LINK"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "10000"
+min_size = "10000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "DOT"
+quote_ticker = "USDC"
+tick_size = "10"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "LTC"
+quote_ticker = "USDC"
+tick_size = "1000"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "TRX"
+quote_ticker = "USDC"
+tick_size = "10"
+lot_size = "1000000"
+min_size = "1000000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "ATOM"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "NEAR"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "APT"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "SUI"
+quote_ticker = "USDC"
+tick_size = "10"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "UNI"
+quote_ticker = "USDC"
+tick_size = "100"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "AAVE"
+quote_ticker = "USDC"
+tick_size = "1000"
+lot_size = "1000"
+min_size = "1000"
+maker_fee_bps = 5
+taker_fee_bps = 10
+
+[[markets]]
+base_ticker = "BCH"
+quote_ticker = "USDC"
+tick_size = "10000"
+lot_size = "100000"
+min_size = "100000"
+maker_fee_bps = 5
+taker_fee_bps = 10
 
 [[markets]]
 base_ticker = "BP"
 quote_ticker = "USDC"
-tick_size = "1000"                       # 0.001 USDC (6 decimals) - $0.001 price increments for [0,1] range
-lot_size = "1000000"                     # 1 BP (6 decimals) - minimum 1 BP
-min_size = "1000000"                     # 1 BP minimum order
+tick_size = "1000"
+lot_size = "1000000"
+min_size = "1000000"
 maker_fee_bps = 5
 taker_fee_bps = 10
