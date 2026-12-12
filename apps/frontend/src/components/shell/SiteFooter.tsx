@@ -19,6 +19,8 @@ export function SiteFooter({ tradeHref }: { tradeHref: string }) {
         { href: tradeHref, label: t("nav.trade") },
         { href: "/wallet", label: t("nav.wallet") },
         { href: "/orders", label: t("nav.orders") },
+        { href: "/parameters", label: t("nav.parameters") },
+        { href: "/stats", label: t("nav.stats") },
       ],
     },
     {

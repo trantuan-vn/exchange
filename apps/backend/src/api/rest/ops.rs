@@ -2,7 +2,7 @@
 
 use std::net::SocketAddr;
 
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -79,6 +79,8 @@ pub fn router() -> Router<AppState> {
         .route("/ops/tax/policies", post(tax_policy))
         .route("/ops/liquidity/permits", post(liquidity_permit))
         .route("/ops/reports/local", post(local_report))
+        .route("/ops/parameters", get(parameters))
+        .route("/ops/stats", get(book_stats))
 }
 
 fn raised(error: sqlx::Error) -> ExchangeError {
@@ -1329,7 +1331,9 @@ pub async fn pilot_arm(
     Json(request): Json<ActorPair>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
-    Ok(Json(ops::pilot_arm(&state.db, session.staff_id, request.actor_b).await?))
+    Ok(Json(
+        ops::pilot_arm(&state.db, session.staff_id, request.actor_b).await?,
+    ))
 }
 
 #[utoipa::path(post, path = "/ops/pilot/authorization", request_body = AuthorizationRequest, responses((status = 200, description = "Authorization stored")), tag = "ops")]
@@ -1340,7 +1344,9 @@ pub async fn pilot_authorization(
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
     let granted = chrono::NaiveDate::parse_from_str(&request.license_granted_on, "%Y-%m-%d")
-        .map_err(|_| ExchangeError::InvalidParameter { message: "date".into() })?;
+        .map_err(|_| ExchangeError::InvalidParameter {
+            message: "date".into(),
+        })?;
     let id = ops::authorization_record(
         &state.db,
         session.staff_id,
@@ -1410,7 +1416,13 @@ pub async fn go_live(
     Json(request): Json<GoLiveRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "market").await?;
-    ops::asset_go_live(&state.db, &request.market_id, session.staff_id, request.actor_b).await?;
+    ops::asset_go_live(
+        &state.db,
+        &request.market_id,
+        session.staff_id,
+        request.actor_b,
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -1421,9 +1433,14 @@ pub async fn daily_close(
     Json(request): Json<DailyCloseRequest>,
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "reconciliation").await?;
-    let date = chrono::NaiveDate::parse_from_str(&request.book_date, "%Y-%m-%d")
-        .map_err(|_| ExchangeError::InvalidParameter { message: "date".into() })?;
-    Ok(Json(serde_json::json!(ops::daily_close(&state.db, date).await?)))
+    let date = chrono::NaiveDate::parse_from_str(&request.book_date, "%Y-%m-%d").map_err(|_| {
+        ExchangeError::InvalidParameter {
+            message: "date".into(),
+        }
+    })?;
+    Ok(Json(serde_json::json!(
+        ops::daily_close(&state.db, date).await?
+    )))
 }
 
 #[utoipa::path(post, path = "/ops/filings", request_body = FilingRequest, responses((status = 200, description = "Filing stored")), tag = "ops")]
@@ -1434,21 +1451,19 @@ pub async fn file_report(
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
     let as_of = stamp(&request.as_of)?;
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT filing_record($1, $2, $3, $4, $5, $6, $7, $8, $9)",
-    )
-    .bind(crate::venue::id())
-    .bind(&request.month)
-    .bind(request.report_id)
-    .bind(&request.mof_ref)
-    .bind(&request.mps_ref)
-    .bind(&request.sbv_ref)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(as_of)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    let id: Uuid = sqlx::query_scalar("SELECT filing_record($1, $2, $3, $4, $5, $6, $7, $8, $9)")
+        .bind(crate::venue::id())
+        .bind(&request.month)
+        .bind(request.report_id)
+        .bind(&request.mof_ref)
+        .bind(&request.mps_ref)
+        .bind(&request.sbv_ref)
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(as_of)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1479,7 +1494,10 @@ pub async fn pool_sweep(
     Json(request): Json<PoolSweepRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "reconciliation").await?;
-    let amount: u128 = request.amount.parse().map_err(|_| ExchangeError::InvalidAmount)?;
+    let amount: u128 = request
+        .amount
+        .parse()
+        .map_err(|_| ExchangeError::InvalidAmount)?;
     let id = ops::pool_sweep(
         &state.db,
         &request.token,
@@ -1525,15 +1543,19 @@ pub async fn seal_venue(
         request.retention_years,
     ) {
         (None, None, None, None, None) => None,
-        (Some(quote_ticker), Some(quote_kind), Some(quote_decimals), Some(data_region), Some(retention_years)) => {
-            Some(ops::SealProfile {
-                quote_ticker,
-                quote_kind,
-                quote_decimals,
-                data_region,
-                retention_years,
-            })
-        }
+        (
+            Some(quote_ticker),
+            Some(quote_kind),
+            Some(quote_decimals),
+            Some(data_region),
+            Some(retention_years),
+        ) => Some(ops::SealProfile {
+            quote_ticker,
+            quote_kind,
+            quote_decimals,
+            data_region,
+            retention_years,
+        }),
         _ => {
             return Err(ExchangeError::InvalidParameter {
                 message: "profile".into(),
@@ -1660,6 +1682,33 @@ pub async fn local_report(
     Ok(Json(ops::local_report(&state.db, &request.month).await?))
 }
 
+#[utoipa::path(get, path = "/ops/parameters", responses((status = 200, description = "Parameter rows in force"), (status = 403, description = "Role cannot read parameters")), tag = "ops")]
+pub async fn parameters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    Ok(Json(super::desk::parameters(&state.db, &session).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/ops/stats",
+    params(("window" = Option<String>, Query, description = "24h, 7d, 30d, or all. Defaults to 30d")),
+    responses((status = 200, description = "Book statistics"), (status = 403, description = "Role cannot read statistics")),
+    tag = "ops"
+)]
+pub async fn book_stats(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<super::stats::WindowQuery>,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    Ok(Json(
+        super::desk::statistics(&state.db, &session, query.window.as_deref()).await?,
+    ))
+}
+
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Exchange operations", version = "0.1.0", description = "Staff portal"),
@@ -1673,7 +1722,7 @@ pub async fn local_report(
         licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering,
         pilot_status, pilot_arm, pilot_authorization, pilot_drill, house_open, go_live,
         daily_close, file_report, pool_status, pool_sweep, seal_venue, foreign_authorization,
-        foreign_arm, tax_policy, liquidity_permit, local_report
+        foreign_arm, tax_policy, liquidity_permit, local_report, parameters, book_stats
     ),
     components(schemas(
         SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,

@@ -338,7 +338,14 @@ pub async fn enable_withdraw(
     if !recovered.eq_ignore_ascii_case(request.signing_address.trim()) {
         return Err(ExchangeError::BadSignature);
     }
-    state.db.claim_nonce(&request.nonce, account.id, chrono::Utc::now() + chrono::Duration::minutes(10)).await?;
+    state
+        .db
+        .claim_nonce(
+            &request.nonce,
+            account.id,
+            chrono::Utc::now() + chrono::Duration::minutes(10),
+        )
+        .await?;
     state.db.set_api_key_withdraw(id, account.id).await?;
     Ok(Json(serde_json::json!({ "id": id, "can_withdraw": true })))
 }

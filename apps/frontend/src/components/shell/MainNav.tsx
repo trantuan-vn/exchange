@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, Wallet } from "lucide-react";
+import { BarChart3, Bot, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, SlidersHorizontal, Wallet } from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +92,8 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
             pathname.startsWith("/disclosures") ||
             pathname.startsWith("/support") ||
             pathname.startsWith("/developers") ||
+            pathname === "/parameters" ||
+            pathname === "/stats" ||
             moreOpen
               ? "bg-surface-2 text-text"
               : "text-text-dim hover:text-text"
@@ -103,7 +105,15 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
           <ChevronDown className="h-3.5 w-3.5" />
         </button>
         {moreOpen && (
-          <div className="absolute left-0 z-50 mt-1 w-40 rounded-lg border border-line bg-surface py-1 text-sm">
+          <div className="absolute left-0 z-50 mt-1 w-44 rounded-lg border border-line bg-surface py-1 text-sm">
+            <Link href="/parameters" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-text-dim" />
+              {t("nav.parameters")}
+            </Link>
+            <Link href="/stats" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
+              <BarChart3 className="h-3.5 w-3.5 text-text-dim" />
+              {t("nav.stats")}
+            </Link>
             <Link href="/fees" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
               <Percent className="h-3.5 w-3.5 text-text-dim" />
               {t("nav.fees")}

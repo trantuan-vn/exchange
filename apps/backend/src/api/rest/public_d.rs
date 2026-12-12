@@ -110,9 +110,7 @@ pub async fn venue(State(state): State<crate::AppState>) -> Result<Json<serde_js
             Some(row) => (
                 row.try_get("pilot_open").unwrap_or(false),
                 row.try_get("house_enabled").unwrap_or(false),
-                row.try_get::<Option<String>, _>("regime")
-                    .ok()
-                    .flatten(),
+                row.try_get::<Option<String>, _>("regime").ok().flatten(),
                 row.try_get::<Option<String>, _>("quote_ticker")
                     .ok()
                     .flatten(),

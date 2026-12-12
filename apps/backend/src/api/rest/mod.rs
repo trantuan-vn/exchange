@@ -13,6 +13,7 @@ pub mod admin;
 pub mod apikeys;
 pub mod bots;
 pub mod candles;
+pub mod desk;
 #[cfg(feature = "test-tools")]
 pub mod drip;
 pub mod fees;
@@ -26,6 +27,7 @@ pub mod preview;
 pub mod public_d;
 pub mod risk;
 pub mod session;
+pub mod stats;
 pub mod trade;
 pub mod transfers;
 pub mod user;
@@ -49,6 +51,7 @@ pub mod user;
         apikeys::revoke_key,
         risk::get_limits,
         risk::put_limits,
+        stats::account_stats,
         bots::create_bot,
         bots::list_bots,
         bots::get_bot,
@@ -100,6 +103,8 @@ pub mod user;
             apikeys::ApiKeyRevoked,
             risk::RiskLimitValues,
             risk::RiskLimitsResponse,
+            stats::AccountStats,
+            stats::MarketStat,
             bots::CreateBotRequest,
             bots::ArmBotRequest,
             bots::BotView,
@@ -216,6 +221,7 @@ pub struct ApiDoc;
         apikeys::revoke_key,
         risk::get_limits,
         risk::put_limits,
+        stats::account_stats,
         bots::create_bot,
         bots::list_bots,
         bots::get_bot,
@@ -268,6 +274,8 @@ pub struct ApiDoc;
             apikeys::ApiKeyRevoked,
             risk::RiskLimitValues,
             risk::RiskLimitsResponse,
+            stats::AccountStats,
+            stats::MarketStat,
             bots::CreateBotRequest,
             bots::ArmBotRequest,
             bots::BotView,
@@ -380,6 +388,7 @@ pub fn create_customer() -> Router<crate::AppState> {
             "/api/risk-limits",
             get(risk::get_limits).put(risk::put_limits),
         )
+        .route("/api/stats", get(stats::account_stats))
         .route("/api/bots", post(bots::create_bot).get(bots::list_bots))
         .route("/api/bots/backtests", post(bots::create_backtest))
         .route("/api/bots/backtests/{id}", get(bots::get_backtest))

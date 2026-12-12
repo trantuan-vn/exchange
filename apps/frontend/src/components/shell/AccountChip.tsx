@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, LogOut, User } from "lucide-react";
+import { BarChart3, ChevronDown, LogOut, SlidersHorizontal, User } from "lucide-react";
 import { useExchangeStore } from "@/lib/store";
 import { endSession, loginWithPasskey, registerPasskey } from "@/lib/session";
 import { shortenAddress } from "@/lib/money";
@@ -173,6 +173,14 @@ export function AccountChip() {
           <Link href="/account" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
             <User className="h-3.5 w-3.5 text-text-dim" />
             {t("nav.account")}
+          </Link>
+          <Link href="/parameters" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-text-dim" />
+            {t("nav.parameters")}
+          </Link>
+          <Link href="/stats" className="flex items-center gap-2 px-3 py-2 text-text hover:bg-surface-2">
+            <BarChart3 className="h-3.5 w-3.5 text-text-dim" />
+            {t("nav.stats")}
           </Link>
           <button
             type="button"

@@ -1,17 +1,16 @@
 "use client";
 
-import { useLayoutEffect, useState } from "react";
-import { Gauge, KeyRound, UserRound } from "lucide-react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { KeyRound, UserRound } from "lucide-react";
 import { AccountView } from "@/components/account/AccountView";
 import { ApiKeysPanel } from "@/components/account/ApiKeysPanel";
-import { RiskLimitsPanel } from "@/components/account/RiskLimitsPanel";
 import { PageFrame } from "@/components/shell/PageFrame";
 import { useT, type I18nKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const SECTIONS: { id: "profile" | "limits" | "api-keys"; labelKey: I18nKey; icon: typeof UserRound }[] = [
+const SECTIONS: { id: "profile" | "api-keys"; labelKey: I18nKey; icon: typeof UserRound }[] = [
   { id: "profile", labelKey: "account.profile", icon: UserRound },
-  { id: "limits", labelKey: "account.limits", icon: Gauge },
   { id: "api-keys", labelKey: "account.apiKeys", icon: KeyRound },
 ];
 
@@ -20,13 +19,17 @@ type SectionId = (typeof SECTIONS)[number]["id"];
 function sectionFromLocation(): SectionId {
   if (typeof window === "undefined") return "profile";
   if (window.location.hash === "#api-keys") return "api-keys";
-  if (window.location.hash === "#limits") return "limits";
   return "profile";
 }
 
 export default function AccountPage() {
   const t = useT();
+  const router = useRouter();
   const [section, setSection] = useState<SectionId>("profile");
+
+  useEffect(() => {
+    if (window.location.hash === "#limits") router.replace("/parameters");
+  }, [router]);
 
   useLayoutEffect(() => {
     const sync = () => setSection(sectionFromLocation());
@@ -70,7 +73,7 @@ export default function AccountPage() {
           </ul>
         </nav>
         <div className="min-w-0">
-          {section === "profile" ? <AccountView /> : section === "limits" ? <RiskLimitsPanel /> : <ApiKeysPanel />}
+          {section === "profile" ? <AccountView /> : <ApiKeysPanel />}
         </div>
       </div>
     </PageFrame>

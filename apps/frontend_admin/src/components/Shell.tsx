@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   ArrowUpFromLine,
+  BarChart3,
   Bell,
   FileBarChart,
   IdCard,
@@ -14,6 +15,7 @@ import {
   Scale,
   ScrollText,
   ShieldOff,
+  SlidersHorizontal,
   Timer,
   Users,
   Wrench,
@@ -25,23 +27,25 @@ import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
 import { Preferences } from "./Preferences";
 
-const NAV: { href: string; label: Key; role: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { href: "/", label: "nav.today", role: "", icon: LayoutDashboard },
-  { href: "/kyc", label: "nav.kyc", role: "kyc", icon: IdCard },
-  { href: "/markets", label: "nav.markets", role: "market", icon: Candles },
-  { href: "/withdrawals", label: "nav.withdrawals", role: "withdrawals", icon: ArrowUpFromLine },
-  { href: "/reconciliation", label: "nav.recon", role: "reconciliation", icon: Scale },
-  { href: "/surveillance", label: "nav.alerts", role: "compliance", icon: Bell },
-  { href: "/complaints", label: "nav.complaints", role: "support", icon: MessagesSquare },
-  { href: "/publications", label: "nav.publications", role: "legal", icon: ScrollText },
-  { href: "/staff", label: "nav.staff", role: "legal", icon: Users },
-  { href: "/reports", label: "nav.reports", role: "legal", icon: FileBarChart },
-  { href: "/engineering", label: "nav.engineering", role: "engineering", icon: Wrench },
-  { href: "/pilot", label: "nav.pilot", role: "", icon: Scale },
-  { href: "/foreign", label: "nav.foreign", role: "", icon: Scale },
+const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentType<{ className?: string }> }[] = [
+  { href: "/", label: "nav.today", roles: [], icon: LayoutDashboard },
+  { href: "/kyc", label: "nav.kyc", roles: ["kyc"], icon: IdCard },
+  { href: "/markets", label: "nav.markets", roles: ["market"], icon: Candles },
+  { href: "/withdrawals", label: "nav.withdrawals", roles: ["withdrawals"], icon: ArrowUpFromLine },
+  { href: "/reconciliation", label: "nav.recon", roles: ["reconciliation"], icon: Scale },
+  { href: "/surveillance", label: "nav.alerts", roles: ["compliance"], icon: Bell },
+  { href: "/complaints", label: "nav.complaints", roles: ["support"], icon: MessagesSquare },
+  { href: "/publications", label: "nav.publications", roles: ["legal"], icon: ScrollText },
+  { href: "/staff", label: "nav.staff", roles: ["legal"], icon: Users },
+  { href: "/reports", label: "nav.reports", roles: ["legal"], icon: FileBarChart },
+  { href: "/parameters", label: "nav.parameters", roles: ["legal", "reconciliation", "support", "compliance", "market"], icon: SlidersHorizontal },
+  { href: "/statistics", label: "nav.statistics", roles: ["market", "legal", "compliance", "reconciliation", "support"], icon: BarChart3 },
+  { href: "/engineering", label: "nav.engineering", roles: ["engineering"], icon: Wrench },
+  { href: "/pilot", label: "nav.pilot", roles: [], icon: Scale },
+  { href: "/foreign", label: "nav.foreign", roles: [], icon: Scale },
 ];
 
-export function Shell({ role, children }: { role?: string; children: React.ReactNode }) {
+export function Shell({ role, roles, children }: { role?: string; roles?: string[]; children: React.ReactNode }) {
   const { t } = useI18n();
   const [staff, setStaff] = useState<Staff | null>(null);
   const [ready, setReady] = useState(false);
@@ -64,7 +68,8 @@ export function Shell({ role, children }: { role?: string; children: React.React
     return <main className="flex min-h-dvh items-center justify-center text-sm text-text-dim">{t("login.entering")}</main>;
   }
 
-  const allowed = !role || hasRole(staff, role);
+  const needed = roles ?? (role ? [role] : []);
+  const allowed = needed.length === 0 || needed.some((name) => hasRole(staff, name));
   const remaining = new Date(staff.expires_at).getTime() - Date.now();
   const warn = remaining < 30 * 60 * 1000;
   const minutes = Math.max(0, Math.floor(remaining / 60000));
@@ -72,7 +77,7 @@ export function Shell({ role, children }: { role?: string; children: React.React
     const licensedForeign = staff.venue_id !== "vn" && staff.venue_id !== "internal";
     if (item.href === "/foreign" && !licensedForeign) return false;
     if (item.href === "/pilot" && licensedForeign) return false;
-    return !item.role || hasRole(staff, item.role);
+    return item.roles.length === 0 || item.roles.some((name) => hasRole(staff, name));
   });
 
   return (

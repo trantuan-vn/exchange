@@ -59,6 +59,7 @@ export function RiskLimitsPanel() {
   const locale = useUiStore((state) => state.locale);
   const isAuthenticated = useExchangeStore((state) => state.isAuthenticated);
   const [venue, setVenue] = useState<RiskLimitValues | null>(null);
+  const [effective, setEffective] = useState<RiskLimitValues | null>(null);
   const [draft, setDraft] = useState<Draft>(() => toDraft({}));
   const [error, setError] = useState<{ sentence: string; code?: string } | null>(null);
   const [saved, setSaved] = useState(false);
@@ -66,13 +67,13 @@ export function RiskLimitsPanel() {
 
   const apply = (next: RiskLimitsResponse) => {
     setVenue(next.venue);
+    setEffective(next.effective);
     setDraft(toDraft(next.account));
   };
 
   const load = useCallback(async () => {
     const next = await sessionJson<RiskLimitsResponse>("/api/risk-limits", client.rest.getSessionToken());
-    setVenue(next.body.venue);
-    setDraft(toDraft(next.body.account));
+    apply(next.body);
   }, [client]);
 
   useEffect(() => {
@@ -146,8 +147,11 @@ export function RiskLimitsPanel() {
                   setDraft((current) => ({ ...current, [key]: event.target.value }));
                 }}
               />
-              <span className="mt-1 block">
+              <span className="mt-1 block tabular-nums">
                 {t("account.limits.venue")}: {formatAmount(venue?.[key], locale)}
+              </span>
+              <span className="mt-0.5 block tabular-nums">
+                {t("account.limits.effective")}: {formatAmount(effective?.[key], locale)}
               </span>
             </label>
           ))}
