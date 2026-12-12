@@ -146,3 +146,80 @@ pub async fn get_application(
         applications::load_view(&state.db, &keys, &account).await?,
     ))
 }
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct ExportConsentRequest {
+    pub destination_venue: String,
+    pub statement_sha256: String,
+}
+
+#[utoipa::path(post, path = "/api/kyc/export-consent", request_body = ExportConsentRequest, responses((status = 200, description = "Consent recorded")), tag = "kyc")]
+pub async fn export_consent(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ExportConsentRequest>,
+) -> Result<Json<Value>> {
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    let id = kyc::transfer::consent(
+        &state.db,
+        &account,
+        &request.destination_venue,
+        &request.statement_sha256,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "consent_id": id })))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct ExportPackageRequest {
+    pub consent_id: uuid::Uuid,
+    pub transit_key: String,
+}
+
+#[utoipa::path(post, path = "/api/kyc/export", request_body = ExportPackageRequest, responses((status = 200, description = "Sealed identity package")), tag = "kyc")]
+pub async fn export_package(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ExportPackageRequest>,
+) -> Result<Json<Value>> {
+    let keys = kyc::keys()?;
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    Ok(Json(
+        kyc::transfer::export_package(
+            &state.db,
+            &keys,
+            &account,
+            request.consent_id,
+            &request.transit_key,
+        )
+        .await?,
+    ))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct ImportPackageRequest {
+    pub package: String,
+    pub transit_key: String,
+}
+
+#[utoipa::path(post, path = "/api/kyc/import", request_body = ImportPackageRequest, responses((status = 200, description = "Identity imported as a draft")), tag = "kyc")]
+pub async fn import_package(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ImportPackageRequest>,
+) -> Result<Json<Value>> {
+    let keys = kyc::keys()?;
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    let id = kyc::transfer::import_package(
+        &state.db,
+        &keys,
+        &account,
+        &request.package,
+        &request.transit_key,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "import_id": id })))
+}

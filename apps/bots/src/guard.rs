@@ -33,6 +33,45 @@ pub fn check(
     Ok(())
 }
 
+/// Licensed-book bot gates. Runs before a socket. `internal` is always allowed.
+pub fn book_check(
+    venue_id: &str,
+    regime: &str,
+    mirror_enabled: bool,
+    lmsr_enabled: bool,
+    synthetic_enabled: bool,
+    user_address_present: bool,
+    liquidity_mode: Option<&str>,
+) -> Result<(), &'static str> {
+    if venue_id == "internal" || regime == "internal" {
+        return Ok(());
+    }
+    if lmsr_enabled || synthetic_enabled {
+        return Err("MIRROR_FORBIDDEN");
+    }
+    if mirror_enabled {
+        if user_address_present {
+            return Err("CONFIG_FORBIDDEN");
+        }
+        if liquidity_mode != Some("external_reference") {
+            return Err("MIRROR_FORBIDDEN");
+        }
+    }
+    Ok(())
+}
+
+/// The market quote must be the profile quote. The code names the book.
+pub fn quote_ok(venue_quote: &str, market_quote: &str) -> Result<(), &'static str> {
+    if venue_quote == market_quote {
+        return Ok(());
+    }
+    if venue_quote == "VND" {
+        Err("QUOTE_NOT_VND")
+    } else {
+        Err("QUOTE_NOT_PROFILE")
+    }
+}
+
 /// Integer quotes around the last trade. Bid is omitted when it is not strictly under the book ask.
 pub fn quotes(
     last: u128,
@@ -81,5 +120,34 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, "MIRROR_FORBIDDEN");
+    }
+
+    #[test]
+    fn foreign_book_refuses_house_mirror_and_lmsr() {
+        let err = book_check("intl", "licensed_foreign", true, false, false, false, Some("house_only"))
+            .unwrap_err();
+        assert_eq!(err, "MIRROR_FORBIDDEN");
+        let err = book_check("intl", "licensed_foreign", true, false, false, true, Some("external_reference"))
+            .unwrap_err();
+        assert_eq!(err, "CONFIG_FORBIDDEN");
+        let err = book_check("intl", "licensed_foreign", false, true, false, false, None).unwrap_err();
+        assert_eq!(err, "MIRROR_FORBIDDEN");
+        assert!(book_check(
+            "intl",
+            "licensed_foreign",
+            true,
+            false,
+            false,
+            false,
+            Some("external_reference")
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn quote_code_follows_the_profile() {
+        assert_eq!(quote_ok("VND", "USDC").unwrap_err(), "QUOTE_NOT_VND");
+        assert_eq!(quote_ok("USDC", "VND").unwrap_err(), "QUOTE_NOT_PROFILE");
+        assert!(quote_ok("USDC", "USDC").is_ok());
     }
 }

@@ -1,7 +1,6 @@
 //! API key rows. The plaintext secret is never stored and never selected into logs.
 
 use chrono::{DateTime, Utc};
-use sqlx::Row;
 use uuid::Uuid;
 
 use crate::db::Db;
@@ -54,14 +53,16 @@ impl Db {
         can_read: bool,
         can_trade: bool,
         ip_allowlist: &[String],
+        key_hash: Option<&[u8]>,
+        prefix: Option<&str>,
     ) -> Result<ApiKeyRecord> {
         let row = sqlx::query_as::<_, ApiKeyRecord>(&format!(
             r#"
             INSERT INTO api_keys (
                 id, account_id, venue_id, label, key_id, secret_ciphertext,
-                can_read, can_trade, ip_allowlist
+                can_read, can_trade, ip_allowlist, key_hash, prefix
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[]::cidr[])
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[]::cidr[], $10, $11)
             RETURNING {KEY_RETURNING}
             "#
         ))
@@ -74,6 +75,8 @@ impl Db {
         .bind(can_read)
         .bind(can_trade)
         .bind(ip_allowlist)
+        .bind(key_hash)
+        .bind(prefix)
         .fetch_one(&self.postgres)
         .await?;
         Ok(row)
@@ -103,23 +106,36 @@ impl Db {
         id: Uuid,
         account_id: Uuid,
     ) -> Result<Option<DateTime<Utc>>> {
-        let row = sqlx::query(
-            r#"
-            UPDATE api_keys
-            SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP)
-            WHERE id = $1 AND account_id = $2 AND venue_id = $3
-            RETURNING revoked_at
-            "#,
-        )
-        .bind(id)
-        .bind(account_id)
+        let revoked: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT api_key_revoke($1, $2, $3)")
+                .bind(id)
+                .bind(account_id)
+                .bind(venue::id())
+                .fetch_one(&self.postgres)
+                .await?;
+        Ok(revoked)
+    }
+
+    pub async fn find_api_key_by_hash(&self, key_hash: &[u8]) -> Result<Option<ApiKeyRecord>> {
+        let row = sqlx::query_as::<_, ApiKeyRecord>(&format!(
+            "SELECT {KEY_RETURNING} FROM api_keys WHERE key_hash = $1 AND venue_id = $2"
+        ))
+        .bind(key_hash)
         .bind(venue::id())
         .fetch_optional(&self.postgres)
         .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        Ok(Some(row.try_get("revoked_at")?))
+        Ok(row)
+    }
+
+    pub async fn set_api_key_withdraw(&self, id: Uuid, account_id: Uuid) -> Result<()> {
+        sqlx::query("SELECT api_key_set_withdraw($1, $2, $3)")
+            .bind(id)
+            .bind(account_id)
+            .bind(venue::id())
+            .execute(&self.postgres)
+            .await
+            .map_err(crate::errors::ExchangeError::from_raised)?;
+        Ok(())
     }
 
     pub async fn find_api_key(&self, key_id: &str) -> Result<Option<ApiKeyRecord>> {
@@ -158,7 +174,7 @@ impl Db {
         .execute(&mut *tx)
         .await?;
         if touch {
-            sqlx::query("UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE id = $1")
+            sqlx::query("SELECT api_key_touch($1)")
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;

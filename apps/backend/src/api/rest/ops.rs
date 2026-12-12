@@ -73,6 +73,12 @@ pub fn router() -> Router<AppState> {
         .route("/ops/daily-close", post(daily_close))
         .route("/ops/filings", post(file_report))
         .route("/ops/pool", get(pool_status).post(pool_sweep))
+        .route("/ops/venue/seal", post(seal_venue))
+        .route("/ops/foreign/authorization", post(foreign_authorization))
+        .route("/ops/foreign/arm", post(foreign_arm))
+        .route("/ops/tax/policies", post(tax_policy))
+        .route("/ops/liquidity/permits", post(liquidity_permit))
+        .route("/ops/reports/local", post(local_report))
 }
 
 fn raised(error: sqlx::Error) -> ExchangeError {
@@ -1494,6 +1500,166 @@ fn stamp(value: &str) -> Result<DateTime<Utc>> {
         })
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SealRequest {
+    pub actor_b: Uuid,
+    pub quote_ticker: Option<String>,
+    pub quote_kind: Option<String>,
+    pub quote_decimals: Option<i32>,
+    pub data_region: Option<String>,
+    pub retention_years: Option<i32>,
+}
+
+#[utoipa::path(post, path = "/ops/venue/seal", request_body = SealRequest, responses((status = 200, description = "Book sealed")), tag = "ops")]
+pub async fn seal_venue(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<SealRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let profile = match (
+        request.quote_ticker,
+        request.quote_kind,
+        request.quote_decimals,
+        request.data_region,
+        request.retention_years,
+    ) {
+        (None, None, None, None, None) => None,
+        (Some(quote_ticker), Some(quote_kind), Some(quote_decimals), Some(data_region), Some(retention_years)) => {
+            Some(ops::SealProfile {
+                quote_ticker,
+                quote_kind,
+                quote_decimals,
+                data_region,
+                retention_years,
+            })
+        }
+        _ => {
+            return Err(ExchangeError::InvalidParameter {
+                message: "profile".into(),
+            })
+        }
+    };
+    Ok(Json(
+        ops::seal_venue(&state.db, session.staff_id, request.actor_b, profile).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ForeignAuthorizationRequest {
+    pub actor_b: Uuid,
+    pub license_ref: Option<String>,
+    pub region_attestation_ref: Option<String>,
+    pub cold_key_ref: Option<String>,
+    pub pentest_ref: Option<String>,
+    pub log_sink_ref: Option<String>,
+    pub fiat_rail_ref: Option<String>,
+    #[serde(default)]
+    pub test_fixture: bool,
+}
+
+#[utoipa::path(post, path = "/ops/foreign/authorization", request_body = ForeignAuthorizationRequest, responses((status = 200, description = "Foreign authorization stored")), tag = "ops")]
+pub async fn foreign_authorization(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ForeignAuthorizationRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id = ops::foreign_authorization(
+        &state.db,
+        session.staff_id,
+        request.actor_b,
+        request.license_ref.as_deref(),
+        request.region_attestation_ref.as_deref(),
+        request.cold_key_ref.as_deref(),
+        request.pentest_ref.as_deref(),
+        request.log_sink_ref.as_deref(),
+        request.fiat_rail_ref.as_deref(),
+        request.test_fixture,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[utoipa::path(post, path = "/ops/foreign/arm", request_body = ActorPair, responses((status = 200, description = "Foreign book armed")), tag = "ops")]
+pub async fn foreign_arm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ActorPair>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    Ok(Json(
+        ops::foreign_arm(&state.db, session.staff_id, request.actor_b).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TaxPolicyRequest {
+    pub actor_b: Uuid,
+    pub bps: i32,
+    pub effective_at: String,
+}
+
+#[utoipa::path(post, path = "/ops/tax/policies", request_body = TaxPolicyRequest, responses((status = 200, description = "Tax policy stored")), tag = "ops")]
+pub async fn tax_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<TaxPolicyRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id = ops::tax_policy(
+        &state.db,
+        session.staff_id,
+        request.actor_b,
+        request.bps,
+        stamp(&request.effective_at)?,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LiquidityPermitRequest {
+    pub actor_b: Uuid,
+    pub mode: String,
+    pub license_clause_ref: String,
+    pub effective_at: String,
+}
+
+#[utoipa::path(post, path = "/ops/liquidity/permits", request_body = LiquidityPermitRequest, responses((status = 200, description = "Liquidity permit stored")), tag = "ops")]
+pub async fn liquidity_permit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<LiquidityPermitRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id = ops::liquidity_permit(
+        &state.db,
+        session.staff_id,
+        request.actor_b,
+        &request.mode,
+        &request.license_clause_ref,
+        stamp(&request.effective_at)?,
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LocalReportRequest {
+    pub month: String,
+}
+
+#[utoipa::path(post, path = "/ops/reports/local", request_body = LocalReportRequest, responses((status = 200, description = "Local report stored")), tag = "ops")]
+pub async fn local_report(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<LocalReportRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let _session = role(&state, &headers, "legal").await?;
+    Ok(Json(ops::local_report(&state.db, &request.month).await?))
+}
+
 #[derive(utoipa::OpenApi)]
 #[openapi(
     info(title = "Exchange operations", version = "0.1.0", description = "Staff portal"),
@@ -1506,7 +1672,8 @@ fn stamp(value: &str) -> Result<DateTime<Utc>> {
         open_incident, incident_note, list_incidents, monthly_report, retention_export,
         licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering,
         pilot_status, pilot_arm, pilot_authorization, pilot_drill, house_open, go_live,
-        daily_close, file_report, pool_status, pool_sweep
+        daily_close, file_report, pool_status, pool_sweep, seal_venue, foreign_authorization,
+        foreign_arm, tax_policy, liquidity_permit, local_report
     ),
     components(schemas(
         SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,
@@ -1515,7 +1682,8 @@ fn stamp(value: &str) -> Result<DateTime<Utc>> {
         DisclosureRequest, IncidentRequest, IncidentNoteRequest, MonthlyRequest, RetentionRequest,
         OutRequest, StaffRequest, RoleRequest, ActorPair, AuthorizationRequest,
         DrillRecordRequest, HouseOpenRequest, GoLiveRequest, DailyCloseRequest, FilingRequest,
-        PoolSweepRequest
+        PoolSweepRequest, SealRequest, ForeignAuthorizationRequest, TaxPolicyRequest,
+        LiquidityPermitRequest, LocalReportRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]

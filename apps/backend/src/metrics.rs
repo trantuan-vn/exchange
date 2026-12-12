@@ -344,6 +344,42 @@ pub fn set_house_halted(halted: bool) {
         .set(if halted { 1.0 } else { 0.0 });
 }
 
+struct BookMetrics {
+    mismatch: IntCounter,
+    residency_ok: Gauge,
+}
+
+fn book_metrics() -> &'static BookMetrics {
+    static METRICS: OnceLock<BookMetrics> = OnceLock::new();
+    METRICS.get_or_init(|| {
+        let registry = prometheus::default_registry();
+        let mismatch = IntCounter::with_opts(Opts::new(
+            "venue_mismatch_total",
+            "Requests whose book id did not match this process",
+        ))
+        .expect("venue mismatch counter");
+        let residency_ok = Gauge::with_opts(Opts::new(
+            "residency_ok",
+            "1 after reject_residency has passed",
+        ))
+        .expect("residency gauge");
+        register(registry, Box::new(mismatch.clone()));
+        register(registry, Box::new(residency_ok.clone()));
+        BookMetrics {
+            mismatch,
+            residency_ok,
+        }
+    })
+}
+
+pub fn inc_venue_mismatch() {
+    book_metrics().mismatch.inc();
+}
+
+pub fn set_residency_ok() {
+    book_metrics().residency_ok.set(1.0);
+}
+
 pub fn set_pool_owed(token: &str, owed: i128) {
     pilot_instruments()
         .pool_owed

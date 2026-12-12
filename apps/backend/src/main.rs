@@ -25,13 +25,17 @@ async fn main() -> anyhow::Result<()> {
         eprintln!("{error}");
         std::process::exit(1);
     }
+    if let Err(error) = backend::boot::reject_extra_database() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
 
     let material = backend::secrets::open(backend::secrets::Workload::Backend).await?;
-    if backend::venue::is_vn() {
+    if !backend::venue::is_internal() {
         backend::kyc::crypto::PiiKeys::install_from_material(&material)
-            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn pii: {error}"))?;
+            .map_err(|error| anyhow::anyhow!("sealed book pii: {error}"))?;
         backend::kyc::store_root()
-            .map_err(|error| anyhow::anyhow!("VENUE_ID=vn needs KYC_STORE: {error}"))?;
+            .map_err(|error| anyhow::anyhow!("sealed book needs KYC_STORE: {error}"))?;
     }
 
     // ===============================
@@ -52,6 +56,15 @@ async fn main() -> anyhow::Result<()> {
     let db = Db::connect_material(&material)
         .await
         .context("Failed to connect to databases")?;
+    if let Err(error) = backend::boot::reject_unsealed(&db).await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+    if let Err(error) = backend::boot::reject_residency(&db).await {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+    backend::metrics::set_residency_ok();
     log::info!("Connected to PostgreSQL and ClickHouse");
 
     // ===============================
@@ -98,12 +111,12 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let ops_addr = std::env::var("OPS_ADDR").unwrap_or_else(|_| "127.0.0.1:8002".to_string());
-    if backend::venue::is_vn() {
+    if !backend::venue::is_internal() {
         let socket: SocketAddr = ops_addr
             .parse()
             .context("OPS_ADDR is not a socket address")?;
         if !socket.ip().is_loopback() {
-            anyhow::bail!("VENUE_ID=vn requires a loopback OPS_ADDR");
+            anyhow::bail!("a sealed book requires a loopback OPS_ADDR");
         }
         let scan_db = db.clone();
         let scan_books = books.clone();

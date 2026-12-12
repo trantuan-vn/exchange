@@ -4,6 +4,7 @@ pub mod applications;
 pub mod cli;
 pub mod crypto;
 pub mod documents;
+pub mod transfer;
 
 use std::path::PathBuf;
 
@@ -15,9 +16,9 @@ pub use crypto::PiiKeys;
 
 pub const MAX_REASON_CHARS: usize = 200;
 
-/// Keys for the process venue. Any venue other than `vn` has KYC disabled.
+/// Keys for a sealed book. `internal` has KYC disabled.
 pub fn keys() -> Result<PiiKeys> {
-    if !venue::is_vn() {
+    if venue::is_internal() {
         return Err(ExchangeError::KycDisabled);
     }
     PiiKeys::from_env()

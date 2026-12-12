@@ -134,6 +134,13 @@ pub async fn drill_record(
 }
 
 pub async fn pilot_arm(db: &Db, actor_a: Uuid, actor_b: Uuid) -> Result<serde_json::Value> {
+    let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+        .bind(venue::id())
+        .fetch_one(&db.postgres)
+        .await?;
+    if regime == "licensed_foreign" {
+        return Err(ExchangeError::RegimeGate);
+    }
     let procedure_ok = procedure_ready() && super::procedures_check(db).await.is_ok() && {
         let issued: Option<Vec<u8>> = sqlx::query_scalar(
             "SELECT body_sha256 FROM procedure_versions
@@ -207,23 +214,34 @@ pub async fn house_open(
     if taken {
         return Err(ExchangeError::DuplicateIdentity);
     }
+    let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+        .bind(venue::id())
+        .fetch_one(&db.postgres)
+        .await?;
+    let (party_kind, investor_class) = if regime == "licensed_foreign" {
+        ("foreign_organization", "foreign")
+    } else {
+        ("vn_organization", "domestic")
+    };
     let mut tx = db.begin_transaction().await?;
     sqlx::query(
         "INSERT INTO accounts (id, venue_id, signing_address, status, kind, investor_class)
-         VALUES ($1, $2, $3, 'approved', 'house', 'domestic')",
+         VALUES ($1, $2, $3, 'approved', 'house', $4::investor_class)",
     )
     .bind(account_id)
     .bind(venue::id())
     .bind(&address)
+    .bind(investor_class)
     .execute(&mut *tx)
     .await
     .map_err(raised)?;
     let party_id: Uuid = sqlx::query_scalar(
         "INSERT INTO parties (venue_id, account_id, kind, id_hmac)
-         VALUES ($1, $2, 'vn_organization', $3) RETURNING id",
+         VALUES ($1, $2, $3::party_kind, $4) RETURNING id",
     )
     .bind(venue::id())
     .bind(account_id)
+    .bind(party_kind)
     .bind(&id_hmac)
     .fetch_one(&mut *tx)
     .await
@@ -290,6 +308,18 @@ pub async fn house_open(
     .execute(&mut *tx)
     .await
     .map_err(raised)?;
+    if regime == "licensed_foreign" {
+        sqlx::query(
+            "INSERT INTO liquidity_permits (venue_id, mode, license_clause_ref, effective_at, actor_a, actor_b)
+             VALUES ($1, 'house_only', 'house-open', CURRENT_TIMESTAMP, $2, $3)",
+        )
+        .bind(venue::id())
+        .bind(actor_a)
+        .bind(actor_b)
+        .execute(&mut *tx)
+        .await
+        .map_err(raised)?;
+    }
     tx.commit().await.map_err(raised)?;
     Ok(serde_json::json!({
         "account_id": account_id,
@@ -513,7 +543,28 @@ pub async fn asset_go_live(
         return Err(ExchangeError::HouseClosed);
     }
     let market = db.get_market(market_id).await?;
-    if market.venue_id != venue::id() || market.quote_ticker != "VND" {
+    let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+        .bind(venue::id())
+        .fetch_one(&db.postgres)
+        .await?;
+    let profile_quote: Option<String> =
+        sqlx::query_scalar("SELECT quote_ticker FROM venues WHERE id = $1")
+            .bind(venue::id())
+            .fetch_one(&db.postgres)
+            .await?;
+    let foreign = regime == "licensed_foreign";
+    if market.venue_id != venue::id() {
+        return Err(if foreign {
+            ExchangeError::QuoteNotProfile
+        } else {
+            ExchangeError::QuoteNotVnd
+        });
+    }
+    if foreign {
+        if market.quote_ticker != profile_quote.clone().unwrap_or_default() {
+            return Err(ExchangeError::QuoteNotProfile);
+        }
+    } else if market.quote_ticker != "VND" {
         return Err(ExchangeError::QuoteNotVnd);
     }
     if market.status == crate::models::domain::MarketStatus::Delisted {
@@ -521,7 +572,7 @@ pub async fn asset_go_live(
             message: "delisted".into(),
         });
     }
-    if filing_overdue(db, Utc::now()).await? {
+    if !foreign && filing_overdue(db, Utc::now()).await? {
         return Err(ExchangeError::FilingOverdue);
     }
     let mut missing = Vec::new();
@@ -630,7 +681,9 @@ pub async fn asset_go_live(
             None => false,
         }
     };
-    let vnd_proving = {
+    let vnd_proving = if foreign {
+        true
+    } else {
         let client_lines: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM bank_statement_lines l
              JOIN venue_bank_accounts a ON a.id = l.venue_bank_account_id
@@ -694,6 +747,7 @@ pub async fn asset_go_live(
             return Err(ExchangeError::PreviousAssetOpen);
         }
     }
+    if !foreign {
     let listed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM listing_notices WHERE market_id = $1)
             AND (
@@ -713,6 +767,7 @@ pub async fn asset_go_live(
     .await?;
     if !listed {
         return Err(ExchangeError::ListingIncomplete);
+    }
     }
     let mut tx = db.begin_transaction().await?;
     sqlx::query(
@@ -737,7 +792,12 @@ pub async fn asset_go_live(
     .bind(actor_b)
     .execute(&mut *tx)
     .await?;
-    for token in [market.base_ticker.as_str(), "VND"] {
+    let quote_credit = if foreign {
+        profile_quote.clone().unwrap_or_else(|| "VND".to_string())
+    } else {
+        "VND".to_string()
+    };
+    for token in [market.base_ticker.as_str(), quote_credit.as_str()] {
         sqlx::query(
             "UPDATE asset_controls SET credits_enabled = TRUE WHERE venue_id = $1 AND token_ticker = $2",
         )

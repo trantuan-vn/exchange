@@ -5,6 +5,7 @@ use axum::http::HeaderMap;
 use axum::Json;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::auth;
@@ -96,9 +97,12 @@ fn validate(request: &CreateApiKeyRequest) -> Result<(String, Vec<String>)> {
         });
     }
     if !request.can_read && !request.can_trade {
-        return Err(ExchangeError::InvalidParameter {
-            message: "key needs can_read or can_trade".to_string(),
-        });
+        if venue::is_internal() {
+            return Err(ExchangeError::InvalidParameter {
+                message: "key needs can_read or can_trade".to_string(),
+            });
+        }
+        return Err(ExchangeError::KeyEmpty);
     }
     let allowlist = auth::normalize_cidrs(&request.ip_allowlist)?;
     if request.can_trade && allowlist.is_empty() {
@@ -185,11 +189,23 @@ pub async fn create_key(
     ensure_api_key_seal(&keys, venue::is_vn())?;
     let mut secret = new_secret();
     let ciphertext = keys.seal(&secret)?;
-    let secret_hex = hex::encode(secret);
+    let secret_body = hex::encode(secret);
+    let (secret_hex, key_hash, prefix) = if venue::is_internal() {
+        (secret_body, None, None)
+    } else {
+        let token = format!("exk.{}.{secret_body}", venue::id());
+        let hash = Sha256::digest(token.as_bytes()).to_vec();
+        let prefix = secret_body[..8].to_string();
+        (token, Some(hash), Some(prefix))
+    };
     auth::wipe(&mut secret);
 
     for _ in 0..5 {
-        let key_id = new_key_id();
+        let key_id = if venue::is_internal() {
+            new_key_id()
+        } else {
+            format!("exk_{}", &secret_hex[secret_hex.len() - 16..])
+        };
         match state
             .db
             .insert_api_key(
@@ -201,6 +217,8 @@ pub async fn create_key(
                 request.can_read,
                 request.can_trade,
                 &allowlist,
+                key_hash.as_deref(),
+                prefix.as_deref(),
             )
             .await
         {
@@ -273,6 +291,56 @@ pub async fn revoke_key(
         return Err(ExchangeError::NotFound);
     };
     Ok(Json(ApiKeyRevoked { id, revoked_at }))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct WithdrawKeyRequest {
+    pub signing_address: String,
+    pub nonce: String,
+    pub issued_at: i64,
+    pub signature: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/keys/{id}/withdraw",
+    params(("id" = Uuid, Path, description = "API key id")),
+    request_body = WithdrawKeyRequest,
+    responses(
+        (status = 200, description = "Withdraw flag enabled"),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse)
+    ),
+    tag = "keys"
+)]
+pub async fn enable_withdraw(
+    State(state): State<crate::AppState>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(request): Json<WithdrawKeyRequest>,
+) -> Result<Json<serde_json::Value>> {
+    session_only(&headers)?;
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    if !account
+        .signing_address
+        .eq_ignore_ascii_case(request.signing_address.trim())
+    {
+        return Err(ExchangeError::BadSignature);
+    }
+    let payload = serde_json::json!({ "key_id": id });
+    let message = auth::command_message(
+        &request.signing_address,
+        "api-key-withdraw",
+        request.issued_at,
+        &request.nonce,
+        &payload,
+    );
+    let recovered = auth::recover_address(&message, &request.signature)?;
+    if !recovered.eq_ignore_ascii_case(request.signing_address.trim()) {
+        return Err(ExchangeError::BadSignature);
+    }
+    state.db.claim_nonce(&request.nonce, account.id, chrono::Utc::now() + chrono::Duration::minutes(10)).await?;
+    state.db.set_api_key_withdraw(id, account.id).await?;
+    Ok(Json(serde_json::json!({ "id": id, "can_withdraw": true })))
 }
 
 #[cfg(test)]

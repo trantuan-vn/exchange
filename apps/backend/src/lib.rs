@@ -1,6 +1,7 @@
 pub mod api;
 pub mod assurance;
 pub mod auth;
+pub mod boot;
 pub mod config;
 pub mod custody;
 pub mod db;

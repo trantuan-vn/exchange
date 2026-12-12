@@ -129,6 +129,14 @@ async fn main() -> Result<()> {
         }
     }
 
+    if venue::is_vn() {
+        sqlx::query("SELECT venue_seal_bootstrap_vn()")
+            .execute(&db.postgres)
+            .await
+            .context("seal the Vietnam book")?;
+        println!("Sealed venue vn");
+    }
+
     println!("\n✨ Backend initialization complete!");
     println!("🚀 Start the backend: just backend");
     println!("🤖 Start the bots: just bots (bots will fund themselves)");

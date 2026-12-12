@@ -17,22 +17,37 @@ impl Db {
         let id = Uuid::new_v4();
         sqlx::query(
             r#"
-            INSERT INTO sessions (id, account_id, token_hash, expires_at, ip, user_agent)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO sessions (id, account_id, venue_id, token_hash, expires_at, ip, user_agent)
+            SELECT $1, a.id, a.venue_id, $2, $3, $4, $5
+            FROM accounts a
+            WHERE a.id = $6
             "#,
         )
         .bind(id)
-        .bind(account_id)
         .bind(token_hash)
         .bind(expires_at)
         .bind(ip)
         .bind(user_agent)
+        .bind(account_id)
         .execute(&self.postgres)
         .await?;
         Ok(id)
     }
 
     pub async fn account_for_session_token(&self, token_hash: &[u8]) -> Result<Option<Account>> {
+        let session_venue: Option<String> = sqlx::query_scalar(
+            "SELECT venue_id FROM sessions WHERE token_hash = $1 AND expires_at > NOW()",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.postgres)
+        .await?;
+        let Some(session_venue) = session_venue else {
+            return Ok(None);
+        };
+        if session_venue != crate::venue::id() {
+            crate::metrics::inc_venue_mismatch();
+            return Err(ExchangeError::VenueMismatch);
+        }
         let row = sqlx::query_as::<_, crate::models::db::AccountRow>(
             r#"
             SELECT a.id, a.venue_id, a.signing_address, a.created_at,

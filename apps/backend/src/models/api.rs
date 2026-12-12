@@ -398,6 +398,9 @@ pub struct SessionRequest {
     pub nonce: String,
     pub issued_at: i64,
     pub signature: String,
+    /// Present on `exchange.session.v2`. Omitted on the internal book.
+    #[serde(default)]
+    pub venue_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]

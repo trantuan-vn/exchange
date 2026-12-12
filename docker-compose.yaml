@@ -109,6 +109,9 @@ services:
       HOST: 0.0.0.0
       PORT: 8888
       VENUE_ID: ${VENUE_ID:-internal}
+      DATA_REGION: ${DATA_REGION:-}
+      BACKUP_REGION: ${BACKUP_REGION:-}
+      CLICKHOUSE_DATABASE: ${CLICKHOUSE_DATABASE:-}
       VAULT_ADDR: http://vault:8200
       KMS_REGION: ${KMS_REGION:-onprem}
       KMS_PROVIDER: ${KMS_PROVIDER:-vault-transit}
@@ -207,6 +210,7 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8888}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8888/ws}
         NEXT_PUBLIC_TEST_TOOLS: ${NEXT_PUBLIC_TEST_TOOLS-}
+        NEXT_PUBLIC_VENUE_ID: ${NEXT_PUBLIC_VENUE_ID:-}
     container_name: ${STACK_NAME:-exchange-internal}-frontend
     env_file:
       - path: ./apps/frontend/.env

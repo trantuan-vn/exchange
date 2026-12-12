@@ -31,7 +31,7 @@ impl Db {
         max_slippage_bps: i32,
         investor_scope: Option<InvestorScope>,
     ) -> Result<Market> {
-        let (investor_scope, status) = if venue::is_vn() {
+        let (investor_scope, status) = if !venue::is_internal() {
             let scope = investor_scope.ok_or_else(|| ExchangeError::InvalidParameter {
                 message: "investor_scope is required on venue vn".to_string(),
             })?;

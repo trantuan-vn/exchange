@@ -30,6 +30,9 @@ pub async fn user(
         serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized user query".to_string(),
         })?;
+    if body.get("venue_id").is_some() {
+        return Err(ExchangeError::Forbidden);
+    }
     let request: UserRequest =
         serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized user query".to_string(),

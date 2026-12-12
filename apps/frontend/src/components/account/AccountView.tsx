@@ -17,6 +17,7 @@ import { transferError } from "@/lib/transfers";
 import { ApiError, type BankAccount } from "@exchange/sdk";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
+import { getApiUrl } from "@/lib/api";
 
 type Doc = {
   document_id: string;
@@ -83,6 +84,8 @@ export function AccountView() {
     { full_name: "", id_kind: "national_id", id_number: "", nationality: "VN" },
   ]);
   const [busy, setBusy] = useState(false);
+  const [exportVenue, setExportVenue] = useState("");
+  const [exportNote, setExportNote] = useState<string | null>(null);
 
   const load = async () => {
     const next = await client.rest.getKycApplication();
@@ -179,6 +182,42 @@ export function AccountView() {
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)]">
+      <section className="rounded-lg border border-line bg-surface p-4 md:p-5 xl:col-span-2">
+        <h2 className="text-sm text-text-dim">Chuyển hồ sơ</h2>
+        <p className="mt-2 text-sm text-text">Gói xuất không chứa số dư, phiên, hay khóa API.</p>
+        <form
+          className="mt-3 flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const token = client.rest.getSessionToken();
+            if (!token || exportVenue.trim().length < 2) return;
+            const statement = "identity-only";
+            const bytes = new TextEncoder().encode(statement);
+            crypto.subtle.digest("SHA-256", bytes).then(async (digest) => {
+              const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+              const response = await fetch(`${getApiUrl()}/api/kyc/export-consent`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ destination_venue: exportVenue.trim(), statement_sha256: hash }),
+              });
+              setExportNote(response.ok ? "Đã ghi đồng ý. Gói không có số dư." : "Chưa ghi được đồng ý.");
+            });
+          }}
+        >
+          <label className="text-xs text-text-dim">
+            Sổ đích
+            <input
+              className="mt-1 h-9 rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+              value={exportVenue}
+              onChange={(event) => setExportVenue(event.target.value)}
+            />
+          </label>
+          <button type="submit" className="h-9 rounded-md bg-surface-2 px-3 text-sm text-text">
+            Đồng ý xuất
+          </button>
+        </form>
+        {exportNote ? <p className="mt-2 text-sm text-text-dim">{exportNote}</p> : null}
+      </section>
       <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
         <h2 className="text-sm text-text-dim">Hồ sơ</h2>
         {readOnly ? (

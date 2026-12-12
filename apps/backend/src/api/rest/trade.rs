@@ -38,6 +38,19 @@ pub async fn trade(
         serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized trade command".to_string(),
         })?;
+    if let Some(object) = body.as_object() {
+        for key in ["leverage", "margin", "reduce_only", "stop_price"] {
+            if object.contains_key(key) {
+                return Err(ExchangeError::ProductOutOfScope);
+            }
+        }
+    }
+    if let Some(claimed) = body.get("venue_id").and_then(|value| value.as_str()) {
+        if !claimed.eq_ignore_ascii_case(venue::id()) {
+            crate::metrics::inc_venue_mismatch();
+            return Err(ExchangeError::VenueMismatch);
+        }
+    }
     if body.get("source").is_some() {
         let house = match body.get("signing_address").and_then(|value| value.as_str()) {
             Some(address) => state

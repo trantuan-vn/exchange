@@ -31,6 +31,7 @@ WORKDIR /app/apps/frontend
 ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_WS_URL
 ARG NEXT_PUBLIC_TEST_TOOLS
+ARG NEXT_PUBLIC_VENUE_ID
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -39,6 +40,7 @@ RUN set -eu; \
     if [ -z "${NEXT_PUBLIC_API_URL:-}" ]; then unset NEXT_PUBLIC_API_URL; fi; \
     if [ -z "${NEXT_PUBLIC_WS_URL:-}" ]; then unset NEXT_PUBLIC_WS_URL; fi; \
     if [ -z "${NEXT_PUBLIC_TEST_TOOLS:-}" ]; then unset NEXT_PUBLIC_TEST_TOOLS; fi; \
+    if [ -z "${NEXT_PUBLIC_VENUE_ID:-}" ]; then unset NEXT_PUBLIC_VENUE_ID; fi; \
     bun run build
 
 # Stage 2: Runtime

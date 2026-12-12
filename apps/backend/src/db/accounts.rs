@@ -29,10 +29,10 @@ impl Db {
     pub async fn get_or_create_account(&self, signing_address: &str) -> Result<(Account, bool)> {
         let signing_address = signing_address.to_ascii_lowercase();
         let id = account_id_for(&signing_address);
-        let status = if venue::is_vn() {
-            AccountStatus::Draft
-        } else {
+        let status = if venue::is_internal() {
             AccountStatus::Approved
+        } else {
+            AccountStatus::Draft
         };
         let inserted = sqlx::query(
             r#"

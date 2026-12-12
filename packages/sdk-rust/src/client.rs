@@ -345,6 +345,7 @@ impl ExchangeClient {
                 nonce,
                 issued_at,
                 signature,
+                venue_id: None,
             })
             .send()
             .await?;

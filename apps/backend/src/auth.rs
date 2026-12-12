@@ -65,22 +65,47 @@ pub fn command_message(
     payload_without_signature: &serde_json::Value,
 ) -> String {
     let digest = sha256_hex(canonical_json(payload_without_signature).as_bytes());
+    let address = signing_address.to_ascii_lowercase();
+    if venue::is_internal() {
+        format!("exchange.command.v1\n{address}\n{command_id}\n{issued_at}\n{nonce}\n{digest}")
+    } else {
+        format!(
+            "exchange.command.v2\n{}\n{address}\n{command_id}\n{issued_at}\n{nonce}\n{digest}",
+            venue::id()
+        )
+    }
+}
+
+fn command_message_v1(
+    signing_address: &str,
+    command_id: &str,
+    issued_at: i64,
+    nonce: &str,
+    payload_without_signature: &serde_json::Value,
+) -> String {
+    let digest = sha256_hex(canonical_json(payload_without_signature).as_bytes());
     format!(
-        "exchange.command.v1\n{}\n{}\n{}\n{}\n{}",
-        signing_address.to_ascii_lowercase(),
-        command_id,
-        issued_at,
-        nonce,
-        digest
+        "exchange.command.v1\n{}\n{command_id}\n{issued_at}\n{nonce}\n{digest}",
+        signing_address.to_ascii_lowercase()
     )
 }
 
 pub fn session_message(signing_address: &str, nonce: &str, issued_at: i64) -> String {
+    let address = signing_address.to_ascii_lowercase();
+    if venue::is_internal() {
+        format!("exchange.session.v1\n{address}\n{nonce}\n{issued_at}")
+    } else {
+        format!(
+            "exchange.session.v2\n{}\n{address}\n{nonce}\n{issued_at}",
+            venue::id()
+        )
+    }
+}
+
+fn session_message_v1(signing_address: &str, nonce: &str, issued_at: i64) -> String {
     format!(
-        "exchange.session.v1\n{}\n{}\n{}",
-        signing_address.to_ascii_lowercase(),
-        nonce,
-        issued_at
+        "exchange.session.v1\n{}\n{nonce}\n{issued_at}",
+        signing_address.to_ascii_lowercase()
     )
 }
 
@@ -147,9 +172,30 @@ pub async fn open_session(
     ip: Option<&str>,
     user_agent: Option<&str>,
 ) -> Result<SessionResponse, ExchangeError> {
+    if !venue::is_internal() {
+        if let Some(claimed) = request.venue_id.as_deref() {
+            if claimed != venue::id() {
+                crate::metrics::inc_venue_mismatch();
+                return Err(ExchangeError::VenueMismatch);
+            }
+        }
+    }
     fresh(request.issued_at)?;
     let message = session_message(&request.signing_address, &request.nonce, request.issued_at);
-    let recovered = recover_address(&message, &request.signature)?;
+    let recovered = match recover_address(&message, &request.signature) {
+        Ok(recovered) => recovered,
+        Err(_) if !venue::is_internal() => {
+            let v1 = session_message_v1(&request.signing_address, &request.nonce, request.issued_at);
+            if recover_address(&v1, &request.signature)
+                .ok()
+                .is_some_and(|found| found.eq_ignore_ascii_case(request.signing_address.trim()))
+            {
+                return Err(ExchangeError::SessionVersion);
+            }
+            return Err(ExchangeError::BadSignature);
+        }
+        Err(error) => return Err(error),
+    };
     if !recovered.eq_ignore_ascii_case(request.signing_address.trim()) {
         return Err(ExchangeError::BadSignature);
     }
@@ -197,7 +243,8 @@ pub async fn account_from_bearer(db: &Db, headers: &HeaderMap) -> Result<Account
 /// A session or signing key from another venue's account is refused on this process.
 fn same_venue(account: Account) -> Result<Account, ExchangeError> {
     if account.venue_id != venue::id() {
-        return Err(ExchangeError::Forbidden);
+        crate::metrics::inc_venue_mismatch();
+        return Err(ExchangeError::VenueMismatch);
     }
     Ok(account)
 }
@@ -259,13 +306,37 @@ pub async fn authenticate_command_with_source(
             None => PREVIEW_COMMAND_ID,
             Some(value) => value.as_str().ok_or(ExchangeError::BadSignature)?,
         };
+        if !venue::is_internal() {
+            if let Some(claimed) = body.get("venue_id").and_then(|value| value.as_str()) {
+                if claimed != venue::id() {
+                    crate::metrics::inc_venue_mismatch();
+                    return Err(ExchangeError::VenueMismatch);
+                }
+            }
+        }
         fresh(issued_at)?;
         let mut payload = body.clone();
         if let Some(object) = payload.as_object_mut() {
             object.remove("signature");
+            if !venue::is_internal() {
+                object.remove("venue_id");
+            }
         }
         let message = command_message(signing_address, command_id, issued_at, nonce, &payload);
-        let recovered = recover_address(&message, signature)?;
+        let recovered = match recover_address(&message, signature) {
+            Ok(recovered) => recovered,
+            Err(_) if !venue::is_internal() => {
+                let v1 = command_message_v1(signing_address, command_id, issued_at, nonce, &payload);
+                if recover_address(&v1, signature)
+                    .ok()
+                    .is_some_and(|found| found.eq_ignore_ascii_case(signing_address))
+                {
+                    return Err(ExchangeError::SessionVersion);
+                }
+                return Err(ExchangeError::BadSignature);
+            }
+            Err(error) => return Err(error),
+        };
         if !recovered.eq_ignore_ascii_case(signing_address) {
             return Err(ExchangeError::BadSignature);
         }
@@ -663,13 +734,83 @@ async fn deny(
     error
 }
 
+/// `exk.{venue}.{64 hex}` presented as the whole `X-Api-Key` value.
+async fn authenticate_book_key(
+    db: &crate::db::Db,
+    limiter: &ApiKeyLimiter,
+    request: ApiKeyRequest<'_>,
+    presented: &str,
+) -> Result<Account, ExchangeError> {
+    let mut parts = presented.split('.');
+    let kind = parts.next();
+    let book = parts.next().unwrap_or("");
+    let hex_part = parts.next().unwrap_or("");
+    if kind != Some("exk") || parts.next().is_some() || hex_part.len() != 64 {
+        return Err(ExchangeError::Unauthenticated);
+    }
+    if book != venue::id() {
+        crate::metrics::inc_venue_mismatch();
+        return Err(ExchangeError::VenueMismatch);
+    }
+    let digest = Sha256::digest(presented.as_bytes());
+    let Some(row) = db.find_api_key_by_hash(digest.as_slice()).await? else {
+        return Err(ExchangeError::Unauthenticated);
+    };
+    if row.revoked_at.is_some() {
+        return Err(ExchangeError::Unauthenticated);
+    }
+    if let Some(token) = bearer(request.headers) {
+        let session = db
+            .account_for_session_token(&sha256_bytes(&token))
+            .await?
+            .ok_or(ExchangeError::Unauthenticated)?;
+        if session.id != row.account_id {
+            return Err(ExchangeError::Forbidden);
+        }
+    }
+    if request
+        .claimed_account
+        .is_some_and(|claimed| claimed != row.account_id)
+    {
+        return Err(ExchangeError::Forbidden);
+    }
+    let scope_error = match request.use_kind {
+        ApiKeyUse::Read if !row.can_read => Some(ExchangeError::ApiKeyScope),
+        ApiKeyUse::Trade if !row.can_trade => Some(ExchangeError::ApiKeyScope),
+        ApiKeyUse::Denied => Some(ExchangeError::ApiKeyScope),
+        _ => None,
+    };
+    if let Some(error) = scope_error {
+        return Err(error);
+    }
+    let (read_limit, trade_limit) = db.api_key_rate_caps(row.account_id).await?;
+    let (kind, limit) = match request.use_kind {
+        ApiKeyUse::Read => (RATE_READ, non_negative(read_limit)),
+        ApiKeyUse::Trade => (RATE_TRADE, non_negative(trade_limit)),
+        ApiKeyUse::Denied => return Err(ExchangeError::ApiKeyScope),
+    };
+    if let Some(retry) = limiter.hit(&row.key_id, kind, limit) {
+        return Err(ExchangeError::RateLimit {
+            retry_after_secs: retry,
+        });
+    }
+    let _ = db
+        .record_api_key_use(row.id, &row.key_id, row.account_id, None, "book-key", "ok", true)
+        .await;
+    same_venue(db.get_account(row.account_id).await?)
+}
+
 /// HMAC API key on `POST /api/trade`, `/api/user`, `/api/candles`, and `/api/info`.
 pub async fn authenticate_api_key(
     db: &crate::db::Db,
     limiter: &ApiKeyLimiter,
     request: ApiKeyRequest<'_>,
 ) -> Result<Account, ExchangeError> {
-    let key_id = header(request.headers, "x-api-key").unwrap_or("");
+    let presented = header(request.headers, "x-api-key").unwrap_or("");
+    if presented.starts_with("exk.") {
+        return authenticate_book_key(db, limiter, request, presented).await;
+    }
+    let key_id = presented;
     if key_id.is_empty() {
         return Err(ExchangeError::ApiKeyRevoked);
     }

@@ -373,6 +373,18 @@ pub async fn submit(
 ) -> Result<Uuid> {
     super::ensure_own_venue(account)?;
     super::ensure_can_submit(account)?;
+    let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+        .bind(crate::venue::id())
+        .fetch_one(&db.postgres)
+        .await?;
+    if regime == "licensed_foreign"
+        && matches!(
+            request.party_kind,
+            PartyKind::VnIndividual | PartyKind::VnOrganization
+        )
+    {
+        return Err(ExchangeError::RegimeParty);
+    }
     let validated = validate(request, Utc::now().date_naive())?;
     let sealed = seal(keys, account.id, &validated)?;
     db.submit_kyc_application(&sealed, ip).await

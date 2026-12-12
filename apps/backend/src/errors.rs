@@ -63,6 +63,54 @@ pub enum ExchangeError {
     #[error("Forbidden")]
     Forbidden,
 
+    #[error("Venue mismatch")]
+    VenueMismatch,
+
+    #[error("Session version is not accepted on this book")]
+    SessionVersion,
+
+    #[error("Quote token is not the sealed profile")]
+    QuoteNotProfile,
+
+    #[error("This investor scope belongs to the Vietnam book")]
+    ScopeVnOnly,
+
+    #[error("Party kind is not accepted on this book")]
+    RegimeParty,
+
+    #[error("Product is out of scope")]
+    ProductOutOfScope,
+
+    #[error("Rail does not match the sealed quote")]
+    RegimeRail,
+
+    #[error("Gate belongs to another book")]
+    RegimeGate,
+
+    #[error("{message}")]
+    ForeignBlocked { message: String },
+
+    #[error("Report belongs to another book")]
+    RegimeReport,
+
+    #[error("API key has no permission")]
+    KeyEmpty,
+
+    #[error("Export consent is required")]
+    ConsentRequired,
+
+    #[error("Package identity does not match")]
+    PackageIdentity,
+
+    #[error("Mirror is forbidden on this book")]
+    MirrorForbidden,
+
+    #[error("Tax policy does not belong on this book")]
+    TaxRegime,
+
+    #[error("Venue database is not clean")]
+    VenueDirty,
+
     #[error("Command conflicts with a previous request")]
     CommandConflict,
 
@@ -388,6 +436,31 @@ impl ExchangeError {
             "OPEN_ORDERS" => ExchangeError::OpenOrders,
             "KYC_DISABLED" => ExchangeError::KycDisabled,
             "FORBIDDEN" => ExchangeError::Forbidden,
+            "VENUE_MISMATCH" => ExchangeError::VenueMismatch,
+            "SESSION_VERSION" => ExchangeError::SessionVersion,
+            "QUOTE_NOT_PROFILE" => ExchangeError::QuoteNotProfile,
+            "SCOPE_VN_ONLY" => ExchangeError::ScopeVnOnly,
+            "REGIME_PARTY" => ExchangeError::RegimeParty,
+            "PRODUCT_OUT_OF_SCOPE" => ExchangeError::ProductOutOfScope,
+            "REGIME_RAIL" => ExchangeError::RegimeRail,
+            "REGIME_GATE" => ExchangeError::RegimeGate,
+            "FOREIGN_BLOCKED" => ExchangeError::ForeignBlocked {
+                message: match &error {
+                    sqlx::Error::Database(db) => db
+                        .try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+                        .and_then(|pg| pg.detail())
+                        .unwrap_or("license")
+                        .to_string(),
+                    _ => "license".into(),
+                },
+            },
+            "REGIME_REPORT" => ExchangeError::RegimeReport,
+            "KEY_EMPTY" => ExchangeError::KeyEmpty,
+            "CONSENT_REQUIRED" => ExchangeError::ConsentRequired,
+            "PACKAGE_IDENTITY" => ExchangeError::PackageIdentity,
+            "MIRROR_FORBIDDEN" => ExchangeError::MirrorForbidden,
+            "TAX_REGIME" => ExchangeError::TaxRegime,
+            "VENUE_DIRTY" => ExchangeError::VenueDirty,
             "CUSTODY_DISABLED" => ExchangeError::CustodyDisabled,
             "CUSTODY_INCOMPLETE" => ExchangeError::CustodyIncomplete,
             "CUSTODY_ASSET" => ExchangeError::CustodyAsset,
@@ -500,6 +573,22 @@ impl ExchangeError {
             ExchangeError::Unauthenticated => "UNAUTHENTICATED".to_string(),
             ExchangeError::BadSignature => "BAD_SIGNATURE".to_string(),
             ExchangeError::Forbidden => "FORBIDDEN".to_string(),
+            ExchangeError::VenueMismatch => "VENUE_MISMATCH".to_string(),
+            ExchangeError::SessionVersion => "SESSION_VERSION".to_string(),
+            ExchangeError::QuoteNotProfile => "QUOTE_NOT_PROFILE".to_string(),
+            ExchangeError::ScopeVnOnly => "SCOPE_VN_ONLY".to_string(),
+            ExchangeError::RegimeParty => "REGIME_PARTY".to_string(),
+            ExchangeError::ProductOutOfScope => "PRODUCT_OUT_OF_SCOPE".to_string(),
+            ExchangeError::RegimeRail => "REGIME_RAIL".to_string(),
+            ExchangeError::RegimeGate => "REGIME_GATE".to_string(),
+            ExchangeError::ForeignBlocked { .. } => "FOREIGN_BLOCKED".to_string(),
+            ExchangeError::RegimeReport => "REGIME_REPORT".to_string(),
+            ExchangeError::KeyEmpty => "KEY_EMPTY".to_string(),
+            ExchangeError::ConsentRequired => "CONSENT_REQUIRED".to_string(),
+            ExchangeError::PackageIdentity => "PACKAGE_IDENTITY".to_string(),
+            ExchangeError::MirrorForbidden => "MIRROR_FORBIDDEN".to_string(),
+            ExchangeError::TaxRegime => "TAX_REGIME".to_string(),
+            ExchangeError::VenueDirty => "VENUE_DIRTY".to_string(),
             ExchangeError::CommandConflict => "COMMAND_CONFLICT".to_string(),
             ExchangeError::StoredFailure { code, .. } => code.clone(),
             ExchangeError::UserNotFound { .. } => "USER_NOT_FOUND".to_string(),
@@ -622,6 +711,22 @@ impl ExchangeError {
             ExchangeError::Unauthenticated => StatusCode::UNAUTHORIZED,
             ExchangeError::BadSignature => StatusCode::UNAUTHORIZED,
             ExchangeError::Forbidden => StatusCode::FORBIDDEN,
+            ExchangeError::VenueMismatch => StatusCode::UNAUTHORIZED,
+            ExchangeError::SessionVersion => StatusCode::UNAUTHORIZED,
+            ExchangeError::QuoteNotProfile => StatusCode::BAD_REQUEST,
+            ExchangeError::ScopeVnOnly => StatusCode::BAD_REQUEST,
+            ExchangeError::RegimeParty => StatusCode::BAD_REQUEST,
+            ExchangeError::ProductOutOfScope => StatusCode::BAD_REQUEST,
+            ExchangeError::RegimeRail => StatusCode::BAD_REQUEST,
+            ExchangeError::RegimeGate => StatusCode::CONFLICT,
+            ExchangeError::ForeignBlocked { .. } => StatusCode::CONFLICT,
+            ExchangeError::RegimeReport => StatusCode::CONFLICT,
+            ExchangeError::KeyEmpty => StatusCode::BAD_REQUEST,
+            ExchangeError::ConsentRequired => StatusCode::BAD_REQUEST,
+            ExchangeError::PackageIdentity => StatusCode::BAD_REQUEST,
+            ExchangeError::MirrorForbidden => StatusCode::CONFLICT,
+            ExchangeError::TaxRegime => StatusCode::CONFLICT,
+            ExchangeError::VenueDirty => StatusCode::CONFLICT,
             ExchangeError::CommandConflict => StatusCode::CONFLICT,
             ExchangeError::StoredFailure { code, .. } => match code.as_str() {
                 "UNAUTHENTICATED" | "BAD_SIGNATURE" => StatusCode::UNAUTHORIZED,

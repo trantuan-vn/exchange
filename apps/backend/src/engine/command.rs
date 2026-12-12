@@ -14,7 +14,7 @@ use crate::engine::math::{buy_cap, buy_slice_release, quote_amount, sell_cap};
 use crate::errors::ExchangeError;
 use crate::fault;
 use crate::ledger::codes;
-use crate::ledger::money::{fill_amounts, FillAmounts, FillRates};
+use crate::ledger::money::{fill_amounts, FillAmounts, FillRates, Rounding, Withholding};
 use crate::ledger::TaxTreatment;
 use crate::models::api::{OrderCancelled, OrderPlaced, OrdersCancelled};
 use crate::models::domain::{
@@ -906,7 +906,24 @@ impl MatchingEngine {
 
         let match_time = Utc::now();
         let rates = self.db.fee_rates(market, match_time).await?;
-        let tax_parameter = if matches.is_empty() {
+        let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+            .bind(&market.venue_id)
+            .fetch_one(&self.db.postgres)
+            .await?;
+        let policy_bps: Option<i32> = if regime == "licensed_foreign" && !matches.is_empty() {
+            sqlx::query_scalar(
+                "SELECT bps FROM tax_policies
+                 WHERE venue_id = $1 AND effective_at <= $2
+                 ORDER BY effective_at DESC LIMIT 1",
+            )
+            .bind(&market.venue_id)
+            .bind(match_time)
+            .fetch_optional(&self.db.postgres)
+            .await?
+        } else {
+            None
+        };
+        let tax_parameter = if matches.is_empty() || regime == "licensed_foreign" {
             None
         } else {
             match self
@@ -944,13 +961,26 @@ impl MatchingEngine {
                 Side::Buy => (rates.taker_fee_bps, rates.maker_fee_bps),
                 Side::Sell => (rates.maker_fee_bps, rates.taker_fee_bps),
             };
-            let buyer_treatment =
-                TaxTreatment::of(party_kind(&self.db, &mut party_kinds, buyer_account).await?);
-            let seller_treatment =
-                TaxTreatment::of(party_kind(&self.db, &mut party_kinds, seller_account).await?);
-            let withholding = match (seller_treatment, &tax_parameter) {
-                (TaxTreatment::Withholding, Some(parameter)) => Some(parameter.withholding()),
-                _ => None,
+            let buyer_treatment = if regime == "licensed_foreign" {
+                TaxTreatment::None
+            } else {
+                TaxTreatment::of(party_kind(&self.db, &mut party_kinds, buyer_account).await?)
+            };
+            let seller_treatment = if regime == "licensed_foreign" {
+                TaxTreatment::None
+            } else {
+                TaxTreatment::of(party_kind(&self.db, &mut party_kinds, seller_account).await?)
+            };
+            let withholding = if regime == "licensed_foreign" {
+                policy_bps.filter(|bps| *bps > 0).map(|bps| Withholding {
+                    bps,
+                    rounding: Rounding::Up,
+                })
+            } else {
+                match (seller_treatment, &tax_parameter) {
+                    (TaxTreatment::Withholding, Some(parameter)) => Some(parameter.withholding()),
+                    _ => None,
+                }
             };
             let amounts = fill_amounts(
                 matched.price,

@@ -90,22 +90,53 @@ pub async fn get_disclosure(
 )]
 pub async fn venue(State(state): State<crate::AppState>) -> Result<Json<serde_json::Value>> {
     let row = sqlx::query(
-        "SELECT pilot_open, house_enabled FROM venue_controls WHERE venue_id = $1",
+        "SELECT v.regime::text AS regime, v.quote_ticker, v.quote_kind::text AS quote_kind,
+                v.data_region, c.pilot_open, c.house_enabled,
+                (
+                    SELECT mode::text FROM liquidity_permits
+                    WHERE venue_id = v.id
+                    ORDER BY effective_at DESC
+                    LIMIT 1
+                ) AS liquidity_mode
+         FROM venues v
+         LEFT JOIN venue_controls c ON c.venue_id = v.id
+         WHERE v.id = $1",
     )
     .bind(crate::venue::id())
     .fetch_optional(&state.db.postgres)
     .await?;
-    let (pilot_open, house_enabled) = match row {
-        Some(row) => (
-            row.get::<bool, _>("pilot_open"),
-            row.get::<bool, _>("house_enabled"),
-        ),
-        None => (false, false),
-    };
+    let (pilot_open, house_enabled, regime, quote_ticker, quote_kind, data_region, liquidity_mode) =
+        match row {
+            Some(row) => (
+                row.try_get("pilot_open").unwrap_or(false),
+                row.try_get("house_enabled").unwrap_or(false),
+                row.try_get::<Option<String>, _>("regime")
+                    .ok()
+                    .flatten(),
+                row.try_get::<Option<String>, _>("quote_ticker")
+                    .ok()
+                    .flatten(),
+                row.try_get::<Option<String>, _>("quote_kind")
+                    .ok()
+                    .flatten(),
+                row.try_get::<Option<String>, _>("data_region")
+                    .ok()
+                    .flatten(),
+                row.try_get::<Option<String>, _>("liquidity_mode")
+                    .ok()
+                    .flatten(),
+            ),
+            None => (false, false, None, None, None, None, None),
+        };
     Ok(Json(serde_json::json!({
         "venue_id": crate::venue::id(),
         "pilot_open": pilot_open,
         "house_enabled": house_enabled,
+        "regime": regime,
+        "quote_ticker": quote_ticker,
+        "quote_kind": quote_kind,
+        "data_region": data_region,
+        "liquidity_mode": liquidity_mode,
     })))
 }
 

@@ -2,6 +2,7 @@
 //! The matcher does not read these tables except `circuit_check` after a committed trade.
 
 mod export;
+mod foreign;
 mod pilot;
 mod surveillance;
 mod sweep;
@@ -23,6 +24,10 @@ pub use export::{
     repo_root, retention_export, sha256,
 };
 pub use surveillance::{dispose as dispose_alert, refresh_metrics, run as run_surveillance, scan};
+pub use foreign::{
+    arm as foreign_arm, liquidity_permit, local_report, record_authorization as foreign_authorization,
+    seal as seal_venue, tax_policy, SealProfile,
+};
 pub use pilot::{
     asset_go_live, authorization_record, daily_close, drill_record, house_open, pilot_arm,
     pool_sweep, record_trade_pool, settle_pool, status as pilot_status,
@@ -45,11 +50,21 @@ pub fn reject_vn_test_tools() -> std::result::Result<(), String> {
 }
 
 pub fn ops_message(signing_address: &str, nonce: &str, issued_at: i64) -> String {
+    let address = signing_address.to_ascii_lowercase();
+    if crate::venue::is_internal() {
+        format!("ops-session\n{address}\n{nonce}\n{issued_at}")
+    } else {
+        format!(
+            "exchange.ops-session.v2\n{}\n{address}\n{nonce}\n{issued_at}",
+            crate::venue::id()
+        )
+    }
+}
+
+fn ops_message_v1(signing_address: &str, nonce: &str, issued_at: i64) -> String {
     format!(
-        "ops-session\n{}\n{}\n{}",
-        signing_address.to_ascii_lowercase(),
-        nonce,
-        issued_at
+        "ops-session\n{}\n{nonce}\n{issued_at}",
+        signing_address.to_ascii_lowercase()
     )
 }
 
@@ -77,7 +92,20 @@ pub async fn open_staff_session(
         return Err(ExchangeError::BadSignature);
     }
     let message = ops_message(signing_address, nonce, issued_at);
-    let recovered = crate::auth::recover_address(&message, signature)?;
+    let recovered = match crate::auth::recover_address(&message, signature) {
+        Ok(recovered) => recovered,
+        Err(_) if !crate::venue::is_internal() => {
+            let legacy = ops_message_v1(signing_address, nonce, issued_at);
+            if crate::auth::recover_address(&legacy, signature)
+                .ok()
+                .is_some_and(|found| found.eq_ignore_ascii_case(signing_address.trim()))
+            {
+                return Err(ExchangeError::SessionVersion);
+            }
+            return Err(ExchangeError::BadSignature);
+        }
+        Err(error) => return Err(error),
+    };
     if !recovered.eq_ignore_ascii_case(signing_address.trim()) {
         return Err(ExchangeError::BadSignature);
     }
@@ -116,7 +144,8 @@ pub async fn open_staff_session(
     let expires_at = Utc::now() + Duration::hours(8);
     let hash = Sha256::digest(token.as_bytes()).to_vec();
     sqlx::query(
-        "INSERT INTO staff_sessions (staff_id, token_hash, expires_at, ip) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO staff_sessions (staff_id, venue_id, token_hash, expires_at, ip)
+         SELECT $1, venue_id, $2, $3, $4 FROM staff_members WHERE id = $1",
     )
     .bind(staff_id)
     .bind(&hash)
@@ -184,8 +213,8 @@ pub async fn staff_from_bearer(db: &Db, headers: &axum::http::HeaderMap) -> Resu
         .ok_or(ExchangeError::Unauthenticated)?;
     let hash = Sha256::digest(token.as_bytes()).to_vec();
     let row = sqlx::query(
-        "SELECT s.staff_id, s.expires_at, m.venue_id
-         FROM staff_sessions s JOIN staff_members m ON m.id = s.staff_id
+        "SELECT s.staff_id, s.expires_at, s.venue_id
+         FROM staff_sessions s
          WHERE s.token_hash = $1",
     )
     .bind(&hash)
@@ -198,7 +227,8 @@ pub async fn staff_from_bearer(db: &Db, headers: &axum::http::HeaderMap) -> Resu
     }
     let venue: String = row.get("venue_id");
     if venue != crate::venue::id() {
-        return Err(ExchangeError::Forbidden);
+        crate::metrics::inc_venue_mismatch();
+        return Err(ExchangeError::VenueMismatch);
     }
     load_staff(db, row.get("staff_id"), token.to_string(), expires_at).await
 }

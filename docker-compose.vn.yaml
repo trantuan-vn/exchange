@@ -11,6 +11,9 @@ services:
         BACKEND_CONFIG: config.vn.toml
     environment:
       VENUE_ID: vn
+      DATA_REGION: vn
+      BACKUP_REGION: vn
+      CLICKHOUSE_DATABASE: exchange_vn
     volumes:
       - ${DATA_ROOT:-./data/vn}/kyc:/data/kyc
       - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
@@ -26,5 +29,6 @@ services:
     build:
       args:
         NEXT_PUBLIC_TEST_TOOLS: ""
+        NEXT_PUBLIC_VENUE_ID: vn
     environment:
       NEXT_PUBLIC_TEST_TOOLS: ""

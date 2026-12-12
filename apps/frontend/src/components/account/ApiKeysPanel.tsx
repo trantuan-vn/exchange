@@ -196,6 +196,7 @@ export function ApiKeysPanel() {
           />
         </label>
         <p className="text-xs text-text-dim">{t("account.api.allowlistHint")}</p>
+        <p className="text-xs text-text-dim">Withdraw stays off until a later signed step. This form does not turn it on.</p>
         {error && <p className="text-sm text-down">{error}</p>}
         <button
           type="submit"

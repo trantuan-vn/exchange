@@ -148,6 +148,13 @@ fn month_window(month: &str) -> Result<(DateTime<Utc>, DateTime<Utc>, NaiveDate)
 }
 
 pub async fn regulatory_report(db: &Db, month: &str, out: &Path) -> Result<serde_json::Value> {
+    let regime: String = sqlx::query_scalar("SELECT regime::text FROM venues WHERE id = $1")
+        .bind(crate::venue::id())
+        .fetch_one(&db.postgres)
+        .await?;
+    if regime == "licensed_foreign" {
+        return Err(ExchangeError::RegimeReport);
+    }
     ensure_outside_worktree(out)?;
     let (start, end, month_date) = month_window(month)?;
     let body = build_report(db, month, start, end).await?;

@@ -38,6 +38,7 @@ const NAV: { href: string; label: Key; role: string; icon: React.ComponentType<{
   { href: "/reports", label: "nav.reports", role: "legal", icon: FileBarChart },
   { href: "/engineering", label: "nav.engineering", role: "engineering", icon: Wrench },
   { href: "/pilot", label: "nav.pilot", role: "", icon: Scale },
+  { href: "/foreign", label: "nav.foreign", role: "", icon: Scale },
 ];
 
 export function Shell({ role, children }: { role?: string; children: React.ReactNode }) {
@@ -67,7 +68,12 @@ export function Shell({ role, children }: { role?: string; children: React.React
   const remaining = new Date(staff.expires_at).getTime() - Date.now();
   const warn = remaining < 30 * 60 * 1000;
   const minutes = Math.max(0, Math.floor(remaining / 60000));
-  const items = NAV.filter((item) => !item.role || hasRole(staff, item.role));
+  const items = NAV.filter((item) => {
+    const licensedForeign = staff.venue_id !== "vn" && staff.venue_id !== "internal";
+    if (item.href === "/foreign" && !licensedForeign) return false;
+    if (item.href === "/pilot" && licensedForeign) return false;
+    return !item.role || hasRole(staff, item.role);
+  });
 
   return (
     <div className="flex min-h-dvh bg-canvas text-text">

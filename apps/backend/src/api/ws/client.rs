@@ -32,7 +32,7 @@ pub(super) async fn handle_client_messages(
                                 .account_for_session_token(&auth::token_hash(&token))
                                 .await
                             {
-                                Ok(Some(account)) if account.venue_id == crate::venue::id() => {
+                                Ok(Some(account)) => {
                                     let mut state = socket_state.write().await;
                                     state.account_id = Some(account.id);
                                     state.signing_address = Some(account.signing_address);
@@ -41,7 +41,13 @@ pub(super) async fn handle_client_messages(
                                         account_id: account.id.to_string(),
                                     });
                                 }
-                                _ => {
+                                Err(error) => {
+                                    let _ = ack_tx.send(ServerMessage::Error {
+                                        message: error.to_string(),
+                                        code: error.error_code(),
+                                    });
+                                }
+                                Ok(None) => {
                                     let _ = ack_tx.send(ServerMessage::Error {
                                         message: "Authentication required".to_string(),
                                         code: "UNAUTHENTICATED".to_string(),

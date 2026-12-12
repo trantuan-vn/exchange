@@ -1,6 +1,6 @@
 use axum::{
     extract::DefaultBodyLimit,
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 use utoipa::OpenApi;
@@ -374,6 +374,8 @@ pub fn create_customer() -> Router<crate::AppState> {
             post(apikeys::create_key).get(apikeys::list_keys),
         )
         .route("/api/keys/{id}/revoke", post(apikeys::revoke_key))
+        .route("/api/keys/{id}", delete(apikeys::revoke_key))
+        .route("/api/keys/{id}/withdraw", post(apikeys::enable_withdraw))
         .route(
             "/api/risk-limits",
             get(risk::get_limits).put(risk::put_limits),
@@ -406,6 +408,9 @@ pub fn create_customer() -> Router<crate::AppState> {
         )
         .route("/api/kyc/applications", post(kyc::submit_application))
         .route("/api/kyc/application", get(kyc::get_application))
+        .route("/api/kyc/export-consent", post(kyc::export_consent))
+        .route("/api/kyc/export", post(kyc::export_package))
+        .route("/api/kyc/import", post(kyc::import_package))
         .route("/api/deposits/address", post(transfers::deposit_address))
         .route("/api/deposits", get(transfers::list_deposits))
         .route(

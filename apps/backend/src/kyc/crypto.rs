@@ -171,6 +171,33 @@ impl PiiKeys {
         self.kms.is_some()
     }
 
+    pub fn seal_with_key(key: &[u8; 32], plaintext: &[u8]) -> Result<Vec<u8>> {
+        let cipher = <Aes256Gcm as KeyInit>::new_from_slice(key)
+            .map_err(|_| ExchangeError::Internal("seal key length".to_string()))?;
+        let mut nonce = [0u8; NONCE_LEN];
+        rand::thread_rng().fill_bytes(&mut nonce);
+        let ciphertext = cipher
+            .encrypt(GenericArray::from_slice(&nonce), plaintext)
+            .map_err(|_| ExchangeError::Internal("seal failed".to_string()))?;
+        let mut record = Vec::with_capacity(1 + NONCE_LEN + ciphertext.len());
+        record.push(RECORD_VERSION);
+        record.extend_from_slice(&nonce);
+        record.extend_from_slice(&ciphertext);
+        Ok(record)
+    }
+
+    pub fn open_with_key(key: &[u8; 32], record: &[u8]) -> Result<Vec<u8>> {
+        if record.len() < 1 + NONCE_LEN + TAG_LEN || record.first() != Some(&RECORD_VERSION) {
+            return Err(ExchangeError::Internal("sealed record malformed".to_string()));
+        }
+        let cipher = <Aes256Gcm as KeyInit>::new_from_slice(key)
+            .map_err(|_| ExchangeError::Internal("seal key length".to_string()))?;
+        let (nonce, ciphertext) = record[1..].split_at(NONCE_LEN);
+        cipher
+            .decrypt(GenericArray::from_slice(nonce), ciphertext)
+            .map_err(|_| ExchangeError::Internal("sealed record failed authentication".to_string()))
+    }
+
     pub fn seal(&self, plaintext: &[u8]) -> Result<Vec<u8>> {
         if let Some(kms) = &self.kms {
             return kms::seal(kms.as_ref(), kms::FIELD_KEY_ID, plaintext).map_err(kms_error);

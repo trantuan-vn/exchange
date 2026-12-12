@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useMarkets } from "@/lib/hooks";
 import { useExchangeStore } from "@/lib/store";
@@ -8,6 +8,7 @@ import { readStoredLocale, useUiStore } from "@/lib/ui-store";
 import { useAccountProfile } from "@/lib/useAccountProfile";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n";
+import { getApiUrl } from "@/lib/api";
 import { BrandMark } from "./BrandMark";
 import { SiteFooter } from "./SiteFooter";
 import { DocumentMeta } from "./DocumentMeta";
@@ -37,6 +38,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     document.documentElement.lang = locale;
   }, [locale]);
 
+  const [venueBlocked, setVenueBlocked] = useState(false);
+  useEffect(() => {
+    const expected = process.env.NEXT_PUBLIC_VENUE_ID;
+    if (!expected) return;
+    let cancelled = false;
+    fetch(`${getApiUrl()}/api/venue`)
+      .then((response) => (response.ok ? response.json() : Promise.reject()))
+      .then((body: { venue_id?: string }) => {
+        if (!cancelled && body.venue_id !== expected) setVenueBlocked(true);
+      })
+      .catch(() => {
+        if (!cancelled) setVenueBlocked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const list = Object.values(markets);
   const tradeId =
     (selectedMarketId && markets[selectedMarketId] ? selectedMarketId : null) ||
@@ -55,7 +74,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <PairSearch />
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        {venueBlocked ? (
+          <p className="mx-auto max-w-lg px-4 py-16 text-sm text-text-dim">
+            This build is for a different book. Orders are not sent.
+          </p>
+        ) : (
+          children
+        )}
+      </div>
       {terminal ? null : <SiteFooter tradeHref={tradeHref} />}
       <MobileTabBar tradeHref={tradeHref} />
     </div>

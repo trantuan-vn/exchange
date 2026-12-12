@@ -284,3 +284,50 @@ FROM markets m
 JOIN venue_controls v ON v.venue_id = m.venue_id
 WHERE v.pilot_open AND m.status = 'trading'
   AND NOT EXISTS (SELECT 1 FROM go_live_events g WHERE g.market_id = m.id)
+UNION ALL
+SELECT 'sealed_book_count' AS check_name, v.id, ''
+FROM venues v
+WHERE v.sealed_at IS NOT NULL
+  AND (SELECT COUNT(*) FROM venues s WHERE s.sealed_at IS NOT NULL) <> 1
+UNION ALL
+SELECT 'session_venue' AS check_name, s.id::text, s.venue_id
+FROM sessions s
+JOIN accounts a ON a.id = s.account_id
+WHERE s.venue_id <> a.venue_id
+UNION ALL
+SELECT 'api_key_venue' AS check_name, k.id::text, k.venue_id
+FROM api_keys k
+JOIN accounts a ON a.id = k.account_id
+WHERE k.venue_id <> a.venue_id
+UNION ALL
+SELECT 'ledger_venue' AS check_name, le.id::text, le.venue_id
+FROM ledger_entries le
+JOIN accounts a ON a.id = le.owner_account_id
+WHERE le.venue_id <> a.venue_id
+UNION ALL
+SELECT 'bank_on_crypto_quote' AS check_name, le.id::text, le.account::text
+FROM ledger_entries le
+JOIN venues v ON v.id = le.venue_id
+WHERE v.quote_kind = 'crypto'
+  AND le.account IN ('bank_client', 'bank_house', 'bank_fee_tax')
+UNION ALL
+SELECT 'foreign_quote' AS check_name, m.id, m.quote_ticker
+FROM markets m
+JOIN venues v ON v.id = m.venue_id
+WHERE v.regime = 'licensed_foreign'
+  AND (m.quote_ticker <> v.quote_ticker OR m.investor_scope = 'foreign_only')
+UNION ALL
+SELECT 'foreign_tax_without_policy' AS check_name, le.id::text, le.venue_id
+FROM ledger_entries le
+JOIN venues v ON v.id = le.venue_id
+WHERE v.regime = 'licensed_foreign'
+  AND le.account = 'tax'
+  AND NOT EXISTS (
+      SELECT 1 FROM tax_policies p
+      WHERE p.venue_id = v.id AND p.bps > 0 AND p.effective_at <= le.created_at
+  )
+UNION ALL
+SELECT 'vn_external_mirror' AS check_name, p.id::text, p.venue_id
+FROM liquidity_permits p
+JOIN venues v ON v.id = p.venue_id
+WHERE v.regime = 'vn' AND p.mode = 'external_reference'

@@ -1,29 +1,31 @@
-//! Process-scoped venue. One process serves exactly one of `internal` or `vn`.
+//! Process-scoped venue. One process serves one book. Tests may switch it.
 
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 use crate::errors::ExchangeError;
 
-static VENUE_ID: OnceLock<String> = OnceLock::new();
+static VENUE_ID: Mutex<Option<&'static str>> = Mutex::new(None);
 
 pub const INTERNAL: &str = "internal";
 pub const VN: &str = "vn";
 
-/// Resolve and cache `VENUE_ID` from the environment. Defaults to `internal`.
+/// Resolve `VENUE_ID` from the environment. Defaults to `internal`.
 pub fn id() -> &'static str {
-    VENUE_ID.get_or_init(|| {
-        std::env::var("VENUE_ID")
-            .unwrap_or_else(|_| INTERNAL.to_string())
-            .trim()
-            .to_ascii_lowercase()
-    })
+    let mut slot = VENUE_ID.lock().expect("venue lock");
+    if let Some(value) = *slot {
+        return value;
+    }
+    let raw = std::env::var("VENUE_ID").unwrap_or_else(|_| INTERNAL.to_string());
+    let leaked: &'static str = Box::leak(raw.trim().to_ascii_lowercase().into_boxed_str());
+    *slot = Some(leaked);
+    leaked
 }
 
-/// Override the cached venue for tests that switch venues inside one process.
-/// Panics if called after the first read of [`id`] without a prior reset in the same process.
+/// Replace the cached venue. The previous value stays allocated for this process.
 #[cfg(any(test, feature = "test-tools"))]
 pub fn set_for_test(venue: &str) {
-    let _ = VENUE_ID.set(venue.to_ascii_lowercase());
+    let leaked: &'static str = Box::leak(venue.trim().to_ascii_lowercase().into_boxed_str());
+    *VENUE_ID.lock().expect("venue lock") = Some(leaked);
 }
 
 pub fn is_vn() -> bool {

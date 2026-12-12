@@ -48,6 +48,48 @@ async fn main() -> Result<()> {
         eprintln!("{code}");
         std::process::exit(1);
     }
+    if venue_id != "internal" {
+        let venue = match fetch_venue(&exchange_url).await {
+            Ok(body) => body,
+            Err(error) => {
+                eprintln!("VENUE_MISMATCH");
+                warn!("venue lookup failed: {error}");
+                std::process::exit(1);
+            }
+        };
+        let remote = venue
+            .get("venue_id")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        if let Err(code) = exchange_bots::guard::check(
+            &config_text,
+            &venue_id,
+            Some(remote),
+            mirror,
+            key_path,
+            env!("CARGO_MANIFEST_DIR"),
+        ) {
+            eprintln!("{code}");
+            std::process::exit(1);
+        }
+        let mode = venue.get("liquidity_mode").and_then(|value| value.as_str());
+        let regime = venue
+            .get("regime")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        if let Err(code) = exchange_bots::guard::book_check(
+            &venue_id,
+            regime,
+            mirror,
+            bot_enabled(&config, true),
+            bot_enabled(&config, false),
+            user_address_present(&config),
+            mode,
+        ) {
+            eprintln!("{code}");
+            std::process::exit(1);
+        }
+    }
 
     // Hyperliquid mirror, LMSR, and the synthetic trader are for the internal
     // USDC book. Venue vn lists VND markets, has no faucet, and refuses new
@@ -254,6 +296,42 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn user_address_present(config: &Config) -> bool {
+    let btc = config.markets.btc_usdc.as_ref().is_some_and(|market| {
+        market
+            .orderbook_mirror
+            .as_ref()
+            .is_some_and(|bot| !bot.user_address.is_empty())
+            || market
+                .trade_mirror
+                .as_ref()
+                .is_some_and(|bot| !bot.user_address.is_empty())
+    });
+    btc
+}
+
+fn bot_enabled(config: &Config, lmsr: bool) -> bool {
+    config.markets.bp_usdc.as_ref().is_some_and(|market| {
+        if lmsr {
+            market.lmsr.as_ref().is_some_and(|bot| bot.enabled)
+        } else {
+            market
+                .synthetic_trader
+                .as_ref()
+                .is_some_and(|bot| bot.enabled)
+        }
+    })
+}
+
+async fn fetch_venue(exchange_url: &str) -> Result<serde_json::Value> {
+    let response = reqwest::Client::new()
+        .get(format!("{exchange_url}/api/venue"))
+        .send()
+        .await
+        .context("GET /api/venue")?;
+    response.json().await.context("venue json")
 }
 
 fn mirror_enabled(config: &Config) -> bool {
