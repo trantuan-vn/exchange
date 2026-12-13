@@ -43,6 +43,13 @@ spec:
                 secretKeyRef:
                   name: exchange-vn
                   key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
           volumeMounts:
             - name: kyc
               mountPath: /data/kyc

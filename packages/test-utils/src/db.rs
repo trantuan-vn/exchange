@@ -1,6 +1,11 @@
+use std::time::Duration;
+
 use backend::db::Db;
 use testcontainers::runners::AsyncRunner;
+use testcontainers::ImageExt;
 use testcontainers_modules::{clickhouse::ClickHouse, postgres::Postgres};
+
+const CONTAINER_STARTUP: Duration = Duration::from_secs(180);
 
 // ============================================================================
 // Test Containers - Database Setup
@@ -24,11 +29,13 @@ impl TestContainers {
     pub async fn setup() -> anyhow::Result<Self> {
         // Start containers
         let postgres_container = Postgres::default()
+            .with_startup_timeout(CONTAINER_STARTUP)
             .start()
             .await
             .map_err(|e| anyhow::anyhow!("Failed to start PostgreSQL container: {}", e))?;
 
         let clickhouse_container = ClickHouse::default()
+            .with_startup_timeout(CONTAINER_STARTUP)
             .start()
             .await
             .map_err(|e| anyhow::anyhow!("Failed to start ClickHouse container: {}", e))?;

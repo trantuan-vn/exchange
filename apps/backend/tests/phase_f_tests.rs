@@ -108,7 +108,9 @@ async fn quote_f_profile_and_vnd() {
     let test = database().await;
     let db = &test.db;
     seed_intl(db).await;
-    db.create_token("VND".into(), 0, "Dong".into()).await.unwrap();
+    db.create_token("VND".into(), 0, "Dong".into())
+        .await
+        .unwrap();
     use_venue("intl");
     let err = db
         .create_market(
@@ -154,7 +156,10 @@ async fn quote_f_profile_and_vnd() {
         )
         .await
         .unwrap();
-    assert_eq!(market.status, backend::models::domain::MarketStatus::PendingNotice);
+    assert_eq!(
+        market.status,
+        backend::models::domain::MarketStatus::PendingNotice
+    );
     use_venue("vn");
     let err = db
         .create_market(
@@ -192,8 +197,8 @@ async fn tax_f_regime_and_rounding() {
     ops::tax_policy(db, legal, recon, 100, Utc::now())
         .await
         .unwrap();
-    let tax = backend::ledger::money::tax(10_000, 100, backend::ledger::money::Rounding::Up)
-        .unwrap();
+    let tax =
+        backend::ledger::money::tax(10_000, 100, backend::ledger::money::Rounding::Up).unwrap();
     assert_eq!(tax, 100);
 }
 

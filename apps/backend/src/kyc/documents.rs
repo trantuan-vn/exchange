@@ -9,8 +9,74 @@ use uuid::Uuid;
 use crate::db::kyc::NewKycDocument;
 use crate::db::Db;
 use crate::errors::{ExchangeError, Result};
+use crate::kyc::object::ObjectStore;
 use crate::kyc::PiiKeys;
 use crate::venue;
+
+/// Disk for lab and local. Object storage for the prod overlay. Never both.
+pub enum DocumentStore {
+    Disk(PathBuf),
+    Object(ObjectStore),
+}
+
+impl DocumentStore {
+    pub fn from_env() -> Result<Self> {
+        if ObjectStore::configured() {
+            return Ok(Self::Object(ObjectStore::from_env()?));
+        }
+        Ok(Self::Disk(crate::kyc::store_root()?))
+    }
+
+    async fn write_new(&self, account_id: Uuid, document_id: Uuid, bytes: &[u8]) -> Result<()> {
+        match self {
+            Self::Disk(root) => {
+                let path = document_path(root, venue::id(), account_id, document_id);
+                write_private(&path, bytes).await.map_err(|error| {
+                    ExchangeError::Internal(format!("write sealed document {document_id}: {error}"))
+                })
+            }
+            Self::Object(store) => {
+                store
+                    .put_new(
+                        &ObjectStore::key(venue::id(), account_id, document_id),
+                        bytes,
+                    )
+                    .await
+            }
+        }
+    }
+
+    async fn read_bytes(&self, account_id: Uuid, document_id: Uuid) -> Result<Vec<u8>> {
+        match self {
+            Self::Disk(root) => {
+                let path = document_path(root, venue::id(), account_id, document_id);
+                tokio::fs::read(&path).await.map_err(|error| {
+                    ExchangeError::Internal(format!("read sealed document {document_id}: {error}"))
+                })
+            }
+            Self::Object(store) => {
+                store
+                    .get(&ObjectStore::key(venue::id(), account_id, document_id))
+                    .await
+            }
+        }
+    }
+
+    async fn remove(&self, account_id: Uuid, document_id: Uuid) -> Result<()> {
+        match self {
+            Self::Disk(root) => {
+                let path = document_path(root, venue::id(), account_id, document_id);
+                let _ = tokio::fs::remove_file(&path).await;
+                Ok(())
+            }
+            Self::Object(store) => {
+                store
+                    .delete(&ObjectStore::key(venue::id(), account_id, document_id))
+                    .await
+            }
+        }
+    }
+}
 
 pub const MAX_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
 
@@ -47,12 +113,31 @@ pub fn document_path(root: &Path, venue_id: &str, account_id: Uuid, document_id:
         .join(document_id.to_string())
 }
 
-/// Validate, seal, write, then record. Nothing touches disk when validation fails, and the file
-/// is removed again if the database row cannot be written.
+/// Validate, seal, write, then record. Nothing is stored when validation fails, and the
+/// object is removed again if the database row cannot be written.
 pub async fn store_document(
     db: &Db,
     keys: &PiiKeys,
     root: &Path,
+    account_id: Uuid,
+    kind: &str,
+    bytes: &[u8],
+) -> Result<StoredDocument> {
+    store_in(
+        db,
+        keys,
+        &DocumentStore::Disk(root.to_path_buf()),
+        account_id,
+        kind,
+        bytes,
+    )
+    .await
+}
+
+pub async fn store_in(
+    db: &Db,
+    keys: &PiiKeys,
+    store: &DocumentStore,
     account_id: Uuid,
     kind: &str,
     bytes: &[u8],
@@ -70,10 +155,7 @@ pub async fn store_document(
     let sealed = keys.seal(bytes)?;
     let sealed_sha256: [u8; 32] = Sha256::digest(&sealed).into();
 
-    let path = document_path(root, venue::id(), account_id, id);
-    write_private(&path, &sealed)
-        .await
-        .map_err(|error| ExchangeError::Internal(format!("write sealed document {id}: {error}")))?;
+    store.write_new(account_id, id, &sealed).await?;
 
     let record = NewKycDocument {
         id,
@@ -85,7 +167,7 @@ pub async fn store_document(
         byte_length: bytes.len() as i32,
     };
     if let Err(error) = db.insert_kyc_document(&record).await {
-        let _ = tokio::fs::remove_file(&path).await;
+        let _ = store.remove(account_id, id).await;
         return Err(error);
     }
     Ok(StoredDocument {
@@ -101,10 +183,22 @@ pub async fn read_document(
     account_id: Uuid,
     document_id: Uuid,
 ) -> Result<Vec<u8>> {
-    let path = document_path(root, venue::id(), account_id, document_id);
-    let sealed = tokio::fs::read(&path).await.map_err(|error| {
-        ExchangeError::Internal(format!("read sealed document {document_id}: {error}"))
-    })?;
+    read_in(
+        keys,
+        &DocumentStore::Disk(root.to_path_buf()),
+        account_id,
+        document_id,
+    )
+    .await
+}
+
+pub async fn read_in(
+    keys: &PiiKeys,
+    store: &DocumentStore,
+    account_id: Uuid,
+    document_id: Uuid,
+) -> Result<Vec<u8>> {
+    let sealed = store.read_bytes(account_id, document_id).await?;
     keys.open(&sealed)
 }
 

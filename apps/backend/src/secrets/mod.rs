@@ -13,6 +13,8 @@ mod sim;
 mod transit;
 mod vault;
 
+pub mod renewer;
+
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;

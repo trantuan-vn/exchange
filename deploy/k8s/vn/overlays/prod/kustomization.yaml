@@ -1,0 +1,78 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: exchange-vn
+resources:
+  - ../../
+  - ops-service.yaml
+  - ingress-ops.yaml
+  - metrics-service.yaml
+  - postgres-cnpg.yaml
+  - object-storage.yaml
+  - object-secret.example.yaml
+  - scale-policy.yaml
+  - prometheus.yaml
+  - hpa.yaml
+  - vault-auth.yaml
+patches:
+  - target:
+      kind: ConfigMap
+      name: exchange-vn
+    path: configmap-patch.yaml
+  - target:
+      kind: Deployment
+      name: backend
+    path: backend-patch.yaml
+  - target:
+      kind: PersistentVolumeClaim
+      name: kyc-store
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: kyc-store
+        namespace: exchange-vn
+  - target:
+      kind: StatefulSet
+      name: postgres
+    patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: postgres
+        namespace: exchange-vn
+  - target:
+      kind: PersistentVolumeClaim
+      name: postgres
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: postgres
+        namespace: exchange-vn
+  - target:
+      kind: Service
+      name: postgres
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: postgres
+        namespace: exchange-vn
+  - target:
+      kind: PodDisruptionBudget
+      name: postgres
+    patch: |-
+      $patch: delete
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: postgres
+        namespace: exchange-vn
+images:
+  - name: exchange-backend
+    newName: exchange-backend
+    newTag: vn

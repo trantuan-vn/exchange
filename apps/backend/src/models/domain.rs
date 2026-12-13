@@ -528,6 +528,17 @@ impl EngineRequest {
     pub fn is_cancel(&self) -> bool {
         !matches!(self, EngineRequest::Place(_))
     }
+
+    /// Market label for queue metrics. Cancels that do not name a market stay `unscoped`.
+    /// No account id is included.
+    pub fn market_label(&self) -> &str {
+        match self {
+            EngineRequest::Place(command) => command.market_id.as_str(),
+            EngineRequest::CancelAll(command) => command.market_id.as_deref().unwrap_or("unscoped"),
+            EngineRequest::DropResting { market_id, .. } if !market_id.is_empty() => market_id,
+            EngineRequest::Cancel(_) | EngineRequest::DropResting { .. } => "unscoped",
+        }
+    }
 }
 
 /// Events broadcast from matching engine to WebSocket clients

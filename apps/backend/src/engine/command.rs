@@ -945,7 +945,13 @@ impl MatchingEngine {
         let taker_house = self.remember_house(&mut houses, account_id).await?;
 
         let mut lines = Vec::new();
-        push_lock(&mut lines, account_id, &lock_token, lock_amount, taker_house);
+        push_lock(
+            &mut lines,
+            account_id,
+            &lock_token,
+            lock_amount,
+            taker_house,
+        );
         let mut fills = Vec::new();
         let mut taker_filled = 0u128;
         for matched in &matches {
@@ -1577,12 +1583,23 @@ fn books(house: bool) -> (LedgerAccount, LedgerAccount) {
     }
 }
 
-fn push_lock(lines: &mut Vec<LedgerLine>, account_id: Uuid, token: &str, amount: u128, house: bool) {
+fn push_lock(
+    lines: &mut Vec<LedgerLine>,
+    account_id: Uuid,
+    token: &str,
+    amount: u128,
+    house: bool,
+) {
     if amount == 0 {
         return;
     }
     let (available, locked) = books(house);
-    lines.push(LedgerLine::debit(available, Some(account_id), token, amount));
+    lines.push(LedgerLine::debit(
+        available,
+        Some(account_id),
+        token,
+        amount,
+    ));
     lines.push(LedgerLine::credit(locked, Some(account_id), token, amount));
 }
 
@@ -1598,7 +1615,12 @@ fn push_unlock(
     }
     let (available, locked) = books(house);
     lines.push(LedgerLine::debit(locked, Some(account_id), token, amount));
-    lines.push(LedgerLine::credit(available, Some(account_id), token, amount));
+    lines.push(LedgerLine::credit(
+        available,
+        Some(account_id),
+        token,
+        amount,
+    ));
 }
 
 /// Base side of a slice. With `buyer_vat = 0` this is phase A's shape; VAT adds a separate
@@ -1626,7 +1648,8 @@ fn push_base_fill(
     let (_, seller_locked) = books(seller_house);
     let (buyer_available, _) = books(buyer_house);
     lines.push(
-        LedgerLine::debit(seller_locked, Some(seller), token, fill - buyer_vat).with_trade(trade_id),
+        LedgerLine::debit(seller_locked, Some(seller), token, fill - buyer_vat)
+            .with_trade(trade_id),
     );
     if buyer_receives > 0 {
         lines.push(
@@ -1908,11 +1931,10 @@ impl MatchingEngine {
         token: &str,
         add: u128,
     ) -> Result<(), ExchangeError> {
-        let house: bool =
-            sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
-                .bind(account_id)
-                .fetch_one(&mut **tx)
-                .await?;
+        let house: bool = sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+            .bind(account_id)
+            .fetch_one(&mut **tx)
+            .await?;
         if !house || add == 0 {
             return Ok(());
         }

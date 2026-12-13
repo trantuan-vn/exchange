@@ -188,7 +188,9 @@ impl PiiKeys {
 
     pub fn open_with_key(key: &[u8; 32], record: &[u8]) -> Result<Vec<u8>> {
         if record.len() < 1 + NONCE_LEN + TAG_LEN || record.first() != Some(&RECORD_VERSION) {
-            return Err(ExchangeError::Internal("sealed record malformed".to_string()));
+            return Err(ExchangeError::Internal(
+                "sealed record malformed".to_string(),
+            ));
         }
         let cipher = <Aes256Gcm as KeyInit>::new_from_slice(key)
             .map_err(|_| ExchangeError::Internal("seal key length".to_string()))?;

@@ -1,0 +1,55 @@
+# Primary plus one replica, WAL archived for point-in-time recovery, same region as venues.data_region.
+# The combined backend process uses Service postgres-rw. It does not use the transaction pool.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  instances: 2
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  primaryUpdateStrategy: unsupervised
+  enablePDB: true
+  affinity:
+    nodeSelector:
+      topology.kubernetes.io/region: vn
+    podAntiAffinityType: preferred
+  storage:
+    size: 20Gi
+  bootstrap:
+    initdb:
+      database: exchange
+      owner: postgres
+  backup:
+    target: prefer-standby
+    retentionPolicy: "30d"
+    barmanObjectStore:
+      destinationPath: s3://exchange-vn-backup/postgres
+      endpointURL: http://object-storage:9000
+      s3Credentials:
+        accessKeyId:
+          name: exchange-vn-object
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: exchange-vn-object
+          key: SECRET_ACCESS_KEY
+      wal:
+        compression: gzip
+      data:
+        compression: gzip
+  postgresql:
+    parameters:
+      archive_timeout: 60s
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: postgres-pool
+  namespace: exchange-vn
+spec:
+  cluster:
+    name: postgres
+  instances: 1
+  type: rw
+  pgbouncer:
+    poolMode: transaction

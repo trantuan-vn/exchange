@@ -170,8 +170,13 @@ pub(crate) async fn release(
         Uuid::new_v4(),
         "withdrawal_release",
         &[
-            LedgerLine::debit(locked, Some(request.account_id), &request.token_ticker, request.amount)
-                .with_withdrawal(request.id),
+            LedgerLine::debit(
+                locked,
+                Some(request.account_id),
+                &request.token_ticker,
+                request.amount,
+            )
+            .with_withdrawal(request.id),
             LedgerLine::credit(
                 available,
                 Some(request.account_id),

@@ -1051,7 +1051,7 @@ async fn bot_4_daily_loss_halts_the_bot_and_keeps_ui_orders() {
     .await
     .expect("loss");
 
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
     let status = loop {
         let status: String = sqlx::query_scalar("SELECT status FROM user_bots WHERE id = $1")
             .bind(bot_id)

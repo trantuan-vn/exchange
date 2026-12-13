@@ -27,7 +27,7 @@ COPY scripts/postgres/ledger_invariants.sql ./scripts/postgres/ledger_invariants
 # Local compose passes `--features test-tools`. The signer and the MPC binaries
 # are built by Dockerfile.mpc. Do not add `hot-signer` here.
 ARG CARGO_FEATURES=""
-RUN cargo build --release --bin backend --bin init_exchange $CARGO_FEATURES
+RUN cargo build --release --bin backend --bin init_exchange --bin vault_token_renewer $CARGO_FEATURES
 
 # Stage 2: Runtime
 FROM debian:bookworm-slim AS runtime
@@ -46,6 +46,7 @@ RUN apt-get update && apt-get install -y \
 # Copy binaries
 COPY --from=builder /app/target/release/backend /usr/local/bin/backend
 COPY --from=builder /app/target/release/init_exchange /usr/local/bin/init_exchange
+COPY --from=builder /app/target/release/vault_token_renewer /usr/local/bin/vault_token_renewer
 
 # Copy config to the path expected by CARGO_MANIFEST_DIR (compiled into binary).
 # Internal books use config.toml (USDC). Vietnam books use config.vn.toml (VND).

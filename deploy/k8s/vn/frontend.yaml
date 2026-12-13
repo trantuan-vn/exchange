@@ -29,6 +29,13 @@ spec:
                 configMapKeyRef:
                   name: exchange-vn
                   key: NEXT_PUBLIC_WS_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service
@@ -68,6 +75,13 @@ spec:
                 configMapKeyRef:
                   name: exchange-vn
                   key: NEXT_PUBLIC_OPS_BASE_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
 ---
 apiVersion: v1
 kind: Service

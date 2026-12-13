@@ -23,15 +23,15 @@ pub use export::{
     licensing_pack, procedure_public, procedures_check, read_procedure, regulatory_report,
     repo_root, retention_export, sha256,
 };
-pub use surveillance::{dispose as dispose_alert, refresh_metrics, run as run_surveillance, scan};
 pub use foreign::{
-    arm as foreign_arm, liquidity_permit, local_report, record_authorization as foreign_authorization,
-    seal as seal_venue, tax_policy, SealProfile,
+    arm as foreign_arm, liquidity_permit, local_report,
+    record_authorization as foreign_authorization, seal as seal_venue, tax_policy, SealProfile,
 };
 pub use pilot::{
     asset_go_live, authorization_record, daily_close, drill_record, house_open, pilot_arm,
     pool_sweep, record_trade_pool, settle_pool, status as pilot_status,
 };
+pub use surveillance::{dispose as dispose_alert, refresh_metrics, run as run_surveillance, scan};
 pub use sweep::{post_ready, request as request_sweep};
 
 fn raised(error: sqlx::Error) -> ExchangeError {

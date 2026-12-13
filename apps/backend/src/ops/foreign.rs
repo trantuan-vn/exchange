@@ -49,20 +49,19 @@ pub async fn seal(
             Some(profile.retention_years),
         ),
     };
-    let value: serde_json::Value = sqlx::query_scalar(
-        "SELECT venue_seal($1, $2, $3, $4, $5::quote_kind, $6, $7, $8)",
-    )
-    .bind(&target)
-    .bind(actor_a)
-    .bind(actor_b)
-    .bind(quote)
-    .bind(kind)
-    .bind(decimals)
-    .bind(region)
-    .bind(years)
-    .fetch_one(&db.postgres)
-    .await
-    .map_err(raised)?;
+    let value: serde_json::Value =
+        sqlx::query_scalar("SELECT venue_seal($1, $2, $3, $4, $5::quote_kind, $6, $7, $8)")
+            .bind(&target)
+            .bind(actor_a)
+            .bind(actor_b)
+            .bind(quote)
+            .bind(kind)
+            .bind(decimals)
+            .bind(region)
+            .bind(years)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)?;
     Ok(value)
 }
 
@@ -226,7 +225,8 @@ pub async fn local_report(db: &Db, month: &str) -> Result<serde_json::Value> {
         "quote_amount": quote_amount,
         "house_slices": house_slices,
     });
-    let bytes = serde_json::to_vec(&body).map_err(|error| ExchangeError::Internal(error.to_string()))?;
+    let bytes =
+        serde_json::to_vec(&body).map_err(|error| ExchangeError::Internal(error.to_string()))?;
     let hash = super::export::sha256(&bytes);
     body["content_sha256"] = serde_json::Value::String(hex::encode(&hash));
     sqlx::query(

@@ -46,6 +46,29 @@ impl VaultClient {
                 dead: true,
             }),
         };
+        if session_source(&std::env::var("VAULT_AUTH").unwrap_or_default())
+            == SessionSource::ProjectedToken
+        {
+            let path = std::env::var("VAULT_TOKEN_FILE").map_err(|_| Error::Login {
+                workload: workload.as_str().to_string(),
+                reason: "missing-file",
+            })?;
+            if path.trim().is_empty() {
+                return Err(Error::Login {
+                    workload: workload.as_str().to_string(),
+                    reason: "missing-file",
+                });
+            }
+            loop {
+                if let Some(token) = peek_token_file(&path) {
+                    client.install_token(token, 60);
+                    if client.lookup_self().await.is_ok() {
+                        return Ok(client);
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
         if let Some(token) = read_token_file("VAULT_TOKEN_FILE", workload)? {
             client.install_token(token, 60);
             client.lookup_self().await?;
@@ -342,6 +365,47 @@ impl std::fmt::Debug for VaultClient {
     }
 }
 
+/// Kubernetes auth reads a token another controller already issued for the
+/// ServiceAccount. This process does not call the Vault login API.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionSource {
+    ProjectedToken,
+    Login,
+}
+
+pub fn session_source(mode: &str) -> SessionSource {
+    if mode.eq_ignore_ascii_case("kubernetes") {
+        SessionSource::ProjectedToken
+    } else {
+        SessionSource::Login
+    }
+}
+
+/// Renew an existing shared token. Log in only when that token is absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SharedTokenAction {
+    Renew,
+    Login,
+}
+
+pub fn shared_token_action(has_live_token: bool) -> SharedTokenAction {
+    if has_live_token {
+        SharedTokenAction::Renew
+    } else {
+        SharedTokenAction::Login
+    }
+}
+
+fn peek_token_file(path: &str) -> Option<String> {
+    let token = std::fs::read_to_string(path).ok()?;
+    let token = token.trim().to_string();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token)
+    }
+}
+
 fn read_token_file(name: &str, workload: Workload) -> Result<Option<String>, Error> {
     let Ok(path) = std::env::var(name) else {
         return Ok(None);
@@ -597,5 +661,15 @@ mod tests {
         assert!(matches!(err, Error::NotFound { .. }));
         let rendered = format!("{err} {err:?}");
         assert!(!rendered.contains("unknown role"));
+    }
+
+    #[test]
+    fn kubernetes_auth_does_not_login_from_this_process() {
+        assert_eq!(session_source("kubernetes"), SessionSource::ProjectedToken);
+        assert_eq!(session_source("Kubernetes"), SessionSource::ProjectedToken);
+        assert_eq!(session_source(""), SessionSource::Login);
+        assert_eq!(session_source("approle"), SessionSource::Login);
+        assert_eq!(shared_token_action(true), SharedTokenAction::Renew);
+        assert_eq!(shared_token_action(false), SharedTokenAction::Login);
     }
 }

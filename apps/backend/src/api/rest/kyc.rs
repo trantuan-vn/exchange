@@ -35,7 +35,7 @@ pub async fn upload_document(
     multipart: std::result::Result<Multipart, MultipartRejection>,
 ) -> Result<Json<KycDocumentUploaded>> {
     let keys = kyc::keys()?;
-    let root = kyc::store_root()?;
+    let store = documents::DocumentStore::from_env()?;
     let account = auth::account_from_bearer(&state.db, &headers).await?;
     kyc::ensure_own_venue(&account)?;
     kyc::ensure_can_submit(&account)?;
@@ -76,7 +76,7 @@ pub async fn upload_document(
     };
 
     let stored =
-        documents::store_document(&state.db, &keys, &root, account.id, kind.trim(), &file).await?;
+        documents::store_in(&state.db, &keys, &store, account.id, kind.trim(), &file).await?;
     Ok(Json(KycDocumentUploaded {
         document_id: stored.id,
         plaintext_sha256: hex::encode(stored.plaintext_sha256),

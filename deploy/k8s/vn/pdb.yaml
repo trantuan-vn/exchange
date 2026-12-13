@@ -1,0 +1,76 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend-admin
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: frontend-admin
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bots
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: bots
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: postgres
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: clickhouse
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vault

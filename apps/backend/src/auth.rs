@@ -185,7 +185,8 @@ pub async fn open_session(
     let recovered = match recover_address(&message, &request.signature) {
         Ok(recovered) => recovered,
         Err(_) if !venue::is_internal() => {
-            let v1 = session_message_v1(&request.signing_address, &request.nonce, request.issued_at);
+            let v1 =
+                session_message_v1(&request.signing_address, &request.nonce, request.issued_at);
             if recover_address(&v1, &request.signature)
                 .ok()
                 .is_some_and(|found| found.eq_ignore_ascii_case(request.signing_address.trim()))
@@ -326,7 +327,8 @@ pub async fn authenticate_command_with_source(
         let recovered = match recover_address(&message, signature) {
             Ok(recovered) => recovered,
             Err(_) if !venue::is_internal() => {
-                let v1 = command_message_v1(signing_address, command_id, issued_at, nonce, &payload);
+                let v1 =
+                    command_message_v1(signing_address, command_id, issued_at, nonce, &payload);
                 if recover_address(&v1, signature)
                     .ok()
                     .is_some_and(|found| found.eq_ignore_ascii_case(signing_address))
@@ -795,7 +797,15 @@ async fn authenticate_book_key(
         });
     }
     let _ = db
-        .record_api_key_use(row.id, &row.key_id, row.account_id, None, "book-key", "ok", true)
+        .record_api_key_use(
+            row.id,
+            &row.key_id,
+            row.account_id,
+            None,
+            "book-key",
+            "ok",
+            true,
+        )
         .await;
     same_venue(db.get_account(row.account_id).await?)
 }

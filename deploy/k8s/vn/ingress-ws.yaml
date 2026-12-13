@@ -1,0 +1,25 @@
+# WebSocket path on the same host as the API until edge-ws exists.
+# Idle timeout is longer than the 30s ping and is not the 60s HTTP default.
+# Buffering is off so one slow socket is not held in the proxy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exchange-vn-ws
+  namespace: exchange-vn
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+spec:
+  rules:
+    - host: api.example.vn
+      http:
+        paths:
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8888

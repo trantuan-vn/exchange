@@ -11,7 +11,9 @@ resources:
   - backend.yaml
   - frontend.yaml
   - bots.yaml
+  - pdb.yaml
   - ingress.yaml
+  - ingress-ws.yaml
 images:
   - name: exchange-backend
     newName: exchange-backend

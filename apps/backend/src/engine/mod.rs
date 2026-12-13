@@ -57,13 +57,15 @@ impl MatchingEngine {
         let snapshot_handle = self.spawn_snapshot_broadcaster();
         let mut scheduler = Scheduler::default();
         while let Some(request) = self.engine_rx.recv().await {
+            metrics::inc_intake(request.market_label());
             scheduler.push(request);
             while let Ok(request) = self.engine_rx.try_recv() {
+                metrics::inc_intake(request.market_label());
                 scheduler.push(request);
             }
-            metrics::set_queue_depth(scheduler.len());
+            observe_queue(&scheduler);
             while let Some(request) = scheduler.pop() {
-                metrics::set_queue_depth(scheduler.len());
+                observe_queue(&scheduler);
                 let started = Instant::now();
                 let kind = request.kind();
                 let observed = match request {
@@ -93,9 +95,10 @@ impl MatchingEngine {
                 }
                 self.record_depth().await;
                 while let Ok(request) = self.engine_rx.try_recv() {
+                    metrics::inc_intake(request.market_label());
                     scheduler.push(request);
                 }
-                metrics::set_queue_depth(scheduler.len());
+                observe_queue(&scheduler);
             }
         }
         snapshot_handle.abort();
@@ -283,6 +286,11 @@ impl MatchingEngine {
             }
         })
     }
+}
+
+fn observe_queue(scheduler: &Scheduler) {
+    metrics::set_queue_depth(scheduler.len());
+    metrics::set_market_queue_depths(&scheduler.depth_by_market());
 }
 
 fn result_name(result: command::Observe) -> &'static str {

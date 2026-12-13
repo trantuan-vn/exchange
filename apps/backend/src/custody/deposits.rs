@@ -412,8 +412,13 @@ async fn agreed(
                         &[
                             LedgerLine::debit(LedgerAccount::Suspense, None, token, row.amount)
                                 .with_chain_transfer(row.id),
-                            LedgerLine::credit(LedgerAccount::House, Some(owner), token, row.amount)
-                                .with_chain_transfer(row.id),
+                            LedgerLine::credit(
+                                LedgerAccount::House,
+                                Some(owner),
+                                token,
+                                row.amount,
+                            )
+                            .with_chain_transfer(row.id),
                         ],
                     )
                     .await?;

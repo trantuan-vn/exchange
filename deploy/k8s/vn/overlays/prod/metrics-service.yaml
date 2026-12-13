@@ -1,0 +1,17 @@
+# Internal scrape target. No Ingress selects this port.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-metrics
+  namespace: exchange-vn
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+    prometheus.io/path: /metrics
+spec:
+  selector:
+    app: backend
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: 9090

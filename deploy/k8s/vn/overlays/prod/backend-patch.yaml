@@ -1,0 +1,67 @@
+- op: replace
+  path: /spec/replicas
+  value: 1
+- op: add
+  path: /spec/template/spec/serviceAccountName
+  value: backend
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: KYC_OBJECT_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: exchange-vn-object
+        key: ACCESS_KEY_ID
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: KYC_OBJECT_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: exchange-vn-object
+        key: SECRET_ACCESS_KEY
+- op: add
+  path: /spec/template/spec/containers/0/ports/-
+  value:
+    name: ops
+    containerPort: 8002
+- op: add
+  path: /spec/template/spec/containers/0/ports/-
+  value:
+    name: metrics
+    containerPort: 9090
+- op: replace
+  path: /spec/template/spec/containers/0/volumeMounts
+  value:
+    - name: vault-token
+      mountPath: /vault/tokens
+      readOnly: true
+- op: replace
+  path: /spec/template/spec/volumes
+  value:
+    - name: vault-token
+      secret:
+        secretName: backend-vault-token
+- op: add
+  path: /spec/template/spec/containers/0/startupProbe
+  value:
+    httpGet:
+      path: /api/health
+      port: 8888
+    periodSeconds: 5
+    failureThreshold: 60
+- op: replace
+  path: /spec/template/spec/containers/0/readinessProbe
+  value:
+    httpGet:
+      path: /api/health
+      port: 8888
+    periodSeconds: 5
+- op: replace
+  path: /spec/template/spec/containers/0/livenessProbe
+  value:
+    httpGet:
+      path: /api/health
+      port: 8888
+    periodSeconds: 20
+    failureThreshold: 6

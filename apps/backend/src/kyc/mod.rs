@@ -4,6 +4,7 @@ pub mod applications;
 pub mod cli;
 pub mod crypto;
 pub mod documents;
+pub mod object;
 pub mod transfer;
 
 use std::path::PathBuf;

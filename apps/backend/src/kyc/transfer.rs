@@ -1,8 +1,8 @@
 //! One-way identity package. No balances, sessions, or API keys.
 
 use serde_json::{json, Value};
-use sqlx::Row;
 use sha2::{Digest, Sha256};
+use sqlx::Row;
 use uuid::Uuid;
 
 use crate::db::Db;
@@ -74,13 +74,12 @@ pub async fn export_package(
     if revoked.is_some() {
         return Err(ExchangeError::ConsentRequired);
     }
-    let party = sqlx::query(
-        "SELECT id, kind::text AS kind, id_hmac FROM parties WHERE account_id = $1",
-    )
-    .bind(account.id)
-    .fetch_optional(&db.postgres)
-    .await?
-    .ok_or(ExchangeError::KycIncomplete)?;
+    let party =
+        sqlx::query("SELECT id, kind::text AS kind, id_hmac FROM parties WHERE account_id = $1")
+            .bind(account.id)
+            .fetch_optional(&db.postgres)
+            .await?
+            .ok_or(ExchangeError::KycIncomplete)?;
     let party_id: Uuid = party.get("id");
     let attributes = sqlx::query(
         "SELECT field, ciphertext FROM party_attributes WHERE party_id = $1 ORDER BY id",
@@ -112,8 +111,8 @@ pub async fn export_package(
         })).collect::<Vec<_>>(),
         "statement_sha256": hex::encode(statement),
     });
-    let plaintext = serde_json::to_vec(&package)
-        .map_err(|error| ExchangeError::Internal(error.to_string()))?;
+    let plaintext =
+        serde_json::to_vec(&package).map_err(|error| ExchangeError::Internal(error.to_string()))?;
     let sealed = crypto::PiiKeys::seal_with_key(&transit, &plaintext)?;
     let package_hash = Sha256::digest(&sealed);
     let _ = keys;
@@ -147,8 +146,10 @@ pub async fn import_package(
         message: "package".into(),
     })?;
     let opened = crypto::PiiKeys::open_with_key(&transit, &bytes)?;
-    let package: Value = serde_json::from_slice(&opened)
-        .map_err(|_| ExchangeError::InvalidParameter { message: "package".into() })?;
+    let package: Value =
+        serde_json::from_slice(&opened).map_err(|_| ExchangeError::InvalidParameter {
+            message: "package".into(),
+        })?;
     if package.get("ledger").is_some()
         || package.get("api_keys").is_some()
         || package.get("sessions").is_some()
@@ -229,7 +230,10 @@ pub async fn import_package(
     .await?;
     if let Some(rows) = package.get("attributes").and_then(|value| value.as_array()) {
         for row in rows {
-            let field = row.get("field").and_then(|value| value.as_str()).unwrap_or("");
+            let field = row
+                .get("field")
+                .and_then(|value| value.as_str())
+                .unwrap_or("");
             let ciphertext = hex::decode(
                 row.get("ciphertext")
                     .and_then(|value| value.as_str())
@@ -253,7 +257,10 @@ pub async fn import_package(
     }
     if let Some(rows) = package.get("documents").and_then(|value| value.as_array()) {
         for row in rows {
-            let kind = row.get("kind").and_then(|value| value.as_str()).unwrap_or("passport");
+            let kind = row
+                .get("kind")
+                .and_then(|value| value.as_str())
+                .unwrap_or("passport");
             let plain = hex::decode(
                 row.get("plaintext_sha256")
                     .and_then(|value| value.as_str())

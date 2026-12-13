@@ -400,12 +400,11 @@ async fn build_report(
             })
         })
         .collect();
-    let house_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'",
-    )
-    .bind(venue::id())
-    .fetch_optional(&db.postgres)
-    .await?;
+    let house_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'")
+            .bind(venue::id())
+            .fetch_optional(&db.postgres)
+            .await?;
     let house_enabled: bool = sqlx::query_scalar(
         "SELECT COALESCE(house_enabled, FALSE) FROM venue_controls WHERE venue_id = $1",
     )
@@ -740,7 +739,9 @@ pub async fn licensing_pack(db: &Db, out: &Path) -> Result<()> {
             }));
         }
     }
-    let assessment_ref = auth.as_ref().map(|row| row.get::<String, _>("assessment_ref"));
+    let assessment_ref = auth
+        .as_ref()
+        .map(|row| row.get::<String, _>("assessment_ref"));
     let manifest = serde_json::json!({
         "assessment_ref": assessment_ref,
         "method_sha256": hex::encode(sha256(&method)),

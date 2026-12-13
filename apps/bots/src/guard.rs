@@ -124,13 +124,30 @@ mod tests {
 
     #[test]
     fn foreign_book_refuses_house_mirror_and_lmsr() {
-        let err = book_check("intl", "licensed_foreign", true, false, false, false, Some("house_only"))
-            .unwrap_err();
+        let err = book_check(
+            "intl",
+            "licensed_foreign",
+            true,
+            false,
+            false,
+            false,
+            Some("house_only"),
+        )
+        .unwrap_err();
         assert_eq!(err, "MIRROR_FORBIDDEN");
-        let err = book_check("intl", "licensed_foreign", true, false, false, true, Some("external_reference"))
-            .unwrap_err();
+        let err = book_check(
+            "intl",
+            "licensed_foreign",
+            true,
+            false,
+            false,
+            true,
+            Some("external_reference"),
+        )
+        .unwrap_err();
         assert_eq!(err, "CONFIG_FORBIDDEN");
-        let err = book_check("intl", "licensed_foreign", false, true, false, false, None).unwrap_err();
+        let err =
+            book_check("intl", "licensed_foreign", false, true, false, false, None).unwrap_err();
         assert_eq!(err, "MIRROR_FORBIDDEN");
         assert!(book_check(
             "intl",

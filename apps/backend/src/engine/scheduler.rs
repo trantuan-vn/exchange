@@ -50,4 +50,18 @@ impl Scheduler {
     pub fn len(&self) -> usize {
         self.queues.values().map(VecDeque::len).sum()
     }
+
+    /// Depth per market label. Does not change queue order.
+    pub fn depth_by_market(&self) -> Vec<(String, usize)> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for queue in self.queues.values() {
+            for item in queue {
+                let market = item.request.market_label().to_string();
+                *counts.entry(market).or_insert(0) += 1;
+            }
+        }
+        let mut rows: Vec<_> = counts.into_iter().collect();
+        rows.sort_by(|left, right| left.0.cmp(&right.0));
+        rows
+    }
 }

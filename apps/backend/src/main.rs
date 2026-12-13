@@ -34,8 +34,9 @@ async fn main() -> anyhow::Result<()> {
     if !backend::venue::is_internal() {
         backend::kyc::crypto::PiiKeys::install_from_material(&material)
             .map_err(|error| anyhow::anyhow!("sealed book pii: {error}"))?;
-        backend::kyc::store_root()
-            .map_err(|error| anyhow::anyhow!("sealed book needs KYC_STORE: {error}"))?;
+        backend::kyc::documents::DocumentStore::from_env().map_err(|error| {
+            anyhow::anyhow!("sealed book needs KYC_STORE or object storage: {error}")
+        })?;
     }
 
     // ===============================
@@ -112,11 +113,19 @@ async fn main() -> anyhow::Result<()> {
 
     let ops_addr = std::env::var("OPS_ADDR").unwrap_or_else(|_| "127.0.0.1:8002".to_string());
     if !backend::venue::is_internal() {
-        let socket: SocketAddr = ops_addr
-            .parse()
-            .context("OPS_ADDR is not a socket address")?;
-        if !socket.ip().is_loopback() {
-            anyhow::bail!("a sealed book requires a loopback OPS_ADDR");
+        let customer_port: u16 = port.parse().context("PORT is not a number")?;
+        backend::boot::reject_ops_bind(
+            &ops_addr,
+            customer_port,
+            backend::boot::prod_overlay_from_env(),
+        )
+        .map_err(anyhow::Error::msg)?;
+        let pg_host = std::env::var("PG_HOST").unwrap_or_default();
+        if let Err(error) =
+            backend::boot::reject_pool_for_book(&pg_host, backend::boot::prod_overlay_from_env())
+        {
+            eprintln!("{error}");
+            std::process::exit(1);
         }
         let scan_db = db.clone();
         let scan_books = books.clone();

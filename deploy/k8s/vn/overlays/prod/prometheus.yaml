@@ -1,0 +1,136 @@
+# Scrape and alert rules for the prod overlay. Lab does not include this file.
+# exchange_scale_actions_total is recorded here, not on GET /metrics.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-exchange-scrape
+  namespace: exchange-vn
+data:
+  exchange.yml: |
+    scrape_configs:
+      - job_name: exchange-backend
+        scrape_interval: 15s
+        scrape_timeout: 5s
+        metrics_path: /metrics
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces:
+              names: [exchange-vn]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            regex: backend
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            replacement: ${1}:9090
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: exchange-scale
+  namespace: exchange-vn
+spec:
+  groups:
+    - name: exchange-scale-record
+      interval: 15s
+      rules:
+        - record: exchange_frontend_scale_ratio
+          expr: |
+            max by (deployment) (
+              label_replace(
+                (
+                  max(
+                    rate(container_cpu_usage_seconds_total{namespace="exchange-vn",container=~"frontend|frontend-admin"}[2m])
+                      / on (pod, container) group_left ()
+                      kube_pod_container_resource_requests{namespace="exchange-vn",resource="cpu",container=~"frontend|frontend-admin"},
+                    predict_linear(
+                      rate(container_cpu_usage_seconds_total{namespace="exchange-vn",container=~"frontend|frontend-admin"}[2m])[2m:15s]
+                    , 120)
+                      / on (pod, container) group_left ()
+                      kube_pod_container_resource_requests{namespace="exchange-vn",resource="cpu",container=~"frontend|frontend-admin"}
+                  )
+                ) / 0.5,
+                "deployment", "$1", "container", "(.*)"
+              )
+            )
+        - record: exchange_scale_actions_total
+          expr: |
+            label_replace(
+              label_replace(
+                changes(kube_horizontalpodautoscaler_status_desired_replicas{namespace="exchange-vn",horizontalpodautoscaler=~"frontend|frontend-admin"}[1h]),
+                "deployment", "$1", "horizontalpodautoscaler", "(.+)"
+              ),
+              "reason", "cpu", "deployment", "frontend.*"
+            )
+    - name: exchange-scale-alerts
+      rules:
+        - alert: METRICS_STALE
+          expr: absent(up{job="exchange-backend"}) == 1 or (time() - timestamp(up{job="exchange-backend"})) > 30
+          labels:
+            severity: page
+          annotations:
+            summary: Mau do cu hon 30 giay. Khong tang va khong giam pod.
+        - alert: AT_CAP
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace="exchange-vn"}
+              == kube_horizontalpodautoscaler_spec_max_replicas{namespace="exchange-vn"}
+            and on (horizontalpodautoscaler) (exchange_frontend_scale_ratio > 1)
+          labels:
+            severity: page
+          annotations:
+            summary: Dang o maxReplicas ma van sap cham nguong. Khong tu nang tran.
+        - alert: EDGE_PENDING
+          expr: kube_pod_status_phase{namespace="exchange-vn",phase="Pending",pod=~"frontend-.*|frontend-admin-.*"} == 1
+          for: 1m
+          labels:
+            severity: page
+          annotations:
+            summary: Pod edge Pending qua 60 giay.
+        - alert: ReplicaLag
+          expr: postgres_replica_lag_seconds > 0.5 or cnpg_pg_replication_lag > 0.5
+          for: 1m
+          labels:
+            severity: page
+          annotations:
+            summary: Replica doc tre qua 500 ms. Ngung tang edge-api.
+        - alert: MatchP99
+          expr: histogram_quantile(0.99, sum by (le) (rate(engine_match_duration_seconds_bucket[1m]))) > 0.025
+          for: 1m
+          labels:
+            severity: page
+          annotations:
+            summary: p99 khop qua 25 ms trong 1 phut. Khong them pod sequencer.
+        - alert: MarketQueueForecast
+          expr: predict_linear(engine_market_queue_depth[2m], 30) > 40
+          labels:
+            severity: ticket
+          annotations:
+            summary: Du bao hang mot thi truong qua 40 phan tram tran kenh 100. Khong doi so pod sequencer.
+        - alert: SequencerNotReady
+          expr: kube_deployment_status_replicas_available{namespace="exchange-vn",deployment="backend"} < 1
+          for: 1m
+          labels:
+            severity: page
+          annotations:
+            summary: Sequencer khong ready.
+        - alert: BusPublishErrors
+          expr: rate(engine_bus_publish_errors_total[5m]) > 0
+          for: 1m
+          labels:
+            severity: ticket
+          annotations:
+            summary: Phat bus loi lien tiep. Khop van commit.
+        - alert: PrimaryFailover
+          expr: count(cnpg_pg_replication_in_recovery == 0) > 1
+          for: 1m
+          labels:
+            severity: page
+          annotations:
+            summary: Khong dung mot primary. Sequencer ngung nhan lenh den khi fence nam tren primary moi.
+        - alert: TwoHolders
+          expr: count(sequencer_fence_epoch > 0) > 1
+          for: 0s
+          labels:
+            severity: page
+          annotations:
+            summary: Hai holder cung luc.

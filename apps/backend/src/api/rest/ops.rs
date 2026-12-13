@@ -217,7 +217,7 @@ pub async fn kyc_view(
     };
     let mut documents_out = Vec::new();
     let keys = kyc::keys().ok();
-    let root = kyc::store_root().ok();
+    let store = documents::DocumentStore::from_env().ok();
     for document in docs.iter().chain(attached.iter()) {
         let mut item = serde_json::json!({
             "id": document.id,
@@ -225,8 +225,8 @@ pub async fn kyc_view(
             "content_type": document.content_type,
             "plaintext_sha256": hex::encode(&document.plaintext_sha256),
         });
-        if let (Some(keys), Some(root)) = (keys.as_ref(), root.as_ref()) {
-            if let Ok(bytes) = documents::read_document(keys, root, account.id, document.id).await {
+        if let (Some(keys), Some(store)) = (keys.as_ref(), store.as_ref()) {
+            if let Ok(bytes) = documents::read_in(keys, store, account.id, document.id).await {
                 item["bytes_base64"] = serde_json::Value::String(
                     base64::engine::general_purpose::STANDARD.encode(bytes),
                 );

@@ -33,6 +33,10 @@ Không dùng bản lab đó cho cụm nhận tiền thật.
 
 Postgres/ClickHouse/Vault trong bộ này là bản tối thiểu để dựng được. Cụm vận hành nên thay bằng dịch vụ có backup, và Vault HA trong lãnh thổ.
 
-Bộ manifest này là lab: `backend` một replica, một process vừa giữ sổ lệnh vừa phục vụ API. Tăng replica của Deployment đó tạo hai sổ nhớ. Đích cho hàng triệu tài khoản nằm ở [spec scale](../../../docs/spec/12-scale-k8s.md).
+Bộ manifest này là lab: `backend` một replica, một process vừa giữ sổ lệnh vừa phục vụ API. Tăng replica của Deployment đó tạo hai sổ nhớ. CI từ chối manifest lab nếu Deployment đó có `replicas` khác 1. Không có HorizontalPodAutoscaler trên lab.
+
+Mỗi workload có request, limit và PodDisruptionBudget. Ingress `exchange-vn-ws` đặt timeout riêng cho đường `/ws` (đọc 3600 giây, tắt buffer) dù host WebSocket chưa tách. `OPS_ADDR` của lab vẫn là `127.0.0.1:8002`. Ảnh hồ sơ của lab vẫn ở PVC `kyc-store`. Postgres lab vẫn một replica, không pool.
+
+Overlay prod nằm ở `overlays/prod`. Không apply overlay đó từ máy lab. Đích cho hàng triệu tài khoản nằm ở [spec scale](../../../docs/spec/12-scale-k8s.md).
 
 Bot `exchange-bots` trên `vn` idle cho đến khi house quoter của giai đoạn E được mở bằng cấu hình pháp lý.

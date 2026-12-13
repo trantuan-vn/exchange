@@ -16,6 +16,10 @@ name = "init_exchange"
 path = "src/bin/init_exchange.rs"
 
 [[bin]]
+name = "vault_token_renewer"
+path = "src/bin/vault_token_renewer.rs"
+
+[[bin]]
 name = "generate_openapi"
 path = "src/bin/generate_openapi.rs"
 

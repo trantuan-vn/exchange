@@ -46,6 +46,8 @@ async fn ws_handler(
 }
 
 async fn handle_socket(socket: WebSocket, state: crate::AppState, client_ip: Option<String>) {
+    crate::metrics::inc_ws_connections();
+    let _connection = WsConnection;
     // sender sends to client, receiver receives from client
     let (sender, receiver) = socket.split();
     let event_rx = state.event_tx.subscribe();
@@ -84,4 +86,12 @@ async fn handle_socket(socket: WebSocket, state: crate::AppState, client_ip: Opt
     }
 
     log::info!("WebSocket connection closed");
+}
+
+struct WsConnection;
+
+impl Drop for WsConnection {
+    fn drop(&mut self) {
+        crate::metrics::dec_ws_connections();
+    }
 }

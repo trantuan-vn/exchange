@@ -1,7 +1,8 @@
 use std::sync::OnceLock;
 
 use prometheus::{
-    Gauge, GaugeVec, HistogramOpts, HistogramVec, IntCounter, Opts, Registry, TextEncoder,
+    Gauge, GaugeVec, HistogramOpts, HistogramVec, IntCounter, IntCounterVec, Opts, Registry,
+    TextEncoder,
 };
 
 use crate::engine::orderbook::Orderbooks;
@@ -86,6 +87,7 @@ fn register(registry: &Registry, collector: Box<dyn prometheus::core::Collector>
 
 pub fn install() {
     let _ = instruments();
+    let _ = scale_instruments();
 }
 
 pub fn observe_command(command: &str, result: &str, seconds: f64) {
@@ -99,8 +101,118 @@ pub fn set_queue_depth(depth: usize) {
     instruments().queue_depth.set(depth as f64);
 }
 
+pub fn set_market_queue_depths(depths: &[(String, usize)]) {
+    let gauge = &scale_instruments().market_queue;
+    gauge.reset();
+    for (market, depth) in depths {
+        gauge.with_label_values(&[market]).set(*depth as f64);
+    }
+}
+
+pub fn inc_intake(market: &str) {
+    scale_instruments()
+        .intake
+        .with_label_values(&[market])
+        .inc();
+}
+
+pub fn inc_ws_connections() {
+    scale_instruments().ws_connections.inc();
+}
+
+pub fn dec_ws_connections() {
+    scale_instruments().ws_connections.dec();
+}
+
 pub fn inc_replayed() {
     instruments().replayed.inc();
+}
+
+struct ScaleInstruments {
+    market_queue: GaugeVec,
+    intake: IntCounterVec,
+    ws_connections: Gauge,
+}
+
+fn scale_instruments() -> &'static ScaleInstruments {
+    static INSTRUMENTS: OnceLock<ScaleInstruments> = OnceLock::new();
+    INSTRUMENTS.get_or_init(|| {
+        let registry = prometheus::default_registry();
+        let market_queue = GaugeVec::new(
+            Opts::new(
+                "engine_market_queue_depth",
+                "Commands waiting in the scheduler for one market",
+            ),
+            &["market"],
+        )
+        .expect("market queue gauge");
+        let intake = IntCounterVec::new(
+            Opts::new(
+                "engine_commands_accepted_total",
+                "Commands accepted into the scheduler, for the 30 second forecast",
+            ),
+            &["market"],
+        )
+        .expect("intake counter");
+        let ws_connections = Gauge::with_opts(Opts::new(
+            "edge_ws_connections",
+            "Open WebSocket connections on this process",
+        ))
+        .expect("ws connection gauge");
+        let fence_epoch = Gauge::with_opts(Opts::new(
+            "sequencer_fence_epoch",
+            "Fence epoch held by this process, 0 until a holder exists",
+        ))
+        .expect("fence epoch gauge");
+        let replica_lag = Gauge::with_opts(Opts::new(
+            "postgres_replica_lag_seconds",
+            "Replica lag observed by this process",
+        ))
+        .expect("replica lag gauge");
+        let bus_errors = IntCounter::with_opts(Opts::new(
+            "engine_bus_publish_errors_total",
+            "Post-commit bus publish failures",
+        ))
+        .expect("bus error counter");
+        let queue_full = IntCounter::with_opts(Opts::new(
+            "engine_queue_full_total",
+            "Commands refused because the market queue was full",
+        ))
+        .expect("queue full counter");
+        let shed = IntCounter::with_opts(Opts::new(
+            "engine_shed_total",
+            "New places refused because the market queue was predicted full",
+        ))
+        .expect("shed counter");
+        let account_queue = IntCounter::with_opts(Opts::new(
+            "engine_account_queue_total",
+            "Places refused because one account filled its own queue",
+        ))
+        .expect("account queue counter");
+        let outcome_unknown = IntCounter::with_opts(Opts::new(
+            "engine_outcome_unknown_total",
+            "Trade calls that ended without a stored outcome",
+        ))
+        .expect("outcome unknown counter");
+        register(registry, Box::new(market_queue.clone()));
+        register(registry, Box::new(intake.clone()));
+        register(registry, Box::new(ws_connections.clone()));
+        fence_epoch.set(0.0);
+        replica_lag.set(0.0);
+        ws_connections.set(0.0);
+        register(registry, Box::new(fence_epoch));
+        register(registry, Box::new(replica_lag));
+        register(registry, Box::new(bus_errors));
+        register(registry, Box::new(queue_full));
+        register(registry, Box::new(shed));
+        register(registry, Box::new(account_queue));
+        register(registry, Box::new(outcome_unknown));
+        ScaleInstruments {
+            market_queue,
+            intake,
+            ws_connections,
+        }
+    })
 }
 
 pub fn record_orderbooks(books: &Orderbooks) {
@@ -309,7 +421,10 @@ fn pilot_instruments() -> &'static PilotInstruments {
         ))
         .expect("house halt gauge");
         let pool_owed = GaugeVec::new(
-            Opts::new("pool_owed", "Signed atoms the client pool owes the house pool"),
+            Opts::new(
+                "pool_owed",
+                "Signed atoms the client pool owes the house pool",
+            ),
             &["token"],
         )
         .expect("pool gauge");

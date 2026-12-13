@@ -369,7 +369,10 @@ async fn house_credit_owner(
         if !reference.is_empty() && upper.contains(&reference.to_ascii_uppercase()) {
             return Ok(Some(account));
         }
-        if bank.as_deref().is_some_and(|want| counterparty == Some(want)) {
+        if bank
+            .as_deref()
+            .is_some_and(|want| counterparty == Some(want))
+        {
             return Ok(Some(account));
         }
     }

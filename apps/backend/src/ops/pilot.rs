@@ -114,22 +114,21 @@ pub async fn drill_record(
             message: "fixture drill is test-only".into(),
         });
     }
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT drill_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-    )
-    .bind(venue::id())
-    .bind(kind)
-    .bind(outcome)
-    .bind(rpo_seconds)
-    .bind(read_door_seconds)
-    .bind(retired_address)
-    .bind(replacement_address)
-    .bind(test_fixture)
-    .bind(actor_a)
-    .bind(actor_b)
-    .fetch_one(&db.postgres)
-    .await
-    .map_err(raised)?;
+    let id: Uuid =
+        sqlx::query_scalar("SELECT drill_record($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)")
+            .bind(venue::id())
+            .bind(kind)
+            .bind(outcome)
+            .bind(rpo_seconds)
+            .bind(read_door_seconds)
+            .bind(retired_address)
+            .bind(replacement_address)
+            .bind(test_fixture)
+            .bind(actor_a)
+            .bind(actor_b)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)?;
     Ok(id)
 }
 
@@ -174,16 +173,18 @@ pub async fn house_open(
     registration_number: &str,
     bank_account: Option<&str>,
 ) -> Result<serde_json::Value> {
-    let open: bool = sqlx::query_scalar("SELECT pilot_open FROM venue_controls WHERE venue_id = $1")
-        .bind(venue::id())
-        .fetch_one(&db.postgres)
-        .await?;
+    let open: bool =
+        sqlx::query_scalar("SELECT pilot_open FROM venue_controls WHERE venue_id = $1")
+            .bind(venue::id())
+            .fetch_one(&db.postgres)
+            .await?;
     if !open {
         return Err(ExchangeError::PilotClosed);
     }
     let legal = crate::ops::role_names(db, actor_a).await?;
     let market = crate::ops::role_names(db, actor_b).await?;
-    let a_ok = (legal.iter().any(|role| role == "legal") && market.iter().any(|role| role == "market"))
+    let a_ok = (legal.iter().any(|role| role == "legal")
+        && market.iter().any(|role| role == "market"))
         || (legal.iter().any(|role| role == "market") && market.iter().any(|role| role == "legal"));
     if actor_a == actor_b {
         return Err(ExchangeError::SelfApproval);
@@ -283,7 +284,8 @@ pub async fn house_open(
     .bind(&sealed)
     .execute(&mut *tx)
     .await?;
-    let reference = format!("HOUSE-{}", &account_id.simple().to_string()[..12]).to_ascii_uppercase();
+    let reference =
+        format!("HOUSE-{}", &account_id.simple().to_string()[..12]).to_ascii_uppercase();
     let bank_hmac = bank_account.map(|raw| crate::fiat::account_hmac(&keys, raw));
     sqlx::query(
         "INSERT INTO house_deposit_refs (venue_id, account_id, reference, bank_hmac)
@@ -328,12 +330,10 @@ pub async fn house_open(
 }
 
 pub async fn house_account(db: &Db) -> Result<Option<Uuid>> {
-    let id = sqlx::query_scalar(
-        "SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'",
-    )
-    .bind(venue::id())
-    .fetch_optional(&db.postgres)
-    .await?;
+    let id = sqlx::query_scalar("SELECT id FROM accounts WHERE venue_id = $1 AND kind = 'house'")
+        .bind(venue::id())
+        .fetch_optional(&db.postgres)
+        .await?;
     Ok(id)
 }
 
@@ -404,11 +404,10 @@ pub async fn record_trade_pool(
     base: &str,
     trade: &crate::models::domain::Trade,
 ) -> Result<()> {
-    let buyer_house: bool =
-        sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
-            .bind(trade.buyer_account_id)
-            .fetch_one(&mut **tx)
-            .await?;
+    let buyer_house: bool = sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+        .bind(trade.buyer_account_id)
+        .fetch_one(&mut **tx)
+        .await?;
     let seller_house: bool =
         sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
             .bind(trade.seller_account_id)
@@ -456,7 +455,8 @@ pub async fn filing_overdue(db: &Db, as_of: DateTime<Utc>) -> Result<bool> {
         return Ok(false);
     };
     let opened_local = opened.with_timezone(&offset);
-    let opened_month = NaiveDate::from_ymd_opt(opened_local.year(), opened_local.month(), 1).expect("month");
+    let opened_month =
+        NaiveDate::from_ymd_opt(opened_local.year(), opened_local.month(), 1).expect("month");
     if opened_month > prev {
         return Ok(false);
     }
@@ -490,12 +490,11 @@ pub async fn note_filing_overdue(db: &Db) -> Result<()> {
     if open {
         return Ok(());
     }
-    let system: Uuid = sqlx::query_scalar(
-        "SELECT id FROM staff_members WHERE venue_id = $1 AND is_system",
-    )
-    .bind(venue::id())
-    .fetch_one(&db.postgres)
-    .await?;
+    let system: Uuid =
+        sqlx::query_scalar("SELECT id FROM staff_members WHERE venue_id = $1 AND is_system")
+            .bind(venue::id())
+            .fetch_one(&db.postgres)
+            .await?;
     sqlx::query(
         "INSERT INTO incidents (venue_id, level, customer_impact, reason, actor_a, drill)
          VALUES ($1, 'S3', FALSE, 'filing_overdue', $2, FALSE)",
@@ -521,12 +520,7 @@ async fn latest_recon_clean(db: &Db, token: &str, book: &str) -> Result<bool> {
     Ok(clean.unwrap_or(false))
 }
 
-pub async fn asset_go_live(
-    db: &Db,
-    market_id: &str,
-    actor_a: Uuid,
-    actor_b: Uuid,
-) -> Result<()> {
+pub async fn asset_go_live(db: &Db, market_id: &str, actor_a: Uuid, actor_b: Uuid) -> Result<()> {
     if actor_a == actor_b {
         return Err(ExchangeError::SelfApproval);
     }
@@ -748,8 +742,8 @@ pub async fn asset_go_live(
         }
     }
     if !foreign {
-    let listed: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM listing_notices WHERE market_id = $1)
+        let listed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM listing_notices WHERE market_id = $1)
             AND (
                 SELECT COUNT(DISTINCT f.agency)
                 FROM listing_filings f
@@ -761,13 +755,13 @@ pub async fn asset_go_live(
                 JOIN listing_notices n ON n.id = d.listing_notice_id
                 WHERE n.market_id = $1 AND d.kind = 'listing' AND d.published_at IS NOT NULL
             )",
-    )
-    .bind(market_id)
-    .fetch_one(&db.postgres)
-    .await?;
-    if !listed {
-        return Err(ExchangeError::ListingIncomplete);
-    }
+        )
+        .bind(market_id)
+        .fetch_one(&db.postgres)
+        .await?;
+        if !listed {
+            return Err(ExchangeError::ListingIncomplete);
+        }
     }
     let mut tx = db.begin_transaction().await?;
     sqlx::query(
@@ -842,7 +836,11 @@ pub async fn pool_sweep(
     if available < amount as i128 {
         return Err(ExchangeError::PoolExceeds);
     }
-    let status = if token == "VND" { "awaiting_bank" } else { "in_flight" };
+    let status = if token == "VND" {
+        "awaiting_bank"
+    } else {
+        "in_flight"
+    };
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO pool_transfers (venue_id, token_ticker, amount, direction, status, reference, actor_a, actor_b)
          VALUES ($1, $2, $3::numeric, $4, $5, $6, $7, $8) RETURNING id",
@@ -957,7 +955,11 @@ pub async fn daily_close(db: &Db, book_date: NaiveDate) -> Result<Vec<serde_json
     .await?;
     tokens.sort();
     tokens.dedup();
-    let books: &[&str] = if house { &["client", "house"] } else { &["client"] };
+    let books: &[&str] = if house {
+        &["client", "house"]
+    } else {
+        &["client"]
+    };
     let mut out = Vec::new();
     for token in tokens {
         for book in books {
@@ -974,7 +976,10 @@ pub async fn daily_close(db: &Db, book_date: NaiveDate) -> Result<Vec<serde_json
             .await?;
             let owed = pool_owed(db, &token).await?;
             let formula = pool_formula(db, &token).await?;
-            let mut clean = recon.as_ref().map(|row| row.get::<bool, _>("clean")).unwrap_or(false);
+            let mut clean = recon
+                .as_ref()
+                .map(|row| row.get::<bool, _>("clean"))
+                .unwrap_or(false);
             let mut reason = recon
                 .as_ref()
                 .and_then(|row| row.get::<Option<String>, _>("reason"));
@@ -1042,23 +1047,24 @@ async fn pool_formula(db: &Db, token: &str) -> Result<i128> {
     .await?;
     let mut total = 0i128;
     for (trade_id, buyer, seller, seller_fee, tax, buyer_fee) in fills {
-        let buyer_house: bool = sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
-            .bind(buyer)
-            .fetch_one(&db.postgres)
-            .await?;
-        let seller_house: bool = sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
-            .bind(seller)
-            .fetch_one(&db.postgres)
-            .await?;
+        let buyer_house: bool =
+            sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+                .bind(buyer)
+                .fetch_one(&db.postgres)
+                .await?;
+        let seller_house: bool =
+            sqlx::query_scalar("SELECT kind = 'house' FROM accounts WHERE id = $1")
+                .bind(seller)
+                .fetch_one(&db.postgres)
+                .await?;
         if buyer_house == seller_house {
             continue;
         }
-        let tx_id: Option<Uuid> = sqlx::query_scalar(
-            "SELECT tx_id FROM ledger_entries WHERE trade_id = $1 LIMIT 1",
-        )
-        .bind(trade_id)
-        .fetch_optional(&db.postgres)
-        .await?;
+        let tx_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT tx_id FROM ledger_entries WHERE trade_id = $1 LIMIT 1")
+                .bind(trade_id)
+                .fetch_optional(&db.postgres)
+                .await?;
         let Some(tx_id) = tx_id else { continue };
         let gross = sqlx::query(
             "SELECT

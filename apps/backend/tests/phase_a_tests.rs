@@ -835,14 +835,22 @@ async fn kill_after_received_replays_once() {
     assert_eq!(command_lines(&test_db.db, command_id).await, 0);
 
     let tx = start_engine(test_db.db.clone()).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
     let buyer = account_id_for("buyer");
-    let balance = test_db
+    let reserve = 50_000_000_000u128 * 1_000_000 / 100_000_000;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut balance = test_db
         .db
         .get_balance(buyer, "USDC")
         .await
         .expect("balance");
-    let reserve = 50_000_000_000u128 * 1_000_000 / 100_000_000;
+    while balance.locked != reserve && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        balance = test_db
+            .db
+            .get_balance(buyer, "USDC")
+            .await
+            .expect("balance");
+    }
     assert_eq!(balance.locked, reserve);
     let lines = command_lines(&test_db.db, command_id).await;
     assert!(lines > 0);

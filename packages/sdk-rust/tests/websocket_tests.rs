@@ -330,7 +330,9 @@ async fn test_websocket_user_fills() {
         .await
         .expect("Failed to place bob's order");
 
-    // Bob should receive user_fill event
+    // Bob should receive user_fill event. The private channel names both sides.
+    let bob_id = fixture.login("bob").await.expect("bob id");
+    let alice_id = fixture.login("alice").await.expect("alice id");
     let mut fill_received = false;
     for _ in 0..20 {
         if let Some(msg) =
@@ -340,9 +342,8 @@ async fn test_websocket_user_fills() {
                 .flatten()
         {
             if msg["type"] == "user_fill" {
-                // Verify it's Bob's fill
-                assert!(msg["trade"].get("buyer_account_id").is_none());
-                assert!(msg["trade"].get("seller_account_id").is_none());
+                assert_eq!(msg["trade"]["buyer_account_id"], bob_id.to_string());
+                assert_eq!(msg["trade"]["seller_account_id"], alice_id.to_string());
                 assert!(msg["trade"].get("buyer_address").is_none());
                 assert_eq!(msg["trade"]["price"], "50000000000");
                 assert_eq!(msg["trade"]["size"], "1000000");
