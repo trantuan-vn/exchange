@@ -133,6 +133,47 @@ SQL
 
 Mở http://127.0.0.1:3001 và bấm **Ký và vào** bằng một trong hai địa chỉ đó.
 
+## Railway và Kubernetes
+
+Cả hai chỉ đưa sổ `vn`: không `test-tools`, không faucet. Biến, Vault và cảnh báo HSM nằm ở [Railway](deploy/railway/vn/README.md) và [Kubernetes](deploy/k8s/vn/README.md).
+
+### Railway
+
+Mỗi service trỏ một file trong `deploy/railway/vn/`. Root directory của repo giữ nguyên. Dockerfile vẫn nằm trong `apps/`.
+
+| Service | File |
+| --- | --- |
+| backend | `backend.railway.toml` |
+| frontend | `frontend.railway.toml` |
+| frontend-admin | `frontend-admin.railway.toml` |
+| bots | `bots.railway.toml` |
+
+Postgres và ClickHouse là plugin Railway hoặc instance riêng. Backend đọc `PG_HOST` và `CH_HOST`. Vault phải có trước backend. Token workload mount vào `VAULT_TOKEN_DIR`.
+
+Biến chép từ `deploy/railway/vn/env.example`, rồi đổi hostname. Build backend để `CARGO_FEATURES` trống và `BACKEND_CONFIG=config.vn.toml`. `NEXT_PUBLIC_API_URL` cùng `NEXT_PUBLIC_WS_URL` là URL công khai của backend. `PASSKEY_ORIGIN` khớp origin trình duyệt. `NEXT_PUBLIC_OPS_BASE_URL` là URL cổng nhân sự.
+
+### Kubernetes
+
+Sửa host trong `deploy/k8s/vn/ingress.yaml` và `deploy/k8s/vn/configmap.yaml` (`example.vn`, `api.example.vn`, `ops.example.vn`). Copy `deploy/k8s/vn/secrets.example.yaml` thành Secret thật, không commit. `kustomization.yaml` gắn tag `exchange-*:vn`. Đổi registry trước khi apply lên cụm thật.
+
+```bash
+docker build -f apps/backend/Dockerfile \
+  --build-arg BACKEND_CONFIG=config.vn.toml \
+  -t exchange-backend:vn .
+docker build -f apps/frontend/Dockerfile \
+  --build-arg NEXT_PUBLIC_API_URL=https://api.example.vn \
+  --build-arg NEXT_PUBLIC_WS_URL=wss://api.example.vn/ws \
+  -t exchange-frontend:vn .
+docker build -f apps/frontend_admin/Dockerfile \
+  --build-arg NEXT_PUBLIC_OPS_BASE_URL=https://ops.example.vn \
+  -t exchange-frontend-admin:vn .
+docker build -f apps/bots/Dockerfile -t exchange-bots:vn .
+
+kubectl apply -k deploy/k8s/vn
+```
+
+Postgres, ClickHouse và Vault trong bộ manifest là bản tối thiểu. Cụm vận hành thay bằng dịch vụ có backup, Vault HA trong lãnh thổ. Lab chưa có HSM thì dùng lệnh patch trong README Kubernetes. Bản lab đó không nhận tiền thật.
+
 ## Tài liệu
 
 Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
