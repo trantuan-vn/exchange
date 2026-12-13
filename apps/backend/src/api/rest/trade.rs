@@ -23,7 +23,9 @@ use crate::venue;
         (status = 401, description = "Unauthenticated", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),
         (status = 404, description = "Order not found", body = ErrorResponse),
-        (status = 409, description = "Command conflict", body = ErrorResponse)
+        (status = 409, description = "Command conflict", body = ErrorResponse),
+        (status = 429, description = "Account queue is full", body = ErrorResponse),
+        (status = 503, description = "Market queue is full or shedding", body = ErrorResponse)
     ),
     tag = "trade"
 )]

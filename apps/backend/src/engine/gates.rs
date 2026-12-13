@@ -12,7 +12,7 @@ use crate::models::domain::{
 };
 use crate::venue;
 
-use super::MatchingEngine;
+use super::EngineCore;
 
 /// Only `approved` accounts place orders. `restricted` with `close_only` is handled by
 /// [`place_admission`], which knows the side.
@@ -76,7 +76,7 @@ pub fn client_ip(ip: Option<&str>) -> Result<(), ExchangeError> {
     Ok(())
 }
 
-impl MatchingEngine {
+impl EngineCore {
     /// Account on this venue, or `Forbidden` when the id belongs to another venue or none.
     pub(super) async fn gate_account(&self, account_id: Uuid) -> Result<Account, ExchangeError> {
         match self.db.get_account(account_id).await {

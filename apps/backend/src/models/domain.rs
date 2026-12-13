@@ -516,6 +516,15 @@ impl EngineRequest {
         }
     }
 
+    pub fn command_id(&self) -> Option<Uuid> {
+        match self {
+            EngineRequest::Place(command) => Some(command.command_id),
+            EngineRequest::Cancel(command) => Some(command.command_id),
+            EngineRequest::CancelAll(command) => Some(command.command_id),
+            EngineRequest::DropResting { .. } => None,
+        }
+    }
+
     pub fn kind(&self) -> &'static str {
         match self {
             EngineRequest::Place(_) => "place",
@@ -537,6 +546,28 @@ impl EngineRequest {
             EngineRequest::CancelAll(command) => command.market_id.as_deref().unwrap_or("unscoped"),
             EngineRequest::DropResting { market_id, .. } if !market_id.is_empty() => market_id,
             EngineRequest::Cancel(_) | EngineRequest::DropResting { .. } => "unscoped",
+        }
+    }
+
+    /// Refuse the command before it enters a market queue. Nothing is journaled.
+    pub fn fail(self, error: ExchangeError) {
+        match self {
+            EngineRequest::Place(command) => {
+                if let Some(response_tx) = command.response_tx {
+                    let _ = response_tx.send(Err(error));
+                }
+            }
+            EngineRequest::Cancel(command) => {
+                if let Some(response_tx) = command.response_tx {
+                    let _ = response_tx.send(Err(error));
+                }
+            }
+            EngineRequest::CancelAll(command) => {
+                if let Some(response_tx) = command.response_tx {
+                    let _ = response_tx.send(Err(error));
+                }
+            }
+            EngineRequest::DropResting { .. } => {}
         }
     }
 }

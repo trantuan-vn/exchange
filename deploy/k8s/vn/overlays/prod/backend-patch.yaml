@@ -5,6 +5,11 @@
   path: /spec/template/spec/serviceAccountName
   value: backend
 - op: add
+  path: /spec/template/spec/containers/0/envFrom/-
+  value:
+    configMapRef:
+      name: scale-policy
+- op: add
   path: /spec/template/spec/containers/0/env/-
   value:
     name: KYC_OBJECT_ACCESS_KEY

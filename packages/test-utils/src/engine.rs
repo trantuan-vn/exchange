@@ -1,6 +1,7 @@
 use crate::db::TestDb;
 use crate::helpers;
 use backend::db::Db;
+use backend::engine::EngineOptions;
 use backend::engine::MatchingEngine;
 use backend::models::domain::{
     CommandBody, EngineEvent, EngineRequest, Order, OrderStatus, OrderType, PlaceCommand, Side,
@@ -29,6 +30,14 @@ impl TestEngine {
 
     /// Create a new TestEngine, optionally creating common test users
     pub async fn new_with_users(test_db: &TestDb, create_users: bool) -> Self {
+        Self::with_options(test_db, create_users, EngineOptions::default()).await
+    }
+
+    pub async fn with_options(
+        test_db: &TestDb,
+        create_users: bool,
+        options: EngineOptions,
+    ) -> Self {
         // Create common test users for engine tests only
         if create_users {
             let users = vec![
@@ -94,7 +103,8 @@ impl TestEngine {
         let (engine_tx, engine_rx) = mpsc::channel::<EngineRequest>(100);
         let (event_tx, event_rx) = broadcast::channel::<EngineEvent>(1000);
 
-        let engine = MatchingEngine::new(test_db.db.clone(), engine_rx, event_tx.clone());
+        let engine =
+            MatchingEngine::with_options(test_db.db.clone(), engine_rx, event_tx.clone(), options);
 
         // Spawn engine in background
         tokio::spawn(async move {

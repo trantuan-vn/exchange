@@ -132,6 +132,9 @@ struct ScaleInstruments {
     market_queue: GaugeVec,
     intake: IntCounterVec,
     ws_connections: Gauge,
+    queue_full: IntCounter,
+    shed: IntCounter,
+    account_queue: IntCounter,
 }
 
 fn scale_instruments() -> &'static ScaleInstruments {
@@ -203,16 +206,31 @@ fn scale_instruments() -> &'static ScaleInstruments {
         register(registry, Box::new(fence_epoch));
         register(registry, Box::new(replica_lag));
         register(registry, Box::new(bus_errors));
-        register(registry, Box::new(queue_full));
-        register(registry, Box::new(shed));
-        register(registry, Box::new(account_queue));
+        register(registry, Box::new(queue_full.clone()));
+        register(registry, Box::new(shed.clone()));
+        register(registry, Box::new(account_queue.clone()));
         register(registry, Box::new(outcome_unknown));
         ScaleInstruments {
             market_queue,
             intake,
             ws_connections,
+            queue_full,
+            shed,
+            account_queue,
         }
     })
+}
+
+pub fn inc_queue_full() {
+    scale_instruments().queue_full.inc();
+}
+
+pub fn inc_shed() {
+    scale_instruments().shed.inc();
+}
+
+pub fn inc_account_queue() {
+    scale_instruments().account_queue.inc();
 }
 
 pub fn record_orderbooks(books: &Orderbooks) {

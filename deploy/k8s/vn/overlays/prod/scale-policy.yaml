@@ -30,5 +30,6 @@ data:
   http_unauth_per_ip_per_sec: "20"
   account_queue_customer: "32"
   account_queue_house: "128"
+  market_queue_cap: "4096"
   edge_ws_max_replicas: "6"
   edge_api_max_replicas: "6"

@@ -126,6 +126,15 @@ pub enum ExchangeError {
     #[error("Failed to receive response from engine")]
     EngineReceiveFailed,
 
+    #[error("Account queue is full")]
+    AccountQueue,
+
+    #[error("Market queue is full")]
+    QueueFull,
+
+    #[error("Market is shedding new orders")]
+    Shed,
+
     #[error("Failed to unlock balance")]
     UnlockFailed,
 
@@ -549,6 +558,9 @@ impl ExchangeError {
             "BOT_HALTED" => ExchangeError::BotHalted,
             "BOT_NOT_FOUND" => ExchangeError::BotNotFound,
             "CANDLES_GAP" => ExchangeError::CandlesGap,
+            "ACCOUNT_QUEUE" => ExchangeError::AccountQueue,
+            "QUEUE_FULL" => ExchangeError::QueueFull,
+            "SHED" => ExchangeError::Shed,
             _ => ExchangeError::Database(error),
         }
     }
@@ -594,6 +606,9 @@ impl ExchangeError {
             ExchangeError::UserNotFound { .. } => "USER_NOT_FOUND".to_string(),
             ExchangeError::EngineSendFailed => "ENGINE_SEND_FAILED".to_string(),
             ExchangeError::EngineReceiveFailed => "ENGINE_RECEIVE_FAILED".to_string(),
+            ExchangeError::AccountQueue => "ACCOUNT_QUEUE".to_string(),
+            ExchangeError::QueueFull => "QUEUE_FULL".to_string(),
+            ExchangeError::Shed => "SHED".to_string(),
             ExchangeError::UnlockFailed => "UNLOCK_FAILED".to_string(),
             ExchangeError::AccountNotApproved => "ACCOUNT_NOT_APPROVED".to_string(),
             ExchangeError::InvestorScope => "INVESTOR_SCOPE".to_string(),
@@ -842,6 +857,8 @@ impl ExchangeError {
             ExchangeError::ClickHouse(_) => StatusCode::INTERNAL_SERVER_ERROR,
             ExchangeError::EngineSendFailed => StatusCode::INTERNAL_SERVER_ERROR,
             ExchangeError::EngineReceiveFailed => StatusCode::INTERNAL_SERVER_ERROR,
+            ExchangeError::AccountQueue => StatusCode::TOO_MANY_REQUESTS,
+            ExchangeError::QueueFull | ExchangeError::Shed => StatusCode::SERVICE_UNAVAILABLE,
             ExchangeError::UnlockFailed => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

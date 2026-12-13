@@ -22,7 +22,7 @@ use crate::models::domain::{
     PartyKind, Side, Trade,
 };
 
-use super::{gates, MatchingEngine};
+use super::{gates, EngineCore};
 
 #[derive(Clone, Copy)]
 pub(super) enum Observe {
@@ -30,9 +30,9 @@ pub(super) enum Observe {
     Rejected,
 }
 
-impl MatchingEngine {
+impl EngineCore {
     pub(super) async fn handle_place(
-        &mut self,
+        &self,
         command: crate::models::domain::PlaceCommand,
         already_received: bool,
     ) -> Option<Observe> {
@@ -421,7 +421,7 @@ impl MatchingEngine {
                 }
             }
         });
-        self.fail_on_invariant().await;
+        self.fail_on_invariant(command_id).await;
         let placed = OrderPlaced {
             order: plan.order.into(),
             trades: plan
@@ -435,7 +435,7 @@ impl MatchingEngine {
     }
 
     pub(super) async fn handle_cancel(
-        &mut self,
+        &self,
         command: crate::models::domain::CancelCommand,
         already_received: bool,
     ) -> Option<Observe> {
@@ -581,7 +581,7 @@ impl MatchingEngine {
         });
         self.broadcast_balances([(account_id, token)].into_iter())
             .await;
-        self.fail_on_invariant().await;
+        self.fail_on_invariant(command_id).await;
         reply(
             response_tx,
             Ok(OrderCancelled {
@@ -592,7 +592,7 @@ impl MatchingEngine {
     }
 
     pub(super) async fn handle_cancel_all(
-        &mut self,
+        &self,
         command: crate::models::domain::CancelAllCommand,
         already_received: bool,
     ) -> Option<Observe> {
@@ -767,7 +767,7 @@ impl MatchingEngine {
             });
         }
         self.broadcast_balances(affected.into_iter()).await;
-        self.fail_on_invariant().await;
+        self.fail_on_invariant(command_id).await;
         let count = ids.len();
         reply(
             response_tx,
@@ -1415,19 +1415,63 @@ impl MatchingEngine {
         }
     }
 
-    async fn fail_on_invariant(&self) {
-        match invariant_rows(&self.db).await {
-            Ok(rows) if rows.is_empty() => {}
-            Ok(rows) => {
-                log::error!("ledger invariant failed: {rows:?}");
-                std::process::exit(1);
-            }
+    async fn fail_on_invariant(&self, command_id: Uuid) {
+        let rows = match invariant_rows(&self.db).await {
+            Ok(rows) => rows,
             Err(error) => {
                 log::error!("ledger invariant query failed: {error}");
                 std::process::exit(1);
             }
+        };
+        let mut violations = Vec::new();
+        for row in rows {
+            let Some(other) = dangling_command_id(&row) else {
+                violations.push(row);
+                continue;
+            };
+            if other == command_id {
+                violations.push(row);
+                continue;
+            }
+            let in_flight = self
+                .inflight_commands
+                .lock()
+                .expect("inflight commands")
+                .contains(&other);
+            if in_flight {
+                continue;
+            }
+            match command_reached_terminal(&self.db, other).await {
+                Ok(true) => {}
+                Ok(false) => violations.push(row),
+                Err(error) => {
+                    log::error!("ledger invariant query failed: {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        if !violations.is_empty() {
+            log::error!("ledger invariant failed: {violations:?}");
+            std::process::exit(1);
         }
     }
+}
+
+fn dangling_command_id(row: &str) -> Option<Uuid> {
+    let rest = row.strip_prefix("dangling_received ")?;
+    let id = rest.split_whitespace().next()?;
+    Uuid::parse_str(id).ok()
+}
+
+async fn command_reached_terminal(db: &Db, command_id: Uuid) -> Result<bool, ExchangeError> {
+    let found: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM engine_events WHERE command_id = $1 AND state IN ('committed', 'rejected') LIMIT 1",
+    )
+    .bind(command_id)
+    .fetch_optional(&db.postgres)
+    .await
+    .map_err(ExchangeError::from_raised)?;
+    Ok(found.is_some())
 }
 
 struct FillPlan {
@@ -1847,7 +1891,7 @@ fn is_business_rejection(error: &ExchangeError) -> bool {
     )
 }
 
-impl MatchingEngine {
+impl EngineCore {
     async fn remember_house(
         &self,
         cache: &mut HashMap<Uuid, bool>,
@@ -1973,6 +2017,20 @@ fn error_code(error: &ExchangeError) -> String {
 
 fn error_status(error: &ExchangeError) -> u16 {
     error.status_code().as_u16()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dangling_command_id;
+    use uuid::Uuid;
+
+    #[test]
+    fn dangling_row_parses_the_command_id() {
+        let id = Uuid::new_v4();
+        let row = format!("dangling_received {id} ");
+        assert_eq!(dangling_command_id(&row), Some(id));
+        assert_eq!(dangling_command_id("locked_reserve abc def"), None);
+    }
 }
 
 pub async fn invariant_rows(db: &crate::db::Db) -> Result<Vec<String>, ExchangeError> {
