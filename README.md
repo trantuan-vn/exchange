@@ -1,202 +1,127 @@
-![banner](https://github.com/user-attachments/assets/07da9f14-c6dc-441f-a1d4-92f8264f0d5f)
+# Exchange
 
-<div align="center">
+Sàn giao dịch tập trung giao ngay. Một mã nguồn chạy hai sổ tách biệt: sổ thử `internal` và sổ Việt Nam `vn`. Mỗi sổ có PostgreSQL, ClickHouse, Vault và thư mục dữ liệu riêng. Không có lệnh chuyển số dư từ sổ này sang sổ kia.
 
-A full-stack crypto exchange. CLOB + frontend + market-making bots.
-
-### **[Building a Crypto Exchange](https://trevortrinh.substack.com/p/building-a-crypto-exchange)**
-
-</div>
-
-<div align="center">
-
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/exchange?referralCode=trevor)
-
-</div>
-
-## Project Structure
+## Cấu trúc
 
 ```
 exchange/
 ├── apps/
-│   ├── backend/              # Rust Axum API + matching engine
-│   │   └── db/               # PostgreSQL + ClickHouse
-│   ├── frontend/             # Next.js trading interface
-│   └── bots/                 # Market-making bots
+│   ├── backend/              # Axum, matching engine, sổ cái, KYC, lưu ký, cổng VND, cổng vận hành
+│   ├── frontend/             # Next.js cho khách
+│   ├── frontend_admin/       # Next.js cho nhân sự, chỉ gọi /ops trên loopback
+│   └── bots/                 # Bot tạo thanh khoản, gọi REST như một khách
 ├── packages/
-│   ├── shared/               # Shared schemas (OpenAPI, WebSocket)
-│   └── sdk/                  # Multi-language SDKs (TypeScript, Python, Rust)
-└── docker-compose.yaml       # Infra
+│   ├── shared/               # openapi.json, ops.openapi.json, websocket.json
+│   ├── sdk-rust/             # Client Rust sinh từ schema
+│   ├── sdk-typescript/       # Client TypeScript sinh từ schema
+│   ├── sdk-python/           # Client Python sinh từ schema
+│   └── test-utils/           # Database và engine cho test Rust
+├── docs/
+│   ├── explain/              # Repo đang được lắp thế nào
+│   ├── spec/                 # Spec giai đoạn và lệnh lập trình
+│   ├── core/                 # 12 tài liệu đọc theo vai trò
+│   └── ops/                  # Quy trình vận hành
+├── deploy/
+│   ├── local/                # Env của hai stack Docker
+│   ├── vault/                # Vault local
+│   ├── mpc/                  # Policy MPC local
+│   ├── railway/vn/           # Triển khai sổ vn
+│   └── k8s/vn/               # Triển khai sổ vn
+├── docker-compose.yaml
+├── docker-compose.internal.yaml
+├── docker-compose.vn.yaml
+└── justfile
 ```
 
-## Demo
+## Hai sổ
 
-One-click Railway deployment with live trading: authentication via client-held keys (Vietnam venue targets WebAuthn/passkey; Turnkey SaaS is excluded for data residency), real-time candle data after a few hours of market activity, and executing both market and limit orders.
+Hai stack dùng chung cổng host nên mỗi lúc chỉ chạy một stack. Volume và thư mục dữ liệu của stack kia vẫn còn trên đĩa.
 
-https://github.com/user-attachments/assets/cd2c3132-4aea-4137-b724-6d2ecf1a536b
+| | `internal` | `vn` |
+| --- | --- | --- |
+| Lệnh | `just compose-internal-up` | `just compose-vn-up` |
+| Dữ liệu | `data/internal/` | `data/vn/` |
+| Backend | biên dịch kèm `test-tools`, có faucet | không `test-tools` |
+| Thị trường | các cặp `*/USDC` trong `apps/backend/config.toml` | `BTC/VND`, `BP/VND` trong `apps/backend/config.vn.toml` |
+| KYC | tắt | bật |
+| MPC | không bật | profile `mpc`: signer và cụm 2-of-3 |
 
-## Table of Contents
+`just compose` không tham số thì vào sổ `vn`. `just backend` trên máy host biên dịch `test-tools` và dùng database của sổ `internal`.
 
-- [Getting Started](#-getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Quick Start](#quick-start)
-  - [Available Commands](#available-commands)
-  - [Environment Configuration](#environment-configuration)
-  - [API Documentation](#api-documentation)
-- [Architecture](#-architecture)
-  - [Exchange Overview](#exchange-overview)
-  - [Backend](#backend)
-    - [Matching Engine](#matching-engine)
-    - [Database](#database)
-    - [API](#api)
-  - [Frontend](#frontend)
-  - [Bots](#bots)
-  - [Testing & Deployment](#testing--deployment)
-- [Improvements](#improvements)
-- [License](#license)
+## Bắt đầu
 
-## 🚀 Getting Started
+Cần [Rust](https://rustup.rs/) 1.90, [Bun](https://bun.sh/), [Docker](https://www.docker.com/) Compose, [Just](https://github.com/casey/just), Python 3 và [uv](https://docs.astral.sh/uv/) (SDK Python).
 
-### Prerequisites
-
-- [Rust](https://rustup.rs/)
-- [Node.js](https://nodejs.org/) and [Bun](https://bun.sh/)
-- [Docker](https://www.docker.com/) and Docker Compose
-- [Just](https://github.com/casey/just)
-
-### Quick Start
+Secret local (`PII_KEY`, mật khẩu Vault) nằm ở `.env`, không commit. Mỗi stack tự bootstrap Vault riêng lần đầu.
 
 ```bash
-# Clone the repository
-git clone git@github.com:trevor-trinh/exchange.git
-cd exchange
-
-# Local internal test stack (own database, faucet, USDC markets, external bots)
+# Sổ thử: faucet, bot USDC, data/internal
 just compose-internal-up
 
-# Local Vietnam venue stack (own database, no test-tools) before Railway/k8s
+# Sổ Việt Nam: không test-tools, profile mpc, data/vn
 just compose-vn-up
 ```
 
-### Start Services Individually
+Reset một stack:
 
 ```bash
-# Install dependencies
-just install
-
-# Start databases
-just db
-
-# Start the backend
-just backend
-
-# Start the frontend
-just frontend
-
-# Start market-making bots
-just bots
+just db-reset-internal
+just db-reset-vn
 ```
 
-Access the app at:
+### Chạy từng phần
 
-- Frontend: http://localhost:3000
-- Backend: http://localhost:8888
-- Swagger UI: http://localhost:8888/api/docs
-- PostgreSQL: postgresql://localhost:5433
-- ClickHouse: http://localhost:8123
+`just db` khởi tạo database sổ `internal` để chạy backend trên máy host.
 
-## 🏗️ Architecture
+```bash
+just install    # bun install và uv sync cho SDK Python
+just db         # Vault, PostgreSQL, ClickHouse, migrate, init sổ internal
+just backend    # API kèm test-tools, cổng 8888
+just frontend   # sinh type rồi chạy Next.js
+just bots       # bot tạo thanh khoản
+```
 
-### Exchange Overview
+### Cổng trên máy host
 
-![Architecture](./.github/assets/architecture.png)
+| Dịch vụ | Địa chỉ |
+| --- | --- |
+| Giao diện khách | http://localhost:3000 |
+| Giao diện nhân sự | http://127.0.0.1:3001 |
+| REST và WebSocket | http://localhost:8888 |
+| Swagger | http://localhost:8888/api/docs |
+| Cổng vận hành | http://127.0.0.1:8002 |
+| PostgreSQL | `postgresql://localhost:5433` |
+| ClickHouse | http://localhost:8123 |
+| Vault | http://127.0.0.1:8200 |
 
-This exchange is built as a modern, full-featured trading system with the following components:
+Trình duyệt khách tải UI từ cổng `3000` rồi tự gọi `localhost:8888`. Frontend không proxy API. Cổng nhân sự chỉ gọi `/ops` trên loopback.
 
-- **Backend**
-  - **API**: REST and WebSocket APIs with multi-language SDK support
-  - **Database**: Dual architecture with PostgreSQL (OLTP) and ClickHouse (OLAP)
-  - **Matching Engine**: In-memory orderbook with price-time priority matching
-- **Frontend**: Next.js application with TradingView integration and embedded wallet
-- **Bots**: Automated market makers with external market integration
-- **Testing & Deployment**: Containerized development and one-click deployment
+## Tài liệu
 
----
+Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
 
-### Backend
+| Bộ | Dùng khi |
+| --- | --- |
+| [docs/explain](docs/explain/README.md) | Bản đồ thư mục, hai sổ, tiến trình, cổng, luồng đang chạy |
+| [docs/core](docs/core/README.md) | Đọc theo vai trò: pháp lý, KYC, kiến trúc, engine, sổ cái, API |
+| [docs/spec](docs/spec/00-khung-san-pham.md) | Khung sản phẩm và spec từng giai đoạn |
+| [deploy/local](deploy/local/README.md) | Hai stack Docker trên máy dev |
+| [deploy/railway/vn](deploy/railway/vn/README.md) | Đưa sổ `vn` lên Railway |
+| [deploy/k8s/vn](deploy/k8s/vn/README.md) | Đưa sổ `vn` lên Kubernetes |
 
-![Backend Architecture](./.github/assets/backend.png)
+## Lệnh thường dùng
 
-#### Matching Engine
+```bash
+just types       # sinh OpenAPI, WebSocket schema và SDK
+just test        # cargo test --workspace
+just fmt         # bun format và cargo fmt
+just lint        # bun lint và cargo clippy
+just db-prepare  # cargo sqlx prepare
+```
 
-The matching engine is the core of the exchange, handling order placement, matching, and execution.
+Danh sách đầy đủ: `just --list`.
 
-- **Orderbook**: In-memory B-tree implementation with price-time priority, O(log n) complexity
-- **Matcher**: Price-time priority algorithm with continuous matching and partial fills
-- **Executor**: Atomic trade execution with balance locking and transaction rollback
+## Giấy phép
 
-#### Database
-
-The exchange uses a dual-database architecture optimized for different workloads:
-
-- **ClickHouse (OLAP)**: Materialized views for real-time candlestick aggregation and time-series analytics
-- **PostgreSQL (OLTP)**: Primary transactional database storing users, tokens, markets, orders, balances, and trades
-
-#### API
-
-- **REST & WebSocket**: OpenAPI-documented REST endpoints and real-time WebSocket subscriptions powered by Tokio
-- **Multi-language SDKs**: TypeScript, Python, and Rust clients auto-generated from OpenAPI and JSON Schema
-
----
-
-### Frontend
-
-![Frontend Architecture](./.github/assets/frontend.png)
-
-Modern Next.js trading interface with professional features:
-
-- **Zustand**: Lightweight state management with real-time WebSocket synchronization
-- **TypeScript SDK**: Type-safe API client with WebSocket subscriptions
-- **TradingView**: Advanced charting with custom drawing tools and real-time updates
-- **Client auth**: WebAuthn/passkey (or device-held key) + server session for the Vietnam venue; no offshore embedded-wallet SaaS (Turnkey excluded). See `docs/spec/kien-truc-vault-kms-hsm-mpc-cex.md`.
-  - Legacy Turnkey env vars in `.env.example` are to be removed when the frontend migration lands
-
----
-
-### Bots
-
-![Bots Architecture](./.github/assets/bots.png)
-
-Automated market-making bots to provide liquidity:
-
-- **BTC/USDC**: Hyperliquid mirror bot that replicates order book depth with configurable risk parameters
-- **BP/USDC**: LMSR (Logarithmic Market Scoring Rule) market maker with dynamic spread adjustment (planned)
-
----
-
-### Testing & Deployment
-
-- **Devcontainers**: Easily start dev enviornment with tools pre-installed
-- **Testcontainers**: Integration testing with isolated database instances and automated cleanup
-- **GitHub Actions**: Automated CI/CD pipeline for testing and deployment
-- **Railway**: Super-duper easy deployment. [Try it out!](https://railway.com/deploy/exchange?referralCode=trevor)
-
-## Improvements
-
-Features and improvements to consider for production:
-
-- perps
-- pnl
-- deposits / withdrawals
-- helllaaa latency
-- write ahead log lmao
-- design for concurrency across multiple markets
-- metrics & alerting
-- backups & disaster recovery
-- scaling / k8s
-- mm channel prioritization
-- cancel prioritization
-
-## License
-
-MIT
+[MIT](LICENSE)

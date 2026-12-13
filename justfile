@@ -26,13 +26,17 @@ compose-internal-up:
   just stack-stop-others internal
   just db-internal
   docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --build
-  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --force-recreate ops-proxy
+  # Backend can exit and come back during boot (new netns). Recreate the proxy
+  # only after it is healthy, or host :8002 points at a dead namespace.
+  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --wait --no-deps backend
+  docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml up -d --force-recreate --no-deps ops-proxy
 
 compose-vn-up:
   just stack-stop-others vn
   just db-vn
   docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --build
-  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate ops-proxy
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --wait --no-deps backend
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate --no-deps ops-proxy
 
 # Stop the other local stacks so host ports 3000/8888/5433 stay free. Volumes stay.
 stack-stop-others stack:

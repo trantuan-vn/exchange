@@ -22,7 +22,7 @@ Một cây mã phục vụ nhiều sổ. Mỗi tiến trình backend gắn một
 | `deploy/railway`, `deploy/k8s` | Bản triển khai sổ `vn` ngoài máy dev |
 | `justfile` | Lệnh dev, Compose, migrate, sinh type |
 
-`README.md` ở gốc mô tả bản sàn gốc (USDC, faucet, bot Hyperliquid). Các cửa sổ `vn` nằm ở Compose và config `apps/backend/config.vn.toml`, không nằm ở README gốc.
+`README.md` ở gốc là lối vào: cây thư mục, hai sổ và lệnh Compose. Chi tiết sổ `vn` nằm ở Compose, `apps/backend/config.vn.toml` và [hai sổ](04-hai-so.md).
 
 ## 2. Backend trong một process
 
