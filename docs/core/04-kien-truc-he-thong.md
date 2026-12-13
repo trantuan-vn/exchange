@@ -130,3 +130,5 @@ Metric khớp lệnh và độ sâu phục vụ tại địa chỉ nội bộ, k
 ## 9. Việc cố ý chưa tách service
 
 Giai đoạn A và B vẫn chạy engine, API và sổ cái trong `apps/backend`. Tách tiến trình lưu ký và cổng ngân hàng khi bắt đầu giai đoạn C, vì hai khối đó có khóa và mạng khác với tiến trình nhận lệnh.
+
+Khi một sổ cần hàng triệu tài khoản, số replica và biên process lấy theo [spec scale Kubernetes](../spec/12-scale-k8s.md). Thuật toán khớp và thứ tự commit ở tài liệu này giữ nguyên. Spec đó cấm tăng replica của process đang giữ sổ nhớ.

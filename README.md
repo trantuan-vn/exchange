@@ -183,6 +183,7 @@ Postgres, ClickHouse và Vault trong bộ manifest là bản tối thiểu. Cụ
 | [docs/explain](docs/explain/README.md) | Bản đồ thư mục, hai sổ, tiến trình, cổng, luồng đang chạy |
 | [docs/core](docs/core/README.md) | Đọc theo vai trò: pháp lý, KYC, kiến trúc, engine, sổ cái, API |
 | [docs/spec](docs/spec/00-khung-san-pham.md) | Khung sản phẩm và spec từng giai đoạn |
+| [docs/spec/12-scale-k8s.md](docs/spec/12-scale-k8s.md) | Tách process để một sổ chịu hàng triệu tài khoản trên Kubernetes |
 | [deploy/local](deploy/local/README.md) | Hai stack Docker trên máy dev |
 | [deploy/railway/vn](deploy/railway/vn/README.md) | Đưa sổ `vn` lên Railway |
 | [deploy/k8s/vn](deploy/k8s/vn/README.md) | Đưa sổ `vn` lên Kubernetes |

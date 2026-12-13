@@ -33,4 +33,6 @@ Không dùng bản lab đó cho cụm nhận tiền thật.
 
 Postgres/ClickHouse/Vault trong bộ này là bản tối thiểu để dựng được. Cụm vận hành nên thay bằng dịch vụ có backup, và Vault HA trong lãnh thổ.
 
+Bộ manifest này là lab: `backend` một replica, một process vừa giữ sổ lệnh vừa phục vụ API. Tăng replica của Deployment đó tạo hai sổ nhớ. Đích cho hàng triệu tài khoản nằm ở [spec scale](../../../docs/spec/12-scale-k8s.md).
+
 Bot `exchange-bots` trên `vn` idle cho đến khi house quoter của giai đoạn E được mở bằng cấu hình pháp lý.

@@ -109,4 +109,4 @@ Nếu pháp chế đổi luật sản phẩm, viết spec mới. Không “cấu
 - Máy vận hành `vn` chưa có ref thật thì `pilot_open` vẫn false, thị trường vẫn không `trading` theo cửa E.
 - Có hồ sơ thật thì mục 5 chạy được mà không cần sửa code.
 
-Lệnh tiếp theo để bắt đầu lớp lập trình là `Làm giai đoạn 4`.
+Phần lập trình giai đoạn 4 và 5 đã nằm trên nhánh. Lớp này không còn lệnh lập trình. Cấu hình pháp lý vẫn là mục 5 khi có hồ sơ thật.

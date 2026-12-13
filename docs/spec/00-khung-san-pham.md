@@ -150,6 +150,8 @@ Luồng đặt lệnh, bám `MatchingEngine::handle_place_order` hiện tại:
 
 Phục hồi sau sự cố dùng write-ahead log ghi trước khi sửa sổ lệnh trong bộ nhớ. Khi khởi động, engine nạp lại lệnh còn mở từ sổ cái rồi phát lại log chưa chốt. Snapshot định kỳ là tối ưu, không phải nguồn sự thật.
 
+Biên process khi sổ đạt hàng triệu tài khoản nằm ở [spec scale Kubernetes](12-scale-k8s.md). Thuật toán khớp và thứ tự commit không đổi. Spec đó thắng về số replica, chỗ đặt WebSocket, và process nào được sửa sổ nhớ.
+
 ## 7. Miền nghiệp vụ
 
 ### 7.1 Định danh

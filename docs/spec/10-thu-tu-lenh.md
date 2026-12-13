@@ -27,7 +27,9 @@ Spec này không thêm sản phẩm và không đổi tiêu chí “xong khi” 
 
 Lệnh tiếp theo tại thời điểm spec này được viết là `Làm bảo mật 0`.
 
-Trên nhánh hiện tại, Bảo mật 0–6 và giai đoạn 3 đã có trong lịch sử. Lệnh sản phẩm tiếp theo là `Làm giai đoạn 4`, rồi `Làm giai đoạn 5`. Hai lệnh đó làm đủ chức năng và test fixture theo [11 lệnh E/F](11-lenh-giai-doan-e-f.md). Giấy phép thật không phải điều kiện bắt đầu lập trình.
+Trên nhánh hiện tại, Bảo mật 0–6 và giai đoạn 1–5 đã có trong code. Giai đoạn 4 và 5 đã lập trình xong. Mở thí điểm và sổ nước ngoài trên máy vận hành vẫn là cấu hình pháp lý ở [11 lệnh E/F](11-lenh-giai-doan-e-f.md) mục 5, khi có hồ sơ thật. Không còn lệnh `Làm giai đoạn 4` hay `Làm giai đoạn 5`.
+
+Lệnh lập trình tiếp theo là `Làm scale 1`, theo [spec scale](12-scale-k8s.md) mục 16. Một tin nhắn một lệnh scale. Không gộp với lệnh giai đoạn.
 
 ## 2. Khóa thứ tự
 

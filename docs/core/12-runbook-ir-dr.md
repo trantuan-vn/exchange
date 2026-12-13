@@ -50,6 +50,8 @@ Không sửa tay bảng số dư. Không xóa lệnh. Không chạy faucet để
 4. Nếu engine không chịu mở cửa, giữ `halt`, lấy dump, gọi người viết sổ cái.
 5. Khách gửi lại cùng `command_id` sau khi cửa đã mở. Không bảo khách đổi mã để “chạy lại cho chắc”.
 
+Sổ đang chạy overlay prod của [spec scale](../spec/12-scale-k8s.md) thì đổi holder theo mục fencing của spec đó: standby đã ấm chỉ phát lại đuôi, không mở cửa trên sổ lệch. Pod, bus, replica, Redis và Vault chết mà sổ chưa lệch thì làm theo bảng suy hao của spec đó. Lệch sổ cái vẫn là S1 ở tài liệu này.
+
 ### 4.2 PostgreSQL hỏng
 
 1. Ngắt cả sổ nếu bản chính không còn đọc được.
