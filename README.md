@@ -97,6 +97,42 @@ just bots       # bot tạo thanh khoản
 
 Trình duyệt khách tải UI từ cổng `3000` rồi tự gọi `localhost:8888`. Frontend không proxy API. Cổng nhân sự chỉ gọi `/ops` trên loopback.
 
+## Thử giao diện
+
+Chạy sổ thử. Cổng `3001` chỉ có khi Compose đang chạy, không có khi chỉ chạy `just frontend`.
+
+```bash
+just compose-internal-up
+```
+
+### Cổng khách, http://localhost:3000
+
+Mở đúng `localhost`, không mở `127.0.0.1`. Passkey gắn origin `http://localhost:3000`.
+
+1. Bấm **Đăng nhập**, rồi **Tạo passkey mới**.
+2. Trình duyệt hỏi khóa. Sổ `internal` không bật KYC, tạo xong là vào được sàn.
+3. Mở lại menu tài khoản, chọn **Cấp số thử** để nhận 1000 đơn vị của một tài sản. Mục này chỉ có trên sổ thử.
+
+### Cổng nhân sự, http://127.0.0.1:3001
+
+Thay hai địa chỉ bằng hai địa chỉ ví khác nhau, rồi chạy một lần trên Postgres của sổ đang mở. Sổ `vn` thì đổi tên container thành `exchange-vn-postgres` và `venue` thành `vn`.
+
+```bash
+docker exec -i exchange-internal-postgres psql -U postgres -d exchange <<'SQL'
+SELECT * FROM staff_bootstrap(
+  'internal',
+  'Nhân sự một',
+  '0x1111111111111111111111111111111111111111',
+  ARRAY['kyc', 'withdrawals', 'market', 'reconciliation', 'compliance', 'engineering', 'legal', 'support'],
+  'Nhân sự hai',
+  '0x2222222222222222222222222222222222222222',
+  ARRAY['legal']
+);
+SQL
+```
+
+Mở http://127.0.0.1:3001 và bấm **Ký và vào** bằng một trong hai địa chỉ đó.
+
 ## Tài liệu
 
 Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
