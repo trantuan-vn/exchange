@@ -62,7 +62,7 @@ impl SubscriptionSet {
 
     pub(crate) fn wants_event(&self, event: &EngineEvent) -> bool {
         match event {
-            EngineEvent::TradeExecuted { trade } => {
+            EngineEvent::TradeExecuted { trade, .. } => {
                 // Send to market trades subscription
                 self.subs.contains(&Subscription::Trades {
                     market_id: trade.market_id.clone(),
@@ -75,9 +75,11 @@ impl SubscriptionSet {
                     account_id: trade.seller_account_id,
                 })
             }
-            EngineEvent::OrderPlaced { order } => self.subs.contains(&Subscription::UserOrders {
-                account_id: order.account_id,
-            }),
+            EngineEvent::OrderPlaced { order, .. } => {
+                self.subs.contains(&Subscription::UserOrders {
+                    account_id: order.account_id,
+                })
+            }
             EngineEvent::OrderCancelled { account_id, .. } => {
                 self.subs.contains(&Subscription::UserOrders {
                     account_id: *account_id,

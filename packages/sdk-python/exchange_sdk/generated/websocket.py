@@ -48,6 +48,7 @@ class ServerMessage6(BaseModel):
 
 class ServerMessage8(BaseModel):
     filled_size: str
+    market_seq: int | None = None
     order_id: str
     status: str
     type: Literal['user_order']
@@ -162,6 +163,7 @@ class ServerMessage3(BaseModel):
 
 
 class ServerMessage4(BaseModel):
+    market_seq: int | None = None
     trade: TradeData
     type: Literal['trade']
 
@@ -172,6 +174,7 @@ class ServerMessage5(BaseModel):
 
 
 class ServerMessage7(BaseModel):
+    market_seq: int | None = None
     trade: PrivateTradeData
     type: Literal['user_fill']
 

@@ -49,13 +49,12 @@ impl TestServer {
         let ws = ws::create_ws();
         let event_tx = test_engine.event_tx();
         backend::custody::notify::follow(test_engine.db.clone(), event_tx.clone());
-        let state = AppState {
-            db: test_engine.db.clone(),
-            engine_tx: test_engine.engine_tx.clone(),
-            books: backend::api::book_cache::BookCache::follow(&event_tx),
-            event_tx,
-            api_key_limits: backend::auth::ApiKeyLimiter::new(),
-        };
+        let state = AppState::local(
+            test_engine.db.clone(),
+            test_engine.engine_tx.clone(),
+            event_tx.clone(),
+            backend::api::book_cache::BookCache::follow(&event_tx),
+        );
         let app = Router::new()
             .merge(rest)
             .merge(ws)

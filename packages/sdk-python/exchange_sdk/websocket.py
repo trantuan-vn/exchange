@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import random
 from typing import Any, Callable, Optional
 import websockets
 from websockets.client import WebSocketClientProtocol
@@ -50,7 +51,8 @@ class WebSocketClient:
         self.cache = cache
         self.enhancer = enhancer
         self.logger = logger
-        self.reconnect_delays = reconnect_delays or [1, 2, 4, 8, 16]
+        # Full jitter ceilings in seconds. First wait is uniform on [0, 5), then doubles up to 30.
+        self.reconnect_delays = reconnect_delays or [5, 10, 20, 30]
         self.ping_interval = ping_interval
 
         self._ws: Optional[WebSocketClientProtocol] = None
@@ -178,7 +180,7 @@ class WebSocketClient:
             return
 
         delay_index = min(self._reconnect_attempt, len(self.reconnect_delays) - 1)
-        delay = self.reconnect_delays[delay_index]
+        delay = random.random() * self.reconnect_delays[delay_index]
 
         self.logger.info(f"Reconnecting in {delay}s (attempt {self._reconnect_attempt + 1})...")
         await asyncio.sleep(delay)

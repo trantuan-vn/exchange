@@ -1,4 +1,5 @@
-# Frontend only. backend has no HPA. Numbers match ConfigMap scale-policy.
+# Frontend, edge-api, and edge-ws. Sequencer and the combined backend have no HPA.
+# Numbers match ConfigMap scale-policy.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -73,6 +74,84 @@ spec:
           selector:
             matchLabels:
               deployment: frontend-admin
+        target:
+          type: Value
+          value: "1"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: edge-api
+  minReplicas: 2
+  maxReplicas: 6
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 180
+      selectPolicy: Max
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: exchange_edge_api_scale_ratio
+          selector:
+            matchLabels:
+              deployment: edge-api
+        target:
+          type: Value
+          value: "1"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: edge-ws
+  minReplicas: 2
+  maxReplicas: 6
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+      selectPolicy: Max
+    scaleDown:
+      stabilizationWindowSeconds: 600
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 180
+      selectPolicy: Max
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: exchange_edge_ws_scale_ratio
+          selector:
+            matchLabels:
+              deployment: edge-ws
         target:
           type: Value
           value: "1"

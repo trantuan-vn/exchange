@@ -20,6 +20,7 @@ pub struct TestEngine {
     pub engine_tx: mpsc::Sender<EngineRequest>,
     pub event_rx: broadcast::Receiver<EngineEvent>,
     event_tx: broadcast::Sender<EngineEvent>,
+    handoff: std::sync::Arc<backend::engine::Handoff>,
 }
 
 #[allow(dead_code)]
@@ -102,6 +103,7 @@ impl TestEngine {
 
         let (engine_tx, engine_rx) = mpsc::channel::<EngineRequest>(100);
         let (event_tx, event_rx) = broadcast::channel::<EngineEvent>(1000);
+        let handoff = std::sync::Arc::clone(&options.handoff);
 
         let engine =
             MatchingEngine::with_options(test_db.db.clone(), engine_rx, event_tx.clone(), options);
@@ -116,7 +118,16 @@ impl TestEngine {
             engine_tx,
             event_rx,
             event_tx,
+            handoff,
         }
+    }
+
+    /// Stop this engine and drop the book fence so another process can commit.
+    pub async fn resign(&self) {
+        self.handoff.request();
+        tokio::time::timeout(std::time::Duration::from_secs(5), self.handoff.released())
+            .await
+            .expect("engine released the fence");
     }
 
     /// Get a clone of the event sender for HTTP server state

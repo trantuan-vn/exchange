@@ -766,6 +766,8 @@ pub enum ServerMessage {
     // Market-wide real-time data updates. No account identifiers.
     Trade {
         trade: TradeData,
+        #[serde(default, skip_serializing_if = "is_zero_i64")]
+        market_seq: i64,
     },
     Orderbook {
         orderbook: OrderbookData,
@@ -783,11 +785,15 @@ pub enum ServerMessage {
     // User-specific real-time data updates
     UserFill {
         trade: PrivateTradeData,
+        #[serde(default, skip_serializing_if = "is_zero_i64")]
+        market_seq: i64,
     },
     UserOrder {
         order_id: String,
         status: String,
         filled_size: String,
+        #[serde(default, skip_serializing_if = "is_zero_i64")]
+        market_seq: i64,
     },
     UserBalance {
         account_id: String,
@@ -917,6 +923,10 @@ pub struct ApiBalance {
     #[serde(default = "zero_string")]
     pub withdrawing: String,
     pub updated_at: DateTime<Utc>,
+}
+
+fn is_zero_i64(value: &i64) -> bool {
+    *value == 0
 }
 
 fn zero_string() -> String {

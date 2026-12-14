@@ -1,0 +1,196 @@
+# One holder. The second pod follows market_seq and does not join the command Service
+# until /ready returns holder. No HorizontalPodAutoscaler.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  selector:
+    app: sequencer
+  ports:
+    - name: commands
+      port: 9101
+      targetPort: 9101
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: sequencer
+  template:
+    metadata:
+      labels:
+        app: sequencer
+    spec:
+      serviceAccountName: sequencer
+      terminationGracePeriodSeconds: 40
+      nodeSelector:
+        pool: trade
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: sequencer
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: sequencer
+          image: exchange-backend:vn
+          command: ["backend", "sequencer"]
+          ports:
+            - name: ready
+              containerPort: 9100
+            - name: commands
+              containerPort: 9101
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+            - configMapRef:
+                name: scale-policy
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: READY_ADDR
+              value: 0.0.0.0:9100
+            - name: COMMAND_ADDR
+              value: 0.0.0.0:9101
+            - name: SEQUENCER_TLS_CERT
+              value: /tls/tls.crt
+            - name: SEQUENCER_TLS_KEY
+              value: /tls/tls.key
+            - name: SEQUENCER_TLS_CLIENT_CA
+              value: /tls/client-ca.crt
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 9100
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: 9100
+            periodSeconds: 20
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    i=0
+                    while [ "$i" -lt 25 ]; do
+                      body=$(curl -sf http://127.0.0.1:9100/ready || true)
+                      echo "$body" | grep -q holder || exit 0
+                      i=$((i+1))
+                      sleep 1
+                    done
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+        - name: tls
+          secret:
+            secretName: sequencer-tls
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: sequencer
+---
+# Apply does not promote. Unsuspend only for a planned holder change.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sequencer-promote
+  namespace: exchange-vn
+spec:
+  suspend: true
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: sequencer
+      restartPolicy: Never
+      nodeSelector:
+        pool: trade
+      containers:
+        - name: promote
+          image: exchange-backend:vn
+          command: ["backend", "promote"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PROMOTE_HOLDER
+              value: ""
+            - name: PROMOTE_SEEN
+              value: "0"
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token

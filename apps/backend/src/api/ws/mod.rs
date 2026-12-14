@@ -17,6 +17,8 @@ use axum::{
 };
 
 use crate::auth;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use futures::StreamExt;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -28,6 +30,8 @@ use state::SocketState;
 pub(crate) const PING_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 pub(crate) const PONG_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 pub(crate) const UNSUBSCRIBED_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+pub(crate) const SLOW_BUFFER: usize = 256;
+pub(crate) const SLOW_FULL: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Create the WebSocket router
 pub fn create_ws() -> Router<crate::AppState> {
@@ -41,6 +45,11 @@ async fn ws_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     State(state): State<crate::AppState>,
 ) -> Response {
+    if state.draining.load(std::sync::atomic::Ordering::SeqCst)
+        || (state.shed_ws_readiness && crate::metrics::ws_hard_reached())
+    {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     let client_ip = auth::resolve_client_ip(&headers, Some(addr.ip()));
     ws.on_upgrade(move |socket| handle_socket(socket, state, client_ip))
 }

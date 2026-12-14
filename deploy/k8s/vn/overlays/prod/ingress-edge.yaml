@@ -1,0 +1,8 @@
+- op: replace
+  path: /spec/rules/1/http/paths/0/backend/service/name
+  value: edge-api
+- op: add
+  path: /metadata/annotations
+  value:
+    nginx.ingress.kubernetes.io/limit-rps: "20"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"

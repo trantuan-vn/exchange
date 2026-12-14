@@ -319,6 +319,10 @@
         {
           "type": "object",
           "properties": {
+            "market_seq": {
+              "type": "integer",
+              "format": "int64"
+            },
             "trade": {
               "$ref": "#/$defs/TradeData"
             },
@@ -392,6 +396,10 @@
         {
           "type": "object",
           "properties": {
+            "market_seq": {
+              "type": "integer",
+              "format": "int64"
+            },
             "trade": {
               "$ref": "#/$defs/PrivateTradeData"
             },
@@ -410,6 +418,10 @@
           "properties": {
             "filled_size": {
               "type": "string"
+            },
+            "market_seq": {
+              "type": "integer",
+              "format": "int64"
             },
             "order_id": {
               "type": "string"

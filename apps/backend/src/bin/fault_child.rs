@@ -31,13 +31,7 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .merge(rest::create_rest())
         .merge(ws::create_ws())
-        .with_state(AppState {
-            db,
-            engine_tx,
-            event_tx,
-            books,
-            api_key_limits: backend::auth::ApiKeyLimiter::new(),
-        })
+        .with_state(AppState::local(db, engine_tx, event_tx, books))
         .layer(CorsLayer::permissive());
 
     let port: u16 = std::env::var("PORT")

@@ -1,6 +1,6 @@
 - op: replace
   path: /spec/replicas
-  value: 1
+  value: 0
 - op: add
   path: /spec/template/spec/serviceAccountName
   value: backend

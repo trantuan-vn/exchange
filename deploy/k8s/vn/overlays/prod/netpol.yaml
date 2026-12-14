@@ -1,0 +1,51 @@
+# Sequencer accepts commands only from edge-api. Ready and metrics stay reachable
+# for probes and Prometheus. The strategy door is not on the public Ingress.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sequencer-commands
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: sequencer
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 9100
+        - port: 9090
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+      ports:
+        - port: 9101
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: edge-strategy-door
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: edge-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 8888
+        - port: 9090
+    - from:
+        - podSelector:
+            matchLabels:
+              app: strategy
+      ports:
+        - port: 9102
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ops
+      ports:
+        - port: 9102

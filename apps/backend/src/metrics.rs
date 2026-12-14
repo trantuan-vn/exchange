@@ -124,6 +124,23 @@ pub fn dec_ws_connections() {
     scale_instruments().ws_connections.dec();
 }
 
+pub fn ws_connections() -> f64 {
+    scale_instruments().ws_connections.get()
+}
+
+/// True when this pod is at the hard connection cap from scale-policy.
+pub fn ws_hard_reached() -> bool {
+    let cap: f64 = std::env::var("ws_connections_per_pod")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.0);
+    let hard: f64 = std::env::var("ws_hard_ratio")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.85);
+    cap > 0.0 && ws_connections() >= cap * hard
+}
+
 pub fn inc_replayed() {
     instruments().replayed.inc();
 }
@@ -132,9 +149,12 @@ struct ScaleInstruments {
     market_queue: GaugeVec,
     intake: IntCounterVec,
     ws_connections: Gauge,
+    fence_epoch: Gauge,
+    bus_errors: IntCounter,
     queue_full: IntCounter,
     shed: IntCounter,
     account_queue: IntCounter,
+    outcome_unknown: IntCounter,
 }
 
 fn scale_instruments() -> &'static ScaleInstruments {
@@ -203,22 +223,37 @@ fn scale_instruments() -> &'static ScaleInstruments {
         fence_epoch.set(0.0);
         replica_lag.set(0.0);
         ws_connections.set(0.0);
-        register(registry, Box::new(fence_epoch));
+        register(registry, Box::new(fence_epoch.clone()));
         register(registry, Box::new(replica_lag));
-        register(registry, Box::new(bus_errors));
+        register(registry, Box::new(bus_errors.clone()));
         register(registry, Box::new(queue_full.clone()));
         register(registry, Box::new(shed.clone()));
         register(registry, Box::new(account_queue.clone()));
-        register(registry, Box::new(outcome_unknown));
+        register(registry, Box::new(outcome_unknown.clone()));
         ScaleInstruments {
             market_queue,
             intake,
             ws_connections,
+            fence_epoch,
+            bus_errors,
             queue_full,
             shed,
             account_queue,
+            outcome_unknown,
         }
     })
+}
+
+pub fn set_fence_epoch(epoch: i64) {
+    scale_instruments().fence_epoch.set(epoch as f64);
+}
+
+pub fn inc_bus_publish_error() {
+    scale_instruments().bus_errors.inc();
+}
+
+pub fn inc_outcome_unknown() {
+    scale_instruments().outcome_unknown.inc();
 }
 
 pub fn inc_queue_full() {

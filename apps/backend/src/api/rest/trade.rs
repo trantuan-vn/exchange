@@ -1,5 +1,6 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, Uri};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -24,8 +25,8 @@ use crate::venue;
         (status = 403, description = "Forbidden", body = ErrorResponse),
         (status = 404, description = "Order not found", body = ErrorResponse),
         (status = 409, description = "Command conflict", body = ErrorResponse),
-        (status = 429, description = "Account queue is full", body = ErrorResponse),
-        (status = 503, description = "Market queue is full or shedding", body = ErrorResponse)
+        (status = 429, description = "ACCOUNT_QUEUE: this account's place queue on this market is full. Only that account is rejected. Cancels are not counted and do not put the market into SHED.", body = ErrorResponse),
+        (status = 503, description = "QUEUE_FULL: the market queue is full. SHED: new places are refused because the market queue is predicted to reach 70 percent of its cap; cancels are still accepted; ACCOUNT_QUEUE on one account does not cause SHED. OUTCOME_UNKNOWN: no stored outcome after 2 seconds. Retry the same command_id. This is not a definite failure.", body = ErrorResponse)
     ),
     tag = "trade"
 )]
@@ -35,7 +36,7 @@ pub async fn trade(
     headers: HeaderMap,
     uri: Uri,
     auth::RawBody(raw): auth::RawBody,
-) -> Result<Json<TradeResponse>> {
+) -> Result<Response> {
     let body: Value =
         serde_json::from_slice(&raw).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized trade command".to_string(),
@@ -111,6 +112,31 @@ pub async fn trade(
     } else {
         None
     };
+    if let Some(url) = state.sequencer_url.clone() {
+        let mut forwarded = crate::edge::prepare_forward(body, account.id);
+        if let Some(object) = forwarded.as_object_mut() {
+            object.insert("source".to_string(), serde_json::json!(source.as_str()));
+            if let Some(ip) = &ip {
+                object.insert("client_ip".to_string(), serde_json::json!(ip));
+            }
+            if let Some(device_id) = device_id {
+                object.insert("device_id".to_string(), serde_json::json!(device_id));
+            }
+        }
+        return crate::edge::forward_to_customer(&state.db, &url, &forwarded).await;
+    }
+    let response = submit(&state, request, account.id, source, ip, device_id).await?;
+    Ok(Json(response).into_response())
+}
+
+pub(crate) async fn submit(
+    state: &crate::AppState,
+    request: TradeRequest,
+    account_id: Uuid,
+    source: OrderSource,
+    ip: Option<String>,
+    device_id: Option<Uuid>,
+) -> Result<TradeResponse> {
     match request {
         TradeRequest::PlaceOrder {
             command_id,
@@ -139,7 +165,7 @@ pub async fn trade(
                 .engine_tx
                 .send(EngineRequest::Place(PlaceCommand {
                     command_id,
-                    account_id: account.id,
+                    account_id,
                     order_id: Uuid::new_v4(),
                     market_id,
                     side,
@@ -157,10 +183,10 @@ pub async fn trade(
             let placed = response_rx
                 .await
                 .map_err(|_| ExchangeError::EngineReceiveFailed)??;
-            Ok(Json(TradeResponse::PlaceOrder {
+            Ok(TradeResponse::PlaceOrder {
                 order: placed.order,
                 trades: placed.trades,
-            }))
+            })
         }
         TradeRequest::CancelOrder {
             command_id,
@@ -173,7 +199,7 @@ pub async fn trade(
                 .engine_tx
                 .send(EngineRequest::Cancel(CancelCommand {
                     command_id,
-                    account_id: account.id,
+                    account_id,
                     order_id: parsed,
                     request: CommandBody::Cancel { order_id },
                     ip,
@@ -185,9 +211,9 @@ pub async fn trade(
             let cancelled = response_rx
                 .await
                 .map_err(|_| ExchangeError::EngineReceiveFailed)??;
-            Ok(Json(TradeResponse::CancelOrder {
+            Ok(TradeResponse::CancelOrder {
                 order_id: cancelled.order_id,
-            }))
+            })
         }
         TradeRequest::CancelAllOrders {
             command_id,
@@ -199,7 +225,7 @@ pub async fn trade(
                 .engine_tx
                 .send(EngineRequest::CancelAll(CancelAllCommand {
                     command_id,
-                    account_id: account.id,
+                    account_id,
                     market_id: market_id.clone(),
                     request: CommandBody::CancelAll { market_id },
                     ip,
@@ -211,10 +237,10 @@ pub async fn trade(
             let cancelled = response_rx
                 .await
                 .map_err(|_| ExchangeError::EngineReceiveFailed)??;
-            Ok(Json(TradeResponse::CancelAllOrders {
+            Ok(TradeResponse::CancelAllOrders {
                 cancelled_order_ids: cancelled.cancelled_order_ids,
                 count: cancelled.count,
-            }))
+            })
         }
     }
 }

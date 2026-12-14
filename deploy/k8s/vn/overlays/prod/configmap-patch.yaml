@@ -39,3 +39,6 @@
 - op: add
   path: /data/KYC_OBJECT_REGION
   value: vn
+- op: add
+  path: /data/NATS_URL
+  value: nats://nats:4222

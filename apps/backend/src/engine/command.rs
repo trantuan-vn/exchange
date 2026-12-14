@@ -371,8 +371,30 @@ impl EngineCore {
                 &origin,
             )
             .await?;
+            let fills: Vec<super::seq::MakerApply> = plan
+                .fills
+                .iter()
+                .map(|fill| super::seq::MakerApply {
+                    order_id: fill.maker_id,
+                    fill_size: fill.maker_fill,
+                    quote_locked: fill.maker_quote_locked,
+                })
+                .collect();
+            let apply = super::seq::place_apply(&fills, plan.rest.then_some(&plan.order));
+            let market_seq = self
+                .seal_market(
+                    &mut tx,
+                    command_id,
+                    &super::seq::SeqRow {
+                        market_id: market_id.clone(),
+                        kind: "place".to_string(),
+                        state: "committed".to_string(),
+                        apply,
+                    },
+                )
+                .await?;
             tx.commit().await.map_err(ExchangeError::from_raised)?;
-            Ok::<_, ExchangeError>(())
+            Ok::<_, ExchangeError>(market_seq)
         }
         .await;
 
@@ -382,8 +404,9 @@ impl EngineCore {
             }
         }
 
-        if let Err(error) = commit {
-            if is_business_rejection(&error) {
+        let market_seq = match commit {
+            Ok(market_seq) => market_seq,
+            Err(error) if is_business_rejection(&error) => {
                 return self
                     .reject_place(
                         command_id,
@@ -396,9 +419,11 @@ impl EngineCore {
                     )
                     .await;
             }
-            reply(response_tx, Err(error));
-            return None;
-        }
+            Err(error) => {
+                reply(response_tx, Err(error));
+                return None;
+            }
+        };
 
         fault::check("after_commit");
         {
@@ -411,7 +436,15 @@ impl EngineCore {
                 book.add_order(plan.order.clone());
             }
         }
-        self.broadcast_place(&plan).await;
+        self.broadcast_place(&plan, market_seq).await;
+        super::seq::publish_after_commit(
+            serde_json::json!({
+                "market_id": market_id,
+                "market_seq": market_seq,
+            }),
+            self.fail_bus,
+        )
+        .await;
         let clickhouse = self.db.clone();
         let trades: Vec<Trade> = plan.fills.iter().map(|fill| fill.trade.clone()).collect();
         tokio::spawn(async move {
@@ -540,7 +573,13 @@ impl EngineCore {
             .unwrap_or(false);
         let mut lines = Vec::new();
         push_unlock(&mut lines, account_id, &token, amount, house);
-        if let Err(error) = self
+        let rows = vec![super::seq::SeqRow {
+            market_id: order.market_id.clone(),
+            kind: "cancel".to_string(),
+            state: "committed".to_string(),
+            apply: super::seq::cancel_apply(&[order.id]),
+        }];
+        let seqs = match self
             .commit_cancel_like(
                 command_id,
                 account_id,
@@ -550,11 +589,12 @@ impl EngineCore {
                 &origin,
                 &lines,
                 &[(order.id, order.filled_size, OrderStatus::Cancelled)],
-                &[],
+                &rows,
             )
             .await
         {
-            if is_business_rejection(&error) {
+            Ok(seqs) => seqs,
+            Err(error) if is_business_rejection(&error) => {
                 return self
                     .reject_cancel(
                         command_id,
@@ -567,18 +607,31 @@ impl EngineCore {
                     )
                     .await;
             }
-            reply(response_tx, Err(error));
-            return None;
-        }
+            Err(error) => {
+                reply(response_tx, Err(error));
+                return None;
+            }
+        };
         fault::check("after_commit");
         {
             let mut books = self.orderbooks.write().await;
             let _ = books.cancel_order(order.id, account_id);
         }
-        let _ = self.event_tx.send(EngineEvent::OrderCancelled {
+        let market_seq = seqs.first().map(|(_, seq)| *seq).unwrap_or(0);
+        super::seq::publish_after_commit(
+            serde_json::json!({
+                "market_id": order.market_id,
+                "market_seq": market_seq,
+            }),
+            self.fail_bus,
+        )
+        .await;
+        self.emit(EngineEvent::OrderCancelled {
             order_id: order.id,
             account_id,
-        });
+            market_seq,
+        })
+        .await;
         self.broadcast_balances([(account_id, token)].into_iter())
             .await;
         self.fail_on_invariant(command_id).await;
@@ -725,7 +778,30 @@ impl EngineCore {
             updates.push((order.id, order.filled_size, OrderStatus::Cancelled));
             ids.push(order.id.to_string());
         }
-        if let Err(error) = self
+        let mut by_market: HashMap<String, Vec<Uuid>> = HashMap::new();
+        for order in &orders {
+            by_market
+                .entry(order.market_id.clone())
+                .or_default()
+                .push(order.id);
+        }
+        if let Some(market) = &market_id {
+            by_market.entry(market.clone()).or_default();
+        }
+        let rows: Vec<super::seq::SeqRow> = if market_id.is_none() && orders.is_empty() {
+            Vec::new()
+        } else {
+            by_market
+                .iter()
+                .map(|(market, order_ids)| super::seq::SeqRow {
+                    market_id: market.clone(),
+                    kind: "cancel_all".to_string(),
+                    state: "committed".to_string(),
+                    apply: super::seq::cancel_apply(order_ids),
+                })
+                .collect()
+        };
+        let seqs = match self
             .commit_cancel_like(
                 command_id,
                 account_id,
@@ -735,11 +811,12 @@ impl EngineCore {
                 &origin,
                 &lines,
                 &updates,
-                &[],
+                &rows,
             )
             .await
         {
-            if is_business_rejection(&error) {
+            Ok(seqs) => seqs,
+            Err(error) if is_business_rejection(&error) => {
                 return self
                     .reject_cancel_all(
                         command_id,
@@ -752,19 +829,28 @@ impl EngineCore {
                     )
                     .await;
             }
-            reply(response_tx, Err(error));
-            return None;
-        }
+            Err(error) => {
+                reply(response_tx, Err(error));
+                return None;
+            }
+        };
         fault::check("after_commit");
         {
             let mut books = self.orderbooks.write().await;
             let _ = books.cancel_all_orders(account_id, market_id.as_deref());
         }
         for order in &orders {
-            let _ = self.event_tx.send(EngineEvent::OrderCancelled {
+            let market_seq = seqs
+                .iter()
+                .find(|(market, _)| market == &order.market_id)
+                .map(|(_, seq)| *seq)
+                .unwrap_or(0);
+            self.emit(EngineEvent::OrderCancelled {
                 order_id: order.id,
                 account_id,
-            });
+                market_seq,
+            })
+            .await;
         }
         self.broadcast_balances(affected.into_iter()).await;
         self.fail_on_invariant(command_id).await;
@@ -1166,23 +1252,29 @@ impl EngineCore {
         })
     }
 
-    async fn broadcast_place(&self, plan: &PlacePlan) {
+    async fn broadcast_place(&self, plan: &PlacePlan, market_seq: i64) {
         let mut affected = HashSet::new();
         affected.insert((plan.order.account_id, String::new()));
         for fill in &plan.fills {
-            let _ = self.event_tx.send(EngineEvent::TradeExecuted {
+            self.emit(EngineEvent::TradeExecuted {
                 trade: fill.trade.clone(),
-            });
-            let _ = self.event_tx.send(EngineEvent::OrderPlaced {
+                market_seq,
+            })
+            .await;
+            self.emit(EngineEvent::OrderPlaced {
                 order: fill.maker_order.clone(),
-            });
+                market_seq,
+            })
+            .await;
             affected.insert((fill.trade.buyer_account_id, fill.trade.market_id.clone()));
             affected.insert((fill.trade.seller_account_id, fill.trade.market_id.clone()));
         }
         if plan.order.filled_size > 0 || plan.rest {
-            let _ = self.event_tx.send(EngineEvent::OrderPlaced {
+            self.emit(EngineEvent::OrderPlaced {
                 order: plan.order.clone(),
-            });
+                market_seq,
+            })
+            .await;
         }
         let pairs = plan.lines.iter().filter_map(|line| {
             line.owner_account_id
@@ -1315,6 +1407,26 @@ impl EngineCore {
             log::error!("failed to write rejection: {error}");
             return None;
         }
+        if let Some(market) = market_id {
+            let row = super::seq::SeqRow {
+                market_id: market.to_string(),
+                kind: kind.to_string(),
+                state: "rejected".to_string(),
+                apply: super::seq::empty_apply(),
+            };
+            if let Err(error) = self.seal_market(&mut tx, command_id, &row).await {
+                log::error!("failed to write rejection seq: {error}");
+                return None;
+            }
+        } else if let Err(error) = super::fence::lock_epoch(
+            &mut tx,
+            self.fence_epoch.load(std::sync::atomic::Ordering::SeqCst),
+        )
+        .await
+        {
+            log::error!("failed to lock fence for rejection: {error}");
+            return None;
+        }
         if let Err(error) = tx.commit().await {
             log::error!("failed to commit rejection: {error}");
             return None;
@@ -1374,8 +1486,8 @@ impl EngineCore {
         origin: &CommandOrigin,
         lines: &[LedgerLine],
         updates: &[(Uuid, u128, OrderStatus)],
-        _extra: &[()],
-    ) -> Result<(), ExchangeError> {
+        rows: &[super::seq::SeqRow],
+    ) -> Result<Vec<(String, i64)>, ExchangeError> {
         let mut tx = self.db.begin_transaction().await?;
         let tx_id = Uuid::new_v4();
         self.db
@@ -1403,14 +1515,52 @@ impl EngineCore {
             origin,
         )
         .await?;
+        let mut seqs = Vec::new();
+        for row in rows {
+            let seq = self.seal_market(&mut tx, command_id, row).await?;
+            seqs.push((row.market_id.clone(), seq));
+        }
+        if rows.is_empty() {
+            super::fence::lock_epoch(
+                &mut tx,
+                self.fence_epoch.load(std::sync::atomic::Ordering::SeqCst),
+            )
+            .await?;
+        }
         tx.commit().await.map_err(ExchangeError::from_raised)?;
-        Ok(())
+        for (market, seq) in &seqs {
+            super::seq::publish_after_commit(
+                json!({ "market_id": market, "market_seq": seq }),
+                self.fail_bus,
+            )
+            .await;
+        }
+        Ok(seqs)
+    }
+
+    async fn seal_market(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        command_id: Uuid,
+        row: &super::seq::SeqRow,
+    ) -> Result<i64, ExchangeError> {
+        let _epoch = super::fence::lock_epoch(
+            tx,
+            self.fence_epoch.load(std::sync::atomic::Ordering::SeqCst),
+        )
+        .await?;
+        super::seq::insert(tx, command_id, _epoch, row).await
+    }
+
+    async fn emit(&self, event: EngineEvent) {
+        super::bus::relay(&event, self.fail_bus).await;
+        let _ = self.event_tx.send(event);
     }
 
     async fn broadcast_balances(&self, pairs: impl Iterator<Item = (Uuid, String)>) {
         for (account_id, token) in pairs {
             if let Ok(balance) = self.db.get_balance(account_id, &token).await {
-                let _ = self.event_tx.send(EngineEvent::BalanceUpdated { balance });
+                self.emit(EngineEvent::BalanceUpdated { balance }).await;
             }
         }
     }

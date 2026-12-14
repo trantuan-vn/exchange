@@ -135,6 +135,9 @@ pub enum ExchangeError {
     #[error("Market is shedding new orders")]
     Shed,
 
+    #[error("Outcome is not yet known")]
+    OutcomeUnknown,
+
     #[error("Failed to unlock balance")]
     UnlockFailed,
 
@@ -561,6 +564,7 @@ impl ExchangeError {
             "ACCOUNT_QUEUE" => ExchangeError::AccountQueue,
             "QUEUE_FULL" => ExchangeError::QueueFull,
             "SHED" => ExchangeError::Shed,
+            "OUTCOME_UNKNOWN" => ExchangeError::OutcomeUnknown,
             _ => ExchangeError::Database(error),
         }
     }
@@ -609,6 +613,7 @@ impl ExchangeError {
             ExchangeError::AccountQueue => "ACCOUNT_QUEUE".to_string(),
             ExchangeError::QueueFull => "QUEUE_FULL".to_string(),
             ExchangeError::Shed => "SHED".to_string(),
+            ExchangeError::OutcomeUnknown => "OUTCOME_UNKNOWN".to_string(),
             ExchangeError::UnlockFailed => "UNLOCK_FAILED".to_string(),
             ExchangeError::AccountNotApproved => "ACCOUNT_NOT_APPROVED".to_string(),
             ExchangeError::InvestorScope => "INVESTOR_SCOPE".to_string(),
@@ -760,6 +765,8 @@ impl ExchangeError {
                 | "PREVIOUS_ATTEMPT_LIVE"
                 | "COLD_REQUIRED" => StatusCode::CONFLICT,
                 "ORDER_NOT_FOUND" | "TOKEN_NOT_FOUND" | "MARKET_NOT_FOUND" => StatusCode::NOT_FOUND,
+                "ACCOUNT_QUEUE" => StatusCode::TOO_MANY_REQUESTS,
+                "QUEUE_FULL" | "SHED" | "OUTCOME_UNKNOWN" => StatusCode::SERVICE_UNAVAILABLE,
                 "KYC_DISABLED" | "CUSTODY_DISABLED" | "FIAT_DISABLED" => {
                     StatusCode::SERVICE_UNAVAILABLE
                 }
@@ -858,7 +865,9 @@ impl ExchangeError {
             ExchangeError::EngineSendFailed => StatusCode::INTERNAL_SERVER_ERROR,
             ExchangeError::EngineReceiveFailed => StatusCode::INTERNAL_SERVER_ERROR,
             ExchangeError::AccountQueue => StatusCode::TOO_MANY_REQUESTS,
-            ExchangeError::QueueFull | ExchangeError::Shed => StatusCode::SERVICE_UNAVAILABLE,
+            ExchangeError::QueueFull | ExchangeError::Shed | ExchangeError::OutcomeUnknown => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             ExchangeError::UnlockFailed => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

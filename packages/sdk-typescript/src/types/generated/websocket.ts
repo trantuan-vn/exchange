@@ -58,6 +58,7 @@ export type ServerMessage =
       type: "unsubscribed";
     }
   | {
+      market_seq?: number;
       trade: TradeData;
       type: "trade";
     }
@@ -76,11 +77,13 @@ export type ServerMessage =
       volume: string;
     }
   | {
+      market_seq?: number;
       trade: PrivateTradeData;
       type: "user_fill";
     }
   | {
       filled_size: string;
+      market_seq?: number;
       order_id: string;
       status: string;
       type: "user_order";

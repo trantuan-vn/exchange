@@ -1,5 +1,7 @@
+pub mod bus;
 pub mod command;
 pub mod executor;
+pub mod fence;
 pub mod gates;
 pub mod matcher;
 pub mod math;
@@ -7,6 +9,7 @@ pub mod orderbook;
 pub mod pnl;
 pub mod queue;
 pub mod scheduler;
+pub mod seq;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -55,6 +58,38 @@ pub struct EngineOptions {
     pub limits: QueueLimits,
     /// When set, market tasks wait until the mutex is free before taking the next command.
     pub pause: Option<Arc<tokio::sync::Mutex<()>>>,
+    /// Set while this process holds the fence and has finished recovery.
+    pub accepting: Arc<AtomicBool>,
+    /// Publish fails after commit. The ledger row stays.
+    pub fail_bus: bool,
+    /// Tests ask the holder to release the fence and leave the command loop.
+    pub handoff: Arc<Handoff>,
+}
+
+/// A test can request that the live holder stop, then wait until the lease is released.
+pub struct Handoff {
+    stop: AtomicBool,
+    wake: Notify,
+    released: Notify,
+}
+
+impl Handoff {
+    fn new() -> Self {
+        Self {
+            stop: AtomicBool::new(false),
+            wake: Notify::new(),
+            released: Notify::new(),
+        }
+    }
+
+    pub fn request(&self) {
+        self.stop.store(true, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    pub async fn released(&self) {
+        self.released.notified().await;
+    }
 }
 
 impl Default for EngineOptions {
@@ -62,6 +97,9 @@ impl Default for EngineOptions {
         Self {
             limits: QueueLimits::from_env(),
             pause: None,
+            accepting: Arc::new(AtomicBool::new(false)),
+            fail_bus: false,
+            handoff: Arc::new(Handoff::new()),
         }
     }
 }
@@ -73,6 +111,10 @@ pub(crate) struct EngineCore {
     /// Commands popped onto a worker, or waiting to be replayed. A `received`
     /// row for one of these is not a dangling command.
     inflight_commands: Arc<Mutex<HashSet<Uuid>>>,
+    fence_epoch: Arc<std::sync::atomic::AtomicI64>,
+    fence_lost: Arc<Notify>,
+    fail_bus: bool,
+    accepting: Arc<AtomicBool>,
 }
 
 pub struct MatchingEngine {
@@ -161,6 +203,10 @@ impl MatchingEngine {
                 orderbooks: Arc::new(RwLock::new(Orderbooks::new())),
                 event_tx,
                 inflight_commands: Arc::new(Mutex::new(HashSet::new())),
+                fence_epoch: Arc::new(std::sync::atomic::AtomicI64::new(0)),
+                fence_lost: Arc::new(Notify::new()),
+                fail_bus: options.fail_bus,
+                accepting: Arc::clone(&options.accepting),
             }),
             engine_rx,
             options,
@@ -168,11 +214,50 @@ impl MatchingEngine {
     }
 
     pub async fn run(mut self) {
-        if let Err(error) = self.core.recover().await {
-            log::error!("engine recovery failed: {error}");
-            std::process::exit(1);
-        }
+        let holder = fence::holder_name();
         let snapshot_handle = self.core.spawn_snapshot_broadcaster();
+        loop {
+            match fence::try_acquire(
+                &self.core.db.postgres,
+                &holder,
+                Arc::clone(&self.core.fence_epoch),
+                Arc::clone(&self.core.fence_lost),
+            )
+            .await
+            {
+                Ok(Some(held)) => {
+                    self.core.accepting.store(false, Ordering::SeqCst);
+                    if let Err(error) = self.core.recover().await {
+                        log::error!("engine recovery failed: {error}");
+                        std::process::exit(1);
+                    }
+                    self.core.accepting.store(true, Ordering::SeqCst);
+                    let exit = self.command_loop().await;
+                    self.core.accepting.store(false, Ordering::SeqCst);
+                    held.release().await;
+                    if exit == LoopExit::Closed {
+                        self.options.handoff.released.notify_one();
+                        break;
+                    }
+                }
+                Ok(None) => {
+                    self.core.accepting.store(false, Ordering::SeqCst);
+                    if let Err(error) = self.core.follow_standby().await {
+                        log::error!("standby follow failed: {error}");
+                    }
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                Err(error) => {
+                    log::error!("fence acquire failed: {error}");
+                    self.core.accepting.store(false, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
+        }
+        snapshot_handle.abort();
+    }
+
+    async fn command_loop(&mut self) -> LoopExit {
         let lanes: Arc<Mutex<HashMap<String, Arc<Lane>>>> = Arc::new(Mutex::new(HashMap::new()));
         let admit = Arc::new(tokio::sync::Mutex::new(()));
         let flight = Arc::new(Flight {
@@ -184,7 +269,39 @@ impl MatchingEngine {
         let mut workers: Vec<JoinHandle<()>> = Vec::new();
         let mut house: HashMap<Uuid, bool> = HashMap::new();
 
-        while let Some(first) = self.engine_rx.recv().await {
+        loop {
+            if self.core.fence_epoch.load(Ordering::SeqCst) == 0 {
+                self.stop_workers(&lanes, &shutdown, &mut workers).await;
+                return LoopExit::Lost;
+            }
+            if self.options.handoff.stop.load(Ordering::SeqCst) {
+                self.stop_workers(&lanes, &shutdown, &mut workers).await;
+                return LoopExit::Closed;
+            }
+            let first = tokio::select! {
+                biased;
+                _ = self.options.handoff.wake.notified() => {
+                    if self.options.handoff.stop.load(Ordering::SeqCst) {
+                        self.stop_workers(&lanes, &shutdown, &mut workers).await;
+                        return LoopExit::Closed;
+                    }
+                    continue;
+                }
+                _ = self.core.fence_lost.notified() => {
+                    if self.core.fence_epoch.load(Ordering::SeqCst) == 0 {
+                        self.stop_workers(&lanes, &shutdown, &mut workers).await;
+                        return LoopExit::Lost;
+                    }
+                    continue;
+                }
+                msg = self.engine_rx.recv() => match msg {
+                    Some(msg) => msg,
+                    None => {
+                        self.stop_workers(&lanes, &shutdown, &mut workers).await;
+                        return LoopExit::Closed;
+                    }
+                }
+            };
             let _gate = admit.lock().await;
             let mut batch = vec![first];
             while let Ok(next) = self.engine_rx.try_recv() {
@@ -283,18 +400,30 @@ impl MatchingEngine {
             }
             publish_depths(&lanes);
         }
+    }
 
+    async fn stop_workers(
+        &self,
+        lanes: &Mutex<HashMap<String, Arc<Lane>>>,
+        shutdown: &AtomicBool,
+        workers: &mut Vec<JoinHandle<()>>,
+    ) {
         shutdown.store(true, Ordering::SeqCst);
         if let Ok(lanes) = lanes.lock() {
             for lane in lanes.values() {
                 lane.notify.notify_waiters();
             }
         }
-        for worker in workers {
+        for worker in workers.drain(..) {
             let _ = worker.await;
         }
-        snapshot_handle.abort();
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LoopExit {
+    Closed,
+    Lost,
 }
 
 fn ensure_lane(
@@ -518,6 +647,26 @@ fn publish_depths(lanes: &Mutex<HashMap<String, Arc<Lane>>>) {
 
 impl EngineCore {
     async fn recover(&self) -> Result<(), ExchangeError> {
+        self.load_open_book().await?;
+        self.replay_dangling().await?;
+        self.check_invariants().await
+    }
+
+    /// Standby tracks committed rows and does not replay `received`.
+    async fn follow_standby(&self) -> Result<(), ExchangeError> {
+        self.load_open_book().await?;
+        let mut pointers = seq::max_pointers(&self.db).await?;
+        let ok = {
+            let mut books = self.orderbooks.write().await;
+            seq::apply_after(&self.db, &mut books, &mut pointers).await?
+        };
+        if !ok {
+            self.load_open_book().await?;
+        }
+        Ok(())
+    }
+
+    async fn load_open_book(&self) -> Result<(), ExchangeError> {
         let orders = self.db.list_open_orders().await?;
         let buy_ids: Vec<Uuid> = orders
             .iter()
@@ -533,6 +682,7 @@ impl EngineCore {
             }
         }
         let mut books = self.orderbooks.write().await;
+        *books = Orderbooks::new();
         for mut order in orders {
             order.lock_price = order.price;
             order.match_keys = match_keys
@@ -563,8 +713,10 @@ impl EngineCore {
             let book = books.get_or_create(&order.market_id);
             book.add_order(order);
         }
-        drop(books);
+        Ok(())
+    }
 
+    async fn replay_dangling(&self) -> Result<(), ExchangeError> {
         let dangling = self.db.dangling_received().await?;
         {
             let mut inflight = self.inflight_commands.lock().expect("inflight commands");
@@ -674,7 +826,10 @@ impl EngineCore {
                 .remove(&command_id);
             let _ = market_id;
         }
+        Ok(())
+    }
 
+    async fn check_invariants(&self) -> Result<(), ExchangeError> {
         let violations = command::invariant_rows(&self.db).await?;
         if !violations.is_empty() {
             log::error!("ledger invariant failed after recovery: {violations:?}");
@@ -702,9 +857,11 @@ impl EngineCore {
                     books.snapshots()
                 };
                 for snapshot in snapshots {
-                    let _ = event_tx.send(EngineEvent::OrderbookSnapshot {
+                    let event = EngineEvent::OrderbookSnapshot {
                         orderbook: snapshot,
-                    });
+                    };
+                    bus::relay(&event, false).await;
+                    let _ = event_tx.send(event);
                 }
             }
         })

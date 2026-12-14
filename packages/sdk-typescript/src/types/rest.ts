@@ -554,6 +554,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["account_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/trade": {
         parameters: {
             query?: never;
@@ -596,6 +612,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/venue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["venue"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -654,6 +686,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountStats: {
+            /** Format: int64 */
+            buys: number;
+            fees: string;
+            /** Format: int64 */
+            fills: number;
+            markets: components["schemas"]["MarketStat"][];
+            /** Format: int64 */
+            open_orders: number;
+            quote_volume: string;
+            /** Format: int64 */
+            sells: number;
+            tax: string;
+            vat: string;
+            window: string;
+        };
         /** @enum {string} */
         AccountStatus: "draft" | "in_review" | "approved" | "restricted" | "suspended" | "closed";
         /** @description API representation of Balance with String fields for JSON compatibility */
@@ -1144,6 +1192,19 @@ export interface components {
         };
         /** @enum {string} */
         KycIdKind: "national_id" | "passport";
+        MarketStat: {
+            /** Format: int64 */
+            buys: number;
+            fees: string;
+            /** Format: int64 */
+            fills: number;
+            market_id: string;
+            quote_volume: string;
+            /** Format: int64 */
+            sells: number;
+            tax: string;
+            vat: string;
+        };
         /** @enum {string} */
         MarketStatus: "pending_notice" | "trading" | "post_only" | "halt" | "withdraw_only" | "delisted";
         /** @enum {string} */
@@ -1261,6 +1322,8 @@ export interface components {
             nonce: string;
             signature: string;
             signing_address: string;
+            /** @description Present on `exchange.session.v2`. Omitted on the internal book. */
+            venue_id?: string | null;
         };
         SessionResponse: {
             /** Format: uuid */
@@ -3184,6 +3247,47 @@ export interface operations {
             };
         };
     };
+    account_stats: {
+        parameters: {
+            query?: {
+                /** @description 24h, 7d, 30d, or all. Defaults to 30d */
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fills on this account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountStats"];
+                };
+            };
+            /** @description Unknown window */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     trade: {
         parameters: {
             query?: never;
@@ -3244,6 +3348,24 @@ export interface operations {
             };
             /** @description Command conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description ACCOUNT_QUEUE: this account's place queue on this market is full. Only that account is rejected. Cancels are not counted and do not put the market into SHED. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description QUEUE_FULL: the market queue is full. SHED: new places are refused because the market queue is predicted to reach 70 percent of its cap; cancels are still accepted; ACCOUNT_QUEUE on one account does not cause SHED. OUTCOME_UNKNOWN: no stored outcome after 2 seconds. Retry the same command_id. This is not a definite failure. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3324,6 +3446,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    venue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Venue flags */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

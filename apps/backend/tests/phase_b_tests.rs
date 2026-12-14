@@ -1874,7 +1874,7 @@ async fn dev1_orders_carry_device_ip_and_source() {
 /// line and the right balances, and replaying the same `command_id` does not add a second tax line.
 ///
 /// The resting buy is placed on the test server. The taxed sell goes only to a `fault_child` that
-/// shares the database; the live engine is left idle so it cannot race the child.
+/// shares the database. The live engine then releases the fence so it cannot race the child.
 #[cfg(feature = "test-tools")]
 #[tokio::test]
 async fn rec_b_kill_after_commit_keeps_one_tax_line() {
@@ -1906,6 +1906,7 @@ async fn rec_b_kill_after_commit_keeps_one_tax_line() {
     let seller_id = seller.id;
     let store = vn.store.path().display().to_string();
     let seller_token = vn.session("recb-seller").await;
+    vn.server.engine().resign().await;
 
     let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_fault_child"))
         .env("PG_URL", &postgres_url)

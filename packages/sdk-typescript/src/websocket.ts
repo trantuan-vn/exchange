@@ -55,7 +55,8 @@ export class WebSocketClient {
 
   constructor(config: WebSocketClientConfig) {
     this.url = config.url;
-    this.reconnectDelays = config.reconnectDelays ?? [1000, 2000, 4000, 8000, 16000];
+    // Full jitter. First wait is uniform on [0, 5000) ms, then the ceiling doubles up to 30s.
+    this.reconnectDelays = config.reconnectDelays ?? [5000, 10000, 20000, 30000];
     this.pingInterval = config.pingInterval ?? 30000;
     this.cache = config.cache;
     this.enhancer = config.enhancer;
@@ -293,7 +294,8 @@ export class WebSocketClient {
       return;
     }
 
-    const delay = this.reconnectDelays[Math.min(this.reconnectAttempt, this.reconnectDelays.length - 1)];
+    const ceiling = this.reconnectDelays[Math.min(this.reconnectAttempt, this.reconnectDelays.length - 1)];
+    const delay = Math.floor(Math.random() * ceiling);
 
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;

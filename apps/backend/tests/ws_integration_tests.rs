@@ -728,7 +728,7 @@ async fn test_two_users_limit_order_matching_full_events() {
     .await
     .expect("Taker should receive trade event");
 
-    if let ServerMessage::Trade { trade } = trade_msg {
+    if let ServerMessage::Trade { trade, .. } = trade_msg {
         assert_eq!(trade.market_id, "BTC/USDC");
         assert_eq!(trade.size, "1000000");
         assert_eq!(trade.price, "50000000000");
@@ -947,7 +947,7 @@ async fn test_two_users_partial_fill_with_cancellation() {
     .await
     .expect("Should receive trade");
 
-    if let ServerMessage::Trade { trade } = trade_msg {
+    if let ServerMessage::Trade { trade, .. } = trade_msg {
         assert_eq!(trade.size, "1000000", "Should have filled 0.01 BTC only");
     }
 
@@ -1177,7 +1177,7 @@ async fn test_market_order_immediate_execution_all_events() {
     .await
     .expect("Should receive trade on global stream");
 
-    if let ServerMessage::Trade { trade } = trade {
+    if let ServerMessage::Trade { trade, .. } = trade {
         assert_eq!(trade.market_id, "BTC/USDC");
         assert_eq!(trade.size, "2000000");
         let raw = serde_json::to_string(&trade).unwrap();

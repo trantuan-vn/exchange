@@ -1,5 +1,10 @@
+use std::sync::atomic::Ordering;
+
 use crate::models::ApiResponse;
-use axum::response::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
 
 #[utoipa::path(
     get,
@@ -8,7 +13,12 @@ use axum::response::Json;
         (status = 200, description = "Health check response", body = ApiResponse)
     )
 )]
-pub async fn health_check() -> Json<ApiResponse> {
+pub async fn health_check(State(state): State<crate::AppState>) -> Response {
+    if state.draining.load(Ordering::SeqCst)
+        || (state.shed_ws_readiness && crate::metrics::ws_hard_reached())
+    {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     Json(ApiResponse {
         message: "Backend is running!".to_string(),
         timestamp: std::time::SystemTime::now()
@@ -16,4 +26,5 @@ pub async fn health_check() -> Json<ApiResponse> {
             .unwrap()
             .as_secs(),
     })
+    .into_response()
 }

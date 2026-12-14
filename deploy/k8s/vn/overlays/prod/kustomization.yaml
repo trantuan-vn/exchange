@@ -13,6 +13,10 @@ resources:
   - prometheus.yaml
   - hpa.yaml
   - vault-auth.yaml
+  - sequencer.yaml
+  - edge.yaml
+  - nats.yaml
+  - netpol.yaml
 patches:
   - target:
       kind: ConfigMap
@@ -22,6 +26,14 @@ patches:
       kind: Deployment
       name: backend
     path: backend-patch.yaml
+  - target:
+      kind: Ingress
+      name: exchange-vn
+    path: ingress-edge.yaml
+  - target:
+      kind: Ingress
+      name: exchange-vn-ws
+    path: ingress-ws-edge.yaml
   - target:
       kind: PersistentVolumeClaim
       name: kyc-store

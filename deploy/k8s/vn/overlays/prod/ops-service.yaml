@@ -6,7 +6,7 @@ metadata:
   namespace: exchange-vn
 spec:
   selector:
-    app: backend
+    app: edge-api
   ports:
     - name: http
       port: 8888
@@ -20,7 +20,7 @@ metadata:
   namespace: exchange-vn
 spec:
   selector:
-    app: backend
+    app: ops
   ports:
     - name: ops
       port: 8002

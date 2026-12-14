@@ -90,29 +90,55 @@ def hpa_targets(text: str) -> list[tuple[str, str]]:
     return found
 
 
+def prod_docs() -> list[str]:
+    docs = []
+    for path in sorted(PROD.glob("*.yaml")):
+        docs.extend(documents(path.read_text(encoding="utf-8")))
+    return docs
+
+
 def check_prod() -> list[str]:
     errors = []
     hpa = (PROD / "hpa.yaml").read_text(encoding="utf-8")
     policy = (PROD / "scale-policy.yaml").read_text(encoding="utf-8")
     targets = hpa_targets(hpa)
     names = [name for name, _ in targets]
-    if "backend" in names:
-        errors.append("prod HPA must not target backend")
-    allowed = {"frontend", "frontend-admin"}
+    allowed = {"frontend", "frontend-admin", "edge-api", "edge-ws"}
     if set(names) != allowed:
         errors.append(f"prod HPA targets {names}, want {sorted(allowed)}")
     expected = {
         "frontend": policy_value(policy, "frontend_max_replicas"),
         "frontend-admin": policy_value(policy, "frontend_admin_max_replicas"),
+        "edge-api": policy_value(policy, "edge_api_max_replicas"),
+        "edge-ws": policy_value(policy, "edge_ws_max_replicas"),
     }
     for name, replicas in targets:
         if expected.get(name) != replicas:
             errors.append(
                 f"prod HPA {name} maxReplicas {replicas} does not match scale-policy {expected.get(name)}"
             )
+    for doc in prod_docs():
+        if kind_of(doc) != "HorizontalPodAutoscaler":
+            continue
+        if re.search(r"(?m)^    name: (backend|sequencer)\s*$", doc):
+            errors.append("prod HPA must not target backend or sequencer")
     patch = (PROD / "backend-patch.yaml").read_text(encoding="utf-8")
-    if not re.search(r"(?m)^  path: /spec/replicas\n  value: 1\s*$", patch):
-        errors.append("prod backend patch must keep replicas at 1")
+    if not re.search(r"(?m)^  path: /spec/replicas\n  value: 0\s*$", patch):
+        errors.append("prod combined backend must stay at replicas 0")
+    sequencer = next(
+        (
+            doc
+            for doc in prod_docs()
+            if kind_of(doc) == "Deployment" and name_of(doc) == "sequencer"
+        ),
+        "",
+    )
+    if not sequencer:
+        errors.append("prod sequencer Deployment is missing")
+    elif replicas_of(sequencer) != 2 or "maxUnavailable: 0" not in sequencer or "maxSurge: 1" not in sequencer:
+        errors.append("prod sequencer must be replicas 2 with maxUnavailable 0 and maxSurge 1")
+    elif not re.search(r"sequencer", sequencer):
+        errors.append("prod sequencer container must set a command")
     return errors
 
 
@@ -148,7 +174,7 @@ def main() -> int:
         for error in errors:
             print(error, file=sys.stderr)
         return 1
-    print("lab book+api deployment is replicas 1; prod HPA does not target backend")
+    print("lab book+api deployment is replicas 1; prod sequencer is fenced and edge HPA is on")
     return 0
 
 

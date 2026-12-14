@@ -574,17 +574,21 @@ impl EngineRequest {
 
 /// Events broadcast from matching engine to WebSocket clients
 /// These are asynchronous notifications that don't require a response
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum EngineEvent {
     TradeExecuted {
         trade: Trade,
+        market_seq: i64,
     },
     OrderPlaced {
         order: Order,
+        market_seq: i64,
     },
     OrderCancelled {
         order_id: Uuid,
         account_id: Uuid,
+        market_seq: i64,
     },
     BalanceUpdated {
         balance: Balance,

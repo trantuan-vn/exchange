@@ -124,6 +124,7 @@ async fn account_queue_rejects_only_that_account() {
         EngineOptions {
             limits: limits(2, 100),
             pause: Some(Arc::clone(&pause)),
+            ..EngineOptions::default()
         },
     )
     .await;
@@ -178,6 +179,7 @@ async fn market_queue_full_refuses_the_next_command() {
         EngineOptions {
             limits: limits(32, 2),
             pause: Some(Arc::clone(&pause)),
+            ..EngineOptions::default()
         },
     )
     .await;

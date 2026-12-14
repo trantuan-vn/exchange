@@ -1,0 +1,416 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-api-door
+  namespace: exchange-vn
+spec:
+  selector:
+    app: edge-api
+  ports:
+    - name: door
+      port: 9102
+      targetPort: 9102
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  selector:
+    app: edge-ws
+  ports:
+    - name: http
+      port: 8888
+      targetPort: 8888
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: edge-api
+  template:
+    metadata:
+      labels:
+        app: edge-api
+    spec:
+      serviceAccountName: edge-api
+      nodeSelector:
+        pool: edge
+      containers:
+        - name: edge-api
+          image: exchange-backend:vn
+          command: ["backend", "edge-api"]
+          ports:
+            - name: http
+              containerPort: 8888
+            - name: door
+              containerPort: 9102
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+            - configMapRef:
+                name: scale-policy
+          env:
+            - name: PG_HOST
+              value: postgres-pool
+            - name: SEQUENCER_URL
+              value: https://sequencer:9101
+            - name: STRATEGY_DOOR_ADDR
+              value: 0.0.0.0:9102
+            - name: EDGE_CLIENT_CERT
+              value: /tls/tls.crt
+            - name: EDGE_CLIENT_KEY
+              value: /tls/tls.key
+            - name: SEQUENCER_TLS_CA
+              value: /tls/ca.crt
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+            - name: KYC_OBJECT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: ACCESS_KEY_ID
+            - name: KYC_OBJECT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: SECRET_ACCESS_KEY
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 20
+            failureThreshold: 6
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+        - name: tls
+          secret:
+            secretName: edge-api-tls
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: edge-ws
+  template:
+    metadata:
+      labels:
+        app: edge-ws
+    spec:
+      serviceAccountName: edge-ws
+      terminationGracePeriodSeconds: 45
+      nodeSelector:
+        pool: edge
+      containers:
+        - name: edge-ws
+          image: exchange-backend:vn
+          command: ["backend", "edge-ws"]
+          ports:
+            - name: http
+              containerPort: 8888
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+            - configMapRef:
+                name: scale-policy
+          env:
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 20
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - |
+                    curl -sf -X POST http://127.0.0.1:8888/internal/drain || true
+                    sleep 30
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops
+  namespace: exchange-vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ops
+  template:
+    metadata:
+      labels:
+        app: ops
+    spec:
+      serviceAccountName: ops
+      nodeSelector:
+        pool: edge
+      containers:
+        - name: ops
+          image: exchange-backend:vn
+          command: ["backend", "ops"]
+          ports:
+            - name: ops
+              containerPort: 8002
+            - name: metrics
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PG_HOST
+              value: postgres-pool
+            - name: EDGE_DOOR_URL
+              value: http://edge-api-door:9102/internal/strategy/commands
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+            - name: KYC_OBJECT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: ACCESS_KEY_ID
+            - name: KYC_OBJECT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: SECRET_ACCESS_KEY
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: strategy
+  namespace: exchange-vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strategy
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: strategy
+  template:
+    metadata:
+      labels:
+        app: strategy
+    spec:
+      serviceAccountName: strategy
+      nodeSelector:
+        pool: edge
+      containers:
+        - name: strategy
+          image: exchange-backend:vn
+          command: ["backend", "strategy"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PG_HOST
+              value: postgres-pool
+            - name: EDGE_DOOR_URL
+              value: http://edge-api-door:9102/internal/strategy/commands
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: surveillance
+  namespace: exchange-vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: surveillance
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: surveillance
+  template:
+    metadata:
+      labels:
+        app: surveillance
+    spec:
+      serviceAccountName: surveillance
+      nodeSelector:
+        pool: data
+      containers:
+        - name: surveillance
+          image: exchange-backend:vn
+          command: ["backend", "surveillance"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PG_HOST
+              value: postgres-ro
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token

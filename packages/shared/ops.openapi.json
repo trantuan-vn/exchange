@@ -4,16 +4,15 @@
     "title": "Exchange operations",
     "description": "Staff portal",
     "license": {
-      "name": ""
+      "name": "MIT",
+      "identifier": "MIT"
     },
     "version": "0.1.0"
   },
   "paths": {
     "/ops/accounts/close-only": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "close_only",
         "requestBody": {
           "content": {
@@ -32,11 +31,30 @@
         }
       }
     },
+    "/ops/assets/go-live": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "go_live",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoLiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Market opened"
+          }
+        }
+      }
+    },
     "/ops/book/halt": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "book_halt",
         "requestBody": {
           "content": {
@@ -57,9 +75,7 @@
     },
     "/ops/book/resume": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "book_resume",
         "requestBody": {
           "content": {
@@ -80,9 +96,7 @@
     },
     "/ops/complaints": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_complaints",
         "responses": {
           "200": {
@@ -93,9 +107,7 @@
     },
     "/ops/complaints/assign": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "assign_complaint",
         "requestBody": {
           "content": {
@@ -116,9 +128,7 @@
     },
     "/ops/complaints/resolve": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "resolve_complaint",
         "requestBody": {
           "content": {
@@ -137,11 +147,30 @@
         }
       }
     },
+    "/ops/daily-close": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "daily_close",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DailyCloseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Daily close"
+          }
+        }
+      }
+    },
     "/ops/disclosures": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_disclosures",
         "responses": {
           "200": {
@@ -150,9 +179,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "publish_disclosure",
         "requestBody": {
           "content": {
@@ -173,9 +200,7 @@
     },
     "/ops/engineering": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "engineering",
         "responses": {
           "200": {
@@ -186,9 +211,7 @@
     },
     "/ops/exports/licensing": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "licensing_export",
         "requestBody": {
           "content": {
@@ -209,9 +232,7 @@
     },
     "/ops/exports/retention": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "retention_export",
         "requestBody": {
           "content": {
@@ -232,9 +253,7 @@
     },
     "/ops/fees": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_fees",
         "responses": {
           "200": {
@@ -245,9 +264,7 @@
     },
     "/ops/fees/approve": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "fee_approve",
         "requestBody": {
           "content": {
@@ -268,9 +285,7 @@
     },
     "/ops/fees/propose": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "fee_propose",
         "requestBody": {
           "content": {
@@ -289,11 +304,72 @@
         }
       }
     },
+    "/ops/filings": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "file_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Filing stored"
+          }
+        }
+      }
+    },
+    "/ops/foreign/arm": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "foreign_arm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Foreign book armed"
+          }
+        }
+      }
+    },
+    "/ops/foreign/authorization": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "foreign_authorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForeignAuthorizationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Foreign authorization stored"
+          }
+        }
+      }
+    },
     "/ops/halts/clear": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "halt_clear",
         "requestBody": {
           "content": {
@@ -312,11 +388,30 @@
         }
       }
     },
+    "/ops/house": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "house_open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "House opened"
+          }
+        }
+      }
+    },
     "/ops/incidents": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_incidents",
         "responses": {
           "200": {
@@ -325,9 +420,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "open_incident",
         "requestBody": {
           "content": {
@@ -348,9 +441,7 @@
     },
     "/ops/incidents/note": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "incident_note",
         "requestBody": {
           "content": {
@@ -371,9 +462,7 @@
     },
     "/ops/kyc/decide": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "kyc_decide",
         "requestBody": {
           "content": {
@@ -394,9 +483,7 @@
     },
     "/ops/kyc/queue": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "kyc_queue",
         "responses": {
           "200": {
@@ -407,9 +494,7 @@
     },
     "/ops/kyc/view": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "kyc_view",
         "requestBody": {
           "content": {
@@ -428,11 +513,30 @@
         }
       }
     },
+    "/ops/liquidity/permits": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "liquidity_permit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiquidityPermitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Liquidity permit stored"
+          }
+        }
+      }
+    },
     "/ops/markets": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_markets",
         "responses": {
           "200": {
@@ -443,9 +547,7 @@
     },
     "/ops/markets/cancel-open": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "cancel_open",
         "requestBody": {
           "content": {
@@ -466,9 +568,7 @@
     },
     "/ops/markets/status": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "market_status",
         "requestBody": {
           "content": {
@@ -487,11 +587,125 @@
         }
       }
     },
+    "/ops/parameters": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "parameters",
+        "responses": {
+          "200": {
+            "description": "Parameter rows in force"
+          },
+          "403": {
+            "description": "Role cannot read parameters"
+          }
+        }
+      }
+    },
+    "/ops/pilot": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "pilot_status",
+        "responses": {
+          "200": {
+            "description": "Pilot gate"
+          }
+        }
+      },
+      "post": {
+        "tags": ["ops"],
+        "operationId": "pilot_arm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActorPair"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pilot armed"
+          }
+        }
+      }
+    },
+    "/ops/pilot/authorization": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "pilot_authorization",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorizationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Authorization stored"
+          }
+        }
+      }
+    },
+    "/ops/pilot/drill": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "pilot_drill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrillRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Drill stored"
+          }
+        }
+      }
+    },
+    "/ops/pool": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "pool_status",
+        "responses": {
+          "200": {
+            "description": "Pool owed"
+          }
+        }
+      },
+      "post": {
+        "tags": ["ops"],
+        "operationId": "pool_sweep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PoolSweepRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pool sweep"
+          }
+        }
+      }
+    },
     "/ops/procedures": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_procedures",
         "responses": {
           "200": {
@@ -500,9 +714,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "insert_procedure",
         "requestBody": {
           "content": {
@@ -523,9 +735,7 @@
     },
     "/ops/reconciliation": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "reconciliation",
         "responses": {
           "200": {
@@ -534,11 +744,30 @@
         }
       }
     },
+    "/ops/reports/local": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "local_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Local report stored"
+          }
+        }
+      }
+    },
     "/ops/reports/monthly": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "monthly_report",
         "requestBody": {
           "content": {
@@ -559,9 +788,7 @@
     },
     "/ops/session": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "session_profile",
         "responses": {
           "200": {
@@ -570,9 +797,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "open_session",
         "requestBody": {
           "content": {
@@ -591,9 +816,7 @@
         }
       },
       "delete": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "close_session",
         "responses": {
           "200": {
@@ -604,9 +827,7 @@
     },
     "/ops/staff": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_staff",
         "responses": {
           "200": {
@@ -615,9 +836,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "create_staff",
         "requestBody": {
           "content": {
@@ -638,9 +857,7 @@
     },
     "/ops/staff/roles": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "grant_role",
         "requestBody": {
           "content": {
@@ -659,11 +876,34 @@
         }
       }
     },
+    "/ops/stats": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "book_stats",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "24h, 7d, 30d, or all. Defaults to 30d",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Book statistics"
+          },
+          "403": {
+            "description": "Role cannot read statistics"
+          }
+        }
+      }
+    },
     "/ops/surveillance": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_alerts",
         "responses": {
           "200": {
@@ -674,9 +914,7 @@
     },
     "/ops/surveillance/disposition": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "dispose_alert",
         "requestBody": {
           "content": {
@@ -697,9 +935,7 @@
     },
     "/ops/sweeps": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_sweeps",
         "responses": {
           "200": {
@@ -708,9 +944,7 @@
         }
       },
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "sweep",
         "requestBody": {
           "content": {
@@ -729,11 +963,30 @@
         }
       }
     },
+    "/ops/tax/policies": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "tax_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tax policy stored"
+          }
+        }
+      }
+    },
     "/ops/today": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "today",
         "responses": {
           "200": {
@@ -742,11 +995,30 @@
         }
       }
     },
+    "/ops/venue/seal": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "seal_venue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SealRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Book sealed"
+          }
+        }
+      }
+    },
     "/ops/withdrawals": {
       "get": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "list_withdrawals",
         "responses": {
           "200": {
@@ -757,9 +1029,7 @@
     },
     "/ops/withdrawals/approve": {
       "post": {
-        "tags": [
-          "ops"
-        ],
+        "tags": ["ops"],
         "operationId": "approve_withdrawal",
         "requestBody": {
           "content": {
@@ -783,9 +1053,7 @@
     "schemas": {
       "AccountRequest": {
         "type": "object",
-        "required": [
-          "account_id"
-        ],
+        "required": ["account_id"],
         "properties": {
           "account_id": {
             "type": "string",
@@ -793,13 +1061,66 @@
           }
         }
       },
-      "BookHaltRequest": {
+      "ActorPair": {
+        "type": "object",
+        "required": ["actor_b"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AuthorizationRequest": {
         "type": "object",
         "required": [
-          "customer_impact",
-          "reason",
-          "actor_b"
+          "actor_b",
+          "license_ref",
+          "license_granted_on",
+          "assessment_ref",
+          "pentest_ref",
+          "log_sink_ref",
+          "network_ref",
+          "cold_key_ref",
+          "bank_attestation_ref"
         ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assessment_ref": {
+            "type": "string"
+          },
+          "bank_attestation_ref": {
+            "type": "string"
+          },
+          "cold_key_ref": {
+            "type": "string"
+          },
+          "license_granted_on": {
+            "type": "string"
+          },
+          "license_ref": {
+            "type": "string"
+          },
+          "log_sink_ref": {
+            "type": "string"
+          },
+          "network_ref": {
+            "type": "string"
+          },
+          "pentest_ref": {
+            "type": "string"
+          },
+          "test_fixture": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BookHaltRequest": {
+        "type": "object",
+        "required": ["customer_impact", "reason", "actor_b"],
         "properties": {
           "actor_b": {
             "type": "string",
@@ -815,9 +1136,7 @@
       },
       "BookResumeRequest": {
         "type": "object",
-        "required": [
-          "actor_recon"
-        ],
+        "required": ["actor_recon"],
         "properties": {
           "actor_recon": {
             "type": "string",
@@ -827,10 +1146,7 @@
       },
       "CancelRequest": {
         "type": "object",
-        "required": [
-          "market_id",
-          "actor_b"
-        ],
+        "required": ["market_id", "actor_b"],
         "properties": {
           "actor_b": {
             "type": "string",
@@ -843,10 +1159,7 @@
       },
       "CloseOnlyRequest": {
         "type": "object",
-        "required": [
-          "account_id",
-          "enabled"
-        ],
+        "required": ["account_id", "enabled"],
         "properties": {
           "account_id": {
             "type": "string",
@@ -857,23 +1170,25 @@
           }
         }
       },
+      "DailyCloseRequest": {
+        "type": "object",
+        "required": ["book_date"],
+        "properties": {
+          "book_date": {
+            "type": "string"
+          }
+        }
+      },
       "DecideRequest": {
         "type": "object",
-        "required": [
-          "account_id",
-          "status",
-          "reason"
-        ],
+        "required": ["account_id", "status", "reason"],
         "properties": {
           "account_id": {
             "type": "string",
             "format": "uuid"
           },
           "actor_b": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "reason": {
@@ -886,50 +1201,31 @@
       },
       "DisclosureRequest": {
         "type": "object",
-        "required": [
-          "kind",
-          "title",
-          "body"
-        ],
+        "required": ["kind", "title", "body"],
         "properties": {
           "actor_b": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "body": {
             "type": "string"
           },
           "incident_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "kind": {
             "type": "string"
           },
           "listing_notice_id": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "period": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "signed_at": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "title": {
             "type": "string"
@@ -938,11 +1234,7 @@
       },
       "DispositionRequest": {
         "type": "object",
-        "required": [
-          "alert_id",
-          "outcome",
-          "note"
-        ],
+        "required": ["alert_id", "outcome", "note"],
         "properties": {
           "alert_id": {
             "type": "string",
@@ -956,15 +1248,42 @@
           }
         }
       },
+      "DrillRecordRequest": {
+        "type": "object",
+        "required": ["actor_b", "kind", "outcome"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "read_door_seconds": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "replacement_address": {
+            "type": ["string", "null"]
+          },
+          "retired_address": {
+            "type": ["string", "null"]
+          },
+          "rpo_seconds": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "test_fixture": {
+            "type": "boolean"
+          }
+        }
+      },
       "FeeProposeRequest": {
         "type": "object",
-        "required": [
-          "maker_fee_bps",
-          "taker_fee_bps",
-          "vat_bps",
-          "announced_at",
-          "effective_at"
-        ],
+        "required": ["maker_fee_bps", "taker_fee_bps", "vat_bps", "announced_at", "effective_at"],
         "properties": {
           "announced_at": {
             "type": "string"
@@ -977,10 +1296,7 @@
             "format": "int32"
           },
           "market_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "taker_fee_bps": {
             "type": "integer",
@@ -992,12 +1308,82 @@
           }
         }
       },
+      "FilingRequest": {
+        "type": "object",
+        "required": ["actor_b", "month", "report_id", "mof_ref", "mps_ref", "sbv_ref", "as_of"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "as_of": {
+            "type": "string"
+          },
+          "mof_ref": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "mps_ref": {
+            "type": "string"
+          },
+          "report_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sbv_ref": {
+            "type": "string"
+          }
+        }
+      },
+      "ForeignAuthorizationRequest": {
+        "type": "object",
+        "required": ["actor_b"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cold_key_ref": {
+            "type": ["string", "null"]
+          },
+          "fiat_rail_ref": {
+            "type": ["string", "null"]
+          },
+          "license_ref": {
+            "type": ["string", "null"]
+          },
+          "log_sink_ref": {
+            "type": ["string", "null"]
+          },
+          "pentest_ref": {
+            "type": ["string", "null"]
+          },
+          "region_attestation_ref": {
+            "type": ["string", "null"]
+          },
+          "test_fixture": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GoLiveRequest": {
+        "type": "object",
+        "required": ["actor_b", "market_id"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "market_id": {
+            "type": "string"
+          }
+        }
+      },
       "HaltClearRequest": {
         "type": "object",
-        "required": [
-          "token",
-          "actor_b"
-        ],
+        "required": ["token", "actor_b"],
         "properties": {
           "actor_b": {
             "type": "string",
@@ -1008,11 +1394,31 @@
           }
         }
       },
+      "HouseOpenRequest": {
+        "type": "object",
+        "required": ["actor_b", "signing_address", "legal_name", "registration_number"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bank_account": {
+            "type": ["string", "null"]
+          },
+          "legal_name": {
+            "type": "string"
+          },
+          "registration_number": {
+            "type": "string"
+          },
+          "signing_address": {
+            "type": "string"
+          }
+        }
+      },
       "IdRequest": {
         "type": "object",
-        "required": [
-          "id"
-        ],
+        "required": ["id"],
         "properties": {
           "id": {
             "type": "string",
@@ -1022,11 +1428,7 @@
       },
       "IncidentNoteRequest": {
         "type": "object",
-        "required": [
-          "id",
-          "kind",
-          "note"
-        ],
+        "required": ["id", "kind", "note"],
         "properties": {
           "id": {
             "type": "string",
@@ -1042,42 +1444,63 @@
       },
       "IncidentRequest": {
         "type": "object",
-        "required": [
-          "level",
-          "customer_impact",
-          "reason"
-        ],
+        "required": ["level", "customer_impact", "reason"],
         "properties": {
+          "actor_b": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
           "customer_impact": {
+            "type": "boolean"
+          },
+          "drill": {
             "type": "boolean"
           },
           "level": {
             "type": "string"
           },
           "market_id": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "reason": {
             "type": "string"
           }
         }
       },
-      "MarketStatusRequest": {
+      "LiquidityPermitRequest": {
         "type": "object",
-        "required": [
-          "market_id",
-          "status",
-          "reason"
-        ],
+        "required": ["actor_b", "mode", "license_clause_ref", "effective_at"],
         "properties": {
           "actor_b": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": "string"
+          },
+          "license_clause_ref": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
+      "LocalReportRequest": {
+        "type": "object",
+        "required": ["month"],
+        "properties": {
+          "month": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketStatusRequest": {
+        "type": "object",
+        "required": ["market_id", "status", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": ["string", "null"],
             "format": "uuid"
           },
           "market_id": {
@@ -1093,10 +1516,7 @@
       },
       "MonthlyRequest": {
         "type": "object",
-        "required": [
-          "month",
-          "out"
-        ],
+        "required": ["month", "out"],
         "properties": {
           "month": {
             "type": "string"
@@ -1108,22 +1528,35 @@
       },
       "OutRequest": {
         "type": "object",
-        "required": [
-          "out"
-        ],
+        "required": ["out"],
         "properties": {
           "out": {
             "type": "string"
           }
         }
       },
+      "PoolSweepRequest": {
+        "type": "object",
+        "required": ["actor_b", "token", "amount", "direction"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "ProcedureRequest": {
         "type": "object",
-        "required": [
-          "code",
-          "status",
-          "actor_b"
-        ],
+        "required": ["code", "status", "actor_b"],
         "properties": {
           "actor_b": {
             "type": "string",
@@ -1133,10 +1566,7 @@
             "type": "string"
           },
           "mof_opinion_ref": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "status": {
             "type": "string"
@@ -1145,11 +1575,7 @@
       },
       "ResolveRequest": {
         "type": "object",
-        "required": [
-          "id",
-          "outcome",
-          "result"
-        ],
+        "required": ["id", "outcome", "result"],
         "properties": {
           "id": {
             "type": "string",
@@ -1165,11 +1591,7 @@
       },
       "RetentionRequest": {
         "type": "object",
-        "required": [
-          "from",
-          "to",
-          "out"
-        ],
+        "required": ["from", "to", "out"],
         "properties": {
           "from": {
             "type": "string"
@@ -1184,12 +1606,7 @@
       },
       "RoleRequest": {
         "type": "object",
-        "required": [
-          "staff_id",
-          "role",
-          "action",
-          "actor_b"
-        ],
+        "required": ["staff_id", "role", "action", "actor_b"],
         "properties": {
           "action": {
             "type": "string"
@@ -1207,14 +1624,36 @@
           }
         }
       },
+      "SealRequest": {
+        "type": "object",
+        "required": ["actor_b"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "data_region": {
+            "type": ["string", "null"]
+          },
+          "quote_decimals": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "quote_kind": {
+            "type": ["string", "null"]
+          },
+          "quote_ticker": {
+            "type": ["string", "null"]
+          },
+          "retention_years": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          }
+        }
+      },
       "SessionRequest": {
         "type": "object",
-        "required": [
-          "signing_address",
-          "nonce",
-          "issued_at",
-          "signature"
-        ],
+        "required": ["signing_address", "nonce", "issued_at", "signature"],
         "properties": {
           "issued_at": {
             "type": "integer",
@@ -1233,10 +1672,7 @@
       },
       "StaffRequest": {
         "type": "object",
-        "required": [
-          "display_name",
-          "signing_address"
-        ],
+        "required": ["display_name", "signing_address"],
         "properties": {
           "display_name": {
             "type": "string"
@@ -1248,11 +1684,7 @@
       },
       "SweepRequest": {
         "type": "object",
-        "required": [
-          "kind",
-          "amount",
-          "actor_b"
-        ],
+        "required": ["kind", "amount", "actor_b"],
         "properties": {
           "actor_b": {
             "type": "string",
@@ -1262,6 +1694,23 @@
             "type": "string"
           },
           "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxPolicyRequest": {
+        "type": "object",
+        "required": ["actor_b", "bps", "effective_at"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effective_at": {
             "type": "string"
           }
         }

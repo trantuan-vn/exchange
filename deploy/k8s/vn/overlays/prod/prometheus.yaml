@@ -18,8 +18,10 @@ data:
               names: [exchange-vn]
         relabel_configs:
           - source_labels: [__meta_kubernetes_pod_label_app]
-            regex: backend
+            regex: backend|edge-api|edge-ws|sequencer|ops|strategy|surveillance
             action: keep
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: app
           - source_labels: [__meta_kubernetes_pod_ip]
             target_label: __address__
             replacement: ${1}:9090
@@ -53,11 +55,39 @@ spec:
                 "deployment", "$1", "container", "(.*)"
               )
             )
+        - record: exchange_edge_api_scale_ratio
+          expr: |
+            max(
+              label_replace(
+                (
+                  max(
+                    rate(container_cpu_usage_seconds_total{namespace="exchange-vn",container="edge-api"}[2m])
+                      / on (pod, container) group_left ()
+                      kube_pod_container_resource_requests{namespace="exchange-vn",resource="cpu",container="edge-api"},
+                    predict_linear(
+                      rate(container_cpu_usage_seconds_total{namespace="exchange-vn",container="edge-api"}[2m])[2m:15s]
+                    , 120)
+                      / on (pod, container) group_left ()
+                      kube_pod_container_resource_requests{namespace="exchange-vn",resource="cpu",container="edge-api"}
+                  )
+                ) / 0.5,
+                "deployment", "edge-api", "container", "edge-api"
+              )
+            )
+        - record: exchange_edge_ws_scale_ratio
+          expr: |
+            label_replace(
+              max(
+                max(edge_ws_connections{app="edge-ws"}) / 12000,
+                max(predict_linear(edge_ws_connections{app="edge-ws"}[2m], 120)) / 12000
+              ),
+              "deployment", "edge-ws", "__name__", ".*"
+            )
         - record: exchange_scale_actions_total
           expr: |
             label_replace(
               label_replace(
-                changes(kube_horizontalpodautoscaler_status_desired_replicas{namespace="exchange-vn",horizontalpodautoscaler=~"frontend|frontend-admin"}[1h]),
+                changes(kube_horizontalpodautoscaler_status_desired_replicas{namespace="exchange-vn",horizontalpodautoscaler=~"frontend|frontend-admin|edge-api|edge-ws"}[1h]),
                 "deployment", "$1", "horizontalpodautoscaler", "(.+)"
               ),
               "reason", "cpu", "deployment", "frontend.*"
@@ -80,7 +110,7 @@ spec:
           annotations:
             summary: Dang o maxReplicas ma van sap cham nguong. Khong tu nang tran.
         - alert: EDGE_PENDING
-          expr: kube_pod_status_phase{namespace="exchange-vn",phase="Pending",pod=~"frontend-.*|frontend-admin-.*"} == 1
+          expr: kube_pod_status_phase{namespace="exchange-vn",phase="Pending",pod=~"frontend-.*|frontend-admin-.*|edge-api-.*|edge-ws-.*"} == 1
           for: 1m
           labels:
             severity: page
@@ -107,7 +137,7 @@ spec:
           annotations:
             summary: Du bao hang mot thi truong qua 40 phan tram tran kenh 100. Khong doi so pod sequencer.
         - alert: SequencerNotReady
-          expr: kube_deployment_status_replicas_available{namespace="exchange-vn",deployment="backend"} < 1
+          expr: kube_deployment_status_replicas_available{namespace="exchange-vn",deployment="sequencer"} < 1
           for: 1m
           labels:
             severity: page

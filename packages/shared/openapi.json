@@ -4,7 +4,8 @@
     "title": "Exchange API",
     "description": "API for the Exchange",
     "license": {
-      "name": ""
+      "name": "MIT",
+      "identifier": "MIT"
     },
     "version": "0.1.0"
   },
@@ -1994,6 +1995,57 @@
         }
       }
     },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "operationId": "account_stats",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "24h, 7d, 30d, or all. Defaults to 30d",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fills on this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/trade": {
       "post": {
         "tags": [
@@ -2063,6 +2115,26 @@
           },
           "409": {
             "description": "Command conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "ACCOUNT_QUEUE: this account's place queue on this market is full. Only that account is rejected. Cancels are not counted and do not put the market into SHED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "QUEUE_FULL: the market queue is full. SHED: new places are refused because the market queue is predicted to reach 70 percent of its cap; cancels are still accepted; ACCOUNT_QUEUE on one account does not cause SHED. OUTCOME_UNKNOWN: no stored outcome after 2 seconds. Retry the same command_id. This is not a definite failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2161,6 +2233,19 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/venue": {
+      "get": {
+        "tags": [
+          "venue"
+        ],
+        "operationId": "venue",
+        "responses": {
+          "200": {
+            "description": "Venue flags"
           }
         }
       }
@@ -2429,6 +2514,60 @@
   },
   "components": {
     "schemas": {
+      "AccountStats": {
+        "type": "object",
+        "required": [
+          "window",
+          "fills",
+          "buys",
+          "sells",
+          "quote_volume",
+          "fees",
+          "vat",
+          "tax",
+          "open_orders",
+          "markets"
+        ],
+        "properties": {
+          "buys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "fills": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketStat"
+            }
+          },
+          "open_orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quote_volume": {
+            "type": "string"
+          },
+          "sells": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
+          },
+          "window": {
+            "type": "string"
+          }
+        }
+      },
       "AccountStatus": {
         "type": "string",
         "enum": [
@@ -4167,6 +4306,48 @@
           "passport"
         ]
       },
+      "MarketStat": {
+        "type": "object",
+        "required": [
+          "market_id",
+          "fills",
+          "buys",
+          "sells",
+          "quote_volume",
+          "fees",
+          "vat",
+          "tax"
+        ],
+        "properties": {
+          "buys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fees": {
+            "type": "string"
+          },
+          "fills": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "quote_volume": {
+            "type": "string"
+          },
+          "sells": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax": {
+            "type": "string"
+          },
+          "vat": {
+            "type": "string"
+          }
+        }
+      },
       "MarketStatus": {
         "type": "string",
         "enum": [
@@ -4556,6 +4737,13 @@
           },
           "signing_address": {
             "type": "string"
+          },
+          "venue_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present on `exchange.session.v2`. Omitted on the internal book."
           }
         }
       },
