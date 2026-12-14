@@ -123,12 +123,11 @@ impl Db {
     }
 
     pub async fn trades_pending_ingest(&self, limit: i64) -> Result<Vec<Trade>> {
-        let cursor = sqlx::query(
-            "SELECT last_timestamp, last_id FROM ingest_cursor WHERE venue_id = $1",
-        )
-        .bind(crate::venue::id())
-        .fetch_optional(&self.postgres)
-        .await?;
+        let cursor =
+            sqlx::query("SELECT last_timestamp, last_id FROM ingest_cursor WHERE venue_id = $1")
+                .bind(crate::venue::id())
+                .fetch_optional(&self.postgres)
+                .await?;
         let (since, since_id) = match cursor {
             Some(row) => (
                 Some(row.get::<chrono::DateTime<chrono::Utc>, _>("last_timestamp")),

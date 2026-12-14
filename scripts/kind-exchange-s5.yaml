@@ -1,0 +1,9 @@
+# Two worker nodes so sequencer anti-affinity can be checked.
+# This is not the prod overlay and it is not Minikube.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: exchange-s5
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

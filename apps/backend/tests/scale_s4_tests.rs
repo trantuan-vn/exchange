@@ -20,18 +20,9 @@ async fn degraded_limiter_caps_and_command_id_is_not_a_new_hit() {
     assert!(limiter.admit("key-1", 2, 100, None).await.is_some());
 
     let limiter = ApiKeyLimiter::new();
-    assert!(limiter
-        .admit("key-2", 2, 1, Some("cmd-1"))
-        .await
-        .is_none());
-    assert!(limiter
-        .admit("key-2", 2, 1, Some("cmd-1"))
-        .await
-        .is_none());
-    assert!(limiter
-        .admit("key-2", 2, 1, Some("cmd-2"))
-        .await
-        .is_some());
+    assert!(limiter.admit("key-2", 2, 1, Some("cmd-1")).await.is_none());
+    assert!(limiter.admit("key-2", 2, 1, Some("cmd-1")).await.is_none());
+    assert!(limiter.admit("key-2", 2, 1, Some("cmd-2")).await.is_some());
 }
 
 #[tokio::test]
@@ -109,15 +100,7 @@ async fn read_plane_archive_session_and_ingest() {
     let fresh_seller = Uuid::new_v4();
     let fresh_trade = Uuid::new_v4();
     let fresh_at = Utc::now() - Duration::minutes(1);
-    insert_order(
-        &pool,
-        fresh_buyer,
-        buyer.id,
-        &market.id,
-        "filled",
-        fresh_at,
-    )
-    .await;
+    insert_order(&pool, fresh_buyer, buyer.id, &market.id, "filled", fresh_at).await;
     insert_order(
         &pool,
         fresh_seller,
@@ -180,7 +163,12 @@ async fn read_plane_archive_session_and_ingest() {
     test_db.db.clickhouse = saved;
     assert!(failed.is_err(), "broken clickhouse still copied");
     assert_eq!(
-        count_id(&pool, "SELECT count(*)::bigint FROM trades WHERE id = $1", later).await,
+        count_id(
+            &pool,
+            "SELECT count(*)::bigint FROM trades WHERE id = $1",
+            later
+        )
+        .await,
         1,
         "failed ingest deleted the trade"
     );
@@ -308,12 +296,11 @@ async fn read_plane_archive_session_and_ingest() {
         .await,
         1
     );
-    let (database, region): (String, String) = sqlx::query_as(
-        "SELECT database_name, region FROM archive.placement WHERE id = 1",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("placement");
+    let (database, region): (String, String) =
+        sqlx::query_as("SELECT database_name, region FROM archive.placement WHERE id = 1")
+            .fetch_one(&pool)
+            .await
+            .expect("placement");
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(&pool)
         .await

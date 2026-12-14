@@ -4,10 +4,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use uuid::Uuid;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 use tokio::sync::{watch, Mutex};
 
@@ -159,10 +159,7 @@ impl SessionGate {
         key: &str,
         loaded: Result<Option<Account>>,
     ) -> Result<Option<Account>> {
-        let dead = matches!(
-            self.inner.memory.lock().await.get(key),
-            Some(Memory::Dead)
-        );
+        let dead = matches!(self.inner.memory.lock().await.get(key), Some(Memory::Dead));
         let shared = if dead {
             Shared::Missing
         } else {

@@ -43,6 +43,11 @@ spec:
       terminationGracePeriodSeconds: 40
       nodeSelector:
         pool: trade
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: trade
+          effect: NoSchedule
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -164,6 +169,11 @@ spec:
       restartPolicy: Never
       nodeSelector:
         pool: trade
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: trade
+          effect: NoSchedule
       containers:
         - name: promote
           image: exchange-backend:vn

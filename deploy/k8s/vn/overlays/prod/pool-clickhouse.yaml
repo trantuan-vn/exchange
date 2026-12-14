@@ -1,0 +1,11 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: data
+        topology.kubernetes.io/region: vn

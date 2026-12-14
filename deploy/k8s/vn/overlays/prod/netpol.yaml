@@ -1,5 +1,168 @@
-# Sequencer accepts commands only from edge-api. Ready and metrics stay reachable
-# for probes and Prometheus. The strategy door is not on the public Ingress.
+# Internet reaches customer and staff hosts only through the ingress namespace.
+# Label that namespace exchange.vn/ingress=allow before apply.
+# Label the CloudNativePG operator namespace exchange.vn/cnpg=allow.
+# Ready and metrics ports stay open inside the cluster for kubelet and Prometheus.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: exchange-vn
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-frontend
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/ingress: allow
+      ports:
+        - port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-frontend-admin
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: frontend-admin
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/ingress: allow
+      ports:
+        - port: 3001
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ingress-ops
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: ops
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/ingress: allow
+      ports:
+        - port: 8002
+    - ports:
+        - port: 9090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: edge-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/ingress: allow
+        - podSelector:
+            matchLabels:
+              app: bots
+      ports:
+        - port: 8888
+    - from:
+        - podSelector:
+            matchLabels:
+              app: strategy
+        - podSelector:
+            matchLabels:
+              app: ops
+      ports:
+        - port: 9102
+    - ports:
+        - port: 9090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: edge-ws
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/ingress: allow
+      ports:
+        - port: 8888
+    - ports:
+        - port: 9090
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+              cnpg.io/instanceRole: replica
+      ports:
+        - port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app: nats
+      ports:
+        - port: 4222
+    - to:
+        - podSelector:
+            matchLabels:
+              app: vault
+      ports:
+        - port: 8200
+---
+# Command port 9101 accepts edge-api only. Ingress is not in that list.
+# 9100 and 9090 stay reachable for probes and Prometheus.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -22,30 +185,463 @@ spec:
       ports:
         - port: 9101
 ---
+# Bots use the same customer door as everyone else. They do not call the sequencer.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: edge-strategy-door
+  name: bots-edge-api
   namespace: exchange-vn
 spec:
   podSelector:
     matchLabels:
-      app: edge-api
+      app: bots
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+      ports:
+        - port: 8888
+---
+# No other namespace can reach the custody pool. Signer talks only to the coordinator.
+# The coordinator is the only client of the participants.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: custody-signer
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: signer
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+              cnpg.io/instanceRole: primary
+      ports:
+        - port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: vault
+      ports:
+        - port: 8200
+    - to:
+        - podSelector:
+            matchLabels:
+              app: mpc-coordinator
+      ports:
+        - port: 8090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: custody-coordinator
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: mpc-coordinator
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: signer
+      ports:
+        - port: 8090
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              app: mpc-participant
+      ports:
+        - port: 8091
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: custody-participant
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: mpc-participant
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: mpc-coordinator
+      ports:
+        - port: 8091
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: custody-daemons
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["custodyd", "fiatd"]
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+              cnpg.io/instanceRole: primary
+      ports:
+        - port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: vault
+      ports:
+        - port: 8200
+---
+# Primary accepts writers and the replica stream. edge-ws is not in this list.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-primary
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+      cnpg.io/instanceRole: primary
   policyTypes:
     - Ingress
   ingress:
-    - ports:
-        - port: 8888
-        - port: 9090
     - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/cnpg: allow
+      ports:
+        - port: 5432
+        - port: 8000
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - port: 8000
+    - from:
+        - podSelector:
+            matchLabels:
+              app: pgbouncer
+        - podSelector:
+            matchLabels:
+              app: sequencer
+        - podSelector:
+            matchLabels:
+              app: ingest
+        - podSelector:
+            matchLabels:
+              app: signer
+        - podSelector:
+            matchLabels:
+              app: custodyd
+        - podSelector:
+            matchLabels:
+              app: fiatd
+        - podSelector:
+            matchLabels:
+              cnpg.io/instanceRole: replica
+      ports:
+        - port: 5432
+---
+# Replica is the read path. edge-ws may use it and may not use the primary.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-replica
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: postgres
+      cnpg.io/instanceRole: replica
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              exchange.vn/cnpg: allow
+      ports:
+        - port: 5432
+        - port: 8000
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+        - ipBlock:
+            cidr: 172.16.0.0/12
+        - ipBlock:
+            cidr: 192.168.0.0/16
+      ports:
+        - port: 8000
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+        - podSelector:
+            matchLabels:
+              app: edge-ws
+        - podSelector:
+            matchLabels:
+              app: surveillance
+      ports:
+        - port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: pgbouncer
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: pgbouncer
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+        - podSelector:
+            matchLabels:
+              app: ops
+        - podSelector:
+            matchLabels:
+              app: strategy
+        - podSelector:
+            matchLabels:
+              app: ingest
+      ports:
+        - port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+        - podSelector:
+            matchLabels:
+              app: edge-ws
+        - podSelector:
+            matchLabels:
+              app: ops
         - podSelector:
             matchLabels:
               app: strategy
       ports:
-        - port: 9102
+        - port: 6379
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nats
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: nats
+  policyTypes:
+    - Ingress
+  ingress:
     - from:
         - podSelector:
             matchLabels:
-              app: ops
+              app: nats
       ports:
-        - port: 9102
+        - port: 6222
+        - port: 4222
+    - from:
+        - podSelector:
+            matchLabels:
+              app: sequencer
+        - podSelector:
+            matchLabels:
+              app: edge-api
+        - podSelector:
+            matchLabels:
+              app: edge-ws
+        - podSelector:
+            matchLabels:
+              app: ingest
+        - podSelector:
+            matchLabels:
+              app: surveillance
+      ports:
+        - port: 4222
+    - ports:
+        - port: 8222
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clickhouse
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: clickhouse
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ingest
+        - podSelector:
+            matchLabels:
+              app: edge-api
+      ports:
+        - port: 8123
+        - port: 9000
+    - ports:
+        - port: 8123
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: object-storage
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: object-storage
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: edge-api
+        - podSelector:
+            matchLabels:
+              app: ops
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: postgres
+      ports:
+        - port: 9000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchLabels:
+      app: vault
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 8200
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics
+  namespace: exchange-vn
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["edge-api", "edge-ws", "sequencer", "ops", "strategy", "surveillance", "ingest"]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - port: 9090

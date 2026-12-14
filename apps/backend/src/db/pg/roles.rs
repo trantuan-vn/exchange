@@ -46,10 +46,11 @@ pub async fn ensure(pool: &PgPool) -> anyhow::Result<()> {
     )
     .fetch_all(pool)
     .await?;
-    for role in logins
-        .into_iter()
-        .chain(["edge", "sequencer", "replica_reader"].into_iter().map(str::to_string))
-    {
+    for role in logins.into_iter().chain(
+        ["edge", "sequencer", "replica_reader"]
+            .into_iter()
+            .map(str::to_string),
+    ) {
         sqlx::query(&format!(
             "GRANT CONNECT ON DATABASE \"{database}\" TO \"{role}\""
         ))
@@ -57,21 +58,17 @@ pub async fn ensure(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
     }
 
-    sqlx::query(
-        "GRANT USAGE ON SCHEMA public, archive TO edge, sequencer, replica_reader",
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query("GRANT USAGE ON SCHEMA public, archive TO edge, sequencer, replica_reader")
+        .execute(pool)
+        .await?;
     sqlx::query(
         "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO edge, sequencer",
     )
     .execute(pool)
     .await?;
-    sqlx::query(
-        "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO edge, sequencer",
-    )
-    .execute(pool)
-    .await?;
+    sqlx::query("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO edge, sequencer")
+        .execute(pool)
+        .await?;
     sqlx::query("GRANT SELECT ON ALL TABLES IN SCHEMA public TO replica_reader")
         .execute(pool)
         .await?;

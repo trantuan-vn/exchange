@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1074,12 +1074,7 @@ pub async fn authenticate_api_key(
         _ => (RATE_READ, read_limit),
     };
     if let Some(retry_after_secs) = limiter
-        .admit(
-            &row.key_id,
-            kind,
-            non_negative(limit),
-            request.command_id,
-        )
+        .admit(&row.key_id, kind, non_negative(limit), request.command_id)
         .await
     {
         return Err(deny(

@@ -33,3 +33,5 @@ data:
   market_queue_cap: "4096"
   edge_ws_max_replicas: "6"
   edge_api_max_replicas: "6"
+  edge_node_cpu_millis: "4000"
+  edge_node_memory_mi: "8192"

@@ -1,0 +1,27 @@
+# Local kind cluster for the two lab books.
+# One worker: app images are loaded only there. Three nodes each storing the
+# same images fill a small Docker disk.
+# This file is not applied on a real cluster. Workload manifests are
+# deploy/k8s/internal and deploy/k8s/vn.
+# The prod overlay stays deploy/k8s/vn/overlays/prod and needs the four node pools.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: exchange
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.32.2
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - containerPort: 80
+        hostPort: 80
+        protocol: TCP
+      - containerPort: 443
+        hostPort: 443
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.32.2

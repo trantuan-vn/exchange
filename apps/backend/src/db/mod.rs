@@ -92,6 +92,19 @@ impl Db {
         Self::finish(postgres, replica, clickhouse).await
     }
 
+    /// Replica sessions only. `edge-ws` uses this so it never opens the primary write role,
+    /// never runs migrations, and never creates a ClickHouse database.
+    pub async fn connect_replica_only(material: &crate::secrets::Material) -> anyhow::Result<Self> {
+        let reader_url = pg::history_target(&material.postgres_url());
+        let postgres = pg::connect_reader(&reader_url, 10)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create replica pool: {e:#}"))?;
+        let replica = pg::connect_reader(&reader_url, 5)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create replica pool: {e:#}"))?;
+        Self::finish(postgres, replica, Client::default()).await
+    }
+
     /// PostgreSQL only, for staff CLIs. The ClickHouse handle is unconnected and must not be used.
     pub async fn connect_postgres_only(pg_url: Option<String>) -> anyhow::Result<Self> {
         let primary_url = pg::resolve_url(pg_url)?;

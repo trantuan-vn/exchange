@@ -4,7 +4,9 @@
 | --- | --- |
 | Local chọn sổ thử / sổ Việt Nam | [local/README.md](local/README.md) |
 | Railway sổ `vn` | [railway/vn/README.md](railway/vn/README.md) |
+| Kubernetes sổ `internal` | [k8s/internal/README.md](k8s/internal/README.md) |
 | Kubernetes sổ `vn` | [k8s/vn/README.md](k8s/vn/README.md) |
+| Kind local, hai namespace | [k8s/kind/README.md](k8s/kind/README.md) |
 | Vault local | [vault/](vault/) |
 | MPC local | [mpc/](mpc/) |
 

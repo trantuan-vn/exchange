@@ -1,0 +1,14 @@
+# Kind-only view of the two lab books.
+# A real cluster applies deploy/k8s/internal and deploy/k8s/vn (or the vn prod overlay) directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../internal
+  - ../vn
+patches:
+  - path: internal-local.yaml
+  - path: vn-local.yaml
+  - path: ingress-internal.yaml
+  - path: ingress-internal-ws.yaml
+  - path: ingress-vn.yaml
+  - path: ingress-vn-ws.yaml

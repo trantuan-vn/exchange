@@ -1,0 +1,36 @@
+# One-shot seal of the Vietnam book. Safe to rerun: existing tokens and markets are skipped.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-exchange
+  namespace: exchange-vn
+spec:
+  backoffLimit: 8
+  template:
+    metadata:
+      labels:
+        app: init-exchange
+    spec:
+      restartPolicy: Never
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: vault
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: init
+          image: exchange-backend:vn
+          command: ["init_exchange"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          volumeMounts:
+            - name: vault-tokens
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-tokens
+          persistentVolumeClaim:
+            claimName: vault-tokens

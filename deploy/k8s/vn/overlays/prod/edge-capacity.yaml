@@ -1,0 +1,42 @@
+# Spare capacity on the edge pool, equal to one doubling of the edge workloads
+# rounded up to a node (scale-policy edge_node_cpu_millis / edge_node_memory_mi).
+# Real pods preempt this placeholder. Cluster autoscaler then places it on a new edge node.
+# The autoscaler must not add nodes for trade, data, or custody.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: edge-overprovisioning
+value: -10
+preemptionPolicy: Never
+globalDefault: false
+description: Placeholder that holds spare edge capacity until a real pod needs it.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-overprovisioning
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edge-overprovisioning
+  template:
+    metadata:
+      labels:
+        app: edge-overprovisioning
+    spec:
+      priorityClassName: edge-overprovisioning
+      nodeSelector:
+        pool: edge
+      terminationGracePeriodSeconds: 0
+      containers:
+        - name: pause
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi

@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kyc-store
+  namespace: exchange-internal
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: exchange-internal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: vault
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: backend
+          image: exchange-backend:internal
+          ports:
+            - containerPort: 8888
+          envFrom:
+            - configMapRef:
+                name: exchange-internal
+          env:
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: "500m"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: kyc
+              mountPath: /data/kyc
+            - name: vault-tokens
+              mountPath: /vault/tokens
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8888
+            periodSeconds: 20
+      volumes:
+        - name: kyc
+          persistentVolumeClaim:
+            claimName: kyc-store
+        - name: vault-tokens
+          persistentVolumeClaim:
+            claimName: vault-tokens
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: exchange-internal
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8888
+      targetPort: 8888

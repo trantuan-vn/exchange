@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: exchange-internal
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secrets.example.yaml
+  - postgres.yaml
+  - clickhouse.yaml
+  - vault.yaml
+  - vault-lab.yaml
+  - backend.yaml
+  - init-job.yaml
+  - frontend.yaml
+  - bots.yaml
+  - pdb.yaml
+  - ingress.yaml
+  - ingress-ws.yaml
+images:
+  - name: exchange-backend
+    newName: exchange-backend
+    newTag: internal
+  - name: exchange-frontend
+    newName: exchange-frontend
+    newTag: internal
+  - name: exchange-frontend-admin
+    newName: exchange-frontend-admin
+    newTag: internal
+  - name: exchange-bots
+    newName: exchange-bots
+    newTag: internal

@@ -29,6 +29,11 @@ pub async fn create_history_pool(primary_url: &str) -> anyhow::Result<PgPool> {
     connect(&history_target(primary_url), 5, true, true).await
 }
 
+/// Read-only sessions on the replica. No migrations and no write role.
+pub async fn connect_reader(url: &str, max: u32) -> anyhow::Result<PgPool> {
+    connect(url, max, true, true).await
+}
+
 pub fn resolve_url(url: Option<String>) -> anyhow::Result<String> {
     url.or_else(|| env::var("PG_URL").ok())
         .context("PG_URL must be provided or set in environment")

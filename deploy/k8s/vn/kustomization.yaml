@@ -8,7 +8,9 @@ resources:
   - postgres.yaml
   - clickhouse.yaml
   - vault.yaml
+  - vault-lab.yaml
   - backend.yaml
+  - init-job.yaml
   - frontend.yaml
   - bots.yaml
   - pdb.yaml

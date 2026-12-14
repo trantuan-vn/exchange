@@ -1,0 +1,19 @@
+# Four node groups. Cluster autoscaler runs only on edge.
+# Before apply, label nodes and taint trade and custody:
+#   kubectl label node NODE pool=edge|trade|data|custody topology.kubernetes.io/region=vn
+#   kubectl taint node -l pool=trade pool=trade:NoSchedule --overwrite
+#   kubectl taint node -l pool=custody pool=custody:NoSchedule --overwrite
+# A pod that does not select trade or custody has no toleration, so it stays off those nodes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: node-pools
+  namespace: exchange-vn
+data:
+  edge: frontend frontend-admin edge-api edge-ws ops strategy bots edge-overprovisioning
+  trade: sequencer
+  data: postgres pgbouncer redis nats clickhouse object-storage ingest surveillance vault vault-token-renewer
+  custody: signer mpc-coordinator mpc-participant custodyd fiatd
+  autoscaler: edge
+  taint-trade: pool=trade:NoSchedule
+  taint-custody: pool=custody:NoSchedule

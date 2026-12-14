@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bots
+  namespace: exchange-internal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bots
+  template:
+    metadata:
+      labels:
+        app: bots
+    spec:
+      containers:
+        - name: bots
+          image: exchange-bots:internal
+          env:
+            - name: EXCHANGE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-internal
+                  key: EXCHANGE_URL
+            - name: VENUE_ID
+              value: internal
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 64Mi
+            limits:
+              cpu: "500m"
+              memory: 256Mi

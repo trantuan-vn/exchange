@@ -56,6 +56,9 @@ spec:
         app: vault-token-renewer
     spec:
       serviceAccountName: backend
+      nodeSelector:
+        pool: data
+        topology.kubernetes.io/region: vn
       containers:
         - name: renewer
           image: exchange-backend:vn

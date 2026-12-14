@@ -1,0 +1,565 @@
+# Signer and the onshore MPC stay on the custody pool. No Ingress.
+# Shares and tokens are the secret mpc-material, created outside git after keygen.
+# Policy is the paused sample in deploy/mpc. Replace it before real assets are signed.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: signer
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: mpc
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: custodyd
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fiatd
+  namespace: exchange-vn
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mpc-coordinator
+  namespace: exchange-vn
+spec:
+  selector:
+    app: mpc-coordinator
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mpc-1
+  namespace: exchange-vn
+spec:
+  selector:
+    app: mpc-participant
+    mpc-index: "1"
+  ports:
+    - name: http
+      port: 8091
+      targetPort: 8091
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mpc-2
+  namespace: exchange-vn
+spec:
+  selector:
+    app: mpc-participant
+    mpc-index: "2"
+  ports:
+    - name: http
+      port: 8091
+      targetPort: 8091
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mpc-3
+  namespace: exchange-vn
+spec:
+  selector:
+    app: mpc-participant
+    mpc-index: "3"
+  ports:
+    - name: http
+      port: 8091
+      targetPort: 8091
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mpc-coordinator
+  namespace: exchange-vn
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signer
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: signer
+  template:
+    metadata:
+      labels:
+        app: signer
+    spec:
+      serviceAccountName: signer
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: signer
+          image: exchange-mpc:vn
+          command: ["signer"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: MPC_REGION
+              value: vn
+            - name: MPC_COORDINATOR_URL
+              value: http://mpc-coordinator:8090
+            - name: MPC_CLIENT_TOKEN_FILE
+              value: /mpc/client-token
+            - name: MPC_PUBLIC_FILE
+              value: /mpc/public
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+            - name: mpc-client
+              mountPath: /mpc
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+        - name: mpc-client
+          secret:
+            secretName: mpc-material
+            items:
+              - key: client-token
+                path: client-token
+              - key: public
+                path: public
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-coordinator
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mpc-coordinator
+  template:
+    metadata:
+      labels:
+        app: mpc-coordinator
+    spec:
+      serviceAccountName: mpc
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: mpc-coordinator
+          image: exchange-mpc:vn
+          command: ["mpc-coordinator"]
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: MPC_REGION
+              value: vn
+            - name: MPC_BIND
+              value: 0.0.0.0:8090
+            - name: MPC_PRIVATE_NETWORK
+              value: "1"
+            - name: MPC_PUBLIC_FILE
+              value: /mpc/public
+            - name: MPC_POLICY_FILE
+              value: /etc/mpc/policy.toml
+            - name: MPC_WHITELIST_FILE
+              value: /etc/mpc/whitelist
+            - name: MPC_CLIENT_TOKEN_FILE
+              value: /mpc/client-token
+            - name: MPC_PEER_TOKEN_FILE
+              value: /mpc/peer-token
+            - name: MPC_PARTICIPANTS
+              value: 1=http://mpc-1:8091,2=http://mpc-2:8091,3=http://mpc-3:8091
+            - name: MPC_STATE_FILE
+              value: /var/lib/mpc/state
+            - name: MPC_AUDIT_FILE
+              value: /var/lib/mpc/audit
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: mpc-keys
+              mountPath: /mpc
+              readOnly: true
+            - name: policy
+              mountPath: /etc/mpc
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/mpc
+      volumes:
+        - name: mpc-keys
+          secret:
+            secretName: mpc-material
+            items:
+              - key: public
+                path: public
+              - key: client-token
+                path: client-token
+              - key: peer-token
+                path: peer-token
+        - name: policy
+          configMap:
+            name: mpc-policy
+        - name: state
+          persistentVolumeClaim:
+            claimName: mpc-coordinator
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-1
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mpc-participant
+      mpc-index: "1"
+  template:
+    metadata:
+      labels:
+        app: mpc-participant
+        mpc-index: "1"
+    spec:
+      serviceAccountName: mpc
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: mpc-participant
+          image: exchange-mpc:vn
+          command: ["mpc-participant"]
+          ports:
+            - name: http
+              containerPort: 8091
+          env:
+            - name: MPC_REGION
+              value: vn
+            - name: MPC_INDEX
+              value: "1"
+            - name: MPC_BIND
+              value: 0.0.0.0:8091
+            - name: MPC_PRIVATE_NETWORK
+              value: "1"
+            - name: MPC_SHARE_FILE
+              value: /mpc/share
+            - name: MPC_PUBLIC_FILE
+              value: /mpc/public
+            - name: MPC_PEER_TOKEN_FILE
+              value: /mpc/peer-token
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: share
+              mountPath: /mpc
+              readOnly: true
+      volumes:
+        - name: share
+          secret:
+            secretName: mpc-material
+            items:
+              - key: share-1
+                path: share
+              - key: public
+                path: public
+              - key: peer-token
+                path: peer-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-2
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mpc-participant
+      mpc-index: "2"
+  template:
+    metadata:
+      labels:
+        app: mpc-participant
+        mpc-index: "2"
+    spec:
+      serviceAccountName: mpc
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: mpc-participant
+          image: exchange-mpc:vn
+          command: ["mpc-participant"]
+          ports:
+            - name: http
+              containerPort: 8091
+          env:
+            - name: MPC_REGION
+              value: vn
+            - name: MPC_INDEX
+              value: "2"
+            - name: MPC_BIND
+              value: 0.0.0.0:8091
+            - name: MPC_PRIVATE_NETWORK
+              value: "1"
+            - name: MPC_SHARE_FILE
+              value: /mpc/share
+            - name: MPC_PUBLIC_FILE
+              value: /mpc/public
+            - name: MPC_PEER_TOKEN_FILE
+              value: /mpc/peer-token
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: share
+              mountPath: /mpc
+              readOnly: true
+      volumes:
+        - name: share
+          secret:
+            secretName: mpc-material
+            items:
+              - key: share-2
+                path: share
+              - key: public
+                path: public
+              - key: peer-token
+                path: peer-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-3
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mpc-participant
+      mpc-index: "3"
+  template:
+    metadata:
+      labels:
+        app: mpc-participant
+        mpc-index: "3"
+    spec:
+      serviceAccountName: mpc
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: mpc-participant
+          image: exchange-mpc:vn
+          command: ["mpc-participant"]
+          ports:
+            - name: http
+              containerPort: 8091
+          env:
+            - name: MPC_REGION
+              value: vn
+            - name: MPC_INDEX
+              value: "3"
+            - name: MPC_BIND
+              value: 0.0.0.0:8091
+            - name: MPC_PRIVATE_NETWORK
+              value: "1"
+            - name: MPC_SHARE_FILE
+              value: /mpc/share
+            - name: MPC_PUBLIC_FILE
+              value: /mpc/public
+            - name: MPC_PEER_TOKEN_FILE
+              value: /mpc/peer-token
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: share
+              mountPath: /mpc
+              readOnly: true
+      volumes:
+        - name: share
+          secret:
+            secretName: mpc-material
+            items:
+              - key: share-3
+                path: share
+              - key: public
+                path: public
+              - key: peer-token
+                path: peer-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custodyd
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: custodyd
+  template:
+    metadata:
+      labels:
+        app: custodyd
+    spec:
+      serviceAccountName: custodyd
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: custodyd
+          image: exchange-backend:vn
+          command: ["custodyd"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fiatd
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fiatd
+  template:
+    metadata:
+      labels:
+        app: fiatd
+    spec:
+      serviceAccountName: fiatd
+      nodeSelector:
+        pool: custody
+        topology.kubernetes.io/region: vn
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: custody
+          effect: NoSchedule
+      containers:
+        - name: fiatd
+          image: exchange-backend:vn
+          command: ["fiatd"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_HMAC_KEY
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token

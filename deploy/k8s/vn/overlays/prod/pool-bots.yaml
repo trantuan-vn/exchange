@@ -1,0 +1,10 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bots
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: edge

@@ -20,6 +20,9 @@ resources:
   - edge.yaml
   - nats.yaml
   - netpol.yaml
+  - pools.yaml
+  - edge-capacity.yaml
+  - custody.yaml
 patches:
   - target:
       kind: ConfigMap
@@ -37,6 +40,16 @@ patches:
       kind: Ingress
       name: exchange-vn-ws
     path: ingress-ws-edge.yaml
+  - path: pool-frontend.yaml
+  - path: pool-frontend-admin.yaml
+  - path: pool-bots.yaml
+  - target:
+      kind: Deployment
+      name: bots
+    path: pool-bots-env.yaml
+  - path: pool-clickhouse.yaml
+  - path: pool-vault.yaml
+  - path: pool-object-storage.yaml
   - target:
       kind: PersistentVolumeClaim
       name: kyc-store
@@ -91,3 +104,13 @@ images:
   - name: exchange-backend
     newName: exchange-backend
     newTag: vn
+  - name: exchange-mpc
+    newName: exchange-mpc
+    newTag: vn
+configMapGenerator:
+  - name: mpc-policy
+    files:
+      - policy.toml=../../../../mpc/policy.toml
+      - whitelist=../../../../mpc/whitelist
+generatorOptions:
+  disableNameSuffixHash: true

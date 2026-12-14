@@ -10,6 +10,7 @@ async fn main() -> anyhow::Result<()> {
     backend::secrets::scrub_process_env();
 
     env_logger::init();
+    let role = std::env::args().nth(1).unwrap_or_else(|| "all".to_string());
     apply_role_timeout();
 
     if let Err(error) = backend::ops::reject_vn_test_tools() {
@@ -25,9 +26,12 @@ async fn main() -> anyhow::Result<()> {
     if !backend::venue::is_internal() {
         backend::kyc::crypto::PiiKeys::install_from_material(&material)
             .map_err(|error| anyhow::anyhow!("sealed book pii: {error}"))?;
-        backend::kyc::documents::DocumentStore::from_env().map_err(|error| {
-            anyhow::anyhow!("sealed book needs KYC_STORE or object storage: {error}")
-        })?;
+        // edge-ws does not store identity images and has no object-storage keys.
+        if role != "edge-ws" {
+            backend::kyc::documents::DocumentStore::from_env().map_err(|error| {
+                anyhow::anyhow!("sealed book needs KYC_STORE or object storage: {error}")
+            })?;
+        }
     }
 
     // ===============================
@@ -42,9 +46,12 @@ async fn main() -> anyhow::Result<()> {
     // ===============================
     // Connect to databases
     // ===============================
-    let db = Db::connect_material(&material)
-        .await
-        .context("Failed to connect to databases")?;
+    let db = if role == "edge-ws" {
+        Db::connect_replica_only(&material).await
+    } else {
+        Db::connect_material(&material).await
+    }
+    .context("Failed to connect to databases")?;
     if let Err(error) = backend::boot::reject_unsealed(&db).await {
         eprintln!("{error}");
         std::process::exit(1);
@@ -54,7 +61,11 @@ async fn main() -> anyhow::Result<()> {
         std::process::exit(1);
     }
     backend::metrics::set_residency_ok();
-    log::info!("Connected to PostgreSQL and ClickHouse");
+    if role == "edge-ws" {
+        log::info!("Connected to the PostgreSQL replica");
+    } else {
+        log::info!("Connected to PostgreSQL and ClickHouse");
+    }
     backend::process::run(db).await
 }
 

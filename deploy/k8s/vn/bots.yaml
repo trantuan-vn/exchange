@@ -3,8 +3,9 @@ kind: Deployment
 metadata:
   name: bots
   namespace: exchange-vn
+# The mirror process exits on vn (MIRROR_FORBIDDEN). Keep it off until a vn-idle binary is used.
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: bots

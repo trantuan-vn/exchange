@@ -1,0 +1,36 @@
+# One-shot market bootstrap for the test book. Safe to rerun.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-exchange
+  namespace: exchange-internal
+spec:
+  backoffLimit: 8
+  template:
+    metadata:
+      labels:
+        app: init-exchange
+    spec:
+      restartPolicy: Never
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: vault
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: init
+          image: exchange-backend:internal
+          command: ["init_exchange"]
+          envFrom:
+            - configMapRef:
+                name: exchange-internal
+          volumeMounts:
+            - name: vault-tokens
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-tokens
+          persistentVolumeClaim:
+            claimName: vault-tokens

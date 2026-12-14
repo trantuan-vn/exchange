@@ -1,0 +1,128 @@
+# Minimal Vault for a first cluster. Replace with onshore HA Vault before real funds.
+# vault-tokens is shared with the API pod so AppRole files survive only on one node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault-tokens
+  namespace: exchange-internal
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault
+  namespace: exchange-internal
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vault
+  namespace: exchange-internal
+spec:
+  serviceName: vault
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault
+  template:
+    metadata:
+      labels:
+        app: vault
+    spec:
+      containers:
+        - name: vault
+          image: hashicorp/vault:1.18.5
+          command: ["/bin/sh", "/vault/config/bootstrap.sh"]
+          ports:
+            - containerPort: 8200
+          env:
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              value: CHANGE_ME_DEV_ONLY
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: POSTGRES_PASSWORD
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: CLICKHOUSE_PASSWORD
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: PII_KEY
+            - name: PII_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-internal
+                  key: PII_HMAC_KEY
+          volumeMounts:
+            - name: data
+              mountPath: /vault/file
+            - name: config
+              mountPath: /vault/config
+            - name: tokens
+              mountPath: /vault/tokens
+          resources:
+            requests:
+              cpu: "100m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health
+              port: 8200
+            periodSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: vault
+        - name: tokens
+          persistentVolumeClaim:
+            claimName: vault-tokens
+        - name: config
+          configMap:
+            name: vault-lab
+            defaultMode: 0555
+            items:
+              - key: bootstrap.sh
+                path: bootstrap.sh
+              - key: backend.hcl
+                path: policies/backend.hcl
+              - key: signer.hcl
+                path: policies/signer.hcl
+              - key: custodyd.hcl
+                path: policies/custodyd.hcl
+              - key: fiatd.hcl
+                path: policies/fiatd.hcl
+              - key: staff.hcl
+                path: policies/staff.hcl
+              - key: init.hcl
+                path: policies/init.hcl
+              - key: migrate.hcl
+                path: policies/migrate.hcl
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  namespace: exchange-internal
+spec:
+  selector:
+    app: vault
+  ports:
+    - port: 8200
+      targetPort: 8200

@@ -5,6 +5,9 @@ metadata:
   namespace: exchange-vn
 data:
   VENUE_ID: vn
+  DATA_REGION: vn
+  BACKUP_REGION: vn
+  CLICKHOUSE_DATABASE: exchange_vn
   HOST: 0.0.0.0
   PORT: "8888"
   VAULT_ADDR: http://vault:8200
