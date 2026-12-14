@@ -445,15 +445,6 @@ impl EngineCore {
             self.fail_bus,
         )
         .await;
-        let clickhouse = self.db.clone();
-        let trades: Vec<Trade> = plan.fills.iter().map(|fill| fill.trade.clone()).collect();
-        tokio::spawn(async move {
-            for trade in trades {
-                if let Err(error) = clickhouse.insert_trade_to_clickhouse(&trade).await {
-                    log::warn!("clickhouse trade insert failed: {error}");
-                }
-            }
-        });
         self.fail_on_invariant(command_id).await;
         let placed = OrderPlaced {
             order: plan.order.into(),

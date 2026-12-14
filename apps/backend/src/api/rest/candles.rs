@@ -39,6 +39,7 @@ pub async fn candles(
                 peer,
                 use_kind: ApiKeyUse::Read,
                 claimed_account: None,
+                command_id: None,
             },
         )
         .await?;

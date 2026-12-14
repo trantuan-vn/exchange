@@ -77,6 +77,7 @@ impl Db {
             .execute(&self.postgres)
             .await
             .map_err(ExchangeError::from_raised)?;
+        self.forget_account_sessions(account_id).await;
         Ok(())
     }
 

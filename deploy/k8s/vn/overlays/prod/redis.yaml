@@ -1,0 +1,64 @@
+# Session cache and the shared API-key window. Not the ledger.
+# redis-0 is primary. redis-1 follows it. No HPA. A restart rebuilds the cache from PostgreSQL.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  clusterIP: None
+  selector:
+    app: redis
+  ports:
+    - name: redis
+      port: 6379
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  serviceName: redis
+  replicas: 2
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      nodeSelector:
+        pool: data
+        topology.kubernetes.io/region: vn
+      containers:
+        - name: redis
+          image: redis:7
+          ports:
+            - name: redis
+              containerPort: 6379
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ "$HOSTNAME" = "redis-0" ]; then
+                exec redis-server --appendonly no --bind 0.0.0.0 --protected-mode no
+              fi
+              exec redis-server --appendonly no --bind 0.0.0.0 --protected-mode no --replicaof redis-0.redis 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}

@@ -49,6 +49,7 @@ pub async fn user(
                 peer,
                 use_kind: ApiKeyUse::Read,
                 claimed_account: request.account_id(),
+                command_id: None,
             },
         )
         .await?

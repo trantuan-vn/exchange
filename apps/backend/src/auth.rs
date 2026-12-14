@@ -1,4 +1,5 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -482,12 +483,18 @@ pub struct ApiKeyRequest<'a> {
     pub use_kind: ApiKeyUse,
     /// When the body names an account, it must be the key's account.
     pub claimed_account: Option<Uuid>,
+    /// Replay of this id is not a new order and is not counted again.
+    pub command_id: Option<&'a str>,
 }
 
 /// Sliding 10 second counters, one per key and route class.
 #[derive(Clone)]
 pub struct ApiKeyLimiter {
     hits: Arc<Mutex<HashMap<(String, u8), VecDeque<Instant>>>>,
+    commands: Arc<Mutex<HashSet<(String, String)>>>,
+    degraded: Arc<AtomicBool>,
+    safe: u32,
+    redis: Option<redis::aio::ConnectionManager>,
 }
 
 impl Default for ApiKeyLimiter {
@@ -500,6 +507,53 @@ impl ApiKeyLimiter {
     pub fn new() -> Self {
         Self {
             hits: Arc::new(Mutex::new(HashMap::new())),
+            commands: Arc::new(Mutex::new(HashSet::new())),
+            degraded: Arc::new(AtomicBool::new(false)),
+            safe: safe_rate(),
+            redis: None,
+        }
+    }
+
+    /// Redis is down: admit only up to `safe` hits in the window.
+    pub fn degraded(safe: u32) -> Self {
+        let mut limiter = Self::new();
+        limiter.degraded = Arc::new(AtomicBool::new(true));
+        limiter.safe = safe.max(1);
+        limiter
+    }
+
+    pub async fn from_env() -> Self {
+        let mut limiter = Self::new();
+        let Ok(url) = std::env::var("REDIS_URL") else {
+            return limiter;
+        };
+        let url = url.trim();
+        if url.is_empty() {
+            return limiter;
+        }
+        let client = match redis::Client::open(url) {
+            Ok(client) => client,
+            Err(error) => {
+                log::warn!("api key limiter: redis url rejected: {error}");
+                limiter.degraded.store(true, Ordering::Relaxed);
+                return limiter;
+            }
+        };
+        match tokio::time::timeout(
+            Duration::from_secs(2),
+            redis::aio::ConnectionManager::new(client),
+        )
+        .await
+        {
+            Ok(Ok(manager)) => {
+                limiter.redis = Some(manager);
+                limiter
+            }
+            _ => {
+                log::warn!("api key limiter: redis unavailable, using the safe limit");
+                limiter.degraded.store(true, Ordering::Relaxed);
+                limiter
+            }
         }
     }
 
@@ -525,6 +579,111 @@ impl ApiKeyLimiter {
         times.push_back(now);
         None
     }
+
+    /// Shared window when Redis is up. A repeated `command_id` is not a new hit.
+    /// Redis errors tighten the limit instead of opening it.
+    pub async fn admit(
+        &self,
+        key_id: &str,
+        kind: u8,
+        limit: u32,
+        command_id: Option<&str>,
+    ) -> Option<u64> {
+        if let Some(id) = command_id {
+            let seen = self
+                .commands
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if seen.contains(&(key_id.to_string(), id.to_string())) {
+                return None;
+            }
+        }
+        if let Some(redis) = self.redis.clone() {
+            if !self.degraded.load(Ordering::Relaxed) {
+                match redis_admit(redis, key_id, kind, limit, command_id).await {
+                    Ok(decision) => {
+                        if decision.is_none() {
+                            self.remember_command(key_id, command_id);
+                        }
+                        return decision;
+                    }
+                    Err(error) => {
+                        log::warn!("api key limiter: redis failed: {error}");
+                        self.degraded.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        let limit = if self.degraded.load(Ordering::Relaxed) {
+            limit.min(self.safe)
+        } else {
+            limit
+        };
+        let decision = self.hit(key_id, kind, limit);
+        if decision.is_none() {
+            self.remember_command(key_id, command_id);
+        }
+        decision
+    }
+
+    fn remember_command(&self, key_id: &str, command_id: Option<&str>) {
+        let Some(id) = command_id else {
+            return;
+        };
+        self.commands
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert((key_id.to_string(), id.to_string()));
+    }
+}
+
+fn safe_rate() -> u32 {
+    std::env::var("RATE_SAFE_LIMIT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(2)
+}
+
+async fn redis_admit(
+    mut conn: redis::aio::ConnectionManager,
+    key_id: &str,
+    kind: u8,
+    limit: u32,
+    command_id: Option<&str>,
+) -> redis::RedisResult<Option<u64>> {
+    if let Some(id) = command_id {
+        let exists: bool = redis::cmd("EXISTS")
+            .arg(format!("rlcmd:{key_id}:{id}"))
+            .query_async(&mut conn)
+            .await?;
+        if exists {
+            return Ok(None);
+        }
+    }
+    let key = format!("rl:{key_id}:{kind}");
+    let count: i64 = redis::cmd("INCR").arg(&key).query_async(&mut conn).await?;
+    if count == 1 {
+        let _: () = redis::cmd("PEXPIRE")
+            .arg(&key)
+            .arg(10_000_i64)
+            .query_async(&mut conn)
+            .await?;
+    }
+    if count > i64::from(limit) {
+        let _: i64 = redis::cmd("DECR").arg(&key).query_async(&mut conn).await?;
+        return Ok(Some(1));
+    }
+    if let Some(id) = command_id {
+        let _: () = redis::cmd("SET")
+            .arg(format!("rlcmd:{key_id}:{id}"))
+            .arg("1")
+            .arg("EX")
+            .arg(10_i64)
+            .query_async(&mut conn)
+            .await?;
+    }
+    Ok(None)
 }
 
 pub fn path_and_query(uri: &axum::http::Uri) -> &str {
@@ -791,7 +950,10 @@ async fn authenticate_book_key(
         ApiKeyUse::Trade => (RATE_TRADE, non_negative(trade_limit)),
         ApiKeyUse::Denied => return Err(ExchangeError::ApiKeyScope),
     };
-    if let Some(retry) = limiter.hit(&row.key_id, kind, limit) {
+    if let Some(retry) = limiter
+        .admit(&row.key_id, kind, limit, request.command_id)
+        .await
+    {
         return Err(ExchangeError::RateLimit {
             retry_after_secs: retry,
         });
@@ -911,7 +1073,15 @@ pub async fn authenticate_api_key(
         ApiKeyUse::Trade => (RATE_TRADE, trade_limit),
         _ => (RATE_READ, read_limit),
     };
-    if let Some(retry_after_secs) = limiter.hit(&row.key_id, kind, non_negative(limit)) {
+    if let Some(retry_after_secs) = limiter
+        .admit(
+            &row.key_id,
+            kind,
+            non_negative(limit),
+            request.command_id,
+        )
+        .await
+    {
         return Err(deny(
             db,
             &row,

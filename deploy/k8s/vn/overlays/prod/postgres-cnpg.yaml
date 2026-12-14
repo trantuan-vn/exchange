@@ -1,4 +1,5 @@
-# Primary plus one replica, WAL archived for point-in-time recovery, same region as venues.data_region.
+# One primary plus one streaming replica. Archive stays in this database, same region.
+# report is created here and then loses CONNECT at application startup. History uses replica_reader.
 # The combined backend process uses Service postgres-rw. It does not use the transaction pool.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -20,6 +21,34 @@ spec:
     initdb:
       database: exchange
       owner: postgres
+  managed:
+    roles:
+      - name: edge
+        ensure: present
+        login: true
+        passwordSecret:
+          name: postgres-roles
+          key: edge
+      - name: sequencer
+        ensure: present
+        login: true
+        passwordSecret:
+          name: postgres-roles
+          key: sequencer
+      - name: report
+        ensure: present
+        login: true
+        comment: CONNECT revoked at startup. Monthly reports use a restore.
+        passwordSecret:
+          name: postgres-roles
+          key: report
+      - name: replica_reader
+        ensure: present
+        login: true
+        comment: History reads on this cluster. Not a second primary.
+        passwordSecret:
+          name: postgres-roles
+          key: replica_reader
   backup:
     target: prefer-standby
     retentionPolicy: "30d"

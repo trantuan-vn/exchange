@@ -297,6 +297,7 @@ pub async fn kyc_decide(
             .await
             .map_err(raised)?;
     }
+    state.db.forget_account_sessions(request.account_id).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -704,6 +705,7 @@ pub async fn close_only(
         .execute(&state.db.postgres)
         .await
         .map_err(raised)?;
+    state.db.forget_account_sessions(request.account_id).await;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 

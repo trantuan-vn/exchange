@@ -150,6 +150,7 @@ async fn control_account(
                 peer,
                 use_kind: ApiKeyUse::Trade,
                 claimed_account: None,
+                command_id: None,
             },
         )
         .await
@@ -178,6 +179,7 @@ async fn read_account(
                 peer,
                 use_kind: ApiKeyUse::Read,
                 claimed_account: None,
+                command_id: None,
             },
         )
         .await

@@ -156,10 +156,10 @@ impl Db {
 
     pub async fn list_markets(&self) -> Result<Vec<Market>> {
         let rows = sqlx::query_as::<_, MarketRow>(&format!(
-            "SELECT {MARKET_COLUMNS} FROM markets WHERE venue_id = $1 ORDER BY id"
+            "SELECT {MARKET_COLUMNS} FROM markets WHERE venue_id = $1 AND current_user = 'replica_reader' ORDER BY id"
         ))
         .bind(venue::id())
-        .fetch_all(&self.postgres)
+        .fetch_all(&self.replica)
         .await?;
         Ok(rows.iter().map(market_from_row).collect())
     }

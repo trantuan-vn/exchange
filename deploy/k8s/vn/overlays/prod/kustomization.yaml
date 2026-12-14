@@ -7,6 +7,9 @@ resources:
   - ingress-ops.yaml
   - metrics-service.yaml
   - postgres-cnpg.yaml
+  - postgres-roles.example.yaml
+  - redis.yaml
+  - ingest.yaml
   - object-storage.yaml
   - object-secret.example.yaml
   - scale-policy.yaml

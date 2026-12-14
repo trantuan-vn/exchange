@@ -199,15 +199,29 @@ impl Db {
             r#"
             SELECT trade_id, role, quote_amount::TEXT, fee_amount::TEXT, vat_amount::TEXT,
                    tax_amount::TEXT, fee_schedule_id, created_at
-            FROM statement_lines
-            WHERE account_id = $1
+            FROM (
+                SELECT id, trade_id, role, quote_amount, fee_amount, vat_amount, tax_amount,
+                       fee_schedule_id, created_at
+                FROM statement_lines
+                WHERE account_id = $1
+                  AND created_at >= (CURRENT_TIMESTAMP - INTERVAL '10 years')
+                  AND created_at < (CURRENT_TIMESTAMP + INTERVAL '2 seconds')
+                UNION ALL
+                SELECT id, trade_id, role, quote_amount, fee_amount, vat_amount, tax_amount,
+                       fee_schedule_id, created_at
+                FROM archive.statement_lines
+                WHERE account_id = $1
+                  AND created_at >= (CURRENT_TIMESTAMP - INTERVAL '10 years')
+                  AND created_at < (CURRENT_TIMESTAMP + INTERVAL '2 seconds')
+            ) history
+            WHERE current_user = 'replica_reader'
             ORDER BY created_at DESC, id DESC
             LIMIT $2
             "#,
         )
         .bind(account_id)
         .bind(limit)
-        .fetch_all(&self.postgres)
+        .fetch_all(&self.replica)
         .await?;
         Ok(rows
             .into_iter()

@@ -10,6 +10,7 @@ async fn main() -> anyhow::Result<()> {
     backend::secrets::scrub_process_env();
 
     env_logger::init();
+    apply_role_timeout();
 
     if let Err(error) = backend::ops::reject_vn_test_tools() {
         eprintln!("{error}");
@@ -55,4 +56,18 @@ async fn main() -> anyhow::Result<()> {
     backend::metrics::set_residency_ok();
     log::info!("Connected to PostgreSQL and ClickHouse");
     backend::process::run(db).await
+}
+
+/// Role timeouts from spec scale section 11. The all-in-one process keeps the
+/// database default so local and CI work is not cut at 2 seconds.
+fn apply_role_timeout() {
+    let role = std::env::args().nth(1).unwrap_or_else(|| "all".to_string());
+    let timeout = match role.as_str() {
+        "edge-api" | "edge-ws" | "ops" => Some("2s"),
+        "sequencer" => Some("5s"),
+        _ => None,
+    };
+    if let Some(timeout) = timeout {
+        std::env::set_var("PG_STATEMENT_TIMEOUT", timeout);
+    }
 }

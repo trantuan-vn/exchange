@@ -1,0 +1,14 @@
+# Placeholder. Replace outside git before the in-region cluster is used.
+# CloudNativePG creates these login roles on the one primary. This is not a second cluster.
+# The application revokes CONNECT from report at startup. History uses replica_reader.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres-roles
+  namespace: exchange-vn
+type: Opaque
+stringData:
+  edge: CHANGE_ME
+  sequencer: CHANGE_ME
+  report: CHANGE_ME
+  replica_reader: CHANGE_ME

@@ -54,6 +54,7 @@ base64 = "0.22"
 ciborium = "0.2"
 prometheus = "0.13"
 rand = "0.8"
+redis = { version = "0.27.6", default-features = false, features = ["tokio-comp", "connection-manager"] }
 sha2 = "0.10"
 sha3 = "0.10"
 uuid = { version = "1.11", features = ["v4", "v5", "serde"] }

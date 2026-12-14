@@ -108,9 +108,13 @@ impl TestEngine {
         let engine =
             MatchingEngine::with_options(test_db.db.clone(), engine_rx, event_tx.clone(), options);
 
-        // Spawn engine in background
+        // Spawn engine in background. Candle ingest is a separate task, not the match loop.
         tokio::spawn(async move {
             engine.run().await;
+        });
+        let ingest_db = test_db.db.clone();
+        tokio::spawn(async move {
+            let _ = backend::ingest::run(ingest_db).await;
         });
 
         Self {

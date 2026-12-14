@@ -42,3 +42,12 @@
 - op: add
   path: /data/NATS_URL
   value: nats://nats:4222
+- op: add
+  path: /data/PG_REPLICA_HOST
+  value: postgres-ro
+- op: add
+  path: /data/REDIS_URL
+  value: redis://redis-0.redis:6379
+- op: add
+  path: /data/RATE_SAFE_LIMIT
+  value: "2"

@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use super::session_cache;
 use crate::db::Db;
 use crate::errors::{ExchangeError, Result};
 use crate::models::domain::Account;
@@ -35,6 +36,20 @@ impl Db {
     }
 
     pub async fn account_for_session_token(&self, token_hash: &[u8]) -> Result<Option<Account>> {
+        let key = hex::encode(token_hash);
+        if let session_cache::Cached::Hit(found) = self.sessions.cached(&key).await {
+            return Ok(found);
+        }
+        let (leader, mut waiters) = self.sessions.begin(&key).await;
+        if !leader {
+            return session_cache::SessionGate::wait(&mut waiters).await;
+        }
+        self.sessions.note_primary_read();
+        let loaded = self.load_session_primary(token_hash).await;
+        self.sessions.finish(&key, loaded).await
+    }
+
+    async fn load_session_primary(&self, token_hash: &[u8]) -> Result<Option<Account>> {
         let session_venue: Option<String> = sqlx::query_scalar(
             "SELECT venue_id FROM sessions WHERE token_hash = $1 AND expires_at > NOW()",
         )
@@ -64,11 +79,18 @@ impl Db {
         Ok(row.map(Into::into))
     }
 
+    /// Drop cached copies of this account. The session rows stay.
+    pub async fn forget_account_sessions(&self, account_id: Uuid) {
+        self.sessions.forget_account(account_id).await;
+    }
+
     pub async fn revoke_session(&self, token_hash: &[u8]) -> Result<()> {
+        self.sessions.invalidate(token_hash).await;
         sqlx::query("DELETE FROM sessions WHERE token_hash = $1")
             .bind(token_hash)
             .execute(&self.postgres)
             .await?;
+        self.sessions.invalidate(token_hash).await;
         Ok(())
     }
 

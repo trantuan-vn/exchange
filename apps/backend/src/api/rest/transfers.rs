@@ -50,6 +50,7 @@ async fn deny_api_key(
             peer,
             use_kind: ApiKeyUse::Denied,
             claimed_account: None,
+            command_id: None,
         },
     )
     .await?;

@@ -29,6 +29,7 @@ pub async fn run(db: crate::db::Db) -> anyhow::Result<()> {
         "ops" => run_ops(db).await,
         "strategy" => run_strategy(db).await,
         "surveillance" => run_surveillance_role(db).await,
+        "ingest" => crate::ingest::run(db).await,
         "promote" => promote(&db).await,
         other => anyhow::bail!("unknown process role {other}"),
     }
@@ -54,6 +55,12 @@ async fn run_all(db: crate::db::Db) -> anyhow::Result<()> {
         engine.run().await;
     });
     crate::strategy::spawn(strategy_db, strategy_tx);
+    let ingest_db = db.clone();
+    tokio::spawn(async move {
+        if let Err(error) = crate::ingest::run(ingest_db).await {
+            log::error!("clickhouse ingest stopped: {error}");
+        }
+    });
     crate::custody::notify::follow(db.clone(), event_tx.clone());
     let books = crate::api::book_cache::BookCache::follow(&event_tx);
     if !crate::venue::is_internal() {
@@ -64,7 +71,8 @@ async fn run_all(db: crate::db::Db) -> anyhow::Result<()> {
             crate::ops::run_surveillance(scan_db, scan_books).await;
         });
     }
-    let state = AppState::local(db, engine_tx, event_tx, books);
+    let mut state = AppState::local(db, engine_tx, event_tx, books);
+    state.api_key_limits = crate::auth::ApiKeyLimiter::from_env().await;
     let ops_state = state.clone();
     tokio::spawn(async move {
         if let Err(error) = serve_ops(ops_state).await {
@@ -138,6 +146,7 @@ async fn run_edge_api(db: crate::db::Db) -> anyhow::Result<()> {
     });
     let books = crate::api::book_cache::BookCache::follow(&event_tx);
     let mut state = AppState::local(db.clone(), engine_tx, event_tx, books);
+    state.api_key_limits = crate::auth::ApiKeyLimiter::from_env().await;
     state.sequencer_url = Some(url);
     let door = state.clone();
     tokio::spawn(async move {

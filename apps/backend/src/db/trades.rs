@@ -96,9 +96,20 @@ impl Db {
         let rows = sqlx::query(&format!(
             r#"
             SELECT {TRADE_SELECT}
-            FROM trades
-            WHERE (buyer_account_id = $1 OR seller_account_id = $1)
-              AND ($2::text IS NULL OR market_id = $2)
+            FROM (
+                SELECT * FROM trades
+                WHERE (buyer_account_id = $1 OR seller_account_id = $1)
+                  AND ($2::text IS NULL OR market_id = $2)
+                  AND timestamp >= (CURRENT_TIMESTAMP - INTERVAL '10 years')
+                  AND timestamp < (CURRENT_TIMESTAMP + INTERVAL '2 seconds')
+                UNION ALL
+                SELECT * FROM archive.trades
+                WHERE (buyer_account_id = $1 OR seller_account_id = $1)
+                  AND ($2::text IS NULL OR market_id = $2)
+                  AND timestamp >= (CURRENT_TIMESTAMP - INTERVAL '10 years')
+                  AND timestamp < (CURRENT_TIMESTAMP + INTERVAL '2 seconds')
+            ) history
+            WHERE current_user = 'replica_reader'
             ORDER BY timestamp DESC
             LIMIT $3
             "#
@@ -106,8 +117,69 @@ impl Db {
         .bind(account_id)
         .bind(market_id)
         .bind(limit)
+        .fetch_all(&self.replica)
+        .await?;
+        Ok(rows.iter().map(trade_from_row).collect())
+    }
+
+    pub async fn trades_pending_ingest(&self, limit: i64) -> Result<Vec<Trade>> {
+        let cursor = sqlx::query(
+            "SELECT last_timestamp, last_id FROM ingest_cursor WHERE venue_id = $1",
+        )
+        .bind(crate::venue::id())
+        .fetch_optional(&self.postgres)
+        .await?;
+        let (since, since_id) = match cursor {
+            Some(row) => (
+                Some(row.get::<chrono::DateTime<chrono::Utc>, _>("last_timestamp")),
+                Some(row.get::<uuid::Uuid, _>("last_id")),
+            ),
+            None => (None, None),
+        };
+        let rows = sqlx::query(&format!(
+            r#"
+            SELECT {TRADE_SELECT}
+            FROM trades
+            WHERE market_id IN (SELECT id FROM markets WHERE venue_id = $1)
+              AND (
+                $2::timestamptz IS NULL
+                OR timestamp > $2
+                OR (timestamp = $2 AND id > $3)
+              )
+            ORDER BY timestamp ASC, id ASC
+            LIMIT $4
+            "#
+        ))
+        .bind(crate::venue::id())
+        .bind(since)
+        .bind(since_id)
+        .bind(limit)
         .fetch_all(&self.postgres)
         .await?;
         Ok(rows.iter().map(trade_from_row).collect())
+    }
+
+    pub async fn advance_ingest_cursor(
+        &self,
+        timestamp: chrono::DateTime<chrono::Utc>,
+        id: uuid::Uuid,
+    ) -> Result<()> {
+        sqlx::query(
+            r#"
+            INSERT INTO ingest_cursor (venue_id, last_timestamp, last_id)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (venue_id) DO UPDATE
+            SET last_timestamp = EXCLUDED.last_timestamp,
+                last_id = EXCLUDED.last_id
+            WHERE (ingest_cursor.last_timestamp, ingest_cursor.last_id)
+                < (EXCLUDED.last_timestamp, EXCLUDED.last_id)
+            "#,
+        )
+        .bind(crate::venue::id())
+        .bind(timestamp)
+        .bind(id)
+        .execute(&self.postgres)
+        .await?;
+        Ok(())
     }
 }

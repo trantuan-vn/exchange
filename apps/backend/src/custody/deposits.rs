@@ -229,6 +229,7 @@ async fn process_output(
 ) -> Result<()> {
     let venue_id = crate::venue::id();
     let token = policy.token_ticker.as_str();
+    let mut forgotten = None;
     let mut tx = db.begin_transaction().await?;
     let existing = sqlx::query(
         r#"
@@ -282,7 +283,9 @@ async fn process_output(
         },
         Agreement::Gone => {
             if let Some(row) = row.as_mut() {
-                reverse(db, &mut tx, policy, row, tx_hash).await?;
+                if let Some(account_id) = reverse(db, &mut tx, policy, row, tx_hash).await? {
+                    forgotten = Some(account_id);
+                }
             }
         }
         Agreement::Agreed {
@@ -318,6 +321,9 @@ async fn process_output(
         }
     }
     tx.commit().await?;
+    if let Some(account_id) = forgotten {
+        db.forget_account_sessions(account_id).await;
+    }
     Ok(())
 }
 
@@ -564,14 +570,14 @@ async fn reverse(
     policy: &AssetPolicy,
     row: &mut TransferRow,
     tx_hash: &str,
-) -> Result<()> {
+) -> Result<Option<Uuid>> {
     let token = policy.token_ticker.as_str();
     let posted = posted(tx, row.id).await?;
     if posted.custody <= 0 {
         if row.status == "review" || row.status == "seen" || row.status == "held" {
             set_status(tx, row, token, "reversed", tx_hash).await?;
         }
-        return Ok(());
+        return Ok(None);
     }
     let amount = row.amount;
     if posted.float > 0 {
@@ -627,9 +633,12 @@ async fn reverse(
         .await?;
         if rest > 0 || balance.locked > 0 {
             restrict(tx, owner).await?;
+            set_status(tx, row, token, "reversed", tx_hash).await?;
+            return Ok(Some(owner));
         }
     }
-    set_status(tx, row, token, "reversed", tx_hash).await
+    set_status(tx, row, token, "reversed", tx_hash).await?;
+    Ok(None)
 }
 
 /// `deposit_restore` and `shortfall_close`: give back exactly what the reversal took.

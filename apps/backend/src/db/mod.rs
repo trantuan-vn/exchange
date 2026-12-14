@@ -2,6 +2,8 @@
 pub mod ch;
 pub mod pg;
 
+mod session_cache;
+
 pub mod accounts;
 pub mod api_keys;
 pub mod backtests;
@@ -33,7 +35,10 @@ pub use sqlx::Transaction;
 #[derive(Clone)]
 pub struct Db {
     pub postgres: PgPool,
+    /// History and market-list reads. Connections run as `replica_reader`.
+    pub replica: PgPool,
     pub clickhouse: Client,
+    sessions: session_cache::SessionGate,
 }
 
 impl Db {
@@ -49,26 +54,31 @@ impl Db {
         pg_url: Option<String>,
         ch_url: Option<String>,
     ) -> anyhow::Result<Self> {
-        let postgres = pg::create_pool(pg_url)
+        let primary_url = pg::resolve_url(pg_url)?;
+        let postgres = pg::create_pool(Some(primary_url.clone()))
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
+        let replica = pg::create_history_pool(&primary_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create history pool: {e:#}"))?;
 
         let clickhouse = ch::create_client(ch_url, None)
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create ClickHouse client: {}", e))?;
 
-        Ok(Self {
-            postgres,
-            clickhouse,
-        })
+        Self::finish(postgres, replica, clickhouse).await
     }
 
     /// Connect with credentials already read from Vault. ClickHouse is omitted when the
     /// workload has no policy for it.
     pub async fn connect_material(material: &crate::secrets::Material) -> anyhow::Result<Self> {
-        let postgres = pg::create_pool(Some(material.postgres_url()))
+        let primary_url = material.postgres_url();
+        let postgres = pg::create_pool(Some(primary_url.clone()))
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
+        let replica = pg::create_history_pool(&primary_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create history pool: {e:#}"))?;
         let clickhouse = if let Some(ch) = material.clickhouse() {
             ch::create_client(
                 Some(ch.url.clone()),
@@ -79,21 +89,48 @@ impl Db {
         } else {
             Client::default()
         };
-        Ok(Self {
-            postgres,
-            clickhouse,
-        })
+        Self::finish(postgres, replica, clickhouse).await
     }
 
     /// PostgreSQL only, for staff CLIs. The ClickHouse handle is unconnected and must not be used.
     pub async fn connect_postgres_only(pg_url: Option<String>) -> anyhow::Result<Self> {
-        let postgres = pg::create_pool(pg_url)
+        let primary_url = pg::resolve_url(pg_url)?;
+        let postgres = pg::create_pool(Some(primary_url.clone()))
             .await
             .map_err(|e| anyhow::anyhow!("Failed to create PostgreSQL pool: {e:#}"))?;
+        let replica = pg::create_history_pool(&primary_url)
+            .await
+            .map_err(|e| anyhow::anyhow!("Failed to create history pool: {e:#}"))?;
+        Self::finish(postgres, replica, Client::default()).await
+    }
+
+    async fn finish(postgres: PgPool, replica: PgPool, clickhouse: Client) -> anyhow::Result<Self> {
+        let sessions = session_cache::SessionGate::new();
+        if let Ok(url) = std::env::var("REDIS_URL") {
+            let url = url.trim();
+            if !url.is_empty() {
+                sessions.attach_redis(url).await;
+            }
+        }
         Ok(Self {
             postgres,
-            clickhouse: Client::default(),
+            replica,
+            clickhouse,
+            sessions,
         })
+    }
+
+    /// Role that serves order history, trade history, statements, and the market list.
+    pub async fn history_role(&self) -> crate::errors::Result<String> {
+        let role = sqlx::query_scalar("SELECT current_user")
+            .fetch_one(&self.replica)
+            .await?;
+        Ok(role)
+    }
+
+    /// Primary session lookups. Concurrent misses of one hash share a single increment.
+    pub fn session_primary_reads(&self) -> u64 {
+        self.sessions.primary_reads()
     }
 
     /// Begin a new database transaction

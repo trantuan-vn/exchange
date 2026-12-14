@@ -157,6 +157,7 @@ k256.workspace = true
 p256.workspace = true
 prometheus.workspace = true
 rand.workspace = true
+redis.workspace = true
 reqwest.workspace = true
 hyper = "1.7.0"
 hyper-util = "0.1.17"

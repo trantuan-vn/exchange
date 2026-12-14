@@ -73,6 +73,7 @@ pub async fn trade(
         serde_json::from_value(body.clone()).map_err(|_| ExchangeError::InvalidParameter {
             message: "unrecognized trade command".to_string(),
         })?;
+    let command_key = request.command_id().to_string();
     let (account, source) = if auth::api_key_attempt(&headers) {
         let account = auth::authenticate_api_key(
             &state.db,
@@ -85,6 +86,7 @@ pub async fn trade(
                 peer,
                 use_kind: ApiKeyUse::Trade,
                 claimed_account: request.account_id(),
+                command_id: Some(command_key.as_str()),
             },
         )
         .await?;

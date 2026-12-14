@@ -1,0 +1,51 @@
+# ClickHouse consumer. Sibling of the sequencer, not inside the match handler.
+# One replica, no HPA. Reads postgres-rw. A failed insert does not change primary rows.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ingest
+  template:
+    metadata:
+      labels:
+        app: ingest
+    spec:
+      serviceAccountName: backend
+      nodeSelector:
+        pool: data
+        topology.kubernetes.io/region: vn
+      containers:
+        - name: ingest
+          image: exchange-backend:vn
+          command: ["backend", "ingest"]
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
+          env:
+            - name: PG_HOST
+              value: postgres-rw
+            - name: PII_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn
+                  key: PII_KEY
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
+      volumes:
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
