@@ -6,7 +6,7 @@ Spec này sửa biên triển khai của một sổ để cụm Kubernetes chị
 
 Phạm vi là một sổ. Sổ `vn` và sổ nước ngoài vẫn là hai cụm, hai PostgreSQL, hai vùng. Spec này không mở đòn bẩy, không thêm thị trường, không đổi biểu phí.
 
-Ra lệnh bằng `Làm scale 1`. Một tin nhắn một lệnh. Hàng lệnh và chỗ chạy nằm ở mục 16.
+Ra lệnh bằng `Làm scale N`. Một tin nhắn một lệnh. Hàng lệnh và chỗ chạy nằm ở mục 16. Lệnh tiếp theo là `Làm scale 3`.
 
 ## 1. Xong khi
 
@@ -165,7 +165,7 @@ Cùng một crate `apps/backend`. Khác nhau bằng lệnh khởi động, khôn
 Đặt và hủy vẫn đồng bộ với khách. Khách nhận kết quả khớp trong phản hồi HTTP, không phải chờ WebSocket.
 
 1. `edge-api` kiểm phiên, trạng thái tài khoản, thị trường, tick, lot, hạn mức, IP. Sai thì trả lỗi, không ghi `received`.
-2. Edge chuyển lệnh tới holder của thị trường đó bằng mTLS. Bước chuyển trong cụm có ngân sách 5 ms. Edge chờ kết cục tối đa 2 giây. `command_id` đi nguyên. Hết 2 giây mà chưa có kết cục đã lưu: trả `503` mã `OUTCOME_UNKNOWN`. Khách gửi lại đúng mã đó. Edge không báo lệnh thất bại khi chưa biết sequencer đã commit hay chưa.
+2. Edge chuyển lệnh tới holder của thị trường đó bằng mTLS. Path và identity nằm ở mục 19. Bước chuyển trong cụm có ngân sách 5 ms. Edge chờ kết cục tối đa 2 giây. `command_id` đi nguyên. Hết 2 giây mà chưa có kết cục đã lưu: trả `503` mã `OUTCOME_UNKNOWN`. Khách gửi lại đúng mã đó. Edge không báo lệnh thất bại khi chưa biết sequencer đã commit hay chưa.
 3. Sequencer ghi `received` và chạy đúng thứ tự commit hiện có, trên kết nối primary dành riêng. Caller không phải danh tính `edge-api` thì từ chối, không ghi `received`.
 4. Trần hàng là hai lớp. Lớp tài khoản, giá trị đầu trong `scale-policy`: 32 lệnh đặt đang chờ trên một thị trường cho một tài khoản khách. Tài khoản nhà cái có quỹ riêng 128, không dùng chỗ của khách. Vượt quỹ của mình thì `429` mã `ACCOUNT_QUEUE`, chỉ tài khoản đó. Hủy không tính vào trần này và vẫn đứng trước đặt của cùng tài khoản. Lớp thị trường: hàng chung đầy thì `503` mã `QUEUE_FULL`. Hàng chưa đầy nhưng dự báo sắp đầy thì `503` mã `SHED` cho đặt mới, theo mục 15. Một tài khoản chạm `ACCOUNT_QUEUE` không đẩy cả thị trường vào `SHED`. Không xếp vô hạn.
 5. Sau commit, sequencer sửa sổ nhớ của thị trường đó, gán sự kiện một `market_seq`, phát lên bus. Phát bus lỗi không hoàn tác commit. Client thấy khoảng trống `market_seq` thì lấy snapshot.
@@ -219,6 +219,8 @@ sequencer_fence
   leased_until
   PRIMARY KEY (venue_id, market_group)
 ```
+
+Cột, kiểu, cách tăng `epoch`, và hàng `market_seq` mà standby dùng để áp sổ nằm ở mục 19. Khi mục này và mục 19 lệch nhau về cột hoặc kiểu, mục 19 thắng.
 
 Luật:
 
@@ -449,7 +451,7 @@ Một tin nhắn một lệnh. Không gộp hai lệnh scale. Không gộp `Làm
 
 Máy lập trình có Docker là đủ cho `Làm scale 1` và `Làm scale 2`. Không cài Minikube, kind, hay k3d để bắt đầu. Docker không kèm hai công cụ đó. Local và CI vẫn một process `backend`. Lab `deploy/k8s/vn` giữ `replicas: 1` cho đến khi `Làm scale 3` đã có fence và test fence xanh. Bài đo 50.000 socket trong mục 18 là cổng mốc 1 triệu trên cụm trong vùng, không phải việc phải chạy trên laptop.
 
-Lệnh tiếp theo là `Làm scale 1`.
+Lệnh tiếp theo là `Làm scale 3`.
 
 | # | Câu lệnh | Làm | Đóng khi | Chưa được làm |
 | --- | --- | --- | --- | --- |
@@ -601,3 +603,182 @@ Metric cần có trước S3, gắn trên cổng nội bộ như `GET /metrics` 
 Cảnh báo: hai holder cùng lúc, replica trễ quá 500 ms, p99 khớp quá 25 ms trong 1 phút, dự báo hàng một thị trường quá 40% trần, sequencer không ready, phát bus lỗi liên tiếp, failover primary, `METRICS_STALE`, `AT_CAP`, `EDGE_PENDING`.
 
 Bộ test giết tiến trình của giai đoạn A chạy trên sequencer một holder trước khi bật pod thứ hai. Test hiện có của workspace giữ xanh sau mỗi bước S1 đến S5.
+
+## 19. Hợp đồng S3
+
+Mục này là hợp đồng mà `Làm scale 3` triển khai. Lệnh `Làm scale 3 hợp đồng` dừng ở đây: không đổi Rust, không đổi manifest, không tách process. `POST /internal/sequencer/commands` không vào OpenAPI. Hai câu `description` ở mục 19.4 là nguyên văn utoipa trên `POST /api/trade`, rồi `just types` sinh lại `packages/shared/openapi.json`.
+
+Giá, khối lượng và `quote_locked` trong JSON của mục này là chuỗi thập phân của số nguyên đơn vị nhỏ nhất. Không dùng số thực JSON. `market_seq` trên dây là số nguyên JSON.
+
+### 19.1 `sequencer_fence`
+
+Một nhóm cho đến S6. Giá trị duy nhất của `market_group` ở S3 là `all`. S6 thêm nhóm bằng cách thêm hàng, không đổi khóa chính.
+
+```sql
+CREATE TABLE sequencer_fence (
+    venue_id TEXT NOT NULL REFERENCES venues (id),
+    market_group TEXT NOT NULL,
+    epoch BIGINT NOT NULL CHECK (epoch >= 0),
+    holder TEXT,
+    leased_until TIMESTAMPTZ,
+    PRIMARY KEY (venue_id, market_group),
+    CHECK (
+        (epoch = 0 AND holder IS NULL AND leased_until IS NULL)
+        OR (epoch > 0 AND holder IS NOT NULL AND leased_until IS NOT NULL)
+    )
+);
+
+INSERT INTO sequencer_fence (venue_id, market_group, epoch)
+SELECT id, 'all', 0 FROM venues;
+```
+
+`holder` là tên pod. `epoch` 0 nghĩa là chưa có holder. Hạn thuê giá trị đầu: 10 giây. Holder gia hạn trên kết nối fence, không qua PgBouncer chế độ transaction, ít nhất mỗi 3 giây:
+
+```sql
+UPDATE sequencer_fence
+SET leased_until = now() + interval '10 seconds'
+WHERE venue_id = $venue
+  AND market_group = 'all'
+  AND epoch = $epoch
+  AND holder = $holder
+RETURNING epoch;
+```
+
+Không có hàng trả về: process thôi vai holder và không commit.
+
+Giành fence khi chưa có holder hoặc `leased_until < now()`, so sánh-và-đặt `epoch`:
+
+```sql
+UPDATE sequencer_fence
+SET epoch = epoch + 1,
+    holder = $holder,
+    leased_until = now() + interval '10 seconds'
+WHERE venue_id = $venue
+  AND market_group = 'all'
+  AND epoch = $seen
+  AND (leased_until IS NULL OR leased_until < now())
+RETURNING epoch;
+```
+
+Job `sequencer-promote` dùng câu riêng, được phép tăng `epoch` khi hạn thuê của holder cũ còn:
+
+```sql
+UPDATE sequencer_fence
+SET epoch = epoch + 1,
+    holder = $holder,
+    leased_until = now() + interval '10 seconds'
+WHERE venue_id = $venue
+  AND market_group = 'all'
+  AND epoch = $seen
+RETURNING epoch;
+```
+
+Standby không chạy câu promote. Mỗi commit khóa hàng fence đến hết transaction:
+
+```sql
+SELECT epoch FROM sequencer_fence
+WHERE venue_id = $venue AND market_group = 'all'
+FOR UPDATE;
+```
+
+`epoch` đọc ra khác epoch của holder: rollback, thôi vai holder. Không có commit của epoch cũ sau lần tăng sau đó.
+
+### 19.2 `market_seq` và bản ghi áp sổ
+
+Mỗi thị trường một dãy. Hàng này được ghi trong cùng transaction với sổ cái và hàng `committed` hoặc `rejected`. Standby đọc hàng đã commit và áp sổ nhớ. Standby không khớp lại từ hàng này, không ghi sổ cái từ hàng này.
+
+```sql
+CREATE TABLE market_seq (
+    venue_id TEXT NOT NULL REFERENCES venues (id),
+    market_id TEXT NOT NULL REFERENCES markets (id),
+    market_seq BIGINT NOT NULL CHECK (market_seq > 0),
+    command_id UUID NOT NULL,
+    epoch BIGINT NOT NULL CHECK (epoch > 0),
+    kind TEXT NOT NULL CHECK (kind IN ('place', 'cancel', 'cancel_all')),
+    state TEXT NOT NULL CHECK (state IN ('committed', 'rejected')),
+    apply JSONB NOT NULL,
+    PRIMARY KEY (venue_id, market_id, market_seq),
+    UNIQUE (venue_id, market_id, command_id)
+);
+```
+
+Trong transaction đã giữ fence, số tiếp theo là `COALESCE(MAX(market_seq), 0) + 1` của đúng `venue_id` và `market_id`. Commit có tên thị trường thì có đúng một hàng cho thị trường đó, kể cả khi sổ không đổi. `cancel_all` đụng nhiều thị trường thì mỗi thị trường một hàng, cùng `command_id`, mỗi hàng một `market_seq` của thị trường đó. `cancel_all` không tên thị trường và không gỡ lệnh nào thì không có hàng.
+
+`apply` là bản ghi standby áp vào sổ, cùng thao tác holder gọi sau commit:
+
+| `kind` và `state` | Standby làm |
+| --- | --- |
+| `place`, `committed` | Với từng phần tử `maker_fills`, gọi cùng một lần cập nhật maker như `apply_maker_fill(order_id, fill_size, quote_locked)`. `fill_size` là khối lượng của lần khớp đó, cộng một lần vào `filled_size`. Rồi nếu `rest` khác null thì `add_order` đúng object đó |
+| `cancel` hoặc `cancel_all`, `committed` | `remove_order` từng id trong `remove_order_ids` |
+| `rejected`, hoặc `apply` rỗng | Sổ không đổi. Con trỏ vẫn tiến |
+
+```json
+{
+  "maker_fills": [
+    { "order_id": "uuid", "fill_size": "1", "quote_locked": "0" }
+  ],
+  "rest": null,
+  "remove_order_ids": []
+}
+```
+
+`rest` khi có mặt mang các trường holder đưa vào `add_order`: `id`, `account_id`, `command_id`, `market_id`, `price`, `size`, `side`, `order_type`, `status`, `filled_size`, `created_at`, `updated_at`, `quote_locked`, `lock_price`. `quote_locked` và `lock_price` bắt buộc trên lệnh mua nằm sổ vì hai trường này không có cột trên `orders`. Không ghi `match_keys` vào `apply`. Trước khi mở cổng lệnh, holder nạp `match_keys` của lệnh đang nằm sổ từ `account_match_keys`, cùng đường `recover()`.
+
+Thứ tự trong một hàng `place`: maker trước, `rest` sau.
+
+Standby mỗi thị trường giữ con trỏ `market_seq` đã áp. Đọc primary:
+
+```sql
+SELECT market_seq, kind, state, apply
+FROM market_seq
+WHERE venue_id = $venue AND market_id = $market AND market_seq > $pointer
+ORDER BY market_seq;
+```
+
+Khi khởi động, standby nạp lệnh mở cùng một snapshot như nửa đầu `recover()`, đặt con trỏ bằng `market_seq` lớn nhất nhìn thấy trong snapshot đó, rồi áp các hàng lớn hơn con trỏ. Chưa giữ fence thì không phát lại `received` chưa có kết cục.
+
+Dãy áp được là các số liền nhau `pointer + 1`, `pointer + 2`, … tới `last`. Thiếu một số trong khoảng đó, hoặc vòng áp còn chậm hơn 5 giây trong khi con trỏ chưa tới `last`: bỏ sổ nhớ, chạy `recover()` đầy đủ, không mở cổng. Sau khi thắng fence, áp nốt hàng commit sau con trỏ, rồi phát lại `received` chưa có hàng kết cục, theo thứ tự hiện có của `recover()`. Lệnh đã có hàng `market_seq` không bị khớp lần nữa. Xong hai việc đó mới mở cổng.
+
+Bản tin công khai và bản tin riêng của thị trường mang `market_seq` của hàng vừa commit. Phát bus sau commit. Lỗi phát bus không xóa hàng `market_seq` và không sửa lại sổ.
+
+### 19.3 Path và identity mTLS
+
+Cổng lệnh của sequencer, ClusterIP nội bộ, TLS bắt buộc chứng chỉ client:
+
+| | |
+| --- | --- |
+| Phương thức và path | `POST /internal/sequencer/commands` |
+| Identity được nhận | URI SAN đúng `spiffe://<venue_id>/sa/edge-api`. Sổ `vn` là `spiffe://vn/sa/edge-api` |
+| Body | `TradeRequest` khách đã gửi. `command_id` giữ nguyên. Edge không sinh mã khác |
+| Trả lời | Đúng status và body mà khách nhận khi sequencer đã có kết cục, gồm kết cục đã lưu khi gọi lại cùng mã |
+
+Identity khác, thiếu chứng chỉ client, hoặc path khác trên cổng này: HTTP 403, `code` là `FORBIDDEN`, không ghi `received`. Ingress công khai không có path này. Process một replica của lab không mở path này.
+
+Edge chờ kết cục đã lưu tối đa 2 giây. Hết giờ mà chưa có hàng `committed` hoặc `rejected` của `command_id`: HTTP 503, body mục 19.4 cho `OUTCOME_UNKNOWN`. Edge không ghi hàng kết cục cho mã này. `OUTCOME_UNKNOWN` không phải trạng thái trong `engine_events`. Gửi lại cùng `command_id` trả kết cục đã lưu nếu lệnh đã commit hoặc đã reject. `ACCOUNT_QUEUE`, `SHED` và `QUEUE_FULL` sequencer trả thì edge chuyển nguyên status và body, không xếp thêm.
+
+### 19.4 Mô tả lỗi trên `POST /api/trade`
+
+`ErrorResponse` giữ `error` và `code`. `Làm scale 3` đặt đúng các câu sau vào `description` của utoipa. Câu 429 thay mô tả hiện có của status 429. Câu 503 thay mô tả hiện có của status 503. Các status khác giữ nguyên.
+
+429:
+
+```text
+ACCOUNT_QUEUE: this account's place queue on this market is full. Only that account is rejected. Cancels are not counted and do not put the market into SHED.
+```
+
+503:
+
+```text
+QUEUE_FULL: the market queue is full. SHED: new places are refused because the market queue is predicted to reach 70 percent of its cap; cancels are still accepted; ACCOUNT_QUEUE on one account does not cause SHED. OUTCOME_UNKNOWN: no stored outcome after 2 seconds. Retry the same command_id. This is not a definite failure.
+```
+
+Body tương ứng:
+
+| `code` | HTTP | `error` |
+| --- | --- | --- |
+| `ACCOUNT_QUEUE` | 429 | `Account queue is full` |
+| `QUEUE_FULL` | 503 | `Market queue is full` |
+| `SHED` | 503 | `Market is shedding new orders` |
+| `OUTCOME_UNKNOWN` | 503 | `Outcome is not yet known` |
+
+Ba mã đầu đã có trên `ExchangeError`. `OUTCOME_UNKNOWN` thêm lúc `Làm scale 3`, cùng `error` ở bảng. `ACCOUNT_QUEUE` từ chối trước khi ghi `received`. `SHED` và `QUEUE_FULL` cũng vậy. `OUTCOME_UNKNOWN` chỉ do edge trả khi chưa thấy kết cục đã lưu.
