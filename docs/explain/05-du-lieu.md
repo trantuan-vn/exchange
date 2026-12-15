@@ -4,7 +4,9 @@ PostgreSQL là nguồn sự thật của lệnh, giao dịch, sổ cái và nh�
 
 ## 1. PostgreSQL
 
-Một database `exchange` cho mỗi stack. Volume Docker tách theo project `exchange-internal` và `exchange-vn`. Migration nằm ở `apps/backend/src/db/pg/migrations/`, từ schema khởi tạo, rồi sổ cái giai đoạn A, thuế và KYC giai đoạn B, lưu ký giai đoạn C, vận hành giai đoạn D, nhà cái giai đoạn E, niêm phong giai đoạn F.
+Một database `exchange` cho mỗi stack. Volume Docker tách theo project `exchange-internal` và `exchange-vn`. Migration nằm ở `apps/backend/src/db/pg/migrations/`, từ schema khởi tạo, rồi sổ cái giai đoạn A, thuế và KYC giai đoạn B, lưu ký giai đoạn C, vận hành giai đoạn D, nhà cái giai đoạn E, niêm phong giai đoạn F, rồi fence scale (`sequencer_fence`, `market_seq`) và mặt đọc (`archive`, `ingest_cursor`, role PostgreSQL).
+
+Pool ghi chạy migration rồi `roles::ensure`. Hàm đó tạo bốn role `NOLOGIN`: `edge` timeout 2 giây, `sequencer` timeout 5 giây, `report` không được `CONNECT`, `replica_reader` chỉ `SELECT`. Pool ghi của Compose vẫn là user trong URL Vault. Pool lịch sử, khi không có `PG_REPLICA_URL` hay `PG_REPLICA_HOST`, trỏ cùng host và `SET ROLE replica_reader`. Vai `all` không đặt `PG_STATEMENT_TIMEOUT`.
 
 Bảng số dư khách đọc nhanh là hình chiếu. Cập nhật hình chiếu nằm trong cùng transaction với bút toán. Không có đường cộng trừ số dư ngoài sổ cái.
 
@@ -32,6 +34,7 @@ sequenceDiagram
   participant Eng as Engine
   participant PG as PostgreSQL
   participant Mem as Sổ nhớ
+  participant In as ingest
   participant CH as ClickHouse
 
   API->>Eng: Place sau khi cửa HTTP cho qua
@@ -40,10 +43,14 @@ sequenceDiagram
   Eng->>PG: Một transaction: lệnh, trade, bút toán, committed
   Eng->>Mem: Sửa sổ nhớ sau commit
   Eng-->>API: JSON và EngineEvent
-  Eng->>CH: Chèn trade ở task nền
+  In->>PG: Đọc trade sau ingest_cursor
+  In->>CH: Chèn một trade
+  In->>PG: Nhích con trỏ sau khi chèn xong
 ```
 
-ClickHouse lỗi thì log cảnh báo. Giao dịch trên PostgreSQL không bị hoàn tác. Mất ClickHouse thì dựng lại nến từ PostgreSQL. Không đọc số dư từ ClickHouse.
+ClickHouse lỗi thì log cảnh báo và con trỏ đứng lại. Giao dịch trên PostgreSQL không bị hoàn tác. Mất ClickHouse thì dựng lại nến từ PostgreSQL. Không đọc số dư từ ClickHouse.
+
+`sequencer_fence` giữ epoch và holder của nhóm thị trường. Vai `all` trên Compose không mở cổng lệnh sequencer và không đòi chứng chỉ TLS của cổng đó. `market_seq` ghi số thứ tự đã commit của từng thị trường. `ingest_cursor` là mốc giao dịch cuối đã vào ClickHouse. Schema `archive` nằm cùng database. Hàm `archive.detach_cold` chuyển lịch sử đã đóng sang phân vùng tháng. Lệnh còn mở ở lại bảng nóng. Đọc lịch sử lệnh gộp `orders` với `archive.orders`. Compose không gọi hàm detach.
 
 ## 3. ClickHouse
 

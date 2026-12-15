@@ -2,7 +2,20 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: exchange-vn
 resources:
-  - ../../
+  - ../../namespace.yaml
+  - ../../configmap.yaml
+  - ../../secrets.example.yaml
+  - ../../postgres.yaml
+  - ../../clickhouse.yaml
+  - ../../vault.yaml
+  - ../../vault-lab.yaml
+  - ../../backend.yaml
+  - ../../init-job.yaml
+  - ../../frontend.yaml
+  - ../../bots.yaml
+  - ../../pdb.yaml
+  - ../../ingress.yaml
+  - ../../ingress-ws.yaml
   - ops-service.yaml
   - ingress-ops.yaml
   - metrics-service.yaml

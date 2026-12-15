@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  replicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  template:
+    spec:
+      affinity: null
+      containers:
+        - name: sequencer
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nats
+  namespace: exchange-vn
+spec:
+  replicas: 1
+  template:
+    spec:
+      affinity: null
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  replicas: 1
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  instances: 1
+  storage:
+    size: 4Gi

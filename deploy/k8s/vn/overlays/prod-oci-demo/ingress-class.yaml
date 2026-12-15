@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exchange-vn
+  namespace: exchange-vn
+spec:
+  ingressClassName: nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exchange-vn-ws
+  namespace: exchange-vn
+spec:
+  ingressClassName: nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exchange-vn-ops-api
+  namespace: exchange-vn
+spec:
+  ingressClassName: nginx

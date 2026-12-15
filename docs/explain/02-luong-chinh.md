@@ -1,6 +1,6 @@
 # Các luồng chính
 
-Mỗi mục gồm: danh sách bước, giải thích, rồi sơ đồ Mermaid. Các luồng bám container của stack local. Khác nhau giữa sổ `internal` và sổ `vn` nằm ở [hai sổ](04-hai-so.md). Process không có trong Compose nằm ở [tiến trình](06-tien-trinh.md).
+Mỗi mục gồm: danh sách bước, giải thích, rồi sơ đồ Mermaid. Các luồng bám container của stack local, process vai `all`. Khác nhau giữa sổ `internal` và sổ `vn` nằm ở [hai sổ](04-hai-so.md). Vai tách và process không có trong Compose nằm ở [tiến trình](06-tien-trinh.md).
 
 Mục lục:
 
@@ -65,7 +65,7 @@ sequenceDiagram
 6. Không đủ số dư hoặc vướng cửa nghiệp vụ: ghi `rejected`, không bút toán, không sửa sổ nhớ.
 7. Một transaction PostgreSQL ghi lệnh, giao dịch, bút toán, hình chiếu số dư và dòng `committed`, rồi commit.
 8. Sau commit, engine mới sửa sổ nhớ, phát `EngineEvent`, trả JSON cho UI.
-9. Một task nền chèn giao dịch vào ClickHouse. Lỗi ở bước này không hoàn tác khớp.
+9. Vòng `ingest` trong cùng process đọc `ingest_cursor`, chèn từng giao dịch đã commit vào ClickHouse, rồi mới nhích con trỏ. Lỗi chèn không hoàn tác khớp và không nhích con trỏ.
 
 ### Giải thích
 
@@ -142,7 +142,7 @@ sequenceDiagram
 
 ### Giải thích
 
-ClickHouse là kho nến. Mỗi giao dịch đã commit được một task nền chèn sang ClickHouse; lỗi chèn chỉ thành cảnh báo. Số dư và trạng thái lệnh vẫn lấy từ Postgres. Host cũng mở `localhost:8123` và `localhost:9000` để debug, còn frontend chỉ nói chuyện với backend.
+ClickHouse là kho nến. Vòng `ingest` kéo giao dịch đã commit từ PostgreSQL theo `ingest_cursor`. Lỗi chèn thành cảnh báo, khớp trên PostgreSQL giữ nguyên. Số dư và trạng thái lệnh vẫn lấy từ Postgres. Host cũng mở `localhost:8123` và `localhost:9000` để debug, còn frontend chỉ nói chuyện với backend.
 
 ```mermaid
 sequenceDiagram
@@ -215,7 +215,7 @@ sequenceDiagram
 
 ### Giải thích
 
-Biên đã chốt: backend khóa rút, signer ký, tiến trình phát sóng nằm ngoài API. Matching engine không tham gia rút. Trên compose hiện tại chưa có container `custodyd`; việc quan sát chain và phát giao dịch thuộc binary đó khi được chạy riêng.
+Biên đã chốt: backend khóa rút, signer ký, tiến trình phát sóng nằm ngoài API. Matching engine không tham gia rút. `custodyd` có trong image API. Compose không chạy nó. Overlay prod có Deployment cho binary đó.
 
 ```mermaid
 sequenceDiagram
@@ -440,4 +440,4 @@ Ba mặt phẳng tách nhau:
 2. **Mặt nhân sự:** admin `:3001` → loopback `:8002` → ops-proxy → router ops của backend → Postgres.
 3. **Mặt ký:** signer → coordinator → hai hoặc ba participant. Mặt này không publish cổng host và không đi qua frontend.
 
-Bot nằm trên mặt khách vì lệnh của nó đi API `:8888`. Trên sổ `internal` process còn mở WebSocket ra Hyperliquid; sổ và giao dịch perpetual đó là căn cứ lệnh. Sổ `vn` thoát trước khi mở socket đó. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image. Nhìn chain và đọc sao kê VND không thuộc ba mặt này: `custodyd` và `fiatd` có trong mã, không có container.
+Bot nằm trên mặt khách vì lệnh của nó đi API `:8888`. Trên sổ `internal` process còn mở WebSocket ra Hyperliquid; sổ và giao dịch perpetual đó là căn cứ lệnh. Sổ `vn` thoát `MIRROR_FORBIDDEN` trước khi mở socket đó. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image. Nhìn chain và đọc sao kê VND không thuộc ba mặt này. `custodyd` và `fiatd` có trong image API. Compose không chạy hai binary đó. Overlay prod có Deployment cho chúng.

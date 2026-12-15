@@ -27,7 +27,7 @@ Local chỉ có hai stack. Mã còn có cửa niêm phong và `foreign_arm` cho 
 | Faucet `POST /api/drip` | có | không có route |
 | KYC | tắt, `KycDisabled` | bật, hồ sơ ở `KYC_STORE` |
 | Passkey | bật | bật, origin `http://localhost:3000` |
-| Bot `apps/bots` | chạy bot USDC | process idle, không đặt `BTC/USDC` |
+| Bot `apps/bots` | chạy bot USDC | thoát `MIRROR_FORBIDDEN`, không gọi API |
 | Profile `mpc` | không bật | bật: signer và cụm 2-of-3 |
 | Cửa trước khi lắng nghe | bỏ qua | một dòng `venues` đã niêm phong, đúng vùng, không có `DATABASE_URL` thứ hai |
 

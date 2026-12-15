@@ -1,0 +1,12 @@
+$patch: delete
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-overprovisioning
+  namespace: exchange-vn
+---
+$patch: delete
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: edge-overprovisioning

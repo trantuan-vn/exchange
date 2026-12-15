@@ -5,18 +5,16 @@
 "use client";
 
 import { ExchangeClient } from "@exchange/sdk";
+import { readPublicEnv } from "./public-env";
 
 let _exchange: ExchangeClient | null = null;
 
 export function getApiUrl(): string {
   if (typeof window !== "undefined") {
-    return (
-      (window as Window & { __NEXT_PUBLIC_API_URL__?: string }).__NEXT_PUBLIC_API_URL__ ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      "http://localhost:8888"
-    );
+    const injected = (window as Window & { __NEXT_PUBLIC_API_URL__?: string }).__NEXT_PUBLIC_API_URL__;
+    if (injected) return injected;
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888";
+  return readPublicEnv("API_URL") || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888";
 }
 
 /**

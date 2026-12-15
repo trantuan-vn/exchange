@@ -14,7 +14,7 @@ Chỉ `just compose-vn-up` truyền `--profile mpc`. Signer, `mpc-keygen`, ba pa
 | --- | --- | --- |
 | Giao diện khách | `exchange-frontend` | Next.js giao dịch, gọi REST và WebSocket của backend |
 | Giao diện nhân sự | `exchange-frontend-admin` | Cổng vận hành, gọi API ops trên loopback host |
-| Nghiệp vụ | `exchange-backend` | REST, WebSocket, matching engine, khóa số dư rút |
+| Nghiệp vụ | `exchange-backend` | Vai `all`: REST, WebSocket, matching engine, ops, khóa số dư rút, vòng nến |
 | Cổng ops | `exchange-ops-proxy` | `socat` đưa cổng ops của backend ra `127.0.0.1:8002` trên host |
 | Thanh khoản thử | `exchange-bots` | Bot nhà cái gọi API như một khách nội bộ |
 | Dữ liệu nghiệp vụ | `exchange-postgres` | Tài khoản, lệnh, sổ cái, KYC metadata |
@@ -98,6 +98,7 @@ Giải thích sơ đồ:
 | `exchange-clickhouse` | `0.0.0.0:8123`, `0.0.0.0:9000` | `8123` HTTP, `9000` native | Backend, máy phát triển |
 | `exchange-vault` | `127.0.0.1:8200` | `8200` | Máy phát triển; workload gọi `http://vault:8200` |
 | `exchange-bots` | không publish | — | Chỉ ra ngoài qua backend |
+| `exchange-backend` | không publish | `127.0.0.1:9090` | Metric của process. Compose không map cổng này |
 | `exchange-signer` | không publish | — | Postgres, Vault, coordinator |
 | `exchange-mpc-*` | không publish | coordinator `8090`, participant `8091` | Chỉ trong `exchange-network` |
 
@@ -239,7 +240,8 @@ Matching engine nằm trong process `exchange-backend`. Engine không gọi cụ
 ## 8. Việc Compose cố định, không phải trạng thái một lần `docker ps`
 
 - Stack `vn` dùng project `exchange-vn` và `data/vn`. Stack `internal` dùng `exchange-internal` và `data/internal`.
+- Container backend chạy `backend` không đối số, tức vai `all`. Image còn `init_exchange`, `vault_token_renewer`, `custodyd` và `fiatd`. Compose không chạy các binary đó. `just db-*` gọi `init_exchange` trên máy host. Job lab gọi bản trong image.
 - Backend stack `vn` nạp `config.vn.toml`: `BTC/VND` và `BP/VND`. Thị trường mới ở `pending_notice`.
-- Trên stack `vn`, `bots` nhận `VENUE_ID=vn`, không khởi động bot `BTC/USDC` / `BP/USDC`, và giữ process idle. Overlay đặt `restart: "no"` để một lần thoát không bị kéo lên lại.
+- Trên stack `vn`, `bots` nhận `VENUE_ID=vn`. Config đang bật mirror, LMSR và trader giả, nên process in `MIRROR_FORBIDDEN` rồi thoát, trước khi gọi API. Overlay đặt `restart: "no"` để lần thoát đó không bị kéo lên lại.
 - `mpc-keygen` là job một lần. Participant và coordinator chỉ healthy sau khi job đó thoát `0` và đã ghi mảnh. Lần `up` sau không chạy lại keygen nếu container đã hoàn thành.
 - File `deploy/mpc/policy.toml` trong repo đang `paused = true`. Luồng ký trong [các luồng chính](02-luong-chinh.md) là đường đi của mã. Coordinator local từ chối ký cho đến khi file policy đó đổi.

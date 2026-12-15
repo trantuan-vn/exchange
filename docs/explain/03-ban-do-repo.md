@@ -19,30 +19,34 @@ Một cây mã phục vụ nhiều sổ. Mỗi tiến trình backend gắn một
 | `docs/explain` | Bộ này |
 | `deploy/local` | Env của hai stack Docker |
 | `deploy/vault`, `deploy/mpc` | Vault local và policy MPC local |
-| `deploy/railway`, `deploy/k8s` | Bản triển khai sổ `vn` ngoài máy dev |
+| `deploy/railway`, `deploy/k8s` | Lab một replica cho `vn` và `internal`. Overlay prod tách vai. Sơ đồ ở [kiến trúc Kubernetes](07-kien-truc-k8s.md) |
 | `justfile` | Lệnh dev, Compose, migrate, sinh type |
 
 `README.md` ở gốc là lối vào: cây thư mục, hai sổ và lệnh Compose. Chi tiết sổ `vn` nằm ở Compose, `apps/backend/config.vn.toml` và [hai sổ](04-hai-so.md).
 
 ## 2. Backend trong một process
 
-`apps/backend/src/lib.rs` gom các khối sau. Giai đoạn hiện tại chưa tách engine, API và sổ cái ra process riêng.
+`apps/backend/src/lib.rs` gom các khối sau. Cùng một binary. Đối số đầu chọn vai trong `process`. Compose local và lab không truyền đối số, nên vai là `all` và các khối dưới đây nằm trong một process. Overlay prod khởi động từng vai. Bảng vai và cổng nằm ở [tiến trình](06-tien-trinh.md).
 
 | Module | Việc |
 | --- | --- |
 | `api/rest`, `api/ws` | REST khách cổng `8888`, WebSocket `/ws`, router ops cổng `8002` |
 | `engine` | Một luồng khớp. Hàng `mpsc`, sổ nhớ, cửa lệnh, phục hồi từ nhật ký |
+| `edge`, `command_port` | Vai `edge-api` chuyển lệnh sang sequencer. Cổng lệnh chỉ nhận danh tính `edge-api` |
+| `ingest` | Kéo giao dịch đã commit sang ClickHouse theo `ingest_cursor` |
 | `ledger`, `db/ledger` | Công thức tiền số nguyên và ghi `ledger_entries` |
-| `db` | PostgreSQL và ClickHouse |
+| `db` | PostgreSQL và ClickHouse. Pool ghi tạo role `edge`, `sequencer`, `report`, `replica_reader` |
 | `auth`, `passkey`, `db/sessions` | Phiên, passkey, khóa API |
 | `kyc` | Hồ sơ định danh. Tắt trên sổ `internal` |
 | `custody` | Nạp, rút, đối soát chain, cụm MPC, signer |
 | `fiat` | Sao kê VND và khớp mã tham chiếu. `fiatd` chỉ chạy sổ `vn` |
 | `ops` | Phiên nhân sự, duyệt, giám sát, thí điểm, niêm phong sổ |
+| `assurance` | Nhật ký bảo mật chỉ chèn: Vault, KMS, HSM, MPC, duyệt |
 | `secrets`, `kms`, `hsm` | Đọc Vault, envelope, HSM. Local dùng transit và HSM giả |
-| `venue`, `boot` | Một process một sổ. Sổ đã niêm phong từ chối database thừa và sai vùng |
-| `strategy` | Bot lưới và DCA của khách, chạy trong backend |
-| `metrics` | Metric nội bộ, không gắn router công khai |
+| `venue`, `boot` | Một process một sổ. Sổ đã niêm phong từ chối database thừa và sai vùng. `SCALE_OVERLAY=prod` đổi cửa bind ops |
+| `strategy` | Bot lưới và DCA của khách. Trong vai `all` chúng chạy cùng process backend |
+| `metrics` | Server metric loopback `127.0.0.1:9090`. Không gắn router khách |
+| `fault` | Điểm dừng chỉ khi biên dịch `test-tools` |
 
 Matching engine không gọi KYC, ngân hàng hay chain. Cửa đó nằm trước khi lệnh vào hàng, hoặc ở process khác.
 
@@ -57,17 +61,19 @@ Trình duyệt tải UI từ cổng `3000`, rồi tự gọi `localhost:8888`. F
 | `/orders` | Lệnh của khách |
 | `/bots` | Bot lưới và DCA của chính khách |
 | `/account` | Phiên, passkey, khóa API |
+| `/parameters` | Hạn mức rủi ro của khách |
+| `/stats` | Thống kê tài khoản, `GET /api/stats` |
 | `/fees`, `/disclosures`, `/procedures`, `/learn` | Công bố |
 | `/support` | Khiếu nại |
 | `/developers` | Tài liệu API |
 
-REST khách được khai trong `create_customer`: phiên, passkey, KYC, trade, nến, phí, xem trước lệnh, nạp rút, khóa API, hạn mức, bot khách, công bố và khiếu nại. `POST /api/drip` và `POST /api/admin` chỉ được đăng ký khi binary biên dịch `test-tools`.
+REST khách được khai trong `create_customer`: phiên, passkey, KYC, trade, nến, phí, xem trước lệnh, nạp rút, khóa API, hạn mức, thống kê, bot khách, công bố và khiếu nại. `POST /api/drip` và `POST /api/admin` chỉ được đăng ký khi binary biên dịch `test-tools`.
 
 ## 4. Bề mặt nhân sự
 
 UI cổng `3001` chỉ phục vụ nhân sự trên máy này. Mọi lệnh đi `http://127.0.0.1:8002/ops/…`. Phiên staff nằm trong `sessionStorage`, tách phiên khách.
 
-Các màn: hôm nay, KYC, thị trường, rút, đối soát, giám sát, khiếu nại, công bố, nhân sự, báo cáo, kỹ thuật, thí điểm. Màn sổ nước ngoài chỉ hiện khi `venue_id` phiên không phải `vn` và không phải `internal`.
+Các màn: hôm nay, KYC, thị trường, rút, đối soát, giám sát, khiếu nại, công bố, nhân sự, báo cáo, tham số (`/parameters`, `GET /ops/parameters`), thống kê (`/statistics`, `GET /ops/stats`), kỹ thuật, thí điểm. Màn sổ nước ngoài chỉ hiện khi `venue_id` phiên không phải `vn` và không phải `internal`.
 
 ## 5. SDK và schema
 

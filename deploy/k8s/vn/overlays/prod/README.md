@@ -26,6 +26,7 @@ Nút trong vùng phải có nhãn `topology.kubernetes.io/region=vn` và một n
 Pod không chịu taint `trade` hoặc `custody` không được xếp lên hai nhóm đó. Cluster autoscaler chỉ thêm nút `edge`. Deployment `edge-overprovisioning` giữ chỗ một nút edge (4 CPU, 8Gi), bằng tổng request của workload edge đang chạy làm tròn lên theo cỡ nút, đủ cho một lần gấp đôi. Pod thật chiếm chỗ đó trước. Sequencer là QoS Guaranteed, `replicas: 2`, anti-affinity bắt buộc theo hostname, không có HPA.
 
 ```bash
+kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/vn/overlays/prod | kubectl apply -f -
 kubectl label node NODE pool=edge topology.kubernetes.io/region=vn
 kubectl taint node -l pool=trade pool=trade:NoSchedule --overwrite
 kubectl taint node -l pool=custody pool=custody:NoSchedule --overwrite
