@@ -1,0 +1,32 @@
+# Socat shares the backend network namespace, same as Compose network_mode: service:backend.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: exchange-internal
+spec:
+  template:
+    spec:
+      containers:
+        - name: ops-proxy
+          image: alpine/socat
+          args: ["TCP-LISTEN:18002,fork,reuseaddr", "TCP:127.0.0.1:8002"]
+          ports:
+            - name: ops-proxy
+              containerPort: 18002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-admin
+  namespace: exchange-internal
+spec:
+  template:
+    spec:
+      containers:
+        - name: frontend-admin
+          env:
+            - name: OPS_UPSTREAM
+              value: http://ops-proxy:8002
+            - name: OPS_VENUE
+              value: internal

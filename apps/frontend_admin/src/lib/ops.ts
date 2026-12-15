@@ -10,7 +10,25 @@ export type Staff = {
 
 const KEY = "ops.session";
 
+export function opsSessionMessage(address: string, nonce: string, issued: number): string {
+  if (typeof window !== "undefined") {
+    const venue = (window as Window & { __OPS_VENUE__?: string }).__OPS_VENUE__?.trim().toLowerCase();
+    if (venue && venue !== "internal") {
+      return `exchange.ops-session.v2\n${venue}\n${address}\n${nonce}\n${issued}`;
+    }
+  }
+  return `ops-session\n${address}\n${nonce}\n${issued}`;
+}
+
 export function opsBase(): string {
+  if (typeof window !== "undefined") {
+    const view = window as Window & {
+      __OPS_SAME_ORIGIN__?: boolean;
+      __NEXT_PUBLIC_OPS_BASE_URL__?: string;
+    };
+    if (view.__OPS_SAME_ORIGIN__) return window.location.origin;
+    if (view.__NEXT_PUBLIC_OPS_BASE_URL__) return view.__NEXT_PUBLIC_OPS_BASE_URL__.replace(/\/$/, "");
+  }
   return process.env.NEXT_PUBLIC_OPS_BASE_URL || "http://127.0.0.1:8002";
 }
 

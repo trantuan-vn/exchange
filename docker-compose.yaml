@@ -175,6 +175,8 @@ services:
       args:
         NEXT_PUBLIC_OPS_BASE_URL: http://127.0.0.1:8002
     container_name: ${STACK_NAME:-exchange-internal}-frontend-admin
+    environment:
+      OPS_VENUE: ${VENUE_ID:-internal}
     ports:
       - "127.0.0.1:3001:3001"
     depends_on:

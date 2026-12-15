@@ -42,7 +42,7 @@ Frontend và frontend-admin mỗi cái một replica. Mỗi workload có request
 - StatefulSet, Service, PVC và PodDisruptionBudget `postgres` của lab bị xóa. Thay bằng Cluster CloudNativePG tên `postgres`, `instances: 2`, database `exchange`. Operator tạo `postgres-rw` và `postgres-ro`. Pooler `postgres-pool` chạy PgBouncer chế độ transaction. Backup WAL tới `s3://exchange-vn-backup/postgres` trên cùng object storage, giữ 30 ngày.
 - `SCALE_OVERLAY=prod`. `OPS_ADDR=0.0.0.0:8002`. Process sổ đã niêm thoát nếu cổng ops là loopback hoặc trùng `PORT`.
 - `PG_HOST=postgres-rw`. `PG_REPLICA_HOST=postgres-ro`. `NATS_URL=nats://nats:4222`. `REDIS_URL=redis://redis-0.redis:6379`. `METRICS_ADDR=0.0.0.0:9090`. `VAULT_AUTH=kubernetes`.
-- `NEXT_PUBLIC_OPS_BASE_URL` thành `https://ops-api.example.vn`.
+- `NEXT_PUBLIC_OPS_BASE_URL` thành `https://ops.example.vn`. Pod `frontend-admin` đặt `OPS_UPSTREAM=http://ops:8002` và chỉ nhận request cùng origin.
 - Workload gắn Secret `backend-vault-token`, không gắn PVC `vault-tokens`. Job `init-exchange` của lab vẫn mount PVC đó.
 
 Role PostgreSQL `edge`, `sequencer`, `report`, `replica_reader` được khai trong Cluster, login bật, mật khẩu lấy từ Secret `postgres-roles`. Process lúc khởi động thu hồi `CONNECT` của `report`.
@@ -102,7 +102,7 @@ flowchart LR
 Giải thích:
 
 1. Trình duyệt khách tải UI từ `frontend`. REST đi `api.example.vn` tới Service `edge-api:8888`. WebSocket đi `ws.example.vn` tới Service `edge-ws:8888`.
-2. UI nhân sự vẫn là `frontend-admin` trên `ops.example.vn`. API nhân sự là Ingress riêng `ops-api.example.vn` tới Service `ops:8002`. Ingress `api` không có path `/ops`.
+2. UI nhân sự vẫn là `frontend-admin` trên `ops.example.vn`. Trình duyệt gọi cùng host đó. Pod chuyển `/ops` tới Service `ops:8002`. NetworkPolicy chỉ cho pod `frontend-admin` vào cổng đó. Ingress `api` không có path `/ops`.
 3. `edge-api` chuyển đặt và hủy tới `https://sequencer:9101`. Service `sequencer` chỉ nhận pod sẵn sàng. Probe `/ready` trả `holder` khi pod giữ epoch, `standby` thì `503`, nên pod thứ hai không vào Endpoint cổng lệnh.
 4. `strategy` và `ops` đặt lệnh nội bộ qua Service `edge-api-door:9102`, path `/internal/strategy/commands`.
 5. `ingest` đọc `postgres-rw` và ghi ClickHouse. `surveillance` đọc `postgres-ro`.
@@ -153,7 +153,6 @@ Prometheus cào `GET /metrics` mỗi 15 giây, cổng `9090`, trên pod có nhã
 | `api.example.vn` | `edge-api` | 8888 |
 | `ws.example.vn` | `edge-ws` | 8888 |
 | `ops.example.vn` | `frontend-admin` | 3001 |
-| `ops-api.example.vn` | `ops` | 8002 |
 
 Ingress `exchange-vn` (UI, API, UI nhân sự) đặt `limit-rps: 20` và tắt buffer. Ingress WebSocket thêm `limit-rps: 10`, `limit-connections: 20`, và ba annotation `exchange.vn/ws-*` ghi trần handshake. Timeout đọc và ghi `3600` giữ từ Ingress lab.
 
@@ -161,7 +160,8 @@ NetworkPolicy `default-deny-ingress` chặn vào mọi pod, rồi từng policy 
 
 | Policy | Cửa được mở |
 | --- | --- |
-| `ingress-frontend`, `ingress-frontend-admin`, `ingress-ops` | Namespace có nhãn `exchange.vn/ingress=allow` |
+| `ingress-frontend`, `ingress-frontend-admin` | Namespace có nhãn `exchange.vn/ingress=allow` |
+| `ingress-ops` | Chỉ pod `frontend-admin` vào `8002`. Cổng `9090` vẫn mở để cào metric |
 | `edge-api` | Ingress và `bots` vào `8888`. `strategy` và `ops` vào `9102` |
 | `edge-ws` | Ingress vào `8888`. Ra replica, Redis, NATS, Vault. Không ra primary |
 | `sequencer-commands` | Mọi nguồn vào `9100` và `9090`. Chỉ `edge-api` vào `9101` |

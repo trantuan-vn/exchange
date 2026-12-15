@@ -1,0 +1,18 @@
+# The staff browser talks only to the UI host. This pod forwards /ops into the cluster.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-admin
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      containers:
+        - name: frontend-admin
+          env:
+            - name: OPS_UPSTREAM
+              value: http://ops:8002
+            - name: OPS_SAME_ORIGIN
+              value: require
+            - name: OPS_VENUE
+              value: vn

@@ -63,9 +63,9 @@ spec:
     - Ingress
   ingress:
     - from:
-        - namespaceSelector:
+        - podSelector:
             matchLabels:
-              exchange.vn/ingress: allow
+              app: frontend-admin
       ports:
         - port: 8002
     - ports:

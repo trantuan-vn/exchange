@@ -6,7 +6,7 @@ Manifest này là đích trong lãnh thổ. Không apply từ máy lab và khôn
 
 Overlay này:
 
-- Service `ops` cổng 8002 và host `ops-api.example.vn`. Service `edge-api` và `backend` chỉ cổng 8888. Ingress `api` không có route `/ops`.
+- Service `ops` cổng 8002 chỉ nhận pod `frontend-admin`. Trình duyệt nhân sự gọi cùng host `ops.example.vn`, rồi pod đó chuyển `/ops` vào `http://ops:8002`. Không có Ingress riêng cho cổng ops. Service `edge-api` và `backend` chỉ cổng 8888. Ingress `api` không có route `/ops`.
 - `SCALE_OVERLAY=prod`. Process thoát nếu cổng ops trùng `PORT` hoặc vẫn là loopback.
 - Ảnh hồ sơ ở object storage cùng vùng (`KYC_OBJECT_REGION=vn`). Không mount PVC `kyc-store`.
 - CloudNativePG: một primary, một replica, WAL để phục hồi theo thời điểm, `topology.kubernetes.io/region=vn`. PgBouncer chế độ transaction trên `postgres-pool`. Process `backend` nối `postgres-rw`, không đi qua pool. Không có primary thứ hai.

@@ -5,9 +5,20 @@ kind: Kustomization
 resources:
   - ../internal
   - ../vn
+  - ops-proxy-internal.yaml
+  - ops-proxy-vn.yaml
 patches:
   - path: internal-local.yaml
   - path: vn-local.yaml
+  - path: ops-internal.yaml
+  - path: ops-vn.yaml
+  - path: postgres-internal.yaml
+    target:
+      group: apps
+      version: v1
+      kind: StatefulSet
+      name: postgres
+      namespace: exchange-internal
   - path: ingress-internal.yaml
   - path: ingress-internal-ws.yaml
   - path: ingress-vn.yaml

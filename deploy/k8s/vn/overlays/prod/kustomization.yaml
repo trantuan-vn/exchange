@@ -17,7 +17,6 @@ resources:
   - ../../ingress.yaml
   - ../../ingress-ws.yaml
   - ops-service.yaml
-  - ingress-ops.yaml
   - metrics-service.yaml
   - postgres-cnpg.yaml
   - postgres-roles.example.yaml
@@ -55,6 +54,7 @@ patches:
     path: ingress-ws-edge.yaml
   - path: pool-frontend.yaml
   - path: pool-frontend-admin.yaml
+  - path: ops-upstream.yaml
   - path: pool-bots.yaml
   - target:
       kind: Deployment

@@ -327,8 +327,7 @@ Cổng:
 | `example.vn` | frontend | CDN được phép cache asset tĩnh |
 | `api.example.vn` | edge-api | Không cache đặt lệnh. Cache được danh sách thị trường công khai với TTL ngắn |
 | `ws.example.vn` | edge-ws | Timeout dài, không buffer |
-| `ops.example.vn` | frontend-admin | UI nhân sự |
-| `ops-api.example.vn` | ops | Chỉ router ops. WAF, allowlist hoặc mTLS nhân sự, không có đường WebSocket khớp |
+| `ops.example.vn` | frontend-admin | UI nhân sự. Trình duyệt chỉ gọi host này. Pod chuyển `/ops` tới Service `ops:8002`. Không có Ingress cho cổng ops |
 
 `PORT` khách và cổng ops là hai cổng, hai Service. Service `edge-api` không chọn cổng ops. Điều kiện loopback của sổ đã niêm trong `main.rs` đổi thành điều kiện này khi chạy overlay prod: sai cổng thì process thoát. Lab vẫn bind `127.0.0.1`.
 

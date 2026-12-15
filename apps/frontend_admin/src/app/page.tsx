@@ -7,7 +7,7 @@ import { Shell } from "@/components/Shell";
 import { BrandMark } from "@/components/BrandMark";
 import { Preferences } from "@/components/Preferences";
 import { PageHeader } from "@/components/ui";
-import { hasRole, loadStaff, opsFetch, saveStaff, type Staff } from "@/lib/ops";
+import { hasRole, loadStaff, opsBase, opsFetch, opsSessionMessage, saveStaff, type Staff } from "@/lib/ops";
 import { useI18n, type Key } from "@/lib/i18n";
 
 function Login() {
@@ -36,10 +36,10 @@ function Login() {
       if (!address) throw new Error("no address");
       const nonce = crypto.randomUUID().replaceAll("-", "");
       const issued = Date.now();
-      const message = `ops-session\n${address}\n${nonce}\n${issued}`;
+      const message = opsSessionMessage(address, nonce, issued);
       const hex = `0x${Array.from(message).map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("")}`;
       const signature = (await ethereum.request({ method: "personal_sign", params: [hex, address] })) as string;
-      const response = await fetch(`${process.env.NEXT_PUBLIC_OPS_BASE_URL || "http://127.0.0.1:8002"}/ops/session`, {
+      const response = await fetch(`${opsBase()}/ops/session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ signing_address: address, nonce, issued_at: issued, signature }),

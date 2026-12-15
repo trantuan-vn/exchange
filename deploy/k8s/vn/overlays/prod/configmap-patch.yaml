@@ -8,7 +8,7 @@
   value: postgres-rw
 - op: replace
   path: /data/NEXT_PUBLIC_OPS_BASE_URL
-  value: https://ops-api.example.vn
+  value: https://ops.example.vn
 - op: add
   path: /data/DATA_REGION
   value: vn

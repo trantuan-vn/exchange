@@ -21,3 +21,7 @@ services:
         NEXT_PUBLIC_TEST_TOOLS: "1"
     environment:
       NEXT_PUBLIC_TEST_TOOLS: "1"
+
+  frontend-admin:
+    environment:
+      OPS_VENUE: internal
