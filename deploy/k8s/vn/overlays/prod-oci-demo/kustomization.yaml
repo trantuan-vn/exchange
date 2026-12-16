@@ -11,3 +11,25 @@ patches:
   - path: storage.yaml
   - path: configmap.yaml
   - path: ingress-class.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 128Mi
+  - target:
+      group: apps
+      version: v1
+      kind: StatefulSet
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 128Mi

@@ -60,5 +60,12 @@ metadata:
   namespace: exchange-vn
 spec:
   instances: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
   storage:
     size: 4Gi

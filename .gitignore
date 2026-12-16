@@ -30,3 +30,6 @@ data/internal/
 data/vn/
 data/mpc/
 data/assurance/
+
+# OCI demo kubeconfig and resource ids
+deploy/oci/state/
