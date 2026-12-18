@@ -1,0 +1,46 @@
+# One primary and one streaming replica. Not a second primary.
+# 1 TiB is the hot working set to start. Expand the volume before it fills.
+# Archive stays in this database, same region, per the scale spec.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  affinity:
+    podAntiAffinityType: required
+  storage:
+    size: 1Ti
+    storageClass: exchange-data
+    resizeInUseVolumes: true
+  resources:
+    requests:
+      cpu: "4"
+      memory: 32Gi
+    limits:
+      cpu: "6"
+      memory: 48Gi
+  postgresql:
+    parameters:
+      shared_buffers: "8GB"
+      effective_cache_size: "24GB"
+      maintenance_work_mem: "1GB"
+      work_mem: "8MB"
+      max_connections: "300"
+      wal_compression: "on"
+      max_wal_size: "16GB"
+      checkpoint_timeout: "15min"
+      random_page_cost: "1.1"
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: postgres-pool
+  namespace: exchange-vn
+spec:
+  instances: 2
+  pgbouncer:
+    poolMode: transaction
+    parameters:
+      max_client_conn: "2000"
+      default_pool_size: "40"

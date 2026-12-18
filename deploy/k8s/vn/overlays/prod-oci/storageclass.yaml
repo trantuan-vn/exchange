@@ -1,0 +1,12 @@
+# Retain so a cluster delete does not drop the ledger disk.
+# Higher Performance is 20 VPUs/GB. The volume can grow; it cannot shrink.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: exchange-data
+provisioner: blockvolume.csi.oraclecloud.com
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  vpusPerGB: "20"

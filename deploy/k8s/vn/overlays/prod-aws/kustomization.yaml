@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: exchange-vn
+resources:
+  - ../prod
+  - storageclass.yaml
+  - vault-prod.yaml
+patches:
+  - path: storage.yaml
+  - path: capacity.yaml
+  - path: postgres.yaml
+  - path: ingress-class.yaml
+  - path: configmap.yaml
+  - path: secrets-drop.yaml
+  - path: vault-patch.yaml
+  - path: custody-spread.yaml

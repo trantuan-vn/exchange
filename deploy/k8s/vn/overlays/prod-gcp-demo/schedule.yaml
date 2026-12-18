@@ -1,0 +1,368 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-admin
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bots
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ops
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: strategy
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: surveillance
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sequencer-promote
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-token-renewer
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: object-storage
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      affinity: null
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nats
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nats-stream
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  affinity:
+    nodeSelector:
+      pool: demo
+      topology.kubernetes.io/region: vn
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: postgres-pool
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signer
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-coordinator
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-1
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-2
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-3
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custodyd
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fiatd
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+      tolerations: []
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-exchange
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: object-buckets
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: demo
+        topology.kubernetes.io/region: vn

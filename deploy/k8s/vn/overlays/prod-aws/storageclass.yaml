@@ -1,0 +1,13 @@
+# Retain so a cluster delete does not drop the ledger disk.
+# gp3 is the EBS general-purpose SSD. The volume can grow.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: exchange-data
+provisioner: ebs.csi.aws.com
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+parameters:
+  type: gp3
+  encrypted: "true"

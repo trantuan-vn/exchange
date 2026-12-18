@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: exchange-vn
+resources:
+  - ../prod
+patches:
+  - path: drop-capacity.yaml
+  - path: drop-scale.yaml
+  - path: schedule.yaml
+  - path: replicas.yaml
+  - path: storage.yaml
+  - path: configmap.yaml
+  - path: ingress-class.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 128Mi
+  - target:
+      group: apps
+      version: v1
+      kind: StatefulSet
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 50m
+      - op: add
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 128Mi

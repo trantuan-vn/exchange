@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      serviceAccountName: vault
+      containers:
+        - name: vault
+          command: ["/bin/sh", "/vault/prod/entrypoint.sh"]
+          env:
+            - name: VAULT_API_ADDR
+              value: http://vault.exchange-vn.svc:8200
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          readinessProbe:
+            initialDelaySeconds: 20
+            periodSeconds: 5
+            failureThreshold: 24
+          volumeMounts:
+            - name: prod
+              mountPath: /vault/prod
+              readOnly: true
+      volumes:
+        - name: prod
+          configMap:
+            name: vault-prod
+            defaultMode: 0555
+            items:
+              - key: vault.hcl
+                path: vault.hcl
+              - key: entrypoint.sh
+                path: entrypoint.sh

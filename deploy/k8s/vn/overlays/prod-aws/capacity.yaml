@@ -1,0 +1,104 @@
+# Ceilings for the 10-million-account budget in docs/spec/12-scale-k8s.md.
+# 300k WebSockets at 20k per pod is 15 pods. The ceiling is 20.
+# Sequencer stays at 2. One holder. No HPA on sequencer.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scale-policy
+  namespace: exchange-vn
+data:
+  edge_ws_max_replicas: "20"
+  edge_api_max_replicas: "16"
+  frontend_max_replicas: "16"
+  frontend_admin_max_replicas: "6"
+  edge_node_cpu_millis: "8000"
+  edge_node_memory_mi: "32768"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend
+  namespace: exchange-vn
+spec:
+  maxReplicas: 16
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-admin
+  namespace: exchange-vn
+spec:
+  maxReplicas: 6
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: edge-api
+  namespace: exchange-vn
+spec:
+  maxReplicas: 16
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: edge-ws
+  namespace: exchange-vn
+spec:
+  maxReplicas: 20
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sequencer
+  namespace: exchange-vn
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: sequencer
+          resources:
+            requests:
+              cpu: "4"
+              memory: 8Gi
+            limits:
+              cpu: "4"
+              memory: 8Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      containers:
+        - name: redis
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+---
+# Under the allocatable CPU and memory of an 8 OCPU / 32 GB edge node,
+# so the placeholder can sit beside the daemonsets and hold one spare node.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-overprovisioning
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      containers:
+        - name: pause
+          resources:
+            requests:
+              cpu: "6"
+              memory: 20Gi
+            limits:
+              cpu: "6"
+              memory: 20Gi

@@ -33,3 +33,7 @@ data/assurance/
 
 # OCI demo kubeconfig and resource ids
 deploy/oci/state/
+# GKE kubeconfig and resource ids
+deploy/gcp/state/
+# EKS kubeconfig and resource ids
+deploy/aws/state/

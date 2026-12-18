@@ -1,0 +1,12 @@
+# Profile images stay on in-cluster object storage. The signer uses
+# KYC_OBJECT_REGION as the SigV4 region, and residency requires that value
+# to be the ledger region (vn). A cloud endpoint that only accepts its own
+# region name cannot be this field.
+# The browser WebSocket host is the dedicated ingress, not the API host.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: exchange-vn
+  namespace: exchange-vn
+data:
+  NEXT_PUBLIC_WS_URL: wss://ws.example.vn
