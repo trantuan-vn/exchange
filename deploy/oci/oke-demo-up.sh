@@ -2,11 +2,14 @@
 # Create the cheapest OKE demo for deploy/k8s/vn/overlays/prod and apply the
 # scaled overlay prod-oci-demo.
 #
-# Cost guard (Always Free, home region Singapore):
+# Cost guard (home region Singapore):
 # - OKE Basic only. Enhanced control plane is not created.
-# - One VM.Standard.A1.Flex node, 2 OCPU / 12 GB. No other shape.
+# - Prefer one Always Free VM.Standard.A1.Flex node, 2 OCPU / 12 GB, then 1/6.
+# - If Singapore has no A1 host, fall back to the cheapest paid shape that can
+#   run the demo overlay: VM.Standard.E4.Flex 1 OCPU / 12 GB.
 # - Fault domain is left unset so OCI places the node where a host is free.
-# - Private API endpoint, so no load balancer.
+# - Public Kubernetes API on port 6443. This machine cannot open outbound SSH.
+#   OKE Basic public API does not create a customer load balancer.
 # - Worker subnet uses the existing internet gateway. No NAT gateway.
 # - 50 GB boot volume. PVCs use local-path on that disk, not OCI block volumes.
 # - Ingress is NodePort, not a second load balancer.
@@ -31,6 +34,8 @@ VCN_NAME="${OCI_DEMO_VCN_NAME:-oke-vcn-quick-TestCluster-6cc9d2fee}"
 K8S_VERSION="${OCI_DEMO_K8S_VERSION:-v1.34.10}"
 OCPUS=2
 MEMORY_GB=12
+NODE_SHAPE="VM.Standard.A1.Flex"
+NODE_ARCH="aarch64"
 BOOT_GB=50
 TAG='{"project":"exchange-vn-oke-demo"}'
 SSH_PUB="${OCI_DEMO_SSH_PUB:-$HOME/.ssh/id_ed25519.pub}"
@@ -99,15 +104,23 @@ used_cpu = 0.0
 used_mem = 0.0
 for i in live:
     name = i.get("display-name") or ""
-    if i.get("shape") != "VM.Standard.A1.Flex" or not name.startswith("oke-"):
-        raise SystemExit(f"Đang có máy ngoài demo A1 ({name} {i.get('shape')}). Dừng để khỏi tính phí.")
+    shape = i.get("shape") or ""
     cfg = i.get("shape-config") or {}
-    used_cpu += float(cfg.get("ocpus") or 0)
-    used_mem += float(cfg.get("memory-in-gbs") or 0)
-if len(live) > 1 or used_cpu > 2 or used_mem > 12:
-    raise SystemExit(f"A1 đang dùng {used_cpu} OCPU / {used_mem} GB trên {len(live)} máy. Vượt 1 node 2 OCPU / 12 GB.")
-if live and (used_cpu + ocpus > 2 or used_mem + mem > 12) and used_cpu < ocpus:
-    raise SystemExit(f"A1 đang dùng {used_cpu} OCPU / {used_mem} GB. Thêm một node {ocpus}/{mem} sẽ vượt hạn.")
+    cpu = float(cfg.get("ocpus") or 0)
+    ram = float(cfg.get("memory-in-gbs") or 0)
+    allowed = (
+        name.startswith("oke-")
+        and (
+            (shape == "VM.Standard.A1.Flex" and cpu <= 2 and ram <= 12)
+            or (shape == "VM.Standard.E4.Flex" and cpu <= 1 and ram <= 12)
+        )
+    )
+    if not allowed:
+        raise SystemExit(f"Đang có máy ngoài demo ({name} {shape}). Dừng để khỏi tính phí.")
+    used_cpu += cpu
+    used_mem += ram
+if len(live) > 1:
+    raise SystemExit(f"Đang có {len(live)} máy demo. Chỉ giữ một node.")
 boots = oci("bv", "boot-volume", "list", "--availability-domain", ad, "--compartment-id", tenancy, "--all", "--output", "json")["data"]
 vols = oci("bv", "volume", "list", "--compartment-id", tenancy, "--all", "--output", "json")["data"]
 gb = sum(int(x.get("size-in-gbs") or 0) for x in boots + vols if x.get("lifecycle-state") != "TERMINATED")
@@ -144,6 +157,7 @@ from pathlib import Path
 d = Path(sys.argv[1])
 ingress = [
   {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 22, "max": 22}}},
+  {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 6443, "max": 6443}}},
   {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 30000, "max": 32767}}},
   {"protocol": "all", "source": "10.0.0.0/16", "isStateless": False},
   {"protocol": "1", "source": "0.0.0.0/0", "isStateless": False, "icmpOptions": {"type": 3, "code": 4}},
@@ -194,7 +208,7 @@ NAT_BEFORE="$(oci network nat-gateway list --compartment-id "$TENANCY" --all --q
 
 CLUSTER_ID="$(oci ce cluster list --compartment-id "$TENANCY" --all --query "data[?name=='exchange-vn-oke-demo' && \"lifecycle-state\"!='DELETED'].id | [0]" --raw-output || true)"
 if [[ -z "$CLUSTER_ID" || "$CLUSTER_ID" == "null" ]]; then
-  say "Tạo OKE Basic, API private, Flannel. Không tạo load balancer."
+  say "Tạo OKE Basic, API public cổng 6443, Flannel. Không tạo load balancer."
   oci ce cluster create \
     --compartment-id "$TENANCY" \
     --name exchange-vn-oke-demo \
@@ -202,7 +216,7 @@ if [[ -z "$CLUSTER_ID" || "$CLUSTER_ID" == "null" ]]; then
     --kubernetes-version "$K8S_VERSION" \
     --type BASIC_CLUSTER \
     --endpoint-subnet-id "$SUBNET_ID" \
-    --endpoint-public-ip-enabled false \
+    --endpoint-public-ip-enabled true \
     --service-lb-subnet-ids "[\"${SVCLB}\"]" \
     --cluster-pod-network-options '[{"cniType":"FLANNEL_OVERLAY"}]' \
     --freeform-tags "$TAG" \
@@ -232,15 +246,32 @@ if [[ "$LB_AFTER" != "$LB_BEFORE" || "$NAT_AFTER" != "$NAT_BEFORE" ]]; then
   exit 1
 fi
 
-IMAGE_ID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$TENANCY" \
-  --query "data.sources[?contains(\"source-name\", 'aarch64') && contains(\"source-name\", '${K8S_VERSION#v}') && contains(\"source-name\", 'Oracle-Linux-9')].\"source-name\"" \
-  --output json | python3 -c 'import json,sys; xs=sorted(json.load(sys.stdin)); print(xs[-1] if xs else "")')"
-[[ -n "$IMAGE_ID" ]]
-IMAGE_OCID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$TENANCY" \
-  --query "data.sources[?\"source-name\"=='${IMAGE_ID}'].\"image-id\" | [0]" --raw-output)"
-say "Image node: $IMAGE_ID"
+pick_node_image() {
+  local arch=$1
+  IMAGE_ID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$TENANCY" --output json | python3 -c '
+import json,sys
+arch, ver = sys.argv[1], sys.argv[2]
+xs=[]
+for src in json.load(sys.stdin)["data"]["sources"]:
+    name=src.get("source-name") or ""
+    if "Oracle-Linux-9" not in name or ver not in name or "GPU" in name:
+        continue
+    is_arm="aarch64" in name
+    if arch=="aarch64" and is_arm:
+        xs.append(name)
+    if arch=="x86_64" and not is_arm:
+        xs.append(name)
+xs=sorted(xs)
+print(xs[-1] if xs else "")
+' "$arch" "${K8S_VERSION#v}")"
+  [[ -n "$IMAGE_ID" ]]
+  IMAGE_OCID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$TENANCY" \
+    --query "data.sources[?\"source-name\"=='${IMAGE_ID}'].\"image-id\" | [0]" --raw-output)"
+  say "Image node: $IMAGE_ID"
+}
 
-python3 - "$STATE_DIR" "$SSH_PUB" "$IMAGE_OCID" "$AD" "$SUBNET_ID" "$OCPUS" "$MEMORY_GB" <<'PY'
+write_node_files() {
+  python3 - "$STATE_DIR" "$SSH_PUB" "$IMAGE_OCID" "$AD" "$SUBNET_ID" "$OCPUS" "$MEMORY_GB" <<'PY'
 import json, sys
 from pathlib import Path
 state, pub, image, ad, subnet, ocpus, mem = sys.argv[1:]
@@ -263,6 +294,10 @@ key = Path(pub).read_text().strip()
     "subnetId": subnet,
 }]))
 PY
+}
+
+pick_node_image "$NODE_ARCH"
+write_node_files
 
 node_ready() {
   local id=$1
@@ -288,13 +323,13 @@ PY
 }
 
 create_pool() {
-  say "Tạo node pool A1 ${OCPUS} OCPU / ${MEMORY_GB} GB, OCI tự chọn fault domain"
+  say "Tạo node pool ${NODE_SHAPE} ${OCPUS} OCPU / ${MEMORY_GB} GB, OCI tự chọn fault domain"
   local out="$STATE_DIR/nodepool-create.json"
   if ! oci ce node-pool create \
     --compartment-id "$TENANCY" \
     --cluster-id "$CLUSTER_ID" \
     --name exchange-vn-oke-demo \
-    --node-shape VM.Standard.A1.Flex \
+    --node-shape "$NODE_SHAPE" \
     --node-shape-config "file://${STATE_DIR}/node-shape.json" \
     --node-source-details "file://${STATE_DIR}/node-source.json" \
     --placement-configs "file://${STATE_DIR}/placement.json" \
@@ -401,13 +436,17 @@ fi
 
 if [[ -z "${PUBLIC_IP:-}" && -z "${INSTANCE_ID:-}" ]]; then
   ok=0
-  shapes=("2 12" "1 6")
+  shapes=("VM.Standard.A1.Flex aarch64 2 12" "VM.Standard.A1.Flex aarch64 1 6" "VM.Standard.E4.Flex x86_64 1 12")
   for shape in "${shapes[@]}"; do
-    OCPUS="${shape%% *}"
-    MEMORY_GB="${shape##* }"
-    python3 -c 'import json,sys; from pathlib import Path; Path(sys.argv[1]).write_text(json.dumps({"ocpus": float(sys.argv[2]), "memoryInGBs": float(sys.argv[3])}))' \
-      "$STATE_DIR/node-shape.json" "$OCPUS" "$MEMORY_GB"
-    say "Thử shape ${OCPUS} OCPU / ${MEMORY_GB} GB, không chỉ định fault domain"
+    NODE_SHAPE="${shape%% *}"
+    rest="${shape#* }"
+    NODE_ARCH="${rest%% *}"
+    rest="${rest#* }"
+    OCPUS="${rest%% *}"
+    MEMORY_GB="${rest##* }"
+    pick_node_image "$NODE_ARCH"
+    write_node_files
+    say "Thử ${NODE_SHAPE} ${OCPUS} OCPU / ${MEMORY_GB} GB, không chỉ định fault domain"
     set +e
     create_pool
     rc=$?
@@ -426,7 +465,7 @@ if [[ -z "${PUBLIC_IP:-}" && -z "${INSTANCE_ID:-}" ]]; then
     fi
   done
   if [[ "$ok" -ne 1 ]]; then
-    say "Singapore hết chỗ Ampere A1 (2/12 và 1/6). OCI tự chọn fault domain vẫn không có máy." >&2
+    say "Singapore hết chỗ A1 và cả E4.Flex 1 OCPU / 12 GB." >&2
     exit 1
   fi
 fi
@@ -438,70 +477,45 @@ fi
 [[ -n "$PUBLIC_IP" && "$PUBLIC_IP" != "null" ]]
 say "Node public IP: $PUBLIC_IP"
 
-# Confirm the running shape is still the free one.
+# Confirm the running shape is the free A1 node or the cheap E4 fallback.
 python3 - "$INSTANCE_ID" <<'PY'
 import json, subprocess, sys
 inst = json.loads(subprocess.check_output(["oci","compute","instance","get","--instance-id",sys.argv[1],"--output","json"], text=True, stdin=subprocess.DEVNULL))["data"]
 cfg = inst.get("shape-config") or {}
-if inst.get("shape") != "VM.Standard.A1.Flex" or float(cfg.get("ocpus") or 0) > 2 or float(cfg.get("memory-in-gbs") or 0) > 12:
-    raise SystemExit(f"Shape lệch hạn miễn phí: {inst.get('shape')} {cfg}")
-print("shape ok", inst.get("shape"), cfg.get("ocpus"), cfg.get("memory-in-gbs"))
+shape = inst.get("shape")
+cpu = float(cfg.get("ocpus") or 0)
+ram = float(cfg.get("memory-in-gbs") or 0)
+ok = (
+    (shape == "VM.Standard.A1.Flex" and cpu <= 2 and ram <= 12)
+    or (shape == "VM.Standard.E4.Flex" and cpu <= 1 and ram <= 12)
+)
+if not ok:
+    raise SystemExit(f"Shape lệch demo: {shape} {cfg}")
+print("shape ok", shape, cpu, ram)
+if shape == "VM.Standard.E4.Flex":
+    print("paid fallback E4.Flex 1 OCPU / 12 GB, about USD 0.043/hour")
 PY
 
-say "Mở tunnel SSH tới API private. Không tạo load balancer."
-ENDPOINT="$(oci ce cluster get --cluster-id "$CLUSTER_ID" --query 'data.endpoints."private-endpoint"' --raw-output)"
-ENDPOINT_IP="${ENDPOINT%%:*}"
-kv PRIVATE_ENDPOINT "$ENDPOINT"
+# Node is running. Keep it if later apply fails so the paid VM is not torn down mid-debug.
+KEEP_ON_ERROR=1
+
+say "Dùng API Kubernetes public cổng 6443. Máy này không mở được SSH ra ngoài."
+ENDPOINT="$(oci ce cluster get --cluster-id "$CLUSTER_ID" --query 'data.endpoints."public-endpoint"' --raw-output)"
+[[ -n "$ENDPOINT" && "$ENDPOINT" != "null" ]]
+kv PUBLIC_ENDPOINT "$ENDPOINT"
 rm -f "$STATE_DIR/kubeconfig"
-oci ce cluster create-kubeconfig --cluster-id "$CLUSTER_ID" --file "$STATE_DIR/kubeconfig" --token-version 2.0.0 --kube-endpoint PRIVATE_ENDPOINT
-python3 - "$STATE_DIR/kubeconfig" "$ENDPOINT_IP" <<'PY'
-import sys
-path, ip = sys.argv[1:]
-text = open(path).read()
-needle = f"server: https://{ip}:6443"
-repl = f"server: https://127.0.0.1:6443\n    tls-server-name: {ip}"
-if needle not in text:
-    raise SystemExit("kubeconfig không chứa private endpoint " + ip)
-open(path, "w").write(text.replace(needle, repl, 1))
-PY
-
-ssh_ok=0
-for _ in $(seq 1 24); do
-  if ssh -i "$SSH_KEY" -o UserKnownHostsFile="$STATE_DIR/known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -o BatchMode=yes opc@"$PUBLIC_IP" true; then
-    ssh_ok=1
-    break
-  fi
-  sleep 10
-done
-if [[ "$ssh_ok" -ne 1 ]]; then
-  say "SSH chưa vào được. Thêm rule cổng 22 trên NSG của node."
-  NSG="$(oci compute instance list-vnics --instance-id "$INSTANCE_ID" --query 'data[0]."nsg-ids"[0]' --raw-output || true)"
-  if [[ -n "$NSG" && "$NSG" != "null" ]]; then
-    oci network nsg rules add --nsg-id "$NSG" --security-rules '[{"direction":"INGRESS","protocol":"6","source":"0.0.0.0/0","sourceType":"CIDR_BLOCK","tcpOptions":{"destinationPortRange":{"min":22,"max":22}},"isStateless":false}]' >/dev/null
-    sleep 5
-  fi
-  ssh -i "$SSH_KEY" -o UserKnownHostsFile="$STATE_DIR/known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o BatchMode=yes opc@"$PUBLIC_IP" true
-fi
-ssh -i "$SSH_KEY" \
-  -o UserKnownHostsFile="$STATE_DIR/known_hosts" \
-  -o StrictHostKeyChecking=accept-new \
-  -o ExitOnForwardFailure=yes \
-  -o ServerAliveInterval=30 \
-  -S "$STATE_DIR/ssh-tunnel.sock" \
-  -f -N \
-  -L "127.0.0.1:6443:${ENDPOINT_IP}:6443" \
-  opc@"$PUBLIC_IP"
+oci ce cluster create-kubeconfig --cluster-id "$CLUSTER_ID" --file "$STATE_DIR/kubeconfig" --token-version 2.0.0 --kube-endpoint PUBLIC_ENDPOINT
 
 export KUBECONFIG="$STATE_DIR/kubeconfig"
 kubectl get nodes
 kubectl wait --for=condition=Ready node --all --timeout=300s
 kubectl label node --all pool=demo topology.kubernetes.io/region=vn --overwrite
 
-# From here the cluster is usable. Keep it if the manifest apply fails.
-KEEP_ON_ERROR=1
-
 say "PVC trên đĩa boot (local-path), không tạo block volume OCI."
-kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.30/deploy/local-path-storage.yaml
+# CRI-O on OKE rejects short image names such as rancher/local-path-provisioner.
+curl -fsSL https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.30/deploy/local-path-storage.yaml \
+  | sed 's|image: rancher/local-path-provisioner:|image: docker.io/rancher/local-path-provisioner:|' \
+  | kubectl apply -f -
 kubectl -n local-path-storage rollout status deploy/local-path-provisioner --timeout=180s
 if kubectl get sc oci-bv >/dev/null 2>&1; then
   kubectl annotate sc oci-bv storageclass.kubernetes.io/is-default-class=false --overwrite
@@ -560,7 +574,7 @@ PY
 NODEPORT="$(kubectl -n ingress-nginx get svc ingress-nginx-controller -o jsonpath='{.spec.ports[?(@.port==80)].nodePort}')"
 say "Deploy xong."
 say "  Node:  http://${PUBLIC_IP}:${NODEPORT}"
-say "  Kubeconfig (qua tunnel): $STATE_FILE và $STATE_DIR/kubeconfig"
+say "  Kubeconfig: $STATE_FILE và $STATE_DIR/kubeconfig"
 say "  Xoá toàn bộ để ngừng phí: $ROOT/deploy/oci/oke-demo-down.sh"
 kubectl get nodes
 kubectl -n exchange-vn get pods

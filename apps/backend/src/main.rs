@@ -9,6 +9,9 @@ async fn main() -> anyhow::Result<()> {
     let _ = dotenvy::from_path_override(".env");
     backend::secrets::scrub_process_env();
 
+    // rustls 0.23 will not pick a provider when both ring and aws-lc-rs are present.
+    let _ = rustls::crypto::ring::default_provider().install_default();
+
     env_logger::init();
     let role = std::env::args().nth(1).unwrap_or_else(|| "all".to_string());
     apply_role_timeout();

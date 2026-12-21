@@ -7,8 +7,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -19,8 +19,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,8 +31,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -43,8 +43,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -55,8 +55,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -67,8 +67,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -79,8 +79,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -91,8 +91,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -103,8 +103,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -115,8 +115,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: batch/v1
@@ -128,8 +128,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -141,8 +141,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -153,8 +153,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -165,8 +165,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -177,8 +177,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -189,8 +189,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       affinity: null
 ---
 apiVersion: apps/v1
@@ -202,8 +202,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: batch/v1
 kind: Job
@@ -214,8 +214,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -226,8 +226,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -237,8 +237,8 @@ metadata:
 spec:
   affinity:
     nodeSelector:
+      $patch: replace
       pool: demo
-      topology.kubernetes.io/region: vn
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Pooler
@@ -249,8 +249,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -261,8 +261,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -274,8 +274,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -287,8 +287,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -300,8 +300,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -313,8 +313,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -326,8 +326,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: apps/v1
@@ -339,8 +339,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
       tolerations: []
 ---
 apiVersion: batch/v1
@@ -352,8 +352,8 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn
 ---
 apiVersion: batch/v1
 kind: Job
@@ -364,5 +364,5 @@ spec:
   template:
     spec:
       nodeSelector:
+        $patch: replace
         pool: demo
-        topology.kubernetes.io/region: vn

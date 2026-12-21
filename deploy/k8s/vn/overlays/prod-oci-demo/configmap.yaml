@@ -6,7 +6,9 @@ metadata:
 data:
   HSM_ENV: dev
   HSM_PROVIDER: fake
-  PASSKEY_ORIGIN: http://demo.example
-  NEXT_PUBLIC_API_URL: http://api.demo.example
-  NEXT_PUBLIC_WS_URL: ws://api.demo.example/ws
-  NEXT_PUBLIC_OPS_BASE_URL: http://ops-api.demo.example
+  PASSKEY_RP_ID: example.vn
+  PASSKEY_ORIGIN: http://example.vn:30753
+  NEXT_PUBLIC_API_URL: http://api.example.vn:30753
+  NEXT_PUBLIC_WS_URL: ws://api.example.vn:30753/ws
+  NEXT_PUBLIC_OPS_BASE_URL: http://ops.example.vn:30753
+  PG_REPLICA_HOST: postgres-rw
