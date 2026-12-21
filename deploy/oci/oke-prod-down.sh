@@ -8,14 +8,14 @@
 # and ClickHouse.
 #
 # Required: OCI_PROD_CONFIRM=yes
+#
+# Run this in a terminal. Missing OCI access opens the browser for a temporary
+# login. After teardown finishes, that temporary session is revoked.
 set -euo pipefail
 
-export OCI_CLI_PROFILE="${OCI_CLI_PROFILE:-tuanta2021}"
-export OCI_CLI_AUTH=security_token
-
-oci() { command oci "$@" </dev/null; }
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/deploy/oci/oci-session.sh"
 STATE_DIR="$ROOT/deploy/oci/state"
 STATE_FILE="$STATE_DIR/oke-prod.env"
 TENANCY="${OCI_TENANCY_OCID:-ocid1.tenancy.oc1..aaaaaaaa32upeth552wbqm3aachdy2utr4zcki4qzfalvsijvphrlfvhpjia}"
@@ -27,11 +27,14 @@ if [[ "${OCI_PROD_CONFIRM:-}" != "yes" ]]; then
   exit 1
 fi
 
-if ! oci iam region list --query 'data[0].name' --raw-output >/dev/null 2>&1; then
-  echo "Phiên OCI hết hạn. Chạy lại:" >&2
-  echo "  oci session authenticate --region ap-singapore-1 --tenancy-name tuanta2021 --profile-name tuanta2021" >&2
-  exit 1
-fi
+on_exit() {
+  local rc=$?
+  oci_session_revoke
+  exit "$rc"
+}
+trap on_exit EXIT
+
+need_oci
 
 if [[ -f "$STATE_FILE" ]]; then
   # shellcheck disable=SC1090

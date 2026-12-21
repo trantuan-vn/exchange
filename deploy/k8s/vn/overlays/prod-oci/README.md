@@ -48,9 +48,10 @@ Secret nằm ngoài git, trong `deploy/oci/state/secrets/` (thư mục `state/` 
 Mẫu khoá nằm ở `secrets.example.yaml`, `postgres-roles.example.yaml`, `object-secret.example.yaml` của overlay prod. Overlay này bỏ các Secret mẫu đó lúc apply.
 
 ```bash
-oci session authenticate --region ap-singapore-1 --tenancy-name tuanta2021 --profile-name tuanta2021
 OCI_PROD_CONFIRM=yes ./deploy/oci/oke-prod-up.sh
 ```
+
+Chạy lệnh trong terminal. Nếu OCI chưa gọi được, script mở trình duyệt để đăng nhập tenancy và lấy phiên tạm. Không cần tự tạo API token. Khi lệnh kết thúc, phiên tạm đó bị huỷ.
 
 Gỡ cụm, giữ ổ dữ liệu:
 
@@ -74,7 +75,7 @@ kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/k8s/vn/overlays/
 
 ## Trước khi nhận tiền thật
 
-- Đổi host `example.vn`, `api.example.vn`, `ws.example.vn`, `ops.example.vn`. Build lại ảnh frontend với `NEXT_PUBLIC_WS_URL=wss://ws.<sổ>`.
+- Trỏ tên miền Cloudflare vào cụm bằng `./deploy/bind-domain.sh prod <tên-miền>`. Lệnh mở trình duyệt để đăng nhập OCI và Cloudflare, dùng quyền tạm để tạo Tunnel tới ingress ClusterIP, rồi huỷ các phiên tạm khi xong. HTTPS phía trình duyệt do Cloudflare giữ.
 - `HSM_ENV=production`, `HSM_PROVIDER=pkcs11`. Ảnh backend phải có module PKCS#11 và HSM phải tới được.
 - Vault là một process, lưu file trên PVC. File init trên ổ đó chứa unseal key và root token để pod tự unseal sau restart. Chuyển unseal sang KMS trước khi giữ tiền khách. Đường khớp lệnh không gọi Vault.
 - NAT của cụm này làm `oke-demo-up.sh` từ chối chạy, vì script demo dừng khi tenancy đã có NAT.

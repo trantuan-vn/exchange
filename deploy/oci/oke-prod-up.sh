@@ -12,14 +12,14 @@
 #
 # Required: OCI_PROD_CONFIRM=yes
 # Secrets, outside git: deploy/oci/state/secrets/*.yaml
+#
+# Run this in a terminal. Missing OCI access opens the browser for a temporary
+# login. After setup finishes, that temporary session is revoked.
 set -euo pipefail
 
-export OCI_CLI_PROFILE="${OCI_CLI_PROFILE:-tuanta2021}"
-export OCI_CLI_AUTH=security_token
-
-oci() { command oci "$@" </dev/null; }
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/deploy/oci/oci-session.sh"
 STATE_DIR="$ROOT/deploy/oci/state"
 STATE_FILE="$STATE_DIR/oke-prod.env"
 SECRETS_DIR="${OCI_PROD_SECRETS_DIR:-$STATE_DIR/secrets}"
@@ -89,11 +89,7 @@ require_confirm() {
 }
 
 require_tools() {
-  if ! oci iam region list --query 'data[0].name' --raw-output >/dev/null 2>&1; then
-    say "Phiên OCI hết hạn. Chạy lại:" >&2
-    say "  oci session authenticate --region ap-singapore-1 --tenancy-name tuanta2021 --profile-name tuanta2021" >&2
-    exit 1
-  fi
+  need_oci
   command -v kubectl >/dev/null
   command -v python3 >/dev/null
   [[ -f "$SSH_PUB" && -f "$SSH_KEY" ]]
@@ -630,6 +626,7 @@ open_tunnel() {
   kv PRIVATE_ENDPOINT "$endpoint"
   rm -f "$KUBECONFIG_PATH"
   oci ce cluster create-kubeconfig --cluster-id "$CLUSTER_ID" --file "$KUBECONFIG_PATH" --token-version 2.0.0 --kube-endpoint PRIVATE_ENDPOINT
+  pin_kubeconfig_default "$KUBECONFIG_PATH"
   python3 - "$KUBECONFIG_PATH" "$endpoint_ip" "$LOCAL_API_PORT" <<'PY'
 import sys
 path, ip, port = sys.argv[1:]
@@ -765,6 +762,13 @@ print(f"new volumes {len(ids)}")
 PY
 }
 
+on_exit() {
+  local rc=$?
+  oci_session_revoke
+  exit "$rc"
+}
+trap on_exit EXIT
+
 require_confirm
 require_tools
 require_secrets
@@ -803,6 +807,7 @@ record_new_volumes
 say "Deploy xong."
 say "  Kubeconfig: $KUBECONFIG_PATH (tunnel cổng ${LOCAL_API_PORT})"
 say "  Load balancer: kubectl -n ingress-nginx get svc ingress-nginx-controller"
+say "  Tên miền Cloudflare qua Tunnel: $ROOT/deploy/bind-domain.sh prod <tên-miền>"
 say "  Gỡ cụm: OCI_PROD_CONFIRM=yes $ROOT/deploy/oci/oke-prod-down.sh"
 kubectl get nodes -L pool,topology.kubernetes.io/region
 kubectl -n exchange-vn get pods

@@ -5,26 +5,28 @@
 # The up script leaves fault domain unset. Workers are removed by node
 # pool, demo tag, and the instance id in state, in whichever fault domain
 # OCI chose.
+#
+# Run this in a terminal. Missing OCI access opens the browser for a temporary
+# login. After teardown finishes, that temporary session is revoked.
 set -euo pipefail
 
-export OCI_CLI_PROFILE="${OCI_CLI_PROFILE:-tuanta2021}"
-export OCI_CLI_AUTH=security_token
-
-# OCI CLI reads stdin when it is not a TTY and then prints nothing.
-oci() { command oci "$@" </dev/null; }
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/deploy/oci/oci-session.sh"
 STATE_DIR="$ROOT/deploy/oci/state"
 STATE_FILE="$STATE_DIR/oke-demo.env"
 TENANCY="${OCI_TENANCY_OCID:-ocid1.tenancy.oc1..aaaaaaaa32upeth552wbqm3aachdy2utr4zcki4qzfalvsijvphrlfvhpjia}"
 AD="${OCI_DEMO_AD:-Rbsm:AP-SINGAPORE-1-AD-1}"
 KEEP_BOOT="${OCI_DEMO_KEEP_BOOT_VOLUME:-ocid1.bootvolume.oc1.ap-singapore-1.abzwsljrwt5atfmkylyxgd5cejkh4lba4zn3koab22bezek5ouqqj63nekaq}"
 
-if ! oci iam region list --query 'data[0].name' --raw-output >/dev/null 2>&1; then
-  echo "Phiên OCI hết hạn. Chạy lại:" >&2
-  echo "  oci session authenticate --region ap-singapore-1 --tenancy-name tuanta2021 --profile-name tuanta2021" >&2
-  exit 1
-fi
+on_exit() {
+  local rc=$?
+  oci_session_revoke
+  exit "$rc"
+}
+trap on_exit EXIT
+
+need_oci
 
 HAS_BOOT_BASELINE=0
 HAS_VOLUME_BASELINE=0

@@ -4,6 +4,10 @@ default:
 backend:
   cd apps/backend && cargo run --features test-tools
 
+# Publish an existing Cloudflare hostname to the OCI demo or prod cluster through Tunnel.
+bind-domain cluster domain="":
+  ./deploy/bind-domain.sh {{cluster}} {{domain}}
+
 frontend:
   just types
   bun run dev

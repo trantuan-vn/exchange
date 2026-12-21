@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Launch one Always Free A1 instance from the leftover OKE boot volume.
 # No new block volume, no OKE Enhanced, no NAT, no load balancer.
+#
+# Run this in a terminal. Missing OCI access opens the browser for a temporary
+# login. After launch finishes, that temporary session is revoked.
 set -euo pipefail
 
-export OCI_CLI_PROFILE="${OCI_CLI_PROFILE:-tuanta2021}"
-export OCI_CLI_AUTH=security_token
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/deploy/oci/oci-session.sh"
 
 TENANCY="${OCI_TENANCY_OCID:-ocid1.tenancy.oc1..aaaaaaaa32upeth552wbqm3aachdy2utr4zcki4qzfalvsijvphrlfvhpjia}"
 BOOT="${OCI_DEMO_BOOT_VOLUME_OCID:-ocid1.bootvolume.oc1.ap-singapore-1.abzwsljrwt5atfmkylyxgd5cejkh4lba4zn3koab22bezek5ouqqj63nekaq}"
@@ -12,7 +16,14 @@ SUBNET="${OCI_DEMO_SUBNET_OCID:-ocid1.subnet.oc1.ap-singapore-1.aaaaaaaa6y73ydpb
 SSH_PUB="${OCI_DEMO_SSH_PUB:-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFnw101lzvyG1Z8zu+b0efP2XArefbAZw/x1aW88rjyZ tuanta2021@gmail.com}"
 
 SHAPE_CONFIG_FILE="$(mktemp)"
-trap 'rm -f "$SHAPE_CONFIG_FILE"' EXIT
+on_exit() {
+  local rc=$?
+  rm -f "$SHAPE_CONFIG_FILE"
+  oci_session_revoke
+  exit "$rc"
+}
+trap on_exit EXIT
+need_oci
 if [[ -n "${OCI_DEMO_SHAPE_CONFIG:-}" ]]; then
   printf '%s\n' "$OCI_DEMO_SHAPE_CONFIG" >"$SHAPE_CONFIG_FILE"
 else

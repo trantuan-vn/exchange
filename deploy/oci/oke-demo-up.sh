@@ -12,18 +12,17 @@
 #   OKE Basic public API does not create a customer load balancer.
 # - Worker subnet uses the existing internet gateway. No NAT gateway.
 # - 50 GB boot volume. PVCs use local-path on that disk, not OCI block volumes.
-# - Ingress is NodePort, not a second load balancer.
+# - Ingress is NodePort plus hostPort 80/443, not a second load balancer.
 #
 # Tear down with deploy/oci/oke-demo-down.sh when the demo is finished.
+#
+# Run this in a terminal. Missing OCI access opens the browser for a temporary
+# login. After setup finishes, that temporary session is revoked.
 set -euo pipefail
 
-export OCI_CLI_PROFILE="${OCI_CLI_PROFILE:-tuanta2021}"
-export OCI_CLI_AUTH=security_token
-
-# OCI CLI reads stdin when it is not a TTY and then prints nothing.
-oci() { command oci "$@" </dev/null; }
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC1091
+source "$ROOT/deploy/oci/oci-session.sh"
 STATE_DIR="$ROOT/deploy/oci/state"
 STATE_FILE="$STATE_DIR/oke-demo.env"
 mkdir -p "$STATE_DIR"
@@ -72,17 +71,14 @@ on_exit() {
   if [[ "$rc" -ne 0 && "$KEEP_ON_ERROR" -eq 0 && "$CLEANING" -eq 0 ]]; then
     CLEANING=1
     say "Deploy lỗi. Đang xoá tài nguyên vừa tạo để không phát sinh phí..."
-    "$ROOT/deploy/oci/oke-demo-down.sh" || true
+    OCI_SESSION_INHERITED=1 "$ROOT/deploy/oci/oke-demo-down.sh" || true
   fi
+  oci_session_revoke
   exit "$rc"
 }
 trap on_exit EXIT
 
-if ! oci iam region list --query 'data[0].name' --raw-output >/dev/null 2>&1; then
-  say "Phiên OCI hết hạn. Chạy lại:" >&2
-  say "  oci session authenticate --region ap-singapore-1 --tenancy-name tuanta2021 --profile-name tuanta2021" >&2
-  exit 1
-fi
+need_oci
 command -v kubectl >/dev/null
 [[ -f "$SSH_PUB" && -f "$SSH_KEY" ]]
 
@@ -157,6 +153,8 @@ from pathlib import Path
 d = Path(sys.argv[1])
 ingress = [
   {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 22, "max": 22}}},
+  {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 80, "max": 80}}},
+  {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 443, "max": 443}}},
   {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 6443, "max": 6443}}},
   {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 30000, "max": 32767}}},
   {"protocol": "all", "source": "10.0.0.0/16", "isStateless": False},
@@ -202,6 +200,45 @@ kv SUBNET_ID "$SUBNET_ID"
 if [[ -z "$SVCLB" || "$SVCLB" == "null" ]]; then
   SVCLB="$SUBNET_ID"
 fi
+if [[ -z "${SECURITY_LIST_ID:-}" || "$SECURITY_LIST_ID" == "null" ]]; then
+  SECURITY_LIST_ID="$(oci network subnet get --subnet-id "$SUBNET_ID" --query 'data."security-list-ids"[0]' --raw-output)"
+  kv SECURITY_LIST_ID "$SECURITY_LIST_ID"
+fi
+say "Mở cổng 80/443 trên security list demo để tên miền vào HTTPS."
+python3 - "$SECURITY_LIST_ID" "$STATE_DIR" <<'PY'
+import json, subprocess, sys
+sl, state = sys.argv[1:]
+raw = subprocess.check_output(["oci", "network", "security-list", "get", "--security-list-id", sl, "--output", "json"], text=True, stdin=subprocess.DEVNULL)
+ingress = json.loads(raw)["data"].get("ingress-security-rules") or []
+
+def has_port(port):
+    for rule in ingress:
+        if rule.get("protocol") != "6":
+            continue
+        rng = ((rule.get("tcp-options") or {}).get("destination-port-range") or {})
+        if rng.get("min") == port and rng.get("max") == port:
+            return True
+    return False
+
+changed = False
+for port in (80, 443):
+    if not has_port(port):
+        ingress.append({
+            "protocol": "6",
+            "source": "0.0.0.0/0",
+            "isStateless": False,
+            "tcpOptions": {"destinationPortRange": {"min": port, "max": port}},
+        })
+        changed = True
+if changed:
+    path = f"{state}/sl-ingress-web.json"
+    open(path, "w").write(json.dumps(ingress))
+    subprocess.check_call([
+        "oci", "network", "security-list", "update",
+        "--security-list-id", sl,
+        "--ingress-security-rules", f"file://{path}",
+    ], stdin=subprocess.DEVNULL)
+PY
 
 LB_BEFORE="$(oci lb load-balancer list --compartment-id "$TENANCY" --all --query 'data[].id' --raw-output | tr '\n' ' ')"
 NAT_BEFORE="$(oci network nat-gateway list --compartment-id "$TENANCY" --all --query 'length(data)' --raw-output)"
@@ -505,6 +542,7 @@ ENDPOINT="$(oci ce cluster get --cluster-id "$CLUSTER_ID" --query 'data.endpoint
 kv PUBLIC_ENDPOINT "$ENDPOINT"
 rm -f "$STATE_DIR/kubeconfig"
 oci ce cluster create-kubeconfig --cluster-id "$CLUSTER_ID" --file "$STATE_DIR/kubeconfig" --token-version 2.0.0 --kube-endpoint PUBLIC_ENDPOINT
+pin_kubeconfig_default "$STATE_DIR/kubeconfig"
 
 export KUBECONFIG="$STATE_DIR/kubeconfig"
 kubectl get nodes
@@ -522,9 +560,17 @@ if kubectl get sc oci-bv >/dev/null 2>&1; then
 fi
 kubectl annotate sc local-path storageclass.kubernetes.io/is-default-class=true --overwrite
 
-say "Ingress NodePort, không tạo LoadBalancer."
+say "Ingress NodePort, không tạo LoadBalancer. Gắn hostPort 80/443 trên node."
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.1/deploy/static/provider/baremetal/deploy.yaml
 kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=240s
+kubectl -n ingress-nginx patch deploy ingress-nginx-controller --type=json -p='[
+  {"op":"add","path":"/spec/template/spec/containers/0/ports/0/hostPort","value":80},
+  {"op":"add","path":"/spec/template/spec/containers/0/ports/1/hostPort","value":443}
+]' || kubectl -n ingress-nginx patch deploy ingress-nginx-controller --type=json -p='[
+  {"op":"replace","path":"/spec/template/spec/containers/0/ports/0/hostPort","value":80},
+  {"op":"replace","path":"/spec/template/spec/containers/0/ports/1/hostPort","value":443}
+]'
+kubectl -n ingress-nginx rollout status deploy/ingress-nginx-controller --timeout=180s
 kubectl label ns ingress-nginx exchange.vn/ingress=allow --overwrite
 
 say "Cài CloudNativePG rồi apply overlay prod đã thu nhỏ."
@@ -574,6 +620,8 @@ PY
 NODEPORT="$(kubectl -n ingress-nginx get svc ingress-nginx-controller -o jsonpath='{.spec.ports[?(@.port==80)].nodePort}')"
 say "Deploy xong."
 say "  Node:  http://${PUBLIC_IP}:${NODEPORT}"
+say "  HTTPS tạm: https://${PUBLIC_IP}.sslip.io  (sau khi gắn chứng thư)"
+say "  Tên miền Cloudflare qua Tunnel: $ROOT/deploy/bind-domain.sh demo <tên-miền>"
 say "  Kubeconfig: $STATE_FILE và $STATE_DIR/kubeconfig"
 say "  Xoá toàn bộ để ngừng phí: $ROOT/deploy/oci/oke-demo-down.sh"
 kubectl get nodes
