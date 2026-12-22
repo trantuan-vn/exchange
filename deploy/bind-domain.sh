@@ -176,8 +176,9 @@ ensure_prod_kube() {
   # shellcheck disable=SC1091
   source "$STATE_DIR/oke-prod.env"
   [[ -n "${CLUSTER_ID:-}" && -n "${BASTION_IP:-}" ]]
-  local endpoint endpoint_ip ssh_key
+  local endpoint endpoint_ip ssh_key ssh_port
   ssh_key="${OCI_PROD_SSH_KEY:-$HOME/.ssh/id_ed25519}"
+  ssh_port="${BASTION_SSH_PORT:-}"
   endpoint="$(oci ce cluster get --cluster-id "$CLUSTER_ID" --query 'data.endpoints."private-endpoint"' --raw-output)"
   endpoint_ip="${endpoint%%:*}"
   oci ce cluster create-kubeconfig --cluster-id "$CLUSTER_ID" --file "$kubeconfig" --token-version 2.0.0 --kube-endpoint PRIVATE_ENDPOINT
@@ -195,11 +196,19 @@ PY
     ssh -S "$sock" -O exit opc@127.0.0.1 >/dev/null 2>&1 || true
     rm -f "$sock"
   fi
-  if ! ssh -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new opc@"$BASTION_IP" true; then
-    say "Máy này không mở được SSH tới bastion prod. Cần đường SSH cổng 22 hoặc kubeconfig prod sẵn."
+  if [[ -z "$ssh_port" ]]; then
+    for candidate in 443 22; do
+      if ssh -p "$candidate" -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new opc@"$BASTION_IP" true; then
+        ssh_port="$candidate"
+        break
+      fi
+    done
+  fi
+  if [[ -z "$ssh_port" ]] || ! ssh -p "$ssh_port" -i "$ssh_key" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new opc@"$BASTION_IP" true; then
+    say "Máy này không mở được SSH tới bastion prod. Cần đường SSH cổng 22 hoặc 443, hoặc kubeconfig prod sẵn."
     exit 13
   fi
-  ssh -i "$ssh_key" \
+  ssh -p "$ssh_port" -i "$ssh_key" \
     -o StrictHostKeyChecking=accept-new \
     -o ExitOnForwardFailure=yes \
     -o ServerAliveInterval=30 \

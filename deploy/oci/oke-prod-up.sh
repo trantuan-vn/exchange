@@ -243,6 +243,8 @@ icmp = [{"protocol": "1", "source": "0.0.0.0/0", "isStateless": False, "icmpOpti
 all_out = [{"protocol": "all", "destination": "0.0.0.0/0", "isStateless": False}]
 sl("bastion", [
     {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 22, "max": 22}}},
+    # This workstation cannot open outbound TCP 22. Bastion sshd also listens on 443.
+    {"protocol": "6", "source": "0.0.0.0/0", "isStateless": False, "tcpOptions": {"destinationPortRange": {"min": 443, "max": 443}}},
     *icmp,
 ], all_out)
 sl("api", [
@@ -384,9 +386,19 @@ print("")
 }
 
 pick_image() {
-  IMAGE_ID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$COMPARTMENT" \
-    --query "data.sources[?contains(\"source-name\", 'x86_64') && contains(\"source-name\", '${K8S_VERSION#v}') && contains(\"source-name\", 'Oracle-Linux') && !contains(\"source-name\", 'GPU') && !contains(\"source-name\", 'aarch64')].\"source-name\"" \
-    --output json | python3 -c 'import json,sys; xs=sorted(json.load(sys.stdin)); print(xs[-1] if xs else "")')"
+  # OKE x86 image names omit the string x86_64; aarch64 and GPU images include those tokens.
+  IMAGE_ID="$(oci ce node-pool-options get --node-pool-option-id all --compartment-id "$COMPARTMENT" --output json | python3 -c '
+import json,sys
+ver=sys.argv[1]
+xs=[]
+for src in json.load(sys.stdin)["data"]["sources"]:
+    name=src.get("source-name") or ""
+    if "Oracle-Linux-9" not in name or ver not in name or "GPU" in name or "aarch64" in name:
+        continue
+    xs.append(name)
+xs=sorted(xs)
+print(xs[-1] if xs else "")
+' "${K8S_VERSION#v}")"
   if [[ -z "$IMAGE_ID" ]]; then
     say "Không có image x86_64 cho Kubernetes ${K8S_VERSION}." >&2
     oci ce node-pool-options get --node-pool-option-id all --compartment-id "$COMPARTMENT" \
@@ -597,6 +609,23 @@ ensure_bastion() {
   BASTION_ID="$(qid compute instance list --compartment-id "$COMPARTMENT" --all --query "data[?\"display-name\"=='${NAME}-bastion' && \"lifecycle-state\"!='TERMINATED'].id | [0]" --raw-output)"
   if [[ -z "$BASTION_ID" ]]; then
     say "Tạo bastion 1 OCPU để tunnel vào API private."
+    python3 - "$STATE_DIR/bastion-cloud-init.sh" <<'PY'
+from pathlib import Path
+Path(__import__("sys").argv[1]).write_text("""#!/bin/bash
+set -eux
+cfg=/etc/ssh/sshd_config
+grep -q '^Port 22$' "$cfg" || echo 'Port 22' >> "$cfg"
+grep -q '^Port 443$' "$cfg" || echo 'Port 443' >> "$cfg"
+if command -v semanage >/dev/null 2>&1; then
+  semanage port -a -t ssh_port_t -p tcp 443 || semanage port -m -t ssh_port_t -p tcp 443 || true
+fi
+if command -v firewall-cmd >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-port=443/tcp || true
+  firewall-cmd --reload || true
+fi
+systemctl restart sshd
+""")
+PY
     oci compute instance launch \
       --compartment-id "$COMPARTMENT" \
       --availability-domain "$AD" \
@@ -607,6 +636,7 @@ ensure_bastion() {
       --subnet-id "$BASTION_SUBNET" \
       --assign-public-ip true \
       --ssh-authorized-keys-file "$SSH_PUB" \
+      --user-data-file "$STATE_DIR/bastion-cloud-init.sh" \
       --freeform-tags "$TAG" \
       --wait-for-state RUNNING --max-wait-seconds 600 \
       --output json >"$STATE_DIR/bastion-create.json"
@@ -617,6 +647,18 @@ ensure_bastion() {
   [[ -n "$BASTION_IP" && "$BASTION_IP" != "null" ]]
   kv BASTION_IP "$BASTION_IP"
   say "Bastion: $BASTION_IP"
+}
+
+ssh_bastion() {
+  local port
+  for port in 443 22; do
+    if ssh -p "$port" -i "$SSH_KEY" -o UserKnownHostsFile="$STATE_DIR/oke-prod-known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -o BatchMode=yes opc@"$BASTION_IP" true; then
+      BASTION_SSH_PORT="$port"
+      kv BASTION_SSH_PORT "$port"
+      return 0
+    fi
+  done
+  return 1
 }
 
 open_tunnel() {
@@ -640,7 +682,7 @@ PY
   local ok=0
   local _
   for _ in $(seq 1 30); do
-    if ssh -i "$SSH_KEY" -o UserKnownHostsFile="$STATE_DIR/oke-prod-known_hosts" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=8 -o BatchMode=yes opc@"$BASTION_IP" true; then
+    if ssh_bastion; then
       ok=1
       break
     fi
@@ -651,7 +693,7 @@ PY
     ssh -S "$SSH_SOCK" -O exit opc@127.0.0.1 >/dev/null 2>&1 || true
     rm -f "$SSH_SOCK"
   fi
-  ssh -i "$SSH_KEY" \
+  ssh -p "${BASTION_SSH_PORT:-22}" -i "$SSH_KEY" \
     -o UserKnownHostsFile="$STATE_DIR/oke-prod-known_hosts" \
     -o StrictHostKeyChecking=accept-new \
     -o ExitOnForwardFailure=yes \
@@ -735,7 +777,29 @@ apply_workload() {
     kubectl get csidriver >&2 || true
     exit 1
   fi
-  kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/deploy/k8s/vn/overlays/prod-oci" | kubectl apply -f -
+  kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/deploy/k8s/vn/overlays/prod-oci" \
+    | python3 -c '
+import sys
+text = sys.stdin.read()
+repls = {
+    "image: exchange-backend:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-backend:vn-demo3",
+    "image: exchange-mpc:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-mpc:vn",
+    "image: exchange-bots:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-bots:vn",
+    "image: exchange-frontend:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-frontend:vn",
+    "image: exchange-frontend-admin:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-frontend-admin:vn",
+    "image: minio/minio:": "image: docker.io/minio/minio:",
+    "image: minio/mc:": "image: docker.io/minio/mc:",
+    "image: nats:": "image: docker.io/library/nats:",
+    "image: natsio/nats-box:": "image: docker.io/natsio/nats-box:",
+    "image: redis:": "image: docker.io/library/redis:",
+    "image: clickhouse/clickhouse-server:": "image: docker.io/clickhouse/clickhouse-server:",
+    "image: postgres:": "image: docker.io/library/postgres:",
+    "image: hashicorp/vault:": "image: docker.io/hashicorp/vault:",
+}
+for src, dst in repls.items():
+    text = text.replace(src, dst)
+sys.stdout.write(text)
+' | kubectl apply -f -
   kubectl label ns ingress-nginx exchange.vn/ingress=allow --overwrite
   kubectl label ns cnpg-system exchange.vn/cnpg=allow --overwrite || true
 }
