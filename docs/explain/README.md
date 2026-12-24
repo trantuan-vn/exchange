@@ -10,7 +10,8 @@ Bộ này mô tả cái đang có trong cây mã, trong Compose local và trong 
 4. [Tiến trình](06-tien-trinh.md)
 5. [Kiến trúc container local](01-kien-truc-container.md)
 6. [Kiến trúc Kubernetes](07-kien-truc-k8s.md)
-7. [Các luồng chính trên stack đang chạy](02-luong-chinh.md)
+7. [Kiến trúc OCI production](08-kien-truc-oci-prod.md)
+8. [Các luồng chính trên stack đang chạy](02-luong-chinh.md)
 
 Hai lệnh local:
 

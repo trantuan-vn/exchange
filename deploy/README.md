@@ -8,6 +8,7 @@
 | Kubernetes sổ `vn` | [k8s/vn/README.md](k8s/vn/README.md) |
 | Demo Always Free OCI, overlay prod thu nhỏ | [k8s/vn/overlays/prod-oci-demo/README.md](k8s/vn/overlays/prod-oci-demo/README.md) |
 | Production OCI, mốc hàng triệu tài khoản | [k8s/vn/overlays/prod-oci/README.md](k8s/vn/overlays/prod-oci/README.md) |
+| Bức tranh cụm OCI prod đang chạy | [../docs/explain/08-kien-truc-oci-prod.md](../docs/explain/08-kien-truc-oci-prod.md) |
 | Trỏ tên miền Cloudflare vào cụm OCI demo hoặc prod bằng Tunnel | `./deploy/bind-domain.sh demo\|prod <tên-miền>` |
 | Demo GKE một node, overlay prod thu nhỏ | [k8s/vn/overlays/prod-gcp-demo/README.md](k8s/vn/overlays/prod-gcp-demo/README.md) |
 | Production GKE, mốc hàng triệu tài khoản | [k8s/vn/overlays/prod-gcp/README.md](k8s/vn/overlays/prod-gcp/README.md) |
