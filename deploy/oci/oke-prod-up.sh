@@ -693,6 +693,16 @@ PY
     ssh -S "$SSH_SOCK" -O exit opc@127.0.0.1 >/dev/null 2>&1 || true
     rm -f "$SSH_SOCK"
   fi
+  # Lần chạy trước có thể còn ssh -L dù control socket đã mất.
+  if command -v lsof >/dev/null 2>&1; then
+    local leftover
+    leftover="$(lsof -nP -t -iTCP:"$LOCAL_API_PORT" -sTCP:LISTEN 2>/dev/null || true)"
+    if [[ -n "$leftover" ]]; then
+      # shellcheck disable=SC2086
+      kill $leftover >/dev/null 2>&1 || true
+      sleep 1
+    fi
+  fi
   ssh -p "${BASTION_SSH_PORT:-22}" -i "$SSH_KEY" \
     -o UserKnownHostsFile="$STATE_DIR/oke-prod-known_hosts" \
     -o StrictHostKeyChecking=accept-new \
@@ -739,7 +749,8 @@ for label in ("edge", "trade", "data", "custody"):
         if not name:
             print("no node for", label, ip)
             continue
-        kubectl("label", "node", name, f"pool={label}", "topology.kubernetes.io/region=vn", "--overwrite")
+        # OKE ghi đè topology.kubernetes.io/region bằng region cloud.
+        kubectl("label", "node", name, f"pool={label}", "exchange.vn/region=vn", "--overwrite")
         if label in ("trade", "custody"):
             subprocess.call([
                 "kubectl", "--kubeconfig", kubeconfig, "taint", "node", name,
@@ -766,17 +777,92 @@ install_controllers() {
   kubectl wait --for=condition=Established crd/clusters.postgresql.cnpg.io --timeout=180s
   kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=240s || true
   kubectl label ns cnpg-system exchange.vn/cnpg=allow --overwrite || true
+
+  say "Cài CRD PrometheusRule và metrics-server."
+  kubectl apply --server-side --force-conflicts -f https://github.com/prometheus-operator/prometheus-operator/releases/download/v0.81.0/stripped-down-crds.yaml
+  kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+  kubectl -n kube-system rollout status deploy/metrics-server --timeout=180s || true
 }
 
 apply_workload() {
   say "Áp secret ngoài git, rồi overlay prod-oci."
   kubectl create namespace exchange-vn --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f "$SECRETS_DIR"
+  python3 - "$SECRETS_DIR" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+text = (root / "postgres-roles.yaml").read_text().splitlines()
+vals = {}
+in_data = False
+for line in text:
+    if line.startswith("stringData:") or line.startswith("data:"):
+        in_data = True
+        continue
+    if in_data:
+        if not line.startswith(" ") and line.strip():
+            break
+        if ":" in line:
+            k, v = line.split(":", 1)
+            vals[k.strip()] = v.strip().strip('"').strip("'")
+need = {
+    "edge": "postgres-role-edge",
+    "sequencer": "postgres-role-sequencer",
+    "report": "postgres-role-report",
+    "replica_reader": "postgres-role-replica-reader",
+}
+missing = [k for k in need if not vals.get(k)]
+if missing:
+    raise SystemExit("postgres-roles thiếu khoá: " + ", ".join(missing))
+docs = []
+for role, name in need.items():
+    docs.append(
+        "apiVersion: v1\n"
+        "kind: Secret\n"
+        "metadata:\n"
+        f"  name: {name}\n"
+        "  namespace: exchange-vn\n"
+        "  labels:\n"
+        "    cnpg.io/reload: \"true\"\n"
+        "type: kubernetes.io/basic-auth\n"
+        "stringData:\n"
+        f"  username: {role}\n"
+        f"  password: {vals[role]}\n"
+    )
+subprocess.run(["kubectl", "apply", "-f", "-"], input="---\n".join(docs), text=True, check=True)
+print("cnpg role secrets applied")
+PY
+  # OKE cài CSI node plugin và StorageClass oci-bv, nhưng không luôn tạo CSIDriver object.
+  if ! kubectl get csidriver blockvolume.csi.oraclecloud.com >/dev/null 2>&1; then
+    if kubectl -n kube-system get ds csi-oci-node >/dev/null 2>&1 \
+      && kubectl get sc oci-bv -o jsonpath='{.provisioner}' | grep -qx 'blockvolume.csi.oraclecloud.com'; then
+      say "OKE chưa tạo CSIDriver blockvolume. Tạo object đó từ plugin node và StorageClass oci-bv."
+      kubectl apply -f - <<'EOF'
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: blockvolume.csi.oraclecloud.com
+spec:
+  attachRequired: true
+  podInfoOnMount: false
+  fsGroupPolicy: File
+  volumeLifecycleModes:
+    - Persistent
+EOF
+    else
+      say "Cụm không có CSI blockvolume.csi.oraclecloud.com. StorageClass exchange-data sẽ không bind." >&2
+      kubectl get csidriver >&2 || true
+      kubectl -n kube-system get ds >&2 || true
+      exit 1
+    fi
+  fi
   if ! kubectl get csidriver blockvolume.csi.oraclecloud.com >/dev/null 2>&1; then
     say "Cụm không có CSI blockvolume.csi.oraclecloud.com. StorageClass exchange-data sẽ không bind." >&2
     kubectl get csidriver >&2 || true
     exit 1
   fi
+  # Job spec is immutable. A previous partial apply can leave Jobs with old images or selectors.
+  kubectl -n exchange-vn delete job init-exchange nats-stream object-buckets sequencer-promote --ignore-not-found
   kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/deploy/k8s/vn/overlays/prod-oci" \
     | python3 -c '
 import sys
@@ -787,8 +873,10 @@ repls = {
     "image: exchange-bots:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-bots:vn",
     "image: exchange-frontend:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-frontend:vn",
     "image: exchange-frontend-admin:vn": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-frontend-admin:vn",
-    "image: minio/minio:": "image: docker.io/minio/minio:",
-    "image: minio/mc:": "image: docker.io/minio/mc:",
+    "image: minio/minio:RELEASE.2024-12-18T13-15-44Z": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/minio:demo",
+    "image: minio/mc:RELEASE.2024-11-21T17-21-54Z": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/mc:demo",
+    "image: docker.io/minio/minio:RELEASE.2024-12-18T13-15-44Z": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/minio:demo",
+    "image: docker.io/minio/mc:RELEASE.2024-11-21T17-21-54Z": "image: ap-singapore-1.ocir.io/axjvsfsg1srv/mc:demo",
     "image: nats:": "image: docker.io/library/nats:",
     "image: natsio/nats-box:": "image: docker.io/natsio/nats-box:",
     "image: redis:": "image: docker.io/library/redis:",
@@ -802,6 +890,24 @@ sys.stdout.write(text)
 ' | kubectl apply -f -
   kubectl label ns ingress-nginx exchange.vn/ingress=allow --overwrite
   kubectl label ns cnpg-system exchange.vn/cnpg=allow --overwrite || true
+  # CNPG sinh mật khẩu owner postgres riêng. Vault và exchange-vn giữ POSTGRES_PASSWORD.
+  kubectl -n exchange-vn wait --for=condition=Ready cluster/postgres --timeout=600s
+  python3 - <<'PY'
+import base64, json, subprocess
+
+def secret(name):
+    raw = subprocess.check_output(["kubectl", "-n", "exchange-vn", "get", "secret", name, "-o", "json"])
+    return json.loads(raw)
+
+app = secret("exchange-vn")
+password = base64.b64decode(app["data"]["POSTGRES_PASSWORD"]).decode()
+pg = secret("postgres-app")
+pg.setdefault("data", {})
+pg["data"]["password"] = base64.b64encode(password.encode()).decode()
+pg["data"]["username"] = base64.b64encode(b"postgres").decode()
+subprocess.run(["kubectl", "apply", "-f", "-"], input=json.dumps(pg), text=True, check=True)
+print("postgres-app password synced from exchange-vn")
+PY
 }
 
 record_new_volumes() {

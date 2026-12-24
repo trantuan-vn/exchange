@@ -102,10 +102,7 @@ spec:
                 secretKeyRef:
                   name: exchange-vn-object
                   key: SECRET_ACCESS_KEY
-          command:
-            - /bin/sh
-            - -c
-            - |
-              mc alias set local http://object-storage:9000 "$ACCESS_KEY_ID" "$SECRET_ACCESS_KEY"
-              mc mb -p local/kyc-vn || true
-              mc mb -p local/exchange-vn-backup || true
+            - name: MC_HOST_local
+              value: http://$(ACCESS_KEY_ID):$(SECRET_ACCESS_KEY)@object-storage:9000
+          command: ["mc"]
+          args: ["mb", "-p", "local/kyc-vn", "local/exchange-vn-backup"]

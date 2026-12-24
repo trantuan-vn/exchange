@@ -22,6 +22,8 @@ data:
   entrypoint.sh: |
     #!/bin/sh
     set -eu
+    # Listener is HTTP. The CLI defaults to HTTPS and never sees a status socket.
+    export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
     vault server -config=/vault/prod/vault.hcl &
     pid=$!
     i=0
@@ -40,12 +42,13 @@ data:
       exit 1
     fi
     if ! grep -Eq '"initialized":[[:space:]]*true' /tmp/vault-status.json; then
-      vault operator init -key-shares=1 -key-threshold=1 -format=json | tr -d '\n' > /vault/file/init.json
+      vault operator init -key-shares=1 -key-threshold=1 -format=json > /vault/file/init.json
       chmod 600 /vault/file/init.json
     fi
-    flat=$(tr -d '\n' < /vault/file/init.json)
-    key=$(printf '%s' "$flat" | sed -n 's/.*"unseal_keys_b64":[[:space:]]*\["\([^"]*\)".*/\1/p')
-    root=$(printf '%s' "$flat" | sed -n 's/.*"root_token":[[:space:]]*"\([^"]*\)".*/\1/p')
+    # Pretty JSON puts spaces after '['. Strip them the same way deploy/vault/entrypoint.sh does.
+    flat=$(tr -d '\n ' < /vault/file/init.json)
+    key=$(printf '%s' "$flat" | sed -n 's/.*"unseal_keys_b64":\["\([^"]*\)".*/\1/p')
+    root=$(printf '%s' "$flat" | sed -n 's/.*"root_token":"\([^"]*\)".*/\1/p')
     if [ -z "$key" ] || [ -z "$root" ]; then
       echo "vault init file has no unseal key" >&2
       exit 1
@@ -119,7 +122,7 @@ data:
     vault write auth/kubernetes/role/exchange-backend \
       bound_service_account_names=backend \
       bound_service_account_namespaces=exchange-vn \
-      policies=backend \
+      policies=backend,signer,custodyd,fiatd,staff,init,migrate \
       ttl=1h >/dev/null
 
     wait "$pid"

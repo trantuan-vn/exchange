@@ -28,28 +28,24 @@ spec:
         ensure: present
         login: true
         passwordSecret:
-          name: postgres-roles
-          key: edge
+          name: postgres-role-edge
       - name: sequencer
         ensure: present
         login: true
         passwordSecret:
-          name: postgres-roles
-          key: sequencer
+          name: postgres-role-sequencer
       - name: report
         ensure: present
         login: true
         comment: CONNECT revoked at startup. Monthly reports use a restore.
         passwordSecret:
-          name: postgres-roles
-          key: report
+          name: postgres-role-report
       - name: replica_reader
         ensure: present
         login: true
         comment: History reads on this cluster. Not a second primary.
         passwordSecret:
-          name: postgres-roles
-          key: replica_reader
+          name: postgres-role-replica-reader
   backup:
     target: prefer-standby
     retentionPolicy: "30d"
@@ -88,6 +84,9 @@ spec:
       labels:
         app: pgbouncer
     spec:
+      containers:
+        - name: pgbouncer
+          image: ghcr.io/cloudnative-pg/pgbouncer:1.24.1
       nodeSelector:
         pool: data
         topology.kubernetes.io/region: vn

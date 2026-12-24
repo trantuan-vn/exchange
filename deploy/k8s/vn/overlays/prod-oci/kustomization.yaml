@@ -14,3 +14,4 @@ patches:
   - path: secrets-drop.yaml
   - path: vault-patch.yaml
   - path: custody-spread.yaml
+  - path: schedule.yaml

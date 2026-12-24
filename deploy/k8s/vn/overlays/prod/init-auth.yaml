@@ -1,0 +1,17 @@
+# Prod đặt VAULT_AUTH=kubernetes. Job init vẫn mount PVC AppRole cạnh Vault,
+# nên file /vault/tokens/token không có. Tắt kubernetes auth để init dùng AppRole.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-exchange
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      containers:
+        - name: init
+          env:
+            - name: VAULT_AUTH
+              value: approle
+            - name: VAULT_TOKEN_FILE
+              value: ""

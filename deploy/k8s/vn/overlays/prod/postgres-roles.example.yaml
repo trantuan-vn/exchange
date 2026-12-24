@@ -1,6 +1,9 @@
 # Placeholder. Replace outside git before the in-region cluster is used.
 # CloudNativePG creates these login roles on the one primary. This is not a second cluster.
 # The application revokes CONNECT from report at startup. History uses replica_reader.
+# The operator reads each password from a kubernetes.io/basic-auth Secret named
+# postgres-role-<role>, with username and password. Deploy scripts create those
+# Secrets from this file.
 apiVersion: v1
 kind: Secret
 metadata:

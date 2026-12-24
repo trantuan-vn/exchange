@@ -219,6 +219,50 @@ fi
 say "Áp secret ngoài git, rồi overlay prod-aws."
 kubectl create namespace exchange-vn --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f "$SECRETS_DIR"
+python3 - "$SECRETS_DIR" <<'PY'
+import subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+text = (root / "postgres-roles.yaml").read_text().splitlines()
+vals = {}
+in_data = False
+for line in text:
+    if line.startswith("stringData:") or line.startswith("data:"):
+        in_data = True
+        continue
+    if in_data:
+        if not line.startswith(" ") and line.strip():
+            break
+        if ":" in line:
+            k, v = line.split(":", 1)
+            vals[k.strip()] = v.strip().strip('"').strip("'")
+need = {
+    "edge": "postgres-role-edge",
+    "sequencer": "postgres-role-sequencer",
+    "report": "postgres-role-report",
+    "replica_reader": "postgres-role-replica-reader",
+}
+missing = [k for k in need if not vals.get(k)]
+if missing:
+    raise SystemExit("postgres-roles thiếu khoá: " + ", ".join(missing))
+docs = []
+for role, name in need.items():
+    docs.append(
+        "apiVersion: v1\n"
+        "kind: Secret\n"
+        "metadata:\n"
+        f"  name: {name}\n"
+        "  namespace: exchange-vn\n"
+        "  labels:\n"
+        "    cnpg.io/reload: \"true\"\n"
+        "type: kubernetes.io/basic-auth\n"
+        "stringData:\n"
+        f"  username: {role}\n"
+        f"  password: {vals[role]}\n"
+    )
+subprocess.run(["kubectl", "apply", "-f", "-"], input="---\n".join(docs), text=True, check=True)
+print("cnpg role secrets applied")
+PY
 kubectl kustomize --load-restrictor LoadRestrictionsNone "$ROOT/deploy/k8s/vn/overlays/prod-aws" | kubectl apply -f -
 
 python3 - "$STATE_DIR/prod-volume-ids.txt" <<'PY'

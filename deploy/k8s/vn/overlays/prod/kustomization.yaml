@@ -64,6 +64,10 @@ patches:
   - path: pool-vault.yaml
   - path: pool-object-storage.yaml
   - target:
+      kind: Job
+      name: init-exchange
+    path: init-auth.yaml
+  - target:
       kind: PersistentVolumeClaim
       name: kyc-store
     patch: |-

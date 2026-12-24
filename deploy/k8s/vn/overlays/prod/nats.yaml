@@ -55,7 +55,14 @@ spec:
       containers:
         - name: nats
           image: nats:2.10
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           args:
+            - "-n"
+            - "$(POD_NAME)"
             - "-js"
             - "-sd"
             - "/data"

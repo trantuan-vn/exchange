@@ -2,7 +2,7 @@
 
 Cụm OKE trả phí cho sổ Việt Nam, đủ vai của overlay `prod` và trần pod của mốc 10 triệu tài khoản trong [spec scale](../../../../../docs/spec/12-scale-k8s.md). Demo Always Free vẫn là `deploy/oci/oke-demo-up.sh` và `overlays/prod-oci-demo`.
 
-Cụm chạy ở region của tenancy. Mặc định là home region Singapore. OCI không có region Việt Nam. Nhãn `topology.kubernetes.io/region=vn` là vùng sổ, để mọi pod của overlay schedule đúng.
+Cụm chạy ở region của tenancy. Mặc định là home region Singapore. OCI không có region Việt Nam. OKE giữ `topology.kubernetes.io/region` bằng region cloud, nên `oke-prod-up.sh` gắn `exchange.vn/region=vn` và overlay này schedule theo nhãn đó.
 
 Một primary PostgreSQL. Sequencer hai pod, một holder, không HPA. Edge, API và WebSocket tự tăng trong trần dưới đây.
 
@@ -40,6 +40,8 @@ Secret nằm ngoài git, trong `deploy/oci/state/secrets/` (thư mục `state/` 
 | --- | --- |
 | `exchange-vn.yaml` | `exchange-vn` |
 | `postgres-roles.yaml` | `postgres-roles` |
+
+`oke-prod-up.sh` tạo thêm bốn Secret `kubernetes.io/basic-auth` từ `postgres-roles` (`postgres-role-edge`, `postgres-role-sequencer`, `postgres-role-report`, `postgres-role-replica-reader`) vì CloudNativePG đọc mật khẩu role theo dạng đó.
 | `exchange-vn-object.yaml` | `exchange-vn-object` |
 | `mpc-material.yaml` | `mpc-material` |
 | `sequencer-tls.yaml` | `sequencer-tls` |

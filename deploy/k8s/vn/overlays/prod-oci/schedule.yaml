@@ -1,0 +1,237 @@
+# OKE giữ topology.kubernetes.io/region bằng region cloud (ap-singapore-1).
+# Overlay prod chọn vùng sổ vn, nên cụm này gắn nhãn exchange.vn/region=vn
+# và đổi selector sang nhãn đó. pool vẫn giữ nguyên.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-token-renewer
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: custodyd
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fiatd
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-1
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-2
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-3
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mpc-coordinator
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: signer
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: custody
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nats
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: redis
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vault
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: object-storage
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      securityContext:
+        fsGroup: 1000
+        runAsUser: 1000
+        runAsGroup: 1000
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: exchange.vn/region
+                    operator: In
+                    values: ["vn"]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nats-stream
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: exchange-vn
+spec:
+  affinity:
+    nodeSelector:
+      $patch: replace
+      pool: data
+      exchange.vn/region: vn
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Pooler
+metadata:
+  name: postgres-pool
+  namespace: exchange-vn
+spec:
+  template:
+    spec:
+      nodeSelector:
+        $patch: replace
+        pool: data
+        exchange.vn/region: vn
+      containers:
+        - name: pgbouncer
+          image: ghcr.io/cloudnative-pg/pgbouncer:1.24.1

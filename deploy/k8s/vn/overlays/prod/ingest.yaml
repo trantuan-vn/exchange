@@ -34,6 +34,16 @@ spec:
                 secretKeyRef:
                   name: exchange-vn
                   key: PII_KEY
+            - name: KYC_OBJECT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: ACCESS_KEY_ID
+            - name: KYC_OBJECT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: SECRET_ACCESS_KEY
           resources:
             requests:
               cpu: 100m

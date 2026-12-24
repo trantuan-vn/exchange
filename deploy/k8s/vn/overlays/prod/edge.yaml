@@ -254,7 +254,7 @@ spec:
                 name: exchange-vn
           env:
             - name: PG_HOST
-              value: postgres-pool
+              value: postgres-rw
             - name: EDGE_DOOR_URL
               value: http://edge-api-door:9102/internal/strategy/commands
             - name: PII_KEY
@@ -339,6 +339,16 @@ spec:
                 secretKeyRef:
                   name: exchange-vn
                   key: PII_HMAC_KEY
+            - name: KYC_OBJECT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: ACCESS_KEY_ID
+            - name: KYC_OBJECT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: SECRET_ACCESS_KEY
           resources:
             requests:
               cpu: 100m
@@ -388,7 +398,7 @@ spec:
                 name: exchange-vn
           env:
             - name: PG_HOST
-              value: postgres-ro
+              value: postgres-rw
             - name: PII_KEY
               valueFrom:
                 secretKeyRef:
@@ -399,6 +409,16 @@ spec:
                 secretKeyRef:
                   name: exchange-vn
                   key: PII_HMAC_KEY
+            - name: KYC_OBJECT_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: ACCESS_KEY_ID
+            - name: KYC_OBJECT_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: exchange-vn-object
+                  key: SECRET_ACCESS_KEY
           resources:
             requests:
               cpu: 100m
