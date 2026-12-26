@@ -31,6 +31,8 @@ Trên nhánh hiện tại, Bảo mật 0–6 và giai đoạn 1–5 đã có tro
 
 Lệnh lập trình tiếp theo là `Làm scale 1`, theo [spec scale](12-scale-k8s.md) mục 16. Một tin nhắn một lệnh scale. Không gộp với lệnh giai đoạn.
 
+Cổng nhân sự đủ CRUD, theo dõi và cửa ghi tham số rủi ro nằm ở [13 cổng vận hành](13-cong-van-hanh-nhan-su.md). Ra lệnh bằng `Làm vận hành N`, mục 16 của spec đó. Một tin nhắn một đợt. Không gộp với `Làm scale N` hay `Làm bảo mật N`. Spec 13 chưa được duyệt để lập trình thì chưa có lệnh `Làm vận hành 1`.
+
 ## 2. Khóa thứ tự
 
 1. Bảo mật 1 xong rồi mới Bảo mật 2. Bảo mật 2 xong rồi mới Bảo mật 3. Bảo mật 3 xong rồi mới tới Bảo mật 5 trong hàng đợi này.
