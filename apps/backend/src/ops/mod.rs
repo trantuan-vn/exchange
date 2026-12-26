@@ -28,8 +28,8 @@ pub use foreign::{
     record_authorization as foreign_authorization, seal as seal_venue, tax_policy, SealProfile,
 };
 pub use pilot::{
-    asset_go_live, authorization_record, daily_close, drill_record, house_open, pilot_arm,
-    pool_sweep, record_trade_pool, settle_pool, status as pilot_status,
+    asset_go_live, authorization_record, daily_close, drill_record, filing_overdue, house_open,
+    pilot_arm, pool_sweep, record_trade_pool, settle_pool, status as pilot_status,
 };
 pub use surveillance::{dispose as dispose_alert, refresh_metrics, run as run_surveillance, scan};
 pub use sweep::{post_ready, request as request_sweep};
@@ -427,38 +427,15 @@ pub async fn set_user_bots_enabled(
     approver(db, actor_a).await?;
     approver(db, actor_b).await?;
     let venue_id = crate::venue::id();
-    let mut tx = db.postgres.begin().await?;
-    let controls =
-        sqlx::query("UPDATE venue_controls SET user_bots_enabled = $1 WHERE venue_id = $2")
-            .bind(enabled)
-            .bind(venue_id)
-            .execute(&mut *tx)
-            .await?;
-    if controls.rows_affected() != 1 {
-        return Err(ExchangeError::InvalidParameter {
-            message: "venue controls are missing".to_string(),
-        });
-    }
-    let caps = sqlx::query("UPDATE venue_risk_caps SET user_bots_enabled = $1 WHERE venue_id = $2")
-        .bind(enabled)
+    sqlx::query("SELECT user_bots_set($1, $2, $3, $4, $5)")
         .bind(venue_id)
-        .execute(&mut *tx)
-        .await?;
-    if caps.rows_affected() != 1 {
-        return Err(ExchangeError::RiskCapMissing);
-    }
-    sqlx::query(
-        "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'user_bots_enabled', $2)",
-    )
-    .bind(actor_a)
-    .bind(serde_json::json!({
-        "enabled": enabled,
-        "reason": reason,
-        "actor_b": actor_b,
-    }))
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
+        .bind(enabled)
+        .bind(actor_a)
+        .bind(actor_b)
+        .bind(reason)
+        .execute(&db.postgres)
+        .await
+        .map_err(raised)?;
     Ok(())
 }
 

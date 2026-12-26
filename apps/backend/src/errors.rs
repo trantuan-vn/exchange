@@ -283,6 +283,21 @@ pub enum ExchangeError {
     #[error("Staff member is named in the complaint")]
     ComplaintConflict,
 
+    #[error("Staff member is disabled")]
+    StaffDisabled,
+
+    #[error("Asset already exists")]
+    AssetExists,
+
+    #[error("Market already exists")]
+    MarketExists,
+
+    #[error("Loosening a risk cap needs a second person")]
+    RiskCapLoosen,
+
+    #[error("effective_at cannot be in the past")]
+    EffectiveInPast,
+
     #[error("Issuance is disabled")]
     IssuanceDisabled,
 
@@ -502,6 +517,11 @@ impl ExchangeError {
             "SWEEP_EXCEEDS" => ExchangeError::SweepExceeds,
             "COMPLAINT_NOT_FOUND" => ExchangeError::ComplaintNotFound,
             "COMPLAINT_CONFLICT" => ExchangeError::ComplaintConflict,
+            "STAFF_DISABLED" => ExchangeError::StaffDisabled,
+            "ASSET_EXISTS" => ExchangeError::AssetExists,
+            "MARKET_EXISTS" => ExchangeError::MarketExists,
+            "RISK_CAP_LOOSEN" => ExchangeError::RiskCapLoosen,
+            "EFFECTIVE_IN_PAST" => ExchangeError::EffectiveInPast,
             "ISSUANCE_DISABLED" => ExchangeError::IssuanceDisabled,
             "HOUSE_DISABLED" => ExchangeError::HouseDisabled,
             "PILOT_BLOCKED" => ExchangeError::PilotBlocked {
@@ -662,6 +682,11 @@ impl ExchangeError {
             ExchangeError::NotFound => "NOT_FOUND".to_string(),
             ExchangeError::ComplaintNotFound => "COMPLAINT_NOT_FOUND".to_string(),
             ExchangeError::ComplaintConflict => "COMPLAINT_CONFLICT".to_string(),
+            ExchangeError::StaffDisabled => "STAFF_DISABLED".to_string(),
+            ExchangeError::AssetExists => "ASSET_EXISTS".to_string(),
+            ExchangeError::MarketExists => "MARKET_EXISTS".to_string(),
+            ExchangeError::RiskCapLoosen => "RISK_CAP_LOOSEN".to_string(),
+            ExchangeError::EffectiveInPast => "EFFECTIVE_IN_PAST".to_string(),
             ExchangeError::IssuanceDisabled => "ISSUANCE_DISABLED".to_string(),
             ExchangeError::HouseDisabled => "HOUSE_DISABLED".to_string(),
             ExchangeError::PilotBlocked { .. } => "PILOT_BLOCKED".to_string(),
@@ -818,6 +843,11 @@ impl ExchangeError {
             ExchangeError::SweepExceeds => StatusCode::BAD_REQUEST,
             ExchangeError::NotFound | ExchangeError::ComplaintNotFound => StatusCode::NOT_FOUND,
             ExchangeError::ComplaintConflict => StatusCode::CONFLICT,
+            ExchangeError::StaffDisabled => StatusCode::FORBIDDEN,
+            ExchangeError::AssetExists
+            | ExchangeError::MarketExists
+            | ExchangeError::RiskCapLoosen => StatusCode::CONFLICT,
+            ExchangeError::EffectiveInPast => StatusCode::BAD_REQUEST,
             ExchangeError::IssuanceDisabled => StatusCode::CONFLICT,
             ExchangeError::HouseDisabled
             | ExchangeError::PilotBlocked { .. }

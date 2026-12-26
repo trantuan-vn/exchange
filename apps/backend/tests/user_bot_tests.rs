@@ -643,6 +643,15 @@ async fn user_bots_enabled_needs_two_staff() {
     .execute(&server.db().postgres)
     .await
     .expect("staff");
+    sqlx::query(
+        "INSERT INTO staff_role_events (staff_id, role, action, actor_a, actor_b)
+         VALUES ($1, 'market', 'grant', $1, $2), ($2, 'market', 'grant', $1, $2)",
+    )
+    .bind(actor_a)
+    .bind(actor_b)
+    .execute(&server.db().postgres)
+    .await
+    .expect("roles");
     let same =
         backend::ops::set_user_bots_enabled(server.db(), actor_a, actor_a, true, "alone").await;
     assert!(matches!(same, Err(ExchangeError::SelfApproval)));
@@ -656,7 +665,7 @@ async fn user_bots_enabled_needs_two_staff() {
     .await
     .unwrap();
     let caps: bool = sqlx::query_scalar(
-        "SELECT user_bots_enabled FROM venue_risk_caps WHERE venue_id = 'internal'",
+        "SELECT user_bots_enabled FROM venue_risk_caps WHERE venue_id = 'internal' ORDER BY effective_at DESC LIMIT 1",
     )
     .fetch_one(&server.db().postgres)
     .await

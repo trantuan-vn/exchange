@@ -11,6 +11,20 @@ const MARKET_COLUMNS: &str = "id, base_ticker, quote_ticker, tick_size, lot_size
      maker_fee_bps, taker_fee_bps, max_slippage_bps, venue_id, \
      investor_scope::TEXT AS investor_scope, status::TEXT AS status, listing_notice_id";
 
+const MARKET_LIVE: &str = "m.id, m.base_ticker, m.quote_ticker, \
+     COALESCE(p.tick_size, m.tick_size) AS tick_size, \
+     COALESCE(p.lot_size, m.lot_size) AS lot_size, \
+     COALESCE(p.min_size, m.min_size) AS min_size, \
+     m.maker_fee_bps, m.taker_fee_bps, m.max_slippage_bps, m.venue_id, \
+     m.investor_scope::TEXT AS investor_scope, m.status::TEXT AS status, m.listing_notice_id";
+
+const MARKET_LIVE_FROM: &str = "FROM markets m \
+     LEFT JOIN LATERAL ( \
+         SELECT tick_size, lot_size, min_size FROM market_param_events \
+         WHERE market_id = m.id AND effective_at <= NOW() \
+         ORDER BY effective_at DESC LIMIT 1 \
+     ) p ON TRUE";
+
 fn market_from_row(row: &MarketRow) -> Market {
     row.clone().into()
 }
@@ -88,7 +102,7 @@ impl Db {
 
     pub async fn get_market(&self, market_id: &str) -> Result<Market> {
         let row = sqlx::query_as::<_, MarketRow>(&format!(
-            "SELECT {MARKET_COLUMNS} FROM markets WHERE id = $1 AND venue_id = $2"
+            "SELECT {MARKET_LIVE} {MARKET_LIVE_FROM} WHERE m.id = $1 AND m.venue_id = $2"
         ))
         .bind(market_id)
         .bind(venue::id())
@@ -148,15 +162,17 @@ impl Db {
         .fetch_optional(&self.postgres)
         .await
         .map_err(ExchangeError::from_raised)?;
-        row.map(|row| market_from_row(&row))
-            .ok_or_else(|| ExchangeError::InvalidParameter {
+        if row.is_none() {
+            return Err(ExchangeError::InvalidParameter {
                 message: format!("market {market_id} needs a listing notice before trading"),
-            })
+            });
+        }
+        self.get_market(market_id).await
     }
 
     pub async fn list_markets(&self) -> Result<Vec<Market>> {
         let rows = sqlx::query_as::<_, MarketRow>(&format!(
-            "SELECT {MARKET_COLUMNS} FROM markets WHERE venue_id = $1 AND current_user = 'replica_reader' ORDER BY id"
+            "SELECT {MARKET_LIVE} {MARKET_LIVE_FROM} WHERE m.venue_id = $1 AND current_user = 'replica_reader' ORDER BY m.id"
         ))
         .bind(venue::id())
         .fetch_all(&self.replica)

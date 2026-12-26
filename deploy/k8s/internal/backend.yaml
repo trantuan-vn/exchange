@@ -40,6 +40,10 @@ spec:
             - configMapRef:
                 name: exchange-internal
           env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: PII_KEY
               valueFrom:
                 secretKeyRef:

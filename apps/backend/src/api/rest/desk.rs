@@ -231,7 +231,8 @@ async fn risk_row(db: &crate::db::Db) -> Result<Value> {
         "SELECT max_order_quote::text AS max_order_quote, max_open_orders, max_orders_per_minute, \
                 max_daily_loss_quote::text AS max_daily_loss_quote, price_band_bps, \
                 api_read_per_10s, api_trade_per_10s, user_bots_enabled \
-         FROM venue_risk_caps WHERE venue_id = $1",
+         FROM venue_risk_caps WHERE venue_id = $1 AND effective_at <= NOW() \
+         ORDER BY effective_at DESC LIMIT 1",
     )
     .bind(venue::id())
     .fetch_optional(&db.postgres)
@@ -253,9 +254,17 @@ async fn risk_row(db: &crate::db::Db) -> Result<Value> {
 
 async fn market_rows(db: &crate::db::Db) -> Result<Vec<Value>> {
     let rows = sqlx::query(
-        "SELECT id, tick_size::text AS tick_size, lot_size::text AS lot_size, min_size::text AS min_size, \
-                max_slippage_bps, status::text AS status \
-         FROM markets WHERE venue_id = $1 ORDER BY id",
+        "SELECT m.id, COALESCE(p.tick_size, m.tick_size)::text AS tick_size, \
+                COALESCE(p.lot_size, m.lot_size)::text AS lot_size, \
+                COALESCE(p.min_size, m.min_size)::text AS min_size, \
+                m.max_slippage_bps, m.status::text AS status \
+         FROM markets m \
+         LEFT JOIN LATERAL ( \
+             SELECT tick_size, lot_size, min_size FROM market_param_events \
+             WHERE market_id = m.id AND effective_at <= NOW() \
+             ORDER BY effective_at DESC LIMIT 1 \
+         ) p ON TRUE \
+         WHERE m.venue_id = $1 ORDER BY m.id",
     )
     .bind(venue::id())
     .fetch_all(&db.postgres)
@@ -273,4 +282,244 @@ async fn market_rows(db: &crate::db::Db) -> Result<Vec<Value>> {
             })
         })
         .collect())
+}
+
+pub async fn parameters_history(db: &crate::db::Db, session: &StaffSession) -> Result<Value> {
+    if !allows(session, PARAM_ROLES) {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let mut body = Map::new();
+    if has(session, "legal") || has(session, "reconciliation") {
+        body.insert("tax".into(), tax_history(db).await?);
+    }
+    if has(session, "legal") || has(session, "support") {
+        body.insert("complaints".into(), complaint_history(db).await?);
+    }
+    if has(session, "compliance") {
+        body.insert("surveillance".into(), surveillance_history(db).await?);
+        body.insert("travel_rule".into(), travel_history(db).await?);
+    }
+    if has(session, "market") {
+        body.insert("risk_caps".into(), risk_history(db).await?);
+        body.insert("circuit_breakers".into(), circuit_history(db).await?);
+        body.insert("market_risk".into(), market_risk_history(db).await?);
+    }
+    if has(session, "market") || has(session, "reconciliation") {
+        body.insert("asset_policies".into(), asset_policy_history(db).await?);
+        body.insert("house_limits".into(), house_limit_history(db).await?);
+    }
+    Ok(Value::Object(body))
+}
+
+async fn tax_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT withholding_bps, rounding, effective_at FROM tax_parameters \
+         WHERE venue_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "withholding_bps": row.get::<i32, _>("withholding_bps"),
+                    "rounding": row.get::<String, _>("rounding"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn complaint_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT deadline_days, effective_at FROM complaint_parameters \
+         WHERE venue_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "deadline_days": row.get::<i32, _>("deadline_days"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn surveillance_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT enabled, cancel_min_count, effective_at FROM surveillance_parameters \
+         WHERE venue_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "enabled": row.get::<bool, _>("enabled"),
+                    "cancel_min_count": row.get::<i32, _>("cancel_min_count"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn travel_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT travel_rule_usd_cents, effective_at FROM compliance_parameters \
+         WHERE venue_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "travel_rule_usd_cents": row.get::<i32, _>("travel_rule_usd_cents"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn risk_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT max_order_quote::text AS max_order_quote, max_open_orders, max_orders_per_minute, \
+                max_daily_loss_quote::text AS max_daily_loss_quote, price_band_bps, \
+                api_read_per_10s, api_trade_per_10s, user_bots_enabled, effective_at, \
+                actor_a, actor_b, reason \
+         FROM venue_risk_caps WHERE venue_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "max_order_quote": row.get::<String, _>("max_order_quote"),
+                    "max_open_orders": row.get::<i32, _>("max_open_orders"),
+                    "max_orders_per_minute": row.get::<i32, _>("max_orders_per_minute"),
+                    "max_daily_loss_quote": row.get::<String, _>("max_daily_loss_quote"),
+                    "price_band_bps": row.get::<i32, _>("price_band_bps"),
+                    "api_read_per_10s": row.get::<i32, _>("api_read_per_10s"),
+                    "api_trade_per_10s": row.get::<i32, _>("api_trade_per_10s"),
+                    "user_bots_enabled": row.get::<bool, _>("user_bots_enabled"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "actor_a": row.get::<Option<uuid::Uuid>, _>("actor_a"),
+                    "actor_b": row.get::<Option<uuid::Uuid>, _>("actor_b"),
+                    "reason": row.get::<Option<String>, _>("reason"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn circuit_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT c.market_id, c.band_bps, c.window_seconds, c.effective_at, c.created_by \
+         FROM circuit_breakers c JOIN markets m ON m.id = c.market_id \
+         WHERE m.venue_id = $1 ORDER BY c.effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "market_id": row.get::<String, _>("market_id"),
+                    "band_bps": row.get::<i32, _>("band_bps"),
+                    "window_seconds": row.get::<i32, _>("window_seconds"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn market_risk_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT r.market_id, r.max_slippage_bps, r.effective_at, r.created_by \
+         FROM market_risk r JOIN markets m ON m.id = r.market_id \
+         WHERE m.venue_id = $1 ORDER BY r.effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "market_id": row.get::<String, _>("market_id"),
+                    "max_slippage_bps": row.get::<i32, _>("max_slippage_bps"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn asset_policy_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT token_ticker, confirmations_credit, confirmations_final, dust_atoms::text AS dust, \
+                min_withdrawal_atoms::text AS min_withdrawal, effective_at, opening, created_by \
+         FROM asset_policies WHERE venue_id = $1 ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "confirmations_credit": row.get::<i32, _>("confirmations_credit"),
+                    "confirmations_final": row.get::<i32, _>("confirmations_final"),
+                    "dust_atoms": row.get::<String, _>("dust"),
+                    "min_withdrawal_atoms": row.get::<String, _>("min_withdrawal"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "opening": row.get::<bool, _>("opening"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn house_limit_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT token_ticker, orders_per_second, max_atoms::text AS max_atoms, effective_at, actor_a, actor_b \
+         FROM house_limits WHERE venue_id = $1 ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "orders_per_second": row.get::<i32, _>("orders_per_second"),
+                    "max_atoms": row.get::<String, _>("max_atoms"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "actor_a": row.get::<uuid::Uuid, _>("actor_a"),
+                    "actor_b": row.get::<uuid::Uuid, _>("actor_b"),
+                })
+            })
+            .collect(),
+    ))
 }

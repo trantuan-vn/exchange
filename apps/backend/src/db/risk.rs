@@ -72,8 +72,14 @@ const CAP_SQL: &str = "\
            a.api_read_per_10s AS a_api_read_per_10s, \
            a.api_trade_per_10s AS a_api_trade_per_10s \
     FROM venue_risk_caps v \
-    LEFT JOIN account_risk_limits a ON a.account_id = $2 \
-    WHERE v.venue_id = $1";
+    LEFT JOIN LATERAL ( \
+        SELECT * FROM account_risk_limits \
+        WHERE account_id = $2 AND effective_at <= NOW() \
+        ORDER BY effective_at DESC LIMIT 1 \
+    ) a ON TRUE \
+    WHERE v.venue_id = $1 AND v.effective_at <= NOW() \
+    ORDER BY v.effective_at DESC \
+    LIMIT 1";
 
 impl Db {
     pub async fn risk_caps_for(&self, account_id: Uuid) -> Result<(RiskCaps, AccountRiskLimits)> {
@@ -121,20 +127,12 @@ impl Db {
             r#"
             INSERT INTO account_risk_limits (
                 account_id, max_order_quote, max_open_orders, max_orders_per_minute,
-                max_daily_loss_quote, price_band_bps, api_read_per_10s, api_trade_per_10s, updated_at
+                max_daily_loss_quote, price_band_bps, api_read_per_10s, api_trade_per_10s,
+                updated_at, effective_at
             )
             VALUES (
-                $1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, CURRENT_TIMESTAMP
+                $1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             )
-            ON CONFLICT (account_id) DO UPDATE SET
-                max_order_quote = EXCLUDED.max_order_quote,
-                max_open_orders = EXCLUDED.max_open_orders,
-                max_orders_per_minute = EXCLUDED.max_orders_per_minute,
-                max_daily_loss_quote = EXCLUDED.max_daily_loss_quote,
-                price_band_bps = EXCLUDED.price_band_bps,
-                api_read_per_10s = EXCLUDED.api_read_per_10s,
-                api_trade_per_10s = EXCLUDED.api_trade_per_10s,
-                updated_at = CURRENT_TIMESTAMP
             "#,
         )
         .bind(account_id)

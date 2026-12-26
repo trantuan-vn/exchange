@@ -31,9 +31,21 @@ pub fn router() -> Router<AppState> {
         .route("/ops/kyc/decide", post(kyc_decide))
         .route("/ops/withdrawals", get(list_withdrawals))
         .route("/ops/withdrawals/approve", post(approve_withdrawal))
-        .route("/ops/markets", get(list_markets))
+        .route(
+            "/ops/withdrawals/{id}",
+            get(super::ops_crud::withdrawal_detail),
+        )
+        .route(
+            "/ops/markets",
+            get(list_markets).post(super::ops_crud::create_market),
+        )
         .route("/ops/markets/status", post(market_status))
         .route("/ops/markets/cancel-open", post(cancel_open))
+        .route(
+            "/ops/markets/params",
+            post(super::ops_crud::insert_market_params),
+        )
+        .route("/ops/markets/{id}", get(super::ops_crud::market_detail))
         .route("/ops/book/halt", post(book_halt))
         .route("/ops/book/resume", post(book_resume))
         .route("/ops/halts/clear", post(halt_clear))
@@ -43,10 +55,20 @@ pub fn router() -> Router<AppState> {
         .route("/ops/sweeps", post(sweep).get(list_sweeps))
         .route("/ops/surveillance", get(list_alerts))
         .route("/ops/surveillance/disposition", post(dispose_alert))
+        .route("/ops/surveillance/{id}", get(super::ops_crud::alert_detail))
         .route("/ops/accounts/close-only", post(close_only))
+        .route(
+            "/ops/accounts/risk-limits",
+            post(super::ops_crud::insert_account_risk),
+        )
+        .route("/ops/accounts/{id}", get(super::ops_crud::account_detail))
         .route("/ops/complaints", get(list_complaints))
         .route("/ops/complaints/assign", post(assign_complaint))
         .route("/ops/complaints/resolve", post(resolve_complaint))
+        .route(
+            "/ops/complaints/{id}",
+            get(super::ops_crud::complaint_detail),
+        )
         .route(
             "/ops/procedures",
             post(insert_procedure).get(list_procedures),
@@ -62,14 +84,32 @@ pub fn router() -> Router<AppState> {
         .route("/ops/exports/licensing", post(licensing_export))
         .route("/ops/staff", get(list_staff).post(create_staff))
         .route("/ops/staff/roles", post(grant_role))
+        .route("/ops/staff/disable", post(super::ops_crud::staff_disable))
+        .route("/ops/staff/subject", post(super::ops_crud::staff_subject))
+        .route("/ops/staff/{id}/roles", get(super::ops_crud::staff_roles))
         .route("/ops/reconciliation", get(reconciliation))
         .route("/ops/today", get(today))
         .route("/ops/engineering", get(engineering))
         .route("/ops/pilot", get(pilot_status).post(pilot_arm))
         .route("/ops/pilot/authorization", post(pilot_authorization))
         .route("/ops/pilot/drill", post(pilot_drill))
-        .route("/ops/house", post(house_open))
+        .route(
+            "/ops/house",
+            get(super::ops_crud::house_status).post(house_open),
+        )
+        .route(
+            "/ops/assets",
+            get(super::ops_crud::list_assets).post(super::ops_crud::create_asset),
+        )
+        .route(
+            "/ops/assets/policies",
+            post(super::ops_crud::insert_asset_policy),
+        )
         .route("/ops/assets/go-live", post(go_live))
+        .route(
+            "/ops/assets/{ticker}/policies",
+            get(super::ops_crud::asset_policies),
+        )
         .route("/ops/daily-close", post(daily_close))
         .route("/ops/filings", post(file_report))
         .route("/ops/pool", get(pool_status).post(pool_sweep))
@@ -80,6 +120,45 @@ pub fn router() -> Router<AppState> {
         .route("/ops/liquidity/permits", post(liquidity_permit))
         .route("/ops/reports/local", post(local_report))
         .route("/ops/parameters", get(parameters))
+        .route(
+            "/ops/parameters/history",
+            get(super::ops_crud::parameters_history),
+        )
+        .route(
+            "/ops/parameters/surveillance",
+            post(super::ops_crud::insert_surveillance),
+        )
+        .route(
+            "/ops/parameters/complaints",
+            post(super::ops_crud::insert_complaints),
+        )
+        .route("/ops/parameters/tax", post(super::ops_crud::insert_tax))
+        .route(
+            "/ops/parameters/compliance",
+            post(super::ops_crud::insert_compliance),
+        )
+        .route(
+            "/ops/parameters/risk-caps",
+            post(super::ops_crud::insert_risk_caps),
+        )
+        .route(
+            "/ops/parameters/circuit",
+            post(super::ops_crud::insert_circuit),
+        )
+        .route(
+            "/ops/parameters/market-risk",
+            post(super::ops_crud::insert_market_risk),
+        )
+        .route(
+            "/ops/parameters/house-limits",
+            post(super::ops_crud::insert_house_limits),
+        )
+        .route(
+            "/ops/parameters/user-bots",
+            post(super::ops_crud::insert_user_bots),
+        )
+        .route("/ops/risk/today", get(super::ops_crud::risk_today))
+        .route("/ops/audit", get(super::ops_crud::audit))
         .route("/ops/stats", get(book_stats))
 }
 
@@ -153,12 +232,20 @@ pub async fn session_profile(
     Ok(Json(profile(&bearer(&state, &headers).await?)))
 }
 
-#[utoipa::path(get, path = "/ops/kyc/queue", responses((status = 200, description = "In review")), tag = "ops")]
+#[utoipa::path(
+    get,
+    path = "/ops/kyc/queue",
+    params(super::ops_crud::ListQuery),
+    responses((status = 200, description = "In review")),
+    tag = "ops"
+)]
 pub async fn kyc_queue(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<super::ops_crud::ListQuery>,
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "kyc").await?;
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query(
         "SELECT a.id, p.kind::text AS kind, ka.submitted_at,
                 (SELECT sr.outcome::text FROM screening_results sr
@@ -170,9 +257,21 @@ pub async fn kyc_queue(
              WHERE account_id = a.id ORDER BY submitted_at DESC LIMIT 1
          ) ka ON TRUE
          WHERE a.venue_id = $1 AND a.status = 'in_review'
-         ORDER BY ka.submitted_at NULLS LAST",
+           AND ($2::text IS NULL OR (SELECT sr.outcome::text FROM screening_results sr
+                 WHERE sr.application_id = ka.id ORDER BY sr.at DESC LIMIT 1) = $2)
+           AND ($3::uuid IS NULL OR a.id > $3)
+         ORDER BY ka.submitted_at NULLS LAST, a.id
+         LIMIT $4",
     )
     .bind(crate::venue::id())
+    .bind(query.screening.as_deref())
+    .bind(
+        query
+            .cursor
+            .as_ref()
+            .and_then(|value| Uuid::parse_str(value).ok()),
+    )
+    .bind(limit)
     .fetch_all(&state.db.postgres)
     .await?;
     let queue: Vec<_> = rows
@@ -301,17 +400,33 @@ pub async fn kyc_decide(
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
-#[utoipa::path(get, path = "/ops/withdrawals", responses((status = 200, description = "Withdrawal queue")), tag = "ops")]
+#[utoipa::path(
+    get,
+    path = "/ops/withdrawals",
+    params(super::ops_crud::ListQuery),
+    responses((status = 200, description = "Withdrawal queue")),
+    tag = "ops"
+)]
 pub async fn list_withdrawals(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<super::ops_crud::ListQuery>,
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "withdrawals").await?;
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query(
-        "SELECT id, token_ticker, amount::text AS amount, destination, status::text AS status, created_at
-         FROM withdrawal_requests WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 200",
+        "SELECT id, token_ticker, amount::text AS amount, destination, status::text AS status, created_at, approver_a
+         FROM withdrawal_requests
+         WHERE venue_id = $1
+           AND ($2::text IS NULL OR status::text = $2)
+           AND ($3::uuid IS NULL OR id < $3)
+         ORDER BY created_at DESC, id DESC
+         LIMIT $4",
     )
     .bind(crate::venue::id())
+    .bind(query.status.as_deref())
+    .bind(query.cursor.as_ref().and_then(|value| Uuid::parse_str(value).ok()))
+    .bind(limit)
     .fetch_all(&state.db.postgres)
     .await?;
     Ok(Json(serde_json::json!({
@@ -322,6 +437,7 @@ pub async fn list_withdrawals(
             "destination": row.get::<String, _>("destination"),
             "status": row.get::<String, _>("status"),
             "created_at": row.get::<DateTime<Utc>, _>("created_at"),
+            "approver_a": row.get::<Option<Uuid>, _>("approver_a").map(|id| id.simple().to_string()[..8].to_string()),
         })).collect::<Vec<_>>()
     })))
 }
@@ -635,18 +751,44 @@ pub async fn list_sweeps(
     })))
 }
 
-#[utoipa::path(get, path = "/ops/surveillance", responses((status = 200, description = "Alerts")), tag = "ops")]
+#[utoipa::path(
+    get,
+    path = "/ops/surveillance",
+    params(super::ops_crud::ListQuery),
+    responses((status = 200, description = "Alerts")),
+    tag = "ops"
+)]
 pub async fn list_alerts(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<super::ops_crud::ListQuery>,
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "compliance").await?;
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query(
         "SELECT a.id, a.rule, a.window_start, a.created_at,
                 EXISTS (SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id) AS closed
-         FROM surveillance_alerts a WHERE a.venue_id = $1 ORDER BY a.created_at DESC",
+         FROM surveillance_alerts a
+         WHERE a.venue_id = $1
+           AND ($2::text IS NULL OR a.rule = $2)
+           AND ($3::bool IS NULL OR ($3 = TRUE AND NOT EXISTS (
+                    SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id))
+                OR ($3 = FALSE AND EXISTS (
+                    SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id)))
+           AND ($4::uuid IS NULL OR a.id < $4)
+         ORDER BY a.created_at DESC, a.id DESC
+         LIMIT $5",
     )
     .bind(crate::venue::id())
+    .bind(query.rule.as_deref())
+    .bind(query.open)
+    .bind(
+        query
+            .cursor
+            .as_ref()
+            .and_then(|value| Uuid::parse_str(value).ok()),
+    )
+    .bind(limit)
     .fetch_all(&state.db.postgres)
     .await?;
     Ok(Json(serde_json::json!({
@@ -1724,7 +1866,21 @@ pub async fn book_stats(
         licensing_export, list_staff, create_staff, grant_role, reconciliation, today, engineering,
         pilot_status, pilot_arm, pilot_authorization, pilot_drill, house_open, go_live,
         daily_close, file_report, pool_status, pool_sweep, seal_venue, foreign_authorization,
-        foreign_arm, tax_policy, liquidity_permit, local_report, parameters, book_stats
+        foreign_arm, tax_policy, liquidity_permit, local_report, parameters, book_stats,
+        crate::api::rest::ops_crud::withdrawal_detail, crate::api::rest::ops_crud::alert_detail,
+        crate::api::rest::ops_crud::complaint_detail, crate::api::rest::ops_crud::market_detail,
+        crate::api::rest::ops_crud::list_assets, crate::api::rest::ops_crud::asset_policies,
+        crate::api::rest::ops_crud::parameters_history, crate::api::rest::ops_crud::account_detail,
+        crate::api::rest::ops_crud::staff_roles, crate::api::rest::ops_crud::house_status,
+        crate::api::rest::ops_crud::risk_today, crate::api::rest::ops_crud::audit,
+        crate::api::rest::ops_crud::staff_disable, crate::api::rest::ops_crud::staff_subject,
+        crate::api::rest::ops_crud::insert_surveillance, crate::api::rest::ops_crud::insert_complaints,
+        crate::api::rest::ops_crud::insert_tax, crate::api::rest::ops_crud::insert_compliance,
+        crate::api::rest::ops_crud::insert_risk_caps, crate::api::rest::ops_crud::insert_circuit,
+        crate::api::rest::ops_crud::insert_market_risk, crate::api::rest::ops_crud::insert_house_limits,
+        crate::api::rest::ops_crud::insert_user_bots, crate::api::rest::ops_crud::insert_asset_policy,
+        crate::api::rest::ops_crud::create_asset, crate::api::rest::ops_crud::create_market,
+        crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk
     ),
     components(schemas(
         SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,
@@ -1734,7 +1890,15 @@ pub async fn book_stats(
         OutRequest, StaffRequest, RoleRequest, ActorPair, AuthorizationRequest,
         DrillRecordRequest, HouseOpenRequest, GoLiveRequest, DailyCloseRequest, FilingRequest,
         PoolSweepRequest, SealRequest, ForeignAuthorizationRequest, TaxPolicyRequest,
-        LiquidityPermitRequest, LocalReportRequest
+        LiquidityPermitRequest, LocalReportRequest,
+        crate::api::rest::ops_crud::StaffDisableRequest, crate::api::rest::ops_crud::StaffSubjectRequest,
+        crate::api::rest::ops_crud::SurveillanceParamRequest, crate::api::rest::ops_crud::ComplaintParamRequest,
+        crate::api::rest::ops_crud::TaxParamRequest, crate::api::rest::ops_crud::ComplianceParamRequest,
+        crate::api::rest::ops_crud::RiskCapRequest, crate::api::rest::ops_crud::CircuitParamRequest,
+        crate::api::rest::ops_crud::MarketRiskRequest, crate::api::rest::ops_crud::HouseLimitRequest,
+        crate::api::rest::ops_crud::UserBotsRequest, crate::api::rest::ops_crud::AssetPolicyRequest,
+        crate::api::rest::ops_crud::AssetCreateRequest, crate::api::rest::ops_crud::MarketCreateRequest,
+        crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]

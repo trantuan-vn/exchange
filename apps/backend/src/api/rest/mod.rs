@@ -21,6 +21,7 @@ pub mod health;
 pub mod info;
 pub mod kyc;
 pub mod ops;
+pub mod ops_crud;
 pub mod passkey;
 pub use ops::OpsApiDoc;
 pub mod preview;

@@ -31,6 +31,79 @@
         }
       }
     },
+    "/ops/accounts/risk-limits": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_account_risk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountRiskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Limits inserted"
+          }
+        }
+      }
+    },
+    "/ops/accounts/{id}": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "account_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account"
+          }
+        }
+      }
+    },
+    "/ops/assets": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "list_assets",
+        "responses": {
+          "200": {
+            "description": "Assets"
+          }
+        }
+      },
+      "post": {
+        "tags": ["ops"],
+        "operationId": "create_asset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Token created"
+          }
+        }
+      }
+    },
     "/ops/assets/go-live": {
       "post": {
         "tags": ["ops"],
@@ -48,6 +121,134 @@
         "responses": {
           "200": {
             "description": "Market opened"
+          }
+        }
+      }
+    },
+    "/ops/assets/policies": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_asset_policy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Policy inserted"
+          }
+        }
+      }
+    },
+    "/ops/assets/{ticker}/policies": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "asset_policies",
+        "parameters": [
+          {
+            "name": "ticker",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Policy history"
+          }
+        }
+      }
+    },
+    "/ops/audit": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "audit",
+        "parameters": [
+          {
+            "name": "screening",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["boolean", "null"]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["integer", "null"],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit"
           }
         }
       }
@@ -143,6 +344,28 @@
         "responses": {
           "200": {
             "description": "Resolved"
+          }
+        }
+      }
+    },
+    "/ops/complaints/{id}": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "complaint_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complaint detail"
           }
         }
       }
@@ -389,6 +612,15 @@
       }
     },
     "/ops/house": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "house_status",
+        "responses": {
+          "200": {
+            "description": "House book"
+          }
+        }
+      },
       "post": {
         "tags": ["ops"],
         "operationId": "house_open",
@@ -485,6 +717,81 @@
       "get": {
         "tags": ["ops"],
         "operationId": "kyc_queue",
+        "parameters": [
+          {
+            "name": "screening",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["boolean", "null"]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["integer", "null"],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "In review"
@@ -543,6 +850,25 @@
             "description": "Markets"
           }
         }
+      },
+      "post": {
+        "tags": ["ops"],
+        "operationId": "create_market",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Market created"
+          }
+        }
       }
     },
     "/ops/markets/cancel-open": {
@@ -562,6 +888,27 @@
         "responses": {
           "200": {
             "description": "Open orders cancelled"
+          }
+        }
+      }
+    },
+    "/ops/markets/params": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_market_params",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketParamsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Params inserted"
           }
         }
       }
@@ -587,6 +934,27 @@
         }
       }
     },
+    "/ops/markets/{id}": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "market_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Market detail"
+          }
+        }
+      }
+    },
     "/ops/parameters": {
       "get": {
         "tags": ["ops"],
@@ -597,6 +965,206 @@
           },
           "403": {
             "description": "Role cannot read parameters"
+          }
+        }
+      }
+    },
+    "/ops/parameters/circuit": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_circuit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CircuitParamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/complaints": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_complaints",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintParamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/compliance": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_compliance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplianceParamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/history": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "parameters_history",
+        "responses": {
+          "200": {
+            "description": "Parameter history"
+          }
+        }
+      }
+    },
+    "/ops/parameters/house-limits": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_house_limits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HouseLimitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/market-risk": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_market_risk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarketRiskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/risk-caps": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_risk_caps",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskCapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/surveillance": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_surveillance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurveillanceParamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/tax": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_tax",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxParamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Row inserted"
+          }
+        }
+      }
+    },
+    "/ops/parameters/user-bots": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_user_bots",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserBotsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Flag stored"
           }
         }
       }
@@ -786,6 +1354,17 @@
         }
       }
     },
+    "/ops/risk/today": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "risk_today",
+        "responses": {
+          "200": {
+            "description": "Risk strip"
+          }
+        }
+      }
+    },
     "/ops/session": {
       "get": {
         "tags": ["ops"],
@@ -855,6 +1434,27 @@
         }
       }
     },
+    "/ops/staff/disable": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "staff_disable",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffDisableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Staff disabled"
+          }
+        }
+      }
+    },
     "/ops/staff/roles": {
       "post": {
         "tags": ["ops"],
@@ -872,6 +1472,49 @@
         "responses": {
           "200": {
             "description": "Role event stored"
+          }
+        }
+      }
+    },
+    "/ops/staff/subject": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "staff_subject",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffSubjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Subject linked"
+          }
+        }
+      }
+    },
+    "/ops/staff/{id}/roles": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "staff_roles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role history"
           }
         }
       }
@@ -905,6 +1548,81 @@
       "get": {
         "tags": ["ops"],
         "operationId": "list_alerts",
+        "parameters": [
+          {
+            "name": "screening",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["boolean", "null"]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["integer", "null"],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Alerts"
@@ -929,6 +1647,28 @@
         "responses": {
           "200": {
             "description": "Disposition stored"
+          }
+        }
+      }
+    },
+    "/ops/surveillance/{id}": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "alert_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert detail"
           }
         }
       }
@@ -1020,6 +1760,81 @@
       "get": {
         "tags": ["ops"],
         "operationId": "list_withdrawals",
+        "parameters": [
+          {
+            "name": "screening",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["boolean", "null"]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["integer", "null"],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Withdrawal queue"
@@ -1047,6 +1862,28 @@
           }
         }
       }
+    },
+    "/ops/withdrawals/{id}": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "withdrawal_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Withdrawal detail"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1061,6 +1898,49 @@
           }
         }
       },
+      "AccountRiskRequest": {
+        "type": "object",
+        "required": ["account_id", "reason"],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_b": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "api_read_per_10s": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "api_trade_per_10s": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "max_daily_loss_quote": {
+            "type": ["string", "null"]
+          },
+          "max_open_orders": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "max_order_quote": {
+            "type": ["string", "null"]
+          },
+          "max_orders_per_minute": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "price_band_bps": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "ActorPair": {
         "type": "object",
         "required": ["actor_b"],
@@ -1068,6 +1948,122 @@
           "actor_b": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "AssetCreateRequest": {
+        "type": "object",
+        "required": ["ticker", "decimals", "name", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decimals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "ticker": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetPolicyRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "confirmations_credit",
+          "confirmations_final",
+          "dust_atoms",
+          "min_withdrawal_atoms",
+          "gas_atoms",
+          "hot_per_tx",
+          "hot_daily",
+          "warm_per_tx",
+          "warm_daily",
+          "account_per_tx",
+          "account_daily",
+          "address_pattern",
+          "actor_b",
+          "reason"
+        ],
+        "properties": {
+          "account_daily": {
+            "type": "string"
+          },
+          "account_per_tx": {
+            "type": "string"
+          },
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "address_pattern": {
+            "type": "string"
+          },
+          "announced_at": {
+            "type": ["string", "null"]
+          },
+          "confirmations_credit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "confirmations_final": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dust_atoms": {
+            "type": "string"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "gas_atoms": {
+            "type": "string"
+          },
+          "hot_daily": {
+            "type": "string"
+          },
+          "hot_per_tx": {
+            "type": "string"
+          },
+          "min_sources": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "min_withdrawal_atoms": {
+            "type": "string"
+          },
+          "opening": {
+            "type": ["boolean", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recon_max_age_seconds": {
+            "type": ["integer", "null"],
+            "format": "int32"
+          },
+          "recon_tolerance_atoms": {
+            "type": ["string", "null"]
+          },
+          "requires_memo": {
+            "type": ["boolean", "null"]
+          },
+          "token": {
+            "type": "string"
+          },
+          "warm_daily": {
+            "type": "string"
+          },
+          "warm_per_tx": {
+            "type": "string"
           }
         }
       },
@@ -1157,6 +2153,29 @@
           }
         }
       },
+      "CircuitParamRequest": {
+        "type": "object",
+        "required": ["market_id", "band_bps", "window_seconds", "reason"],
+        "properties": {
+          "band_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CloseOnlyRequest": {
         "type": "object",
         "required": ["account_id", "enabled"],
@@ -1167,6 +2186,42 @@
           },
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "ComplaintParamRequest": {
+        "type": "object",
+        "required": ["deadline_days", "reason"],
+        "properties": {
+          "deadline_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ComplianceParamRequest": {
+        "type": "object",
+        "required": ["travel_rule_usd_cents", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "travel_rule_usd_cents": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1394,6 +2449,32 @@
           }
         }
       },
+      "HouseLimitRequest": {
+        "type": "object",
+        "required": ["token", "orders_per_second", "max_atoms", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "max_atoms": {
+            "type": "string"
+          },
+          "orders_per_second": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "HouseOpenRequest": {
         "type": "object",
         "required": ["actor_b", "signing_address", "legal_name", "registration_number"],
@@ -1491,6 +2572,84 @@
         "required": ["month"],
         "properties": {
           "month": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketCreateRequest": {
+        "type": "object",
+        "required": ["base", "tick_size", "lot_size", "min_size", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base": {
+            "type": "string"
+          },
+          "investor_scope": {
+            "type": ["string", "null"]
+          },
+          "lot_size": {
+            "type": "string"
+          },
+          "min_size": {
+            "type": "string"
+          },
+          "quote": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tick_size": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketParamsRequest": {
+        "type": "object",
+        "required": ["market_id", "tick_size", "lot_size", "min_size", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "lot_size": {
+            "type": "string"
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "min_size": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tick_size": {
+            "type": "string"
+          }
+        }
+      },
+      "MarketRiskRequest": {
+        "type": "object",
+        "required": ["market_id", "max_slippage_bps", "reason"],
+        "properties": {
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "market_id": {
+            "type": "string"
+          },
+          "max_slippage_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
             "type": "string"
           }
         }
@@ -1604,6 +2763,58 @@
           }
         }
       },
+      "RiskCapRequest": {
+        "type": "object",
+        "required": [
+          "max_order_quote",
+          "max_open_orders",
+          "max_orders_per_minute",
+          "max_daily_loss_quote",
+          "price_band_bps",
+          "api_read_per_10s",
+          "api_trade_per_10s",
+          "actor_b",
+          "reason"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "api_read_per_10s": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "api_trade_per_10s": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "max_daily_loss_quote": {
+            "type": "string"
+          },
+          "max_open_orders": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "max_order_quote": {
+            "type": "string"
+          },
+          "max_orders_per_minute": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price_band_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "RoleRequest": {
         "type": "object",
         "required": ["staff_id", "role", "action", "actor_b"],
@@ -1670,6 +2881,23 @@
           }
         }
       },
+      "StaffDisableRequest": {
+        "type": "object",
+        "required": ["staff_id", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "StaffRequest": {
         "type": "object",
         "required": ["display_name", "signing_address"],
@@ -1679,6 +2907,134 @@
           },
           "signing_address": {
             "type": "string"
+          }
+        }
+      },
+      "StaffSubjectRequest": {
+        "type": "object",
+        "required": ["staff_id", "account_id", "actor_b", "reason"],
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "SurveillanceParamRequest": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "wash_window_seconds",
+          "cancel_window_seconds",
+          "cancel_min_count",
+          "cancel_ratio_bps",
+          "cancel_move_bps",
+          "push_window_seconds",
+          "push_min_prints",
+          "push_max_print_quote",
+          "push_band_bps",
+          "risky_window_seconds",
+          "shared_window_seconds",
+          "shared_min_accounts",
+          "pass_window_seconds",
+          "pass_near_bps",
+          "scan_interval_seconds",
+          "house_share_bps",
+          "house_window_seconds",
+          "actor_b",
+          "reason"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cancel_min_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancel_move_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancel_ratio_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancel_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "house_share_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "house_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pass_near_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pass_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "push_band_bps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "push_max_print_quote": {
+            "type": "string"
+          },
+          "push_min_prints": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "push_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "risky_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scan_interval_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shared_min_accounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shared_window_seconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wash_window_seconds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1698,6 +3054,29 @@
           }
         }
       },
+      "TaxParamRequest": {
+        "type": "object",
+        "required": ["withholding_bps", "rounding", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effective_at": {
+            "type": ["string", "null"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rounding": {
+            "type": "string"
+          },
+          "withholding_bps": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TaxPolicyRequest": {
         "type": "object",
         "required": ["actor_b", "bps", "effective_at"],
@@ -1711,6 +3090,22 @@
             "format": "int32"
           },
           "effective_at": {
+            "type": "string"
+          }
+        }
+      },
+      "UserBotsRequest": {
+        "type": "object",
+        "required": ["enabled", "actor_b", "reason"],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
             "type": "string"
           }
         }
