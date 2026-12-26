@@ -2,36 +2,80 @@
 
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { PageHeader, Panel } from "@/components/ui";
-import { useI18n } from "@/lib/i18n";
-import { opsFetch } from "@/lib/ops";
+import { DualBlock, Toast } from "@/components/desk";
+import { Button, PageHeader, Panel, fieldClass } from "@/components/ui";
+import { hasRole, loadStaff, opsJson } from "@/lib/ops";
+import { useI18n, type Key } from "@/lib/i18n";
 
 type Pilot = {
   missing?: string[];
   pilot_open?: boolean;
   house_enabled?: boolean;
+  license_days?: number | null;
   pool_owed?: { token: string; owed: string }[];
+};
+
+const MISS: Record<string, Key> = {
+  procedure: "pilot.miss.procedure",
+  license: "pilot.miss.license",
+  assessment: "pilot.miss.assessment",
+  pentest: "pilot.miss.pentest",
+  logs: "pilot.miss.log",
+  network: "pilot.miss.network",
+  cold_key: "pilot.miss.cold",
+  bank_letter: "pilot.miss.bank",
+  house: "pilot.miss.house",
 };
 
 export default function PilotPage() {
   const { t } = useI18n();
   const [body, setBody] = useState<Pilot | null>(null);
   const [error, setError] = useState("");
+  const [actorB, setActorB] = useState("");
+  const [authB, setAuthB] = useState("");
+  const [license, setLicense] = useState("");
+  const [granted, setGranted] = useState("");
+  const [assessment, setAssessment] = useState("");
+  const [pentest, setPentest] = useState("");
+  const [logs, setLogs] = useState("");
+  const [network, setNetwork] = useState("");
+  const [cold, setCold] = useState("");
+  const [bank, setBank] = useState("");
+  const [drillKind, setDrillKind] = useState("restore");
+  const [drillOutcome, setDrillOutcome] = useState("passed");
+  const [drillB, setDrillB] = useState("");
+  const [bookDate, setBookDate] = useState("");
+  const [month, setMonth] = useState("");
+  const [reportId, setReportId] = useState("");
+  const [mof, setMof] = useState("");
+  const [mps, setMps] = useState("");
+  const [sbv, setSbv] = useState("");
+  const [asOf, setAsOf] = useState("");
+  const [fileB, setFileB] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const staff = typeof window === "undefined" ? null : loadStaff();
+
+  async function load() {
+    const { ok, status, body: next } = await opsJson<Pilot>("/ops/pilot");
+    if (!ok) {
+      setError(String(status));
+      return;
+    }
+    setBody(next);
+  }
 
   useEffect(() => {
-    opsFetch("/ops/pilot")
-      .then(async (response) => {
-        if (!response.ok) {
-          setError(String(response.status));
-          return;
-        }
-        setBody(await response.json());
-      })
-      .catch(() => setError("offline"));
+    void load();
   }, []);
 
   const missing = body?.missing ?? [];
   const pool = body?.pool_owed ?? [];
+
+  async function post(path: string, payload: Record<string, unknown>) {
+    const { ok, body: next } = await opsJson<{ code?: string }>(path, { method: "POST", body: JSON.stringify(payload) });
+    setMessage(ok ? t("action.recorded") : next.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
+    if (ok) await load();
+  }
 
   return (
     <Shell>
@@ -42,28 +86,130 @@ export default function PilotPage() {
         {body ? (
           <dl className="mt-4 grid gap-2 text-sm">
             <div className="flex justify-between gap-4">
-              <dt className="text-text-dim">pilot_open</dt>
-              <dd>{body.pilot_open ? "true" : "false"}</dd>
+              <dt className="text-text-dim">{t("nav.pilot")}</dt>
+              <dd>{body.pilot_open ? t("params.on") : t("params.off")}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-text-dim">house_enabled</dt>
-              <dd>{body.house_enabled ? "true" : "false"}</dd>
+              <dt className="text-text-dim">{t("recon.pool")}</dt>
+              <dd>{body.house_enabled ? t("params.on") : t("params.off")}</dd>
             </div>
             <div>
-              <dt className="text-text-dim">missing</dt>
-              <dd className="mt-1">{missing.length === 0 ? "—" : missing.join(", ")}</dd>
+              <dt className="text-text-dim">{t("pilot.missing")}</dt>
+              <dd className="mt-1 space-y-1">
+                {missing.length === 0
+                  ? "—"
+                  : missing.map((code) => (
+                      <p key={code}>
+                        {MISS[code] ? t(MISS[code]) : code} <span className="num text-xs text-text-dim">{code}</span>
+                      </p>
+                    ))}
+              </dd>
             </div>
             <div>
               <dt className="text-text-dim">pool_owed</dt>
-              <dd className="mt-1">
-                {pool.length === 0
-                  ? "—"
-                  : pool.map((row) => `${row.token} ${row.owed}`).join(", ")}
-              </dd>
+              <dd className="mt-1">{pool.length === 0 ? "—" : pool.map((row) => `${row.token} ${row.owed}`).join(", ")}</dd>
             </div>
           </dl>
         ) : null}
       </Panel>
+      {hasRole(staff, "legal") && (
+        <div className="mt-4 max-w-xl space-y-3">
+          <h2 className="text-lg font-medium">{t("pilot.auth")}</h2>
+          <input className={fieldClass} value={license} onChange={(event) => setLicense(event.target.value)} placeholder="license_ref" />
+          <input className={fieldClass} value={granted} onChange={(event) => setGranted(event.target.value)} placeholder="YYYY-MM-DD" />
+          <input className={fieldClass} value={assessment} onChange={(event) => setAssessment(event.target.value)} placeholder="assessment_ref" />
+          <input className={fieldClass} value={pentest} onChange={(event) => setPentest(event.target.value)} placeholder="pentest_ref" />
+          <input className={fieldClass} value={logs} onChange={(event) => setLogs(event.target.value)} placeholder="log_sink_ref" />
+          <input className={fieldClass} value={network} onChange={(event) => setNetwork(event.target.value)} placeholder="network_ref" />
+          <input className={fieldClass} value={cold} onChange={(event) => setCold(event.target.value)} placeholder="cold_key_ref" />
+          <input className={fieldClass} value={bank} onChange={(event) => setBank(event.target.value)} placeholder="bank_attestation_ref" />
+          <DualBlock
+            role="engineering"
+            actorB={authB}
+            onActorB={setAuthB}
+            disabled={!staff?.may_approve}
+            onConfirm={() =>
+              void post("/ops/pilot/authorization", {
+                actor_b: authB,
+                license_ref: license,
+                license_granted_on: granted,
+                assessment_ref: assessment,
+                pentest_ref: pentest,
+                log_sink_ref: logs,
+                network_ref: network,
+                cold_key_ref: cold,
+                bank_attestation_ref: bank,
+                test_fixture: false,
+              })
+            }
+            confirmLabel={t("pilot.auth")}
+          />
+          <DualBlock
+            role="reconciliation"
+            actorB={actorB}
+            onActorB={setActorB}
+            disabled={!staff?.may_approve}
+            onConfirm={() => void post("/ops/pilot", { actor_b: actorB })}
+            confirmLabel={t("pilot.arm")}
+          />
+          <h2 className="text-lg font-medium">{t("pilot.filing")}</h2>
+          <input className={fieldClass} value={month} onChange={(event) => setMonth(event.target.value)} placeholder="2026-12" />
+          <input className={fieldClass} value={reportId} onChange={(event) => setReportId(event.target.value)} placeholder="report_id" />
+          <input className={fieldClass} value={mof} onChange={(event) => setMof(event.target.value)} placeholder="mof_ref" />
+          <input className={fieldClass} value={mps} onChange={(event) => setMps(event.target.value)} placeholder="mps_ref" />
+          <input className={fieldClass} value={sbv} onChange={(event) => setSbv(event.target.value)} placeholder="sbv_ref" />
+          <input className={fieldClass} value={asOf} onChange={(event) => setAsOf(event.target.value)} placeholder="as_of RFC3339" />
+          <DualBlock
+            role="legal"
+            actorB={fileB}
+            onActorB={setFileB}
+            disabled={!staff?.may_approve}
+            onConfirm={() =>
+              void post("/ops/filings", {
+                actor_b: fileB,
+                month,
+                report_id: reportId,
+                mof_ref: mof,
+                mps_ref: mps,
+                sbv_ref: sbv,
+                as_of: asOf,
+              })
+            }
+            confirmLabel={t("pilot.filing")}
+          />
+        </div>
+      )}
+      {hasRole(staff, "engineering") && (
+        <div className="mt-4 max-w-xl space-y-3">
+          <h2 className="text-lg font-medium">{t("pilot.drill")}</h2>
+          <select className={fieldClass} value={drillKind} onChange={(event) => setDrillKind(event.target.value)}>
+            <option value="restore">restore</option>
+            <option value="hot_wallet">hot_wallet</option>
+          </select>
+          <select className={fieldClass} value={drillOutcome} onChange={(event) => setDrillOutcome(event.target.value)}>
+            <option value="passed">passed</option>
+            <option value="failed">failed</option>
+          </select>
+          <DualBlock
+            role="engineering"
+            actorB={drillB}
+            onActorB={setDrillB}
+            disabled={!staff?.may_approve}
+            onConfirm={() => void post("/ops/pilot/drill", { actor_b: drillB, kind: drillKind, outcome: drillOutcome, test_fixture: false })}
+            confirmLabel={t("pilot.drill")}
+          />
+        </div>
+      )}
+      {hasRole(staff, "reconciliation") && (
+        <div className="mt-4 max-w-xl space-y-3">
+          <h2 className="text-lg font-medium">{t("pilot.close")}</h2>
+          <input className={fieldClass} value={bookDate} onChange={(event) => setBookDate(event.target.value)} placeholder="YYYY-MM-DD" />
+          <Button type="button" onClick={() => void post("/ops/daily-close", { book_date: bookDate })}>
+            {t("pilot.close")}
+          </Button>
+        </div>
+      )}
+      <Toast text={message} />
     </Shell>
   );
 }

@@ -1,58 +1,132 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { Button, EmptyRow, PageHeader, Panel, StatusBadge, fieldClass, td, tdEnd, th, thEnd } from "@/components/ui";
-import { hasRole, loadStaff, opsFetch, reasonError } from "@/lib/ops";
+import { Drawer, DualBlock, FilterBar, FilterField, MoreButton, Toast } from "@/components/desk";
+import { Button, EmptyRow, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
+import { hasRole, loadStaff, opsJson, queryString, reasonError } from "@/lib/ops";
 import { formatWhen, shortId, statusKey } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
 type Row = { account_id: string; party_kind: string | null; submitted_at: string | null; screening: string | null };
+type View = {
+  account_id: string;
+  status: string;
+  party_kind: string | null;
+  screening: Array<{ outcome: string; list_name?: string }>;
+  documents: Array<{ id?: string; content_type?: string; bytes_base64?: string }>;
+};
+
+const PAGE = 50;
 
 export default function KycPage() {
   const { t, locale } = useI18n();
   const [rows, setRows] = useState<Row[]>([]);
-  const [view, setView] = useState<Record<string, unknown> | null>(null);
+  const [screening, setScreening] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [view, setView] = useState<View | null>(null);
   const [reason, setReason] = useState("");
   const [actorB, setActorB] = useState("");
+  const [needSecond, setNeedSecond] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
   const allowed = hasRole(staff, "kyc");
 
+  const load = useCallback(
+    async (nextCursor?: string | null, append = false) => {
+      const { ok, body } = await opsJson<{ queue?: Row[] }>(
+        `/ops/kyc/queue${queryString({ screening: screening || undefined, limit: PAGE, cursor: nextCursor || undefined })}`
+      );
+      const queue = ok ? (body.queue ?? []) : [];
+      setRows((current) => (append ? [...current, ...queue] : queue));
+      setMore(queue.length === PAGE);
+      setCursor(queue.at(-1)?.account_id ?? null);
+    },
+    [screening]
+  );
+
   useEffect(() => {
     if (!allowed) return;
-    opsFetch("/ops/kyc/queue")
-      .then((response) => response.json())
-      .then((body) => setRows(body.queue ?? []))
-      .catch(() => setRows([]));
-  }, [allowed]);
+    void load();
+  }, [allowed, load]);
 
   async function open(accountId: string) {
-    const response = await opsFetch("/ops/kyc/view", { method: "POST", body: JSON.stringify({ account_id: accountId }) });
-    setView(await response.json());
+    const { ok, body } = await opsJson<View>("/ops/kyc/view", {
+      method: "POST",
+      body: JSON.stringify({ account_id: accountId }),
+    });
+    if (ok) {
+      setView(body);
+      setNeedSecond(false);
+      setActorB("");
+      setMessage(null);
+    }
   }
 
-  async function decide(accountId: string, status: string) {
+  function closeDrawer() {
+    setView(null);
+    setNeedSecond(false);
+    setActorB("");
+    setReason("");
+  }
+
+  async function decide(status: string, second?: string) {
+    if (!view) return;
     const problem = reasonError(reason);
     if (problem) {
       setMessage(t(problem));
       return;
     }
-    const response = await opsFetch("/ops/kyc/decide", {
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/kyc/decide", {
       method: "POST",
-      body: JSON.stringify({ account_id: accountId, status, reason, actor_b: actorB || null }),
+      body: JSON.stringify({
+        account_id: view.account_id,
+        status,
+        reason,
+        actor_b: second || null,
+      }),
     });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
+    if (!ok) {
+      if (body.code === "APPROVAL_NEEDS_SECOND") {
+        setNeedSecond(true);
+        setMessage(t("kyc.needsSecond"));
+        return;
+      }
       setMessage(
-        body.code === "SELF_APPROVAL" ? t("kyc.self") : body.code === "APPROVAL_NEEDS_SECOND" ? t("kyc.needsSecond") : t("kyc.forbidden")
+        body.code === "SELF_APPROVAL"
+          ? t("kyc.self")
+          : body.code === "SCREENING_BLOCKED"
+            ? t("kyc.blocked")
+            : body.code === "ROLE_FORBIDDEN"
+              ? t("kyc.forbidden")
+              : t("kyc.forbidden")
       );
-    } else setMessage(t("action.recorded"));
+      return;
+    }
+    setMessage(t("action.recorded"));
+    closeDrawer();
+    await load();
   }
+
+  const outcome = view?.screening?.[0]?.outcome ?? rows.find((row) => row.account_id === view?.account_id)?.screening ?? null;
+  const sanctions = outcome === "hit_sanctions";
+  const dual = outcome === "hit_pep" || outcome === "inconclusive" || needSecond;
 
   return (
     <Shell role="kyc">
       <PageHeader title={t("nav.kyc")} />
+      <FilterBar>
+        <FilterField label={t("kyc.filter.screen")}>
+          <select className={fieldClass} value={screening} onChange={(event) => setScreening(event.target.value)}>
+            <option value="">{t("list.all")}</option>
+            <option value="clear">{t("status.clear")}</option>
+            <option value="hit_pep">{t("status.hit_pep")}</option>
+            <option value="inconclusive">{t("status.inconclusive")}</option>
+            <option value="hit_sanctions">{t("status.hit_sanctions")}</option>
+          </select>
+        </FilterField>
+      </FilterBar>
       <Panel>
         <table className="w-full min-w-[640px] text-sm">
           <thead>
@@ -61,13 +135,16 @@ export default function KycPage() {
               <th className={th}>{t("kyc.col.party")}</th>
               <th className={th}>{t("kyc.col.screen")}</th>
               <th className={th}>{t("kyc.col.submitted")}</th>
-              <th className={thEnd} />
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={5}>{t("kyc.empty")}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow colSpan={4}>{t("kyc.empty")}</EmptyRow>}
             {rows.map((row) => (
-              <tr key={row.account_id} className="border-b border-line last:border-0">
+              <tr
+                key={row.account_id}
+                className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2"
+                onClick={() => void open(row.account_id)}
+              >
                 <td className={`${td} num`}>{shortId(row.account_id)}</td>
                 <td className={td}>
                   {statusKey(row.party_kind) ? <StatusBadge code={row.party_kind} empty="kyc.party.unknown" /> : t("kyc.party.unknown")}
@@ -76,63 +153,98 @@ export default function KycPage() {
                   <StatusBadge code={row.screening} empty="kyc.screen.none" />
                 </td>
                 <td className={`${td} num text-text-dim`}>{formatWhen(row.submitted_at, locale)}</td>
-                <td className={tdEnd}>
-                  <Button type="button" variant="ghost" onClick={() => open(row.account_id)}>
-                    {t("action.open")}
-                  </Button>
-                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </Panel>
-      {view && <Dossier view={view} onClose={() => setView(null)} />}
-      <Panel className="mt-4 max-w-lg p-4">
-        <div className="space-y-3">
-          <ReasonBox value={reason} onChange={setReason} />
-          <input
-            value={actorB}
-            onChange={(event) => setActorB(event.target.value)}
-            placeholder={t("reason.actorB")}
-            className={fieldClass}
-          />
-          <Button
-            type="button"
-            disabled={!staff?.may_approve || rows.length === 0}
-            onClick={() => rows[0] && decide(rows[0].account_id, "approved")}
-          >
-            {t("kyc.confirmSecond")}
-          </Button>
-          {!staff?.may_approve && <p className="text-sm text-warn">{t("header.cooloff")}</p>}
-          {message && <p className="text-sm">{message}</p>}
-        </div>
-      </Panel>
+      <MoreButton show={more} onClick={() => void load(cursor, true)} />
+      <Toast text={message} />
+      {view && (
+        <Drawer title={shortId(view.account_id)} onClose={closeDrawer}>
+          <Dossier view={view} />
+          <div className="mt-4 space-y-3">
+            {sanctions && <p className="text-sm text-danger">{t("kyc.blocked")}</p>}
+            {!sanctions && !dual && (
+              <>
+                <ReasonBox value={reason} onChange={setReason} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" disabled={!staff?.may_approve} onClick={() => void decide("approved")}>
+                    {t("kyc.approve")}
+                  </Button>
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                    {t("kyc.reject")}
+                  </Button>
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                    {t("kyc.restrict")}
+                  </Button>
+                </div>
+              </>
+            )}
+            {!sanctions && dual && (
+              <>
+                <DualBlock
+                  role="kyc"
+                  actorB={actorB}
+                  onActorB={setActorB}
+                  reason={reason}
+                  onReason={setReason}
+                  needReason
+                  onConfirm={() => void decide("approved", actorB)}
+                />
+                <ReasonBox value={reason} onChange={setReason} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                    {t("kyc.reject")}
+                  </Button>
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                    {t("kyc.restrict")}
+                  </Button>
+                </div>
+              </>
+            )}
+            {sanctions && (
+              <>
+                <ReasonBox value={reason} onChange={setReason} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                    {t("kyc.reject")}
+                  </Button>
+                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                    {t("kyc.restrict")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </Drawer>
+      )}
     </Shell>
   );
 }
 
-function Dossier({ view, onClose }: { view: Record<string, unknown>; onClose: () => void }) {
+function Dossier({ view }: { view: View }) {
   const { t, locale } = useI18n();
   const staff = loadStaff();
-  const documents = Array.isArray(view.documents) ? view.documents : [];
   const when = new Date().toLocaleString(locale === "en" ? "en-GB" : "vi-VN");
   return (
-    <Panel className="mt-4 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm">
-          {t("kyc.status")} <StatusBadge code={String(view.status)} empty="kyc.party.unknown" />
-        </p>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {t("action.close")}
-        </Button>
-      </div>
+    <div>
+      <p className="text-sm">
+        {t("kyc.status")} <StatusBadge code={view.status} empty="kyc.party.unknown" />
+      </p>
+      <p className="mt-2 text-sm">
+        {t("kyc.party")}{" "}
+        {statusKey(view.party_kind) ? <StatusBadge code={view.party_kind} empty="kyc.party.unknown" /> : t("kyc.party.unknown")}
+      </p>
+      <p className="mt-2 text-sm">
+        {t("kyc.col.screen")} <StatusBadge code={view.screening?.[0]?.outcome} empty="kyc.screen.none" />
+      </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        {documents.map((document) => {
-          const row = document as { id?: string; content_type?: string; bytes_base64?: string };
-          if (!row.bytes_base64) return null;
+        {view.documents.map((document) => {
+          if (!document.bytes_base64) return null;
           return (
-            <div key={row.id} className="relative inline-block overflow-hidden rounded-md border border-line bg-canvas">
-              <img alt="" src={`data:${row.content_type};base64,${row.bytes_base64}`} className="max-h-64 w-full object-contain" />
+            <div key={document.id} className="relative inline-block overflow-hidden rounded-md border border-line bg-canvas">
+              <img alt="" src={`data:${document.content_type};base64,${document.bytes_base64}`} className="max-h-64 w-full object-contain" />
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <span className="-rotate-12 text-center text-sm font-medium text-warn">
                   {staff?.display_name}
@@ -144,6 +256,6 @@ function Dossier({ view, onClose }: { view: Record<string, unknown>; onClose: ()
           );
         })}
       </div>
-    </Panel>
+    </div>
   );
 }

@@ -73,7 +73,7 @@ REST khách được khai trong `create_customer`: phiên, passkey, KYC, trade, 
 
 UI cổng `3001` chỉ phục vụ nhân sự trên máy này. Mọi lệnh đi `http://127.0.0.1:8002/ops/…`. Phiên staff nằm trong `sessionStorage`, tách phiên khách.
 
-Các màn: hôm nay, KYC, thị trường, rút, đối soát, giám sát, khiếu nại, công bố, nhân sự, báo cáo, tham số (`/parameters`, `GET /ops/parameters`), thống kê (`/statistics`, `GET /ops/stats`), kỹ thuật, thí điểm. Màn sổ nước ngoài chỉ hiện khi `venue_id` phiên không phải `vn` và không phải `internal`.
+Các màn: hôm nay, KYC, thị trường, rút, đối soát, giám sát, khiếu nại, công bố, nhân sự, báo cáo, tham số (`/parameters`, `GET /ops/parameters`), thống kê (`/statistics`, `GET /ops/stats`), kỹ thuật, thí điểm. Mỗi hàng chờ có lọc và ngăn chi tiết. Thoát gọi `DELETE /ops/session`. Tài khoản mở từ cảnh báo tại `/accounts/[id]`. Màn sổ nước ngoài chỉ hiện khi `venue_id` phiên không phải `vn` và không phải `internal`.
 
 ## 5. SDK và schema
 

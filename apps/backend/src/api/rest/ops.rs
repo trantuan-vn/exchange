@@ -765,6 +765,26 @@ pub async fn list_alerts(
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "compliance").await?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let from = match query.from.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(
+            DateTime::parse_from_rfc3339(value)
+                .map(|at| at.with_timezone(&Utc))
+                .map_err(|_| ExchangeError::InvalidParameter {
+                    message: "timestamp must be RFC 3339".into(),
+                })?,
+        ),
+    };
+    let to = match query.to.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(
+            DateTime::parse_from_rfc3339(value)
+                .map(|at| at.with_timezone(&Utc))
+                .map_err(|_| ExchangeError::InvalidParameter {
+                    message: "timestamp must be RFC 3339".into(),
+                })?,
+        ),
+    };
     let rows = sqlx::query(
         "SELECT a.id, a.rule, a.window_start, a.created_at,
                 EXISTS (SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id) AS closed
@@ -776,8 +796,10 @@ pub async fn list_alerts(
                 OR ($3 = FALSE AND EXISTS (
                     SELECT 1 FROM surveillance_dispositions d WHERE d.alert_id = a.id)))
            AND ($4::uuid IS NULL OR a.id < $4)
+           AND ($5::timestamptz IS NULL OR a.created_at >= $5)
+           AND ($6::timestamptz IS NULL OR a.created_at <= $6)
          ORDER BY a.created_at DESC, a.id DESC
-         LIMIT $5",
+         LIMIT $7",
     )
     .bind(crate::venue::id())
     .bind(query.rule.as_deref())
@@ -788,6 +810,8 @@ pub async fn list_alerts(
             .as_ref()
             .and_then(|value| Uuid::parse_str(value).ok()),
     )
+    .bind(from)
+    .bind(to)
     .bind(limit)
     .fetch_all(&state.db.postgres)
     .await?;
@@ -1198,7 +1222,15 @@ pub async fn licensing_export(
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "legal").await?;
     ops::licensing_pack(&state.db, std::path::Path::new(&request.out)).await?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    let assessment_ref: Option<String> = sqlx::query_scalar(
+        "SELECT assessment_ref FROM operating_authorizations WHERE venue_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(crate::venue::id())
+    .fetch_optional(&state.db.postgres)
+    .await?;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "assessment_ref": assessment_ref }),
+    ))
 }
 
 #[utoipa::path(get, path = "/ops/staff", responses((status = 200, description = "Staff")), tag = "ops")]
@@ -1206,7 +1238,8 @@ pub async fn list_staff(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>> {
-    role(&state, &headers, "legal").await?;
+    let session = bearer(&state, &headers).await?;
+    let legal = session.roles.iter().any(|name| name == "legal");
     let rows = sqlx::query(
         "SELECT id, display_name, signing_address, disabled_at, is_system FROM staff_members WHERE venue_id = $1 ORDER BY created_at",
     )
@@ -1217,14 +1250,18 @@ pub async fn list_staff(
     for row in rows {
         let id: Uuid = row.get("id");
         let roles = ops::role_names(&state.db, id).await?;
-        staff.push(serde_json::json!({
+        let mut item = serde_json::json!({
             "id": id,
             "display_name": row.get::<String, _>("display_name"),
-            "signing_address": row.get::<Option<String>, _>("signing_address"),
             "disabled_at": row.get::<Option<DateTime<Utc>>, _>("disabled_at"),
             "is_system": row.get::<bool, _>("is_system"),
             "roles": roles,
-        }));
+        });
+        if legal {
+            item["signing_address"] =
+                serde_json::json!(row.get::<Option<String>, _>("signing_address"));
+        }
+        staff.push(item);
     }
     Ok(Json(serde_json::json!({ "staff": staff })))
 }

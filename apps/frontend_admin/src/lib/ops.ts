@@ -56,6 +56,53 @@ export function clearStaff() {
   sessionStorage.removeItem(KEY);
 }
 
+export async function logoutStaff() {
+  try {
+    await opsFetch("/ops/session", { method: "DELETE" });
+  } catch {
+    /* still drop the local session */
+  }
+  clearStaff();
+}
+
+export async function opsJson<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T }> {
+  const response = await opsFetch(path, init);
+  const body = (await response.json().catch(() => ({}))) as T;
+  return { ok: response.ok, status: response.status, body };
+}
+
+export type StaffPeer = {
+  id: string;
+  display_name: string;
+  roles: string[];
+  disabled_at: string | null;
+  is_system: boolean;
+};
+
+export async function loadPeers(role?: string): Promise<StaffPeer[]> {
+  const { ok, body } = await opsJson<{ staff?: StaffPeer[] }>("/ops/staff");
+  if (!ok) return [];
+  const self = loadStaff()?.staff_id;
+  return (body.staff ?? []).filter((row) => {
+    if (row.disabled_at || row.is_system || row.id === self) return false;
+    return !role || row.roles.includes(role);
+  });
+}
+
+export function queryString(params: Record<string, string | number | boolean | undefined | null>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export function apiMessage(code: string | undefined, fallback: string): string {
+  return code || fallback;
+}
+
 export function hasRole(staff: Staff | null, role: string): boolean {
   return Boolean(staff?.roles.includes(role));
 }

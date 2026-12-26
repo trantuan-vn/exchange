@@ -20,7 +20,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { clearStaff, hasRole, loadStaff, type Staff } from "@/lib/ops";
+import { hasRole, loadStaff, logoutStaff, type Staff } from "@/lib/ops";
 import { roleKey } from "@/lib/labels";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -118,8 +118,7 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
             type="button"
             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 text-sm text-text transition-colors duration-150 hover:bg-canvas"
             onClick={() => {
-              clearStaff();
-              window.location.assign("/");
+              void logoutStaff().then(() => window.location.assign("/"));
             }}
           >
             <LogOut className="h-3.5 w-3.5" />
