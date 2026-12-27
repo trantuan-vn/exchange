@@ -510,6 +510,16 @@ pub async fn account_detail(
                 "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
             }),
         };
+        let flagged: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM surveillance_alerts
+                WHERE venue_id = $1 AND detail->>'account_id' = $2)",
+        )
+        .bind(crate::venue::id())
+        .bind(id.to_string())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body["pattern_flagged"] = serde_json::json!(flagged);
     }
     if has(&session, "withdrawals") {
         let rows = sqlx::query(
@@ -528,6 +538,50 @@ pub async fn account_detail(
                 "status": row.get::<String, _>("status"),
                 "created_at": row.get::<DateTime<Utc>, _>("created_at"),
             }))
+            .collect::<Vec<_>>());
+        let policies = sqlx::query(
+            "SELECT DISTINCT ON (token_ticker) token_ticker, account_daily::text AS account_daily
+             FROM asset_policies
+             WHERE venue_id = $1 AND effective_at <= NOW()
+             ORDER BY token_ticker, effective_at DESC",
+        )
+        .bind(crate::venue::id())
+        .fetch_all(&state.db.postgres)
+        .await?;
+        let used = sqlx::query(
+            "SELECT token_ticker, COALESCE(SUM(amount), 0)::text AS used
+             FROM withdrawal_requests
+             WHERE account_id = $1
+               AND status::text NOT IN ('cancelled', 'rejected')
+               AND (created_at AT TIME ZONE 'UTC')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date
+             GROUP BY token_ticker",
+        )
+        .bind(id)
+        .fetch_all(&state.db.postgres)
+        .await?;
+        let used_map: std::collections::HashMap<String, String> = used
+            .iter()
+            .map(|row| {
+                (
+                    row.get::<String, _>("token_ticker"),
+                    row.get::<String, _>("used"),
+                )
+            })
+            .collect();
+        body["daily_remaining"] = serde_json::json!(policies
+            .iter()
+            .map(|row| {
+                let token = row.get::<String, _>("token_ticker");
+                let cap = row.get::<String, _>("account_daily");
+                let spent = used_map.get(&token).cloned().unwrap_or_else(|| "0".into());
+                let remaining = cap.parse::<i128>().unwrap_or(0) - spent.parse::<i128>().unwrap_or(0);
+                serde_json::json!({
+                    "token": token,
+                    "account_daily": cap,
+                    "used": spent,
+                    "remaining": remaining.max(0).to_string(),
+                })
+            })
             .collect::<Vec<_>>());
     }
     Ok(Json(body))

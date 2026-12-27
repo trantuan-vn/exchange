@@ -52,6 +52,11 @@ export default function PilotPage() {
   const [sbv, setSbv] = useState("");
   const [asOf, setAsOf] = useState("");
   const [fileB, setFileB] = useState("");
+  const [houseB, setHouseB] = useState("");
+  const [houseAddress, setHouseAddress] = useState("");
+  const [houseName, setHouseName] = useState("");
+  const [houseReg, setHouseReg] = useState("");
+  const [houseBank, setHouseBank] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
 
@@ -112,6 +117,31 @@ export default function PilotPage() {
           </dl>
         ) : null}
       </Panel>
+      {hasRole(staff, "legal") && body && !body.house_enabled && (
+        <div className="mt-4 max-w-xl space-y-3">
+          <h2 className="text-lg font-medium">{t("house.open")}</h2>
+          <input className={fieldClass} value={houseAddress} onChange={(event) => setHouseAddress(event.target.value)} placeholder={t("house.address")} />
+          <input className={fieldClass} value={houseName} onChange={(event) => setHouseName(event.target.value)} placeholder={t("house.legalName")} />
+          <input className={fieldClass} value={houseReg} onChange={(event) => setHouseReg(event.target.value)} placeholder={t("house.reg")} />
+          <input className={fieldClass} value={houseBank} onChange={(event) => setHouseBank(event.target.value)} placeholder={t("house.bank")} />
+          <DualBlock
+            role="market"
+            actorB={houseB}
+            onActorB={setHouseB}
+            disabled={!staff?.may_approve}
+            confirmLabel={t("house.open")}
+            onConfirm={() =>
+              void post("/ops/house", {
+                actor_b: houseB,
+                signing_address: houseAddress,
+                legal_name: houseName,
+                registration_number: houseReg,
+                bank_account: houseBank || null,
+              })
+            }
+          />
+        </div>
+      )}
       {hasRole(staff, "legal") && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("pilot.auth")}</h2>

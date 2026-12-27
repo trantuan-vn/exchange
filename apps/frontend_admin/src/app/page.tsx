@@ -2,13 +2,24 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpFromLine, Bell, IdCard, MessagesSquare, type LucideIcon } from "lucide-react";
+import {
+  ArrowUpFromLine,
+  Bell,
+  CandlestickChart,
+  IdCard,
+  Landmark,
+  MessagesSquare,
+  Scale,
+  ScrollText,
+  type LucideIcon,
+} from "lucide-react";
 import { Shell } from "@/components/Shell";
 import { BrandMark } from "@/components/BrandMark";
 import { Preferences } from "@/components/Preferences";
-import { PageHeader } from "@/components/ui";
-import { hasRole, loadStaff, opsBase, opsFetch, opsSessionMessage, saveStaff, type Staff } from "@/lib/ops";
+import { Badge, PageHeader } from "@/components/ui";
+import { hasRole, loadStaff, opsBase, opsJson, opsSessionMessage, saveStaff, type Staff } from "@/lib/ops";
 import { useI18n, type Key } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 function Login() {
   const { t } = useI18n();
@@ -77,25 +88,160 @@ function Login() {
   );
 }
 
+type RiskToday = {
+  trading_halted?: boolean;
+  markets_halted?: number;
+  reconciliation_dirty?: boolean;
+  withdrawals_halted?: string[];
+  alerts_open_over_4h?: number;
+  incident_unpublished?: { id: string; opened_at: string } | null;
+  house_dominance_open?: number;
+  go_live_blocked?: string | null;
+};
+
 function Today({ staff }: { staff: Staff }) {
   const { t } = useI18n();
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [risk, setRisk] = useState<RiskToday>({});
+
   useEffect(() => {
-    opsFetch("/ops/today")
-      .then((response) => response.json())
-      .then(setCounts)
-      .catch(() => setCounts({}));
+    let timer = 0;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      void opsJson<Record<string, number>>("/ops/today").then(({ ok, body }) => {
+        if (ok) setCounts(body);
+      });
+      void opsJson<RiskToday>("/ops/risk/today").then(({ ok, body }) => {
+        if (ok) setRisk(body);
+      });
+    };
+    load();
+    timer = window.setInterval(load, 15000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
   }, []);
+
   const links = [
     hasRole(staff, "kyc") ? (["kyc", "/kyc", "today.kyc", IdCard] as const) : null,
     hasRole(staff, "withdrawals") ? (["withdrawals", "/withdrawals", "today.withdrawals", ArrowUpFromLine] as const) : null,
-    hasRole(staff, "compliance") ? (["alerts", "/surveillance", "today.alerts", Bell] as const) : null,
+    hasRole(staff, "compliance") ? (["alerts", "/surveillance?open=true", "today.alerts", Bell] as const) : null,
     hasRole(staff, "support") ? (["complaints", "/complaints", "today.complaints", MessagesSquare] as const) : null,
+    hasRole(staff, "market") ? (["markets", "/markets?status=halt", "today.markets", CandlestickChart] as const) : null,
+    hasRole(staff, "reconciliation") ? (["reconciliation", "/reconciliation", "today.recon", Scale] as const) : null,
+    hasRole(staff, "legal") || hasRole(staff, "market")
+      ? (["incidents", "/publications", "today.incidents", ScrollText] as const)
+      : null,
+    hasRole(staff, "legal") ? (["pilot", "/pilot", "today.pilot", Landmark] as const) : null,
   ].filter(Boolean) as [string, string, Key, LucideIcon][];
+
+  const overdue =
+    risk.incident_unpublished &&
+    Date.now() - new Date(risk.incident_unpublished.opened_at).getTime() > 24 * 60 * 60 * 1000;
+  const strip = [
+    risk.trading_halted !== undefined
+      ? {
+          href: "/markets",
+          label: "risk.halted" as Key,
+          value: risk.trading_halted ? t("risk.open") : t("risk.clean"),
+          tone: risk.trading_halted ? "danger" : "ok",
+        }
+      : null,
+    risk.markets_halted !== undefined
+      ? {
+          href: "/markets?status=halt",
+          label: "risk.marketsHalt" as Key,
+          value: String(risk.markets_halted),
+          tone: risk.markets_halted > 0 ? "danger" : "ok",
+        }
+      : null,
+    risk.reconciliation_dirty !== undefined
+      ? {
+          href: "/reconciliation",
+          label: "risk.dirty" as Key,
+          value: risk.reconciliation_dirty ? t("risk.open") : t("risk.clean"),
+          tone: risk.reconciliation_dirty ? "danger" : "ok",
+        }
+      : null,
+    risk.withdrawals_halted !== undefined
+      ? {
+          href: "/reconciliation",
+          label: "risk.wdHalt" as Key,
+          value: risk.withdrawals_halted.length ? risk.withdrawals_halted.join(", ") : t("risk.clean"),
+          tone: risk.withdrawals_halted.length ? "danger" : "ok",
+        }
+      : null,
+    risk.alerts_open_over_4h !== undefined
+      ? {
+          href: "/surveillance?open=true&overdue=1",
+          label: "risk.alerts4h" as Key,
+          value: String(risk.alerts_open_over_4h),
+          tone: risk.alerts_open_over_4h > 0 ? "danger" : "ok",
+        }
+      : null,
+    risk.incident_unpublished !== undefined
+      ? {
+          href: "/publications",
+          label: "risk.incident" as Key,
+          value: risk.incident_unpublished ? t("risk.open") : t("risk.clean"),
+          tone: !risk.incident_unpublished ? "ok" : overdue ? "danger" : "warn",
+        }
+      : null,
+    risk.house_dominance_open !== undefined
+      ? {
+          href: "/surveillance?open=true&rule=house_dominance",
+          label: "risk.houseDom" as Key,
+          value: String(risk.house_dominance_open),
+          tone: risk.house_dominance_open > 0 ? "danger" : "ok",
+        }
+      : null,
+    risk.go_live_blocked !== undefined
+      ? {
+          href: "/markets",
+          label: "risk.goLive" as Key,
+          value: risk.go_live_blocked ?? t("risk.clean"),
+          tone: risk.go_live_blocked ? "warn" : "ok",
+        }
+      : null,
+  ].filter(Boolean) as { href: string; label: Key; value: string; tone: "ok" | "warn" | "danger" }[];
+
   return (
     <Shell>
       <PageHeader title={t("nav.today")} hint={t("today.hint")} />
-      {links.length === 0 ? (
+      {strip.length > 0 && (
+        <section className="mb-4">
+          <h2 className="mb-2 text-sm text-text-dim">{t("today.risk")}</h2>
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {strip.map((item) => (
+              <li key={item.label}>
+                <Link
+                  href={item.href}
+                  className={cn(
+                    "block rounded-lg border bg-surface p-3 transition-colors duration-150 hover:bg-surface-2",
+                    item.tone === "danger" && "border-danger/40",
+                    item.tone === "warn" && "border-warn/40",
+                    item.tone === "ok" && "border-line"
+                  )}
+                >
+                  <span className="flex items-center justify-between gap-2 text-sm text-text-dim">
+                    {t(item.label)}
+                    <Badge tone={item.tone}>{item.value}</Badge>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {hasRole(staff, "engineering") && links.length === 0 ? (
+        <p className="text-sm">
+          <Link href="/engineering" className="text-brand">
+            {t("today.engineering")}
+          </Link>
+        </p>
+      ) : links.length === 0 ? (
         <p className="text-sm text-text-dim">{t("today.empty")}</p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

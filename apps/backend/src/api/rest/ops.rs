@@ -375,7 +375,25 @@ pub async fn kyc_decide(
     headers: HeaderMap,
     Json(request): Json<DecideRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "kyc").await?;
+    let session = bearer(&state, &headers).await?;
+    let kyc = session.roles.iter().any(|role| role == "kyc");
+    let compliance = session.roles.iter().any(|role| role == "compliance");
+    if request.status == "restricted" && compliance && !kyc {
+        let flagged: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM surveillance_alerts
+                WHERE venue_id = $1 AND detail->>'account_id' = $2)",
+        )
+        .bind(crate::venue::id())
+        .bind(request.account_id.to_string())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        if !flagged {
+            return Err(ExchangeError::RoleForbidden);
+        }
+    } else if !kyc {
+        return Err(ExchangeError::RoleForbidden);
+    }
     if let Some(actor_b) = request.actor_b {
         sqlx::query("SELECT apply_account_status_pair($1, $2::account_status, $3, $4, $5)")
             .bind(request.account_id)
@@ -1417,6 +1435,60 @@ pub async fn today(
         .fetch_one(&state.db.postgres)
         .await?;
         body.insert("complaints".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "market") {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM markets WHERE venue_id = $1 AND status::text IN ('halt', 'post_only')",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("markets".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "reconciliation") {
+        let dirty: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                SELECT 1 FROM (
+                    SELECT DISTINCT ON (token_ticker) clean
+                    FROM reconciliations WHERE venue_id = $1
+                    ORDER BY token_ticker, id DESC
+                ) latest WHERE clean = FALSE)",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        let halted: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM asset_controls WHERE venue_id = $1 AND withdrawals_enabled = FALSE",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert(
+            "reconciliation".into(),
+            serde_json::json!(halted + i64::from(dirty)),
+        );
+    }
+    if session
+        .roles
+        .iter()
+        .any(|role| role == "legal" || role == "market")
+    {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM incidents
+             WHERE venue_id = $1 AND customer_impact = TRUE
+               AND NOT EXISTS (
+                   SELECT 1 FROM disclosures d
+                   WHERE d.incident_id = incidents.id AND d.published_at IS NOT NULL)",
+        )
+        .bind(crate::venue::id())
+        .fetch_one(&state.db.postgres)
+        .await?;
+        body.insert("incidents".into(), serde_json::json!(n));
+    }
+    if session.roles.iter().any(|role| role == "legal") {
+        let status = ops::pilot_status(&state.db).await?;
+        let n = status["missing"].as_array().map(|rows| rows.len()).unwrap_or(0);
+        body.insert("pilot".into(), serde_json::json!(n as i64));
     }
     Ok(Json(serde_json::Value::Object(body)))
 }

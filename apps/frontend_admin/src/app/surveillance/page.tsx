@@ -58,6 +58,21 @@ export default function SurveillancePage() {
   );
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextRule = params.get("rule");
+    const nextOpen = params.get("open");
+    if (nextRule) setRule(nextRule);
+    if (nextOpen === "true" || nextOpen === "false") setOpen(nextOpen);
+    if (params.get("overdue") === "1") {
+      const at = new Date(Date.now() - 4 * 60 * 60 * 1000);
+      const pad = (value: number) => String(value).padStart(2, "0");
+      setTo(
+        `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
     void load();
   }, [load]);
 
@@ -184,7 +199,7 @@ export default function SurveillancePage() {
           )}
           {accountId && (
             <p className="mt-3 text-sm">
-              <Link className="text-brand" href={`/accounts/${accountId}`}>
+              <Link className="text-brand" href={`/accounts/${accountId}?from=/surveillance`}>
                 {t("alerts.account")}
               </Link>
             </p>

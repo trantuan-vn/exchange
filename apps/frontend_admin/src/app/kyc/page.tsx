@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { Drawer, DualBlock, FilterBar, FilterField, MoreButton, Toast } from "@/components/desk";
@@ -145,7 +146,16 @@ export default function KycPage() {
                 className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2"
                 onClick={() => void open(row.account_id)}
               >
-                <td className={`${td} num`}>{shortId(row.account_id)}</td>
+                <td className={`${td} num`}>
+                  {shortId(row.account_id)}{" "}
+                  <Link
+                    className="text-brand"
+                    href={`/accounts/${row.account_id}?from=/kyc`}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {t("account.open")}
+                  </Link>
+                </td>
                 <td className={td}>
                   {statusKey(row.party_kind) ? <StatusBadge code={row.party_kind} empty="kyc.party.unknown" /> : t("kyc.party.unknown")}
                 </td>

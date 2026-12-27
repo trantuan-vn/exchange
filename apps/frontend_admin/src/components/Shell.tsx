@@ -14,6 +14,7 @@ import {
   LogOut,
   MessagesSquare,
   Percent,
+  Landmark,
   Scale,
   ScrollText,
   ShieldOff,
@@ -22,7 +23,7 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { hasRole, loadStaff, logoutStaff, type Staff } from "@/lib/ops";
+import { hasRole, loadStaff, logoutStaff, opsJson, type Staff } from "@/lib/ops";
 import { roleKey } from "@/lib/labels";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,7 @@ const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentTyp
   { href: "/markets", label: "nav.markets", roles: ["market", "legal"], icon: Candles },
   { href: "/assets", label: "nav.assets", roles: ["market", "reconciliation", "legal"], icon: Coins },
   { href: "/fees", label: "nav.fees", roles: ["market"], icon: Percent },
+  { href: "/house", label: "nav.house", roles: ["market", "reconciliation", "legal"], icon: Landmark },
   { href: "/withdrawals", label: "nav.withdrawals", roles: ["withdrawals"], icon: ArrowUpFromLine },
   { href: "/reconciliation", label: "nav.recon", roles: ["reconciliation"], icon: Scale },
   { href: "/surveillance", label: "nav.alerts", roles: ["compliance"], icon: Bell },
@@ -63,6 +65,7 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
   const { t } = useI18n();
   const [staff, setStaff] = useState<Staff | null>(null);
   const [ready, setReady] = useState(false);
+  const [houseOn, setHouseOn] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -77,6 +80,14 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
     }, 15000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!staff) return;
+    if (!["market", "reconciliation", "legal"].some((name) => hasRole(staff, name))) return;
+    void opsJson<{ house_enabled?: boolean }>("/ops/pilot").then(({ ok, body }) => {
+      if (ok) setHouseOn(Boolean(body.house_enabled));
+    });
+  }, [staff]);
 
   if (!ready || !staff) {
     return (
@@ -93,6 +104,7 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
     const licensedForeign = staff.venue_id !== "vn" && staff.venue_id !== "internal";
     if (item.href === "/foreign" && !licensedForeign) return false;
     if (item.href === "/pilot" && licensedForeign) return false;
+    if (item.href === "/house" && !houseOn) return false;
     return item.roles.length === 0 || item.roles.some((name) => hasRole(staff, name));
   });
 

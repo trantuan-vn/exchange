@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Drawer, FilterBar, FilterField, MoreButton, Toast } from "@/components/desk";
@@ -158,6 +159,11 @@ export default function WithdrawalsPage() {
           {detail.approver_a && detail.status === "awaiting_approval" && (
             <p className="mt-3 text-sm text-warn">{mine ? t("markets.stood") : t("dual.wait")}</p>
           )}
+          <p className="mt-3 text-sm">
+            <Link className="text-brand" href={`/accounts/${detail.account_id}?from=/withdrawals`}>
+              {t("account.open")}
+            </Link>
+          </p>
           {detail.status === "awaiting_approval" && (
             <Button type="button" className="mt-4" disabled={!canApprove} onClick={() => void approve()}>
               {mine ? t("markets.stood") : detail.approver_a ? t("kyc.confirmSecond") : t("wd.approve")}

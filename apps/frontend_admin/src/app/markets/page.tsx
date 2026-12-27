@@ -44,6 +44,11 @@ export default function MarketsPage() {
   }, []);
 
   useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get("status");
+    if (status) setStatusFilter(status);
+  }, []);
+
+  useEffect(() => {
     void load();
   }, [load]);
 
