@@ -230,7 +230,11 @@ pub async fn market_detail(
     headers: HeaderMap,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>> {
-    role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    if !has(&session, "market") && !has(&session, "legal") {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let id = id.trim_start_matches('/').to_string();
     let market = state.db.get_market(&id).await?;
     let open_orders: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM orders WHERE market_id = $1 AND status IN ('pending', 'partially_filled')",
@@ -326,7 +330,7 @@ pub async fn list_assets(
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
-    if !has(&session, "market") && !has(&session, "reconciliation") {
+    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
         return Err(ExchangeError::RoleForbidden);
     }
     let rows = sqlx::query(
@@ -369,7 +373,7 @@ pub async fn asset_policies(
     Path(ticker): Path<String>,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
-    if !has(&session, "market") && !has(&session, "reconciliation") {
+    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
         return Err(ExchangeError::RoleForbidden);
     }
     let rows = sqlx::query(

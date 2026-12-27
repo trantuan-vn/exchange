@@ -65,7 +65,10 @@ export async function logoutStaff() {
   clearStaff();
 }
 
-export async function opsJson<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T }> {
+export async function opsJson<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<{ ok: boolean; status: number; body: T }> {
   const response = await opsFetch(path, init);
   const body = (await response.json().catch(() => ({}))) as T;
   return { ok: response.ok, status: response.status, body };
@@ -101,6 +104,24 @@ export function queryString(params: Record<string, string | number | boolean | u
 
 export function apiMessage(code: string | undefined, fallback: string): string {
   return code || fallback;
+}
+
+export function toRfc3339(local: string): string {
+  const date = new Date(local);
+  return Number.isNaN(date.getTime()) ? local : date.toISOString();
+}
+
+export function localInputValue(date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function marketHref(id: string): string {
+  return `/markets/${id}`;
+}
+
+export function marketApiPath(id: string): string {
+  return `/ops/markets/${id}`;
 }
 
 export function hasRole(staff: Staff | null, role: string): boolean {

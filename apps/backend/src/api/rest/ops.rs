@@ -45,7 +45,7 @@ pub fn router() -> Router<AppState> {
             "/ops/markets/params",
             post(super::ops_crud::insert_market_params),
         )
-        .route("/ops/markets/{id}", get(super::ops_crud::market_detail))
+        .route("/ops/markets/{*id}", get(super::ops_crud::market_detail))
         .route("/ops/book/halt", post(book_halt))
         .route("/ops/book/resume", post(book_resume))
         .route("/ops/halts/clear", post(halt_clear))
@@ -464,7 +464,14 @@ pub async fn list_markets(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>> {
-    role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    if !session
+        .roles
+        .iter()
+        .any(|name| name == "market" || name == "legal")
+    {
+        return Err(ExchangeError::RoleForbidden);
+    }
     let rows = sqlx::query(
         "SELECT m.id, m.status::text AS status, m.investor_scope::text AS scope,
                 (SELECT actor_a FROM market_status_events e
@@ -624,8 +631,15 @@ pub async fn list_fees(
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "market").await?;
     let rows = sqlx::query(
-        "SELECT id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, announced_at, effective_at, proposer_id, approver_id
+        "SELECT id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, announced_at, effective_at, proposer_id, approver_id, fee_schedule_id
          FROM fee_proposals WHERE venue_id = $1 ORDER BY created_at DESC",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let schedules = sqlx::query(
+        "SELECT id, market_id, maker_fee_bps, taker_fee_bps, vat_bps, announced_at, effective_at, opening
+         FROM fee_schedules WHERE venue_id = $1 ORDER BY effective_at DESC, announced_at DESC",
     )
     .bind(crate::venue::id())
     .fetch_all(&state.db.postgres)
@@ -641,6 +655,17 @@ pub async fn list_fees(
             "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
             "proposer_id": row.get::<Uuid, _>("proposer_id"),
             "approver_id": row.get::<Option<Uuid>, _>("approver_id"),
+            "fee_schedule_id": row.get::<Option<Uuid>, _>("fee_schedule_id"),
+        })).collect::<Vec<_>>(),
+        "schedules": schedules.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "market_id": row.get::<Option<String>, _>("market_id"),
+            "maker_fee_bps": row.get::<i32, _>("maker_fee_bps"),
+            "taker_fee_bps": row.get::<i32, _>("taker_fee_bps"),
+            "vat_bps": row.get::<i32, _>("vat_bps"),
+            "announced_at": row.get::<DateTime<Utc>, _>("announced_at"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            "opening": row.get::<bool, _>("opening"),
         })).collect::<Vec<_>>()
     })))
 }

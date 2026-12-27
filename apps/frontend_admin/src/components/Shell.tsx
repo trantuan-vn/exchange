@@ -7,11 +7,13 @@ import {
   ArrowUpFromLine,
   BarChart3,
   Bell,
+  Coins,
   FileBarChart,
   IdCard,
   LayoutDashboard,
   LogOut,
   MessagesSquare,
+  Percent,
   Scale,
   ScrollText,
   ShieldOff,
@@ -30,7 +32,9 @@ import { Preferences } from "./Preferences";
 const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentType<{ className?: string }> }[] = [
   { href: "/", label: "nav.today", roles: [], icon: LayoutDashboard },
   { href: "/kyc", label: "nav.kyc", roles: ["kyc"], icon: IdCard },
-  { href: "/markets", label: "nav.markets", roles: ["market"], icon: Candles },
+  { href: "/markets", label: "nav.markets", roles: ["market", "legal"], icon: Candles },
+  { href: "/assets", label: "nav.assets", roles: ["market", "reconciliation", "legal"], icon: Coins },
+  { href: "/fees", label: "nav.fees", roles: ["market"], icon: Percent },
   { href: "/withdrawals", label: "nav.withdrawals", roles: ["withdrawals"], icon: ArrowUpFromLine },
   { href: "/reconciliation", label: "nav.recon", roles: ["reconciliation"], icon: Scale },
   { href: "/surveillance", label: "nav.alerts", roles: ["compliance"], icon: Bell },
@@ -38,8 +42,18 @@ const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentTyp
   { href: "/publications", label: "nav.publications", roles: ["legal"], icon: ScrollText },
   { href: "/staff", label: "nav.staff", roles: ["legal"], icon: Users },
   { href: "/reports", label: "nav.reports", roles: ["legal"], icon: FileBarChart },
-  { href: "/parameters", label: "nav.parameters", roles: ["legal", "reconciliation", "support", "compliance", "market"], icon: SlidersHorizontal },
-  { href: "/statistics", label: "nav.statistics", roles: ["market", "legal", "compliance", "reconciliation", "support"], icon: BarChart3 },
+  {
+    href: "/parameters",
+    label: "nav.parameters",
+    roles: ["legal", "reconciliation", "support", "compliance", "market"],
+    icon: SlidersHorizontal,
+  },
+  {
+    href: "/statistics",
+    label: "nav.statistics",
+    roles: ["market", "legal", "compliance", "reconciliation", "support"],
+    icon: BarChart3,
+  },
   { href: "/engineering", label: "nav.engineering", roles: ["engineering"], icon: Wrench },
   { href: "/pilot", label: "nav.pilot", roles: [], icon: Scale },
   { href: "/foreign", label: "nav.foreign", roles: [], icon: Scale },
@@ -65,7 +79,9 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
   }, []);
 
   if (!ready || !staff) {
-    return <main className="flex min-h-dvh items-center justify-center text-sm text-text-dim">{t("login.entering")}</main>;
+    return (
+      <main className="flex min-h-dvh items-center justify-center text-sm text-text-dim">{t("login.entering")}</main>
+    );
   }
 
   const needed = roles ?? (role ? [role] : []);
@@ -88,12 +104,14 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
         </div>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
           {items.map((item) => (
-            <NavLink key={item.href} item={item} active={pathname === item.href} />
+            <NavLink key={item.href} item={item} active={navActive(pathname, item.href)} />
           ))}
         </nav>
         <div className="border-t border-line px-3 py-3">
           <p className="truncate text-sm">{staff.display_name}</p>
-          <p className="truncate text-xs text-text-dim">{t("header.book")} {staff.venue_id}</p>
+          <p className="truncate text-xs text-text-dim">
+            {t("header.book")} {staff.venue_id}
+          </p>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -109,7 +127,12 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
               <RoleChip key={roleName} role={roleName} />
             ))}
           </span>
-          <span className={cn("ml-auto inline-flex items-center gap-1.5 text-sm tabular-nums", warn ? "text-warn" : "text-text-dim")}>
+          <span
+            className={cn(
+              "ml-auto inline-flex items-center gap-1.5 text-sm tabular-nums",
+              warn ? "text-warn" : "text-text-dim"
+            )}
+          >
             <Timer className="h-3.5 w-3.5" />
             {minutes} {t("header.minutes")}
           </span>
@@ -127,7 +150,7 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
         </header>
         <nav className="flex gap-1 overflow-x-auto border-b border-line px-2 py-1 md:hidden">
           {items.map((item) => (
-            <NavLink key={item.href} item={item} active={pathname === item.href} compact />
+            <NavLink key={item.href} item={item} active={navActive(pathname, item.href)} compact />
           ))}
         </nav>
         {!staff.may_approve && (
@@ -146,6 +169,11 @@ export function Shell({ role, roles, children }: { role?: string; roles?: string
       </div>
     </div>
   );
+}
+
+function navActive(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function NavLink({
@@ -178,7 +206,9 @@ function NavLink({
 function RoleChip({ role }: { role: string }) {
   const { t } = useI18n();
   const key = roleKey(role);
-  return <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">{key ? t(key) : role}</span>;
+  return (
+    <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">{key ? t(key) : role}</span>
+  );
 }
 
 function Candles({ className }: { className?: string }) {
@@ -203,9 +233,7 @@ export function ReasonBox({ value, onChange }: { value: string; onChange: (value
       />
       <span className="mt-1 flex items-center justify-between gap-3 text-xs">
         <span className="text-danger">{digits ? t("reason.digits") : ""}</span>
-        <span className="num text-text-dim">
-          {value.length}/200
-        </span>
+        <span className="num text-text-dim">{value.length}/200</span>
       </span>
     </label>
   );

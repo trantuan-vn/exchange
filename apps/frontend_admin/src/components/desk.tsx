@@ -12,13 +12,7 @@ export function FilterBar({ children }: { children: React.ReactNode }) {
   return <div className="mb-3 flex flex-wrap items-end gap-2">{children}</div>;
 }
 
-export function FilterField({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+export function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-[140px] text-xs text-text-dim">
       {label}
@@ -62,6 +56,7 @@ export function Drawer({
 
 export function DualBlock({
   role,
+  peerRole,
   actorB,
   onActorB,
   reason,
@@ -73,6 +68,7 @@ export function DualBlock({
   showConfirm = true,
 }: {
   role: string;
+  peerRole?: string;
   actorB: string;
   onActorB: (value: string) => void;
   reason?: string;
@@ -86,10 +82,11 @@ export function DualBlock({
   const { t } = useI18n();
   const staff = loadStaff();
   const [peers, setPeers] = useState<StaffPeer[]>([]);
+  const second = peerRole ?? role;
   useEffect(() => {
-    void loadPeers(role).then(setPeers);
-  }, [role]);
-  const roleLabel = roleKey(role);
+    void loadPeers(second).then(setPeers);
+  }, [second]);
+  const roleLabel = roleKey(second);
   return (
     <div className="space-y-3 rounded-md border border-line bg-canvas p-3">
       <p className="text-sm font-medium">{t("dual.title")}</p>
@@ -104,11 +101,7 @@ export function DualBlock({
           <p className="text-xs text-text-dim">
             {t("dual.need")} {roleLabel ? t(roleLabel) : role}
           </p>
-          <select
-            className={cn(fieldClass, "mt-2")}
-            value={actorB}
-            onChange={(event) => onActorB(event.target.value)}
-          >
+          <select className={cn(fieldClass, "mt-2")} value={actorB} onChange={(event) => onActorB(event.target.value)}>
             <option value="">{t("dual.pick")}</option>
             {peers.map((peer) => (
               <option key={peer.id} value={peer.id}>

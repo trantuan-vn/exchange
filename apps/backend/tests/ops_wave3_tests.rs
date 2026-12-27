@@ -1,0 +1,385 @@
+//! Spec 13 wave 3: book halt, cancel-open gate, market create on /ops.
+//! `cargo test -p backend --features test-tools --test ops_wave3_tests`
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Once;
+
+use backend::auth;
+use backend::db::Db;
+use backend::models::domain::{InvestorScope, MarketStatus};
+use backend::ops;
+use backend::venue;
+use chrono::{Duration, Utc};
+use exchange_test_utils::TestServer;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+static VN_ENV: Once = Once::new();
+
+fn ensure_vn_env() {
+    VN_ENV.call_once(|| {
+        let _ = env_logger::try_init();
+        std::env::set_var("VENUE_ID", venue::VN);
+        std::env::set_var("PII_KEY", "11".repeat(32));
+        std::env::set_var("PII_HMAC_KEY", "22".repeat(32));
+        std::env::set_var(
+            "KYC_STORE",
+            std::env::temp_dir().join("exchange-kyc-ops-wave3"),
+        );
+        std::env::remove_var("TRUST_PROXY");
+    });
+    assert_eq!(venue::id(), venue::VN);
+}
+
+struct World {
+    server: TestServer,
+    db: Db,
+    staff: Uuid,
+    staff_b: Uuid,
+    staff_c: Uuid,
+    address_a: String,
+    address_b: String,
+    address_c: String,
+    secret_a: Vec<u8>,
+    secret_b: Vec<u8>,
+    secret_c: Vec<u8>,
+    market_id: String,
+}
+
+async fn world() -> World {
+    ensure_vn_env();
+    let server = TestServer::start().await.expect("server");
+    let db = server.db().clone();
+    db.create_token("VND".into(), 0, "Dong".into())
+        .await
+        .expect("vnd");
+    db.create_token("BASE".into(), 8, "Base".into())
+        .await
+        .expect("base");
+    let secret_a =
+        hex::decode("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef").unwrap();
+    let secret_b =
+        hex::decode("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789").unwrap();
+    let secret_c =
+        hex::decode("1111111111111111111111111111111111111111111111111111111111111111").unwrap();
+    let (address_a, _) = auth::sign_personal(&secret_a, "a").unwrap();
+    let (address_b, _) = auth::sign_personal(&secret_b, "b").unwrap();
+    let (address_c, _) = auth::sign_personal(&secret_c, "c").unwrap();
+    let staff = db
+        .insert_staff_member(venue::VN, "An", None)
+        .await
+        .expect("staff");
+    let staff_b = db
+        .insert_staff_member(venue::VN, "Binh", None)
+        .await
+        .expect("staff b");
+    let staff_c = db
+        .insert_staff_member(venue::VN, "Chi", None)
+        .await
+        .expect("staff c");
+    for (id, address) in [
+        (staff, address_a.as_str()),
+        (staff_b, address_b.as_str()),
+        (staff_c, address_c.as_str()),
+    ] {
+        sqlx::query("UPDATE staff_members SET signing_address = $1 WHERE id = $2")
+            .bind(address)
+            .bind(id)
+            .execute(&db.postgres)
+            .await
+            .unwrap();
+    }
+    for role in [
+        "kyc",
+        "withdrawals",
+        "market",
+        "reconciliation",
+        "compliance",
+        "legal",
+        "support",
+        "engineering",
+    ] {
+        grant(&db, staff, staff_b, role).await;
+        grant(&db, staff_b, staff, role).await;
+    }
+    grant(&db, staff_c, staff, "support").await;
+    let opened = Utc::now() - Duration::days(40);
+    sqlx::query(
+        "INSERT INTO fee_schedules (venue_id, maker_fee_bps, taker_fee_bps, vat_bps, announced_at, effective_at, opening, created_by)
+         VALUES ('vn', 10, 10, 0, $1, $1, TRUE, $2)",
+    )
+    .bind(opened)
+    .bind(staff)
+    .execute(&db.postgres)
+    .await
+    .unwrap();
+    let market = db
+        .create_market(
+            "BASE".into(),
+            "VND".into(),
+            1,
+            1,
+            1,
+            50,
+            50,
+            500,
+            Some(InvestorScope::AnyVerified),
+        )
+        .await
+        .unwrap();
+    db.insert_listing_notice(&market.id, &format!("CV-{}", market.id))
+        .await
+        .unwrap();
+    db.set_market_status(&market.id, MarketStatus::Trading)
+        .await
+        .unwrap();
+    World {
+        server,
+        db,
+        staff,
+        staff_b,
+        staff_c,
+        address_a,
+        address_b,
+        address_c,
+        secret_a,
+        secret_b,
+        secret_c,
+        market_id: market.id,
+    }
+}
+
+async fn grant(db: &Db, staff: Uuid, other: Uuid, role: &str) {
+    sqlx::query(
+        "INSERT INTO staff_role_events (staff_id, role, action, actor_a, actor_b) VALUES ($1, $2::staff_role, 'grant', $3, $4)",
+    )
+    .bind(staff)
+    .bind(role)
+    .bind(other)
+    .bind(staff)
+    .execute(&db.postgres)
+    .await
+    .unwrap();
+}
+
+fn client() -> reqwest::Client {
+    reqwest::Client::new()
+}
+
+async fn login(world: &World, address: &str, secret: &[u8]) -> String {
+    let issued = Utc::now().timestamp_millis();
+    let nonce = Uuid::new_v4().simple().to_string();
+    let message = ops::ops_message(address, &nonce, issued);
+    let (_, signature) = auth::sign_personal(secret, &message).unwrap();
+    let response = client()
+        .post(format!("{}/ops/session", world.server.ops_url))
+        .json(&json!({
+            "signing_address": address,
+            "nonce": nonce,
+            "issued_at": issued,
+            "signature": signature,
+        }))
+        .send()
+        .await
+        .unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    body["token"].as_str().unwrap().to_string()
+}
+
+async fn get(world: &World, token: &str, path: &str) -> (u16, Value) {
+    let response = client()
+        .get(format!("{}{path}", world.server.ops_url))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    let body = response.json().await.unwrap_or(json!({}));
+    (status, body)
+}
+
+async fn post(world: &World, token: &str, path: &str, body: Value) -> (u16, Value) {
+    let response = client()
+        .post(format!("{}{path}", world.server.ops_url))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    let status = response.status().as_u16();
+    let body = response.json().await.unwrap_or(json!({}));
+    (status, body)
+}
+
+#[tokio::test]
+async fn book_halt_needs_two_market_and_resume_does_not_reopen_markets() {
+    let world = world().await;
+    let market = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/book/halt",
+        json!({
+            "customer_impact": false,
+            "reason": "ops wave 3 halt",
+            "actor_b": world.staff
+        }),
+    )
+    .await;
+    assert_ne!(status, 200, "{body}");
+    assert!(
+        body["code"] == "SELF_APPROVAL" || body["code"] == "INVALID_PARAMETER",
+        "{body}"
+    );
+
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/book/halt",
+        json!({
+            "customer_impact": false,
+            "reason": "ops wave 3 halt",
+            "actor_b": world.staff_b
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, listed) = get(&world, &market, "/ops/markets").await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(listed["trading_halted"], true);
+    let row = listed["markets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == world.market_id)
+        .expect("market");
+    assert_eq!(row["status"], "halt");
+
+    sqlx::query(
+        "INSERT INTO staff_role_events (staff_id, role, action, actor_a, actor_b) VALUES ($1, 'market', 'grant', $2, $3)",
+    )
+    .bind(world.staff_c)
+    .bind(world.staff)
+    .bind(world.staff_b)
+    .execute(&world.db.postgres)
+    .await
+    .unwrap();
+    let market_only = login(&world, &world.address_c, &world.secret_c).await;
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/book/resume",
+        json!({ "actor_recon": world.staff_c }),
+    )
+    .await;
+    assert_ne!(status, 200, "{body}");
+    let _ = market_only;
+
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/book/resume",
+        json!({ "actor_recon": world.staff_b }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, listed) = get(&world, &market, "/ops/markets").await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(listed["trading_halted"], false);
+    let row = listed["markets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == world.market_id)
+        .expect("market");
+    assert_eq!(row["status"], "halt");
+}
+
+#[tokio::test]
+async fn cancel_open_while_trading_is_market_not_halted() {
+    let world = world().await;
+    let market = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/markets/cancel-open",
+        json!({ "market_id": world.market_id, "actor_b": world.staff_b }),
+    )
+    .await;
+    assert_ne!(status, 200, "{body}");
+    assert_eq!(body["code"], "MARKET_NOT_HALTED");
+}
+
+#[tokio::test]
+async fn create_market_goes_through_ops_and_detail_accepts_slash_id() {
+    let world = world().await;
+    let legal = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, body) = post(
+        &world,
+        &legal,
+        "/ops/assets",
+        json!({
+            "ticker": "NEWC",
+            "decimals": 8,
+            "name": "New Coin",
+            "actor_b": world.staff_b,
+            "reason": "list token"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, body) = post(
+        &world,
+        &legal,
+        "/ops/markets",
+        json!({
+            "base": "NEWC",
+            "quote": "VND",
+            "tick_size": "1",
+            "lot_size": "1",
+            "min_size": "1",
+            "investor_scope": "any_verified",
+            "actor_b": world.staff_b,
+            "reason": "list market"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["id"], "NEWC/VND");
+
+    let market = login(&world, &world.address_b, &world.secret_b).await;
+    let (status, detail) = get(&world, &market, "/ops/markets/NEWC/VND").await;
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["id"], "NEWC/VND");
+    assert_eq!(detail["status"], "pending_notice");
+
+    let (status, fees) = get(&world, &market, "/ops/fees").await;
+    assert_eq!(status, 200, "{fees}");
+    assert!(fees["schedules"].as_array().unwrap().len() >= 1, "{fees}");
+
+    let admin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../frontend_admin/src");
+    let mut hits = Vec::new();
+    fn walk(dir: &PathBuf, hits: &mut Vec<String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, hits);
+            } else if path.extension().and_then(|ext| ext.to_str()) == Some("ts")
+                || path.extension().and_then(|ext| ext.to_str()) == Some("tsx")
+            {
+                let text = fs::read_to_string(&path).unwrap();
+                if text.contains("/api/admin") {
+                    hits.push(path.display().to_string());
+                }
+            }
+        }
+    }
+    walk(&admin, &mut hits);
+    assert!(hits.is_empty(), "{hits:?}");
+}
