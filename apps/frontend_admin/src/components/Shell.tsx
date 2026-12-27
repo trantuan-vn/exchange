@@ -43,8 +43,8 @@ const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentTyp
   { href: "/staff", label: "nav.staff", roles: ["legal"], icon: Users },
   { href: "/reports", label: "nav.reports", roles: ["legal"], icon: FileBarChart },
   {
-    href: "/parameters",
-    label: "nav.parameters",
+    href: "/risk",
+    label: "nav.risk",
     roles: ["legal", "reconciliation", "support", "compliance", "market"],
     icon: SlidersHorizontal,
   },

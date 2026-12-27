@@ -42,6 +42,12 @@ pub async fn parameters(db: &crate::db::Db, session: &StaffSession) -> Result<Va
     if has(session, "market") {
         body.insert("risk_caps".into(), risk_row(db).await?);
         body.insert("markets".into(), Value::Array(market_rows(db).await?));
+        body.insert("circuit_breakers".into(), circuit_current(db).await?);
+        body.insert("market_risk".into(), market_risk_current(db).await?);
+    }
+    if has(session, "market") || has(session, "reconciliation") {
+        body.insert("asset_policies".into(), asset_policy_current(db).await?);
+        body.insert("house_limits".into(), house_limit_current(db).await?);
     }
     Ok(Value::Object(body))
 }
@@ -230,7 +236,7 @@ async fn risk_row(db: &crate::db::Db) -> Result<Value> {
     let row = sqlx::query(
         "SELECT max_order_quote::text AS max_order_quote, max_open_orders, max_orders_per_minute, \
                 max_daily_loss_quote::text AS max_daily_loss_quote, price_band_bps, \
-                api_read_per_10s, api_trade_per_10s, user_bots_enabled \
+                api_read_per_10s, api_trade_per_10s, user_bots_enabled, effective_at \
          FROM venue_risk_caps WHERE venue_id = $1 AND effective_at <= NOW() \
          ORDER BY effective_at DESC LIMIT 1",
     )
@@ -248,6 +254,7 @@ async fn risk_row(db: &crate::db::Db) -> Result<Value> {
             "api_read_per_10s": row.get::<i32, _>("api_read_per_10s"),
             "api_trade_per_10s": row.get::<i32, _>("api_trade_per_10s"),
             "user_bots_enabled": row.get::<bool, _>("user_bots_enabled"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
         }),
     })
 }
@@ -354,7 +361,13 @@ async fn complaint_history(db: &crate::db::Db) -> Result<Value> {
 
 async fn surveillance_history(db: &crate::db::Db) -> Result<Value> {
     let rows = sqlx::query(
-        "SELECT enabled, cancel_min_count, effective_at FROM surveillance_parameters \
+        "SELECT enabled, wash_window_seconds, cancel_window_seconds, cancel_min_count, \
+                cancel_ratio_bps, cancel_move_bps, push_window_seconds, push_min_prints, \
+                push_max_print_quote::text AS push_max_print_quote, push_band_bps, \
+                risky_window_seconds, shared_window_seconds, shared_min_accounts, \
+                pass_window_seconds, pass_near_bps, scan_interval_seconds, \
+                house_share_bps, house_window_seconds, effective_at \
+         FROM surveillance_parameters \
          WHERE venue_id = $1 ORDER BY effective_at DESC",
     )
     .bind(venue::id())
@@ -365,8 +378,128 @@ async fn surveillance_history(db: &crate::db::Db) -> Result<Value> {
             .map(|row| {
                 serde_json::json!({
                     "enabled": row.get::<bool, _>("enabled"),
+                    "wash_window_seconds": row.get::<i32, _>("wash_window_seconds"),
+                    "cancel_window_seconds": row.get::<i32, _>("cancel_window_seconds"),
                     "cancel_min_count": row.get::<i32, _>("cancel_min_count"),
+                    "cancel_ratio_bps": row.get::<i32, _>("cancel_ratio_bps"),
+                    "cancel_move_bps": row.get::<i32, _>("cancel_move_bps"),
+                    "push_window_seconds": row.get::<i32, _>("push_window_seconds"),
+                    "push_min_prints": row.get::<i32, _>("push_min_prints"),
+                    "push_max_print_quote": row.get::<String, _>("push_max_print_quote"),
+                    "push_band_bps": row.get::<i32, _>("push_band_bps"),
+                    "risky_window_seconds": row.get::<i32, _>("risky_window_seconds"),
+                    "shared_window_seconds": row.get::<i32, _>("shared_window_seconds"),
+                    "shared_min_accounts": row.get::<i32, _>("shared_min_accounts"),
+                    "pass_window_seconds": row.get::<i32, _>("pass_window_seconds"),
+                    "pass_near_bps": row.get::<i32, _>("pass_near_bps"),
+                    "scan_interval_seconds": row.get::<i32, _>("scan_interval_seconds"),
+                    "house_share_bps": row.get::<i32, _>("house_share_bps"),
+                    "house_window_seconds": row.get::<i32, _>("house_window_seconds"),
                     "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn circuit_current(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (c.market_id) c.market_id, c.band_bps, c.window_seconds, c.effective_at, c.created_by \
+         FROM circuit_breakers c JOIN markets m ON m.id = c.market_id \
+         WHERE m.venue_id = $1 AND c.effective_at <= NOW() \
+         ORDER BY c.market_id, c.effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "market_id": row.get::<String, _>("market_id"),
+                    "band_bps": row.get::<i32, _>("band_bps"),
+                    "window_seconds": row.get::<i32, _>("window_seconds"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn market_risk_current(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (r.market_id) r.market_id, r.max_slippage_bps, r.effective_at, r.created_by \
+         FROM market_risk r JOIN markets m ON m.id = r.market_id \
+         WHERE m.venue_id = $1 AND r.effective_at <= NOW() \
+         ORDER BY r.market_id, r.effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "market_id": row.get::<String, _>("market_id"),
+                    "max_slippage_bps": row.get::<i32, _>("max_slippage_bps"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn asset_policy_current(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (token_ticker) token_ticker, confirmations_credit, confirmations_final, \
+                dust_atoms::text AS dust, min_withdrawal_atoms::text AS min_withdrawal, \
+                effective_at, opening, created_by \
+         FROM asset_policies WHERE venue_id = $1 AND effective_at <= NOW() \
+         ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "confirmations_credit": row.get::<i32, _>("confirmations_credit"),
+                    "confirmations_final": row.get::<i32, _>("confirmations_final"),
+                    "dust_atoms": row.get::<String, _>("dust"),
+                    "min_withdrawal_atoms": row.get::<String, _>("min_withdrawal"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "opening": row.get::<bool, _>("opening"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn house_limit_current(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (token_ticker) token_ticker, orders_per_second, max_atoms::text AS max_atoms, \
+                effective_at, actor_a, actor_b \
+         FROM house_limits WHERE venue_id = $1 AND effective_at <= NOW() \
+         ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "orders_per_second": row.get::<i32, _>("orders_per_second"),
+                    "max_atoms": row.get::<String, _>("max_atoms"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "actor_a": row.get::<uuid::Uuid, _>("actor_a"),
+                    "actor_b": row.get::<uuid::Uuid, _>("actor_b"),
                 })
             })
             .collect(),
