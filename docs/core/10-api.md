@@ -17,15 +17,15 @@ Có hai hợp đồng trong tài liệu này. **Hợp đồng hiện tại** là
 
 Không xác thực. Trường `signature` trên lệnh giao dịch và faucet chưa được kiểm. `user_address` trong body đang được tin. Đây là lỗ hổng đã ghi trong khung sản phẩm, không phải cách thiết kế của bản vận hành.
 
-| Phương thức | Đường | Việc |
-| --- | --- | --- |
-| GET | `/api/health` | Kiểm tra sống |
-| POST | `/api/info` | Token và thị trường |
-| POST | `/api/user` | Lệnh, số dư, giao dịch theo `user_address` |
-| POST | `/api/trade` | Đặt, hủy một, hủy hết |
-| POST | `/api/candles` | OHLCV |
-| POST | `/api/drip` | Faucet. Cấm trên bản vận hành |
-| POST | `/api/admin` | Tạo token, tạo thị trường, faucet. Cấm trên bản vận hành |
+| Phương thức | Đường          | Việc                                                     |
+| ----------- | -------------- | -------------------------------------------------------- |
+| GET         | `/api/health`  | Kiểm tra sống                                            |
+| POST        | `/api/info`    | Token và thị trường                                      |
+| POST        | `/api/user`    | Lệnh, số dư, giao dịch theo `user_address`               |
+| POST        | `/api/trade`   | Đặt, hủy một, hủy hết                                    |
+| POST        | `/api/candles` | OHLCV                                                    |
+| POST        | `/api/drip`    | Faucet. Cấm trên bản vận hành                            |
+| POST        | `/api/admin`   | Tạo token, tạo thị trường, faucet. Cấm trên bản vận hành |
 
 `POST /api/trade` nhận một trong ba biến thể: `place_order`, `cancel_order`, `cancel_all_orders`. Đặt lệnh gửi `market_id`, `side`, `order_type`, `price`, `size`, `user_address`, `signature`. Giá và khối lượng là chuỗi.
 
@@ -35,13 +35,13 @@ Không xác thực. Trường `signature` trên lệnh giao dịch và faucet ch
 
 WebSocket, thông điệp có trường `type`:
 
-| Chiều | `type` | Việc |
-| --- | --- | --- |
-| Khách | `subscribe`, `unsubscribe` | Kênh `trades`, `orderbook`, `user_fills`, `user_orders`, `user_balances` |
-| Khách | `ping` | Giữ kết nối |
-| Máy chủ | `subscribed`, `unsubscribed` | Xác nhận |
-| Máy chủ | `trade`, `orderbook`, `candle` | Băng công khai |
-| Máy chủ | sự kiện lệnh, khớp riêng, số dư | Kênh đang gắn bằng `user_address` |
+| Chiều   | `type`                          | Việc                                                                     |
+| ------- | ------------------------------- | ------------------------------------------------------------------------ |
+| Khách   | `subscribe`, `unsubscribe`      | Kênh `trades`, `orderbook`, `user_fills`, `user_orders`, `user_balances` |
+| Khách   | `ping`                          | Giữ kết nối                                                              |
+| Máy chủ | `subscribed`, `unsubscribed`    | Xác nhận                                                                 |
+| Máy chủ | `trade`, `orderbook`, `candle`  | Băng công khai                                                           |
+| Máy chủ | sự kiện lệnh, khớp riêng, số dư | Kênh đang gắn bằng `user_address`                                        |
 
 Kênh riêng hiện đăng ký bằng địa chỉ. Bất kỳ kết nối nào cũng có thể nghe số dư của địa chỉ đó. Hợp đồng đích đóng lỗ này.
 
@@ -73,14 +73,14 @@ Số dư trả `available` và `locked`. Lệnh trả `account_id`. Giao dịch 
 
 Hủy lệnh của người khác hoặc hủy lệnh không tồn tại cùng mã `ORDER_NOT_FOUND`.
 
-| Mã | HTTP |
-| --- | --- |
-| `UNAUTHENTICATED` | 401 |
-| `BAD_SIGNATURE` | 401 |
-| `FORBIDDEN` | 403 |
-| `COMMAND_CONFLICT` | 409 |
-| `MARKET_PROTECTION` | 400 |
-| `ORDER_NOT_FOUND` | 404 |
+| Mã                  | HTTP |
+| ------------------- | ---- |
+| `UNAUTHENTICATED`   | 401  |
+| `BAD_SIGNATURE`     | 401  |
+| `FORBIDDEN`         | 403  |
+| `COMMAND_CONFLICT`  | 409  |
+| `MARKET_PROTECTION` | 400  |
+| `ORDER_NOT_FOUND`   | 404  |
 
 `InsufficientBalance` giữ nguyên và chỉ nói về tài khoản đã xác thực.
 

@@ -35,7 +35,8 @@ function Login() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const ethereum = (window as Window & { ethereum?: { request: (args: unknown) => Promise<string | string[]> } }).ethereum;
+    const ethereum = (window as Window & { ethereum?: { request: (args: unknown) => Promise<string | string[]> } })
+      .ethereum;
     if (!ethereum) {
       setError(t("login.denied"));
       setBusy(false);
@@ -48,7 +49,9 @@ function Login() {
       const nonce = crypto.randomUUID().replaceAll("-", "");
       const issued = Date.now();
       const message = opsSessionMessage(address, nonce, issued);
-      const hex = `0x${Array.from(message).map((char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("")}`;
+      const hex = `0x${Array.from(message)
+        .map((char) => char.charCodeAt(0).toString(16).padStart(2, "0"))
+        .join("")}`;
       const signature = (await ethereum.request({ method: "personal_sign", params: [hex, address] })) as string;
       const response = await fetch(`${opsBase()}/ops/session`, {
         method: "POST",
@@ -126,7 +129,9 @@ function Today({ staff }: { staff: Staff }) {
 
   const links = [
     hasRole(staff, "kyc") ? (["kyc", "/kyc", "today.kyc", IdCard] as const) : null,
-    hasRole(staff, "withdrawals") ? (["withdrawals", "/withdrawals", "today.withdrawals", ArrowUpFromLine] as const) : null,
+    hasRole(staff, "withdrawals")
+      ? (["withdrawals", "/withdrawals", "today.withdrawals", ArrowUpFromLine] as const)
+      : null,
     hasRole(staff, "compliance") ? (["alerts", "/surveillance?open=true", "today.alerts", Bell] as const) : null,
     hasRole(staff, "support") ? (["complaints", "/complaints", "today.complaints", MessagesSquare] as const) : null,
     hasRole(staff, "market") ? (["markets", "/markets?status=halt", "today.markets", CandlestickChart] as const) : null,

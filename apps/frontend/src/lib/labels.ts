@@ -87,7 +87,10 @@ const ORDER_ERRORS: Record<string, string> = {
 
 export function orderError(code: string | undefined, fallback?: string): { sentence: string; code?: string } {
   if (code && ORDER_ERRORS[code]) return { sentence: ORDER_ERRORS[code], code };
-  return { sentence: fallback && !/^[A-Z0-9_]+$/.test(fallback) ? "Không gửi được lệnh." : "Không gửi được lệnh.", code };
+  return {
+    sentence: fallback && !/^[A-Z0-9_]+$/.test(fallback) ? "Không gửi được lệnh." : "Không gửi được lệnh.",
+    code,
+  };
 }
 
 export const PARTY_KINDS = [

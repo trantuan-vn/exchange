@@ -24,29 +24,29 @@ Mốc 10 triệu chỉ mở sau khi mốc 1 triệu đã đo xong. Cổng ra c�
 
 ## 2. Ngoài spec này
 
-| Việc | Chỗ nhận |
-| --- | --- |
-| Đổi thuật toán khớp, thêm loại lệnh, trần giá | Spec engine và giai đoạn A |
-| Tách signer, `custodyd`, `fiatd`, cụm MPC | Đã có biên. Spec này chỉ cô lập mạng và nút |
-| Shard số dư sang nhiều primary | Cấm. Một sổ, một primary |
-| Multi-region active cho sổ `vn` | Cấm. Replica và backup cùng vùng đã khai trong `venues` |
-| Cam kết độ trễ với khách trên hợp đồng | Sau khi mốc đã đo. Số ở mục 3 là cổng kỹ thuật |
+| Việc                                          | Chỗ nhận                                                |
+| --------------------------------------------- | ------------------------------------------------------- |
+| Đổi thuật toán khớp, thêm loại lệnh, trần giá | Spec engine và giai đoạn A                              |
+| Tách signer, `custodyd`, `fiatd`, cụm MPC     | Đã có biên. Spec này chỉ cô lập mạng và nút             |
+| Shard số dư sang nhiều primary                | Cấm. Một sổ, một primary                                |
+| Multi-region active cho sổ `vn`               | Cấm. Replica và backup cùng vùng đã khai trong `venues` |
+| Cam kết độ trễ với khách trên hợp đồng        | Sau khi mốc đã đo. Số ở mục 3 là cổng kỹ thuật          |
 
 ## 3. Ngân sách tải
 
 Số dưới đây là cổng ra để thiết kế và để chặn. Chưa phải cam kết với khách. “Tài khoản” là dòng `accounts` của một sổ, không phải người đang mở app.
 
-| | Mốc 1 triệu | Mốc 10 triệu |
-| --- | --- | --- |
-| Tài khoản | 1.000.000 | 10.000.000 |
-| Phiên đồng thời lúc cao điểm | 50.000 | 300.000 |
-| Kết nối WebSocket | 50.000 | 300.000 |
-| Đọc REST (lịch sử, sổ, nến, thị trường) | 5.000 yêu cầu/giây | 20.000 yêu cầu/giây |
-| Lệnh đặt và hủy trên thị trường nóng nhất | 500/giây bền, 2.000/giây trong 10 giây | 2.000/giây bền |
-| p99 đặt hoặc hủy, trong vùng, trừ RTT máy khách | 50 ms | 50 ms |
-| p99 từ commit tới bản tin WebSocket công khai | 100 ms | 150 ms |
-| Sẵn sàng nhận lệnh sau khi giết sequencer | 30 giây | 30 giây |
-| Lệnh đã commit bị mất hoặc khớp thêm | 0 | 0 |
+|                                                 | Mốc 1 triệu                            | Mốc 10 triệu        |
+| ----------------------------------------------- | -------------------------------------- | ------------------- |
+| Tài khoản                                       | 1.000.000                              | 10.000.000          |
+| Phiên đồng thời lúc cao điểm                    | 50.000                                 | 300.000             |
+| Kết nối WebSocket                               | 50.000                                 | 300.000             |
+| Đọc REST (lịch sử, sổ, nến, thị trường)         | 5.000 yêu cầu/giây                     | 20.000 yêu cầu/giây |
+| Lệnh đặt và hủy trên thị trường nóng nhất       | 500/giây bền, 2.000/giây trong 10 giây | 2.000/giây bền      |
+| p99 đặt hoặc hủy, trong vùng, trừ RTT máy khách | 50 ms                                  | 50 ms               |
+| p99 từ commit tới bản tin WebSocket công khai   | 100 ms                                 | 150 ms              |
+| Sẵn sàng nhận lệnh sau khi giết sequencer       | 30 giây                                | 30 giây             |
+| Lệnh đã commit bị mất hoặc khớp thêm            | 0                                      | 0                   |
 
 Ước lượng để khỏi nhầm nút thắt. Phần lớn tài khoản chỉ xem. Một thị trường nóng có một sổ nhớ. Độ trễ hiện tại bị giữ bởi hai commit PostgreSQL trên một vòng lặp, không phải bởi số pod. Nhân pod `backend` hôm nay không nâng 500 lệnh/giây. Nó tạo hai sổ nhớ.
 
@@ -56,16 +56,16 @@ Mỗi pod WebSocket ngân sách 20.000 kết nối. Mốc 1 triệu cần cỡ 3
 
 Những điều sau là trạng thái repo lúc viết spec. Sửa scale mà bỏ qua một dòng là sai hướng.
 
-| Chỗ | Hệ quả khi có nhiều người dùng |
-| --- | --- |
-| `apps/backend/src/main.rs` chạy REST, WebSocket, engine, strategy và giám sát trong một process | Không thể nhân bản từng trục. Pod mới là một sàn thứ hai |
-| `MatchingEngine::run` một vòng lặp cho mọi thị trường | Thị trường lạnh xếp hàng sau thị trường nóng |
-| `mpsc` 100 chỗ và `broadcast` 1.000 chỗ | Hàng đầy thì request treo. Consumer chậm làm `broadcast` tụt và mất sự kiện trong process |
-| `ApiKeyLimiter` nằm trong RAM process | Hạn mức đổi theo số pod và reset khi pod chết |
-| Mỗi lần xác thực WebSocket đọc phiên trên PostgreSQL | Đọc phiên ăn vào primary đang ghi sổ cái |
-| `deploy/k8s/vn/backend.yaml` `replicas: 1`, một PVC `kyc-store` `ReadWriteOnce` | Thêm replica không mount được kho hồ sơ, và nếu mount được thì vẫn hai sổ nhớ |
-| Postgres StatefulSet `replicas: 1`, không pool, không replica đọc | Primary vừa ghi khớp vừa phục vụ lịch sử |
-| Ingress một service `backend:8888` cho cả REST và WebSocket | Timeout và buffer của HTTP cắt kết nối dài |
+| Chỗ                                                                                               | Hệ quả khi có nhiều người dùng                                                                       |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `apps/backend/src/main.rs` chạy REST, WebSocket, engine, strategy và giám sát trong một process   | Không thể nhân bản từng trục. Pod mới là một sàn thứ hai                                             |
+| `MatchingEngine::run` một vòng lặp cho mọi thị trường                                             | Thị trường lạnh xếp hàng sau thị trường nóng                                                         |
+| `mpsc` 100 chỗ và `broadcast` 1.000 chỗ                                                           | Hàng đầy thì request treo. Consumer chậm làm `broadcast` tụt và mất sự kiện trong process            |
+| `ApiKeyLimiter` nằm trong RAM process                                                             | Hạn mức đổi theo số pod và reset khi pod chết                                                        |
+| Mỗi lần xác thực WebSocket đọc phiên trên PostgreSQL                                              | Đọc phiên ăn vào primary đang ghi sổ cái                                                             |
+| `deploy/k8s/vn/backend.yaml` `replicas: 1`, một PVC `kyc-store` `ReadWriteOnce`                   | Thêm replica không mount được kho hồ sơ, và nếu mount được thì vẫn hai sổ nhớ                        |
+| Postgres StatefulSet `replicas: 1`, không pool, không replica đọc                                 | Primary vừa ghi khớp vừa phục vụ lịch sử                                                             |
+| Ingress một service `backend:8888` cho cả REST và WebSocket                                       | Timeout và buffer của HTTP cắt kết nối dài                                                           |
 | `OPS_ADDR=127.0.0.1:8002` trong pod, trong khi trình duyệt nhân sự gọi `NEXT_PUBLIC_OPS_BASE_URL` | Cổng nhân sự trên cụm không tới được listener ops. Host `ops.example.vn` đang trỏ vào frontend admin |
 
 `lock_balance_projections` đã `FOR UPDATE` theo `account_id` rồi `token_ticker`. Đó là khóa đúng để sau này hai thị trường chạy song song mà không chi tiêu hai lần cùng một số dư. Chưa đủ để bật hai pod cùng sửa một sổ nhớ.
@@ -147,16 +147,16 @@ flowchart LR
 
 Cùng một crate `apps/backend`. Khác nhau bằng lệnh khởi động, không phải bằng cách copy thuật toán khớp. Local và CI vẫn được chạy tất cả trong một process như hôm nay.
 
-| Process | Được làm | Không được làm |
-| --- | --- | --- |
-| `edge-api` | Xác thực, cửa vào, hạn mức, đọc, chuyển lệnh, trả kết quả đồng bộ | Giữ sổ nhớ, commit sổ cái, phát sự kiện khớp |
-| `edge-ws` | Giữ socket, lọc subscription, đẩy snapshot và sự kiện | Nhận `POST /api/trade`, sửa số dư |
-| `sequencer` | Hàng đợi theo thị trường, khớp, commit, sửa sổ nhớ, phát sự kiện | Phục vụ socket khách, đọc hồ sơ KYC, ký rút |
-| `ops` | Đúng router ops hiện có | Nghe trên cùng cổng với API khách, dùng phiên khách |
-| `strategy` | Đặt và hủy qua cửa lệnh nội bộ, với `command_id` | Ghi thẳng vào `Orderbooks` |
-| `surveillance` | Đọc replica và sổ công khai | Nằm trên vòng khớp |
-| `ingest` | Kéo giao dịch đã commit sang ClickHouse | Xóa hoặc sửa dòng trên primary khi insert nến lỗi |
-| `signer`, `custodyd`, `fiatd`, MPC | Như biên hiện tại | Vào mạng của edge hoặc giữ fencing token |
+| Process                            | Được làm                                                          | Không được làm                                      |
+| ---------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| `edge-api`                         | Xác thực, cửa vào, hạn mức, đọc, chuyển lệnh, trả kết quả đồng bộ | Giữ sổ nhớ, commit sổ cái, phát sự kiện khớp        |
+| `edge-ws`                          | Giữ socket, lọc subscription, đẩy snapshot và sự kiện             | Nhận `POST /api/trade`, sửa số dư                   |
+| `sequencer`                        | Hàng đợi theo thị trường, khớp, commit, sửa sổ nhớ, phát sự kiện  | Phục vụ socket khách, đọc hồ sơ KYC, ký rút         |
+| `ops`                              | Đúng router ops hiện có                                           | Nghe trên cùng cổng với API khách, dùng phiên khách |
+| `strategy`                         | Đặt và hủy qua cửa lệnh nội bộ, với `command_id`                  | Ghi thẳng vào `Orderbooks`                          |
+| `surveillance`                     | Đọc replica và sổ công khai                                       | Nằm trên vòng khớp                                  |
+| `ingest`                           | Kéo giao dịch đã commit sang ClickHouse                           | Xóa hoặc sửa dòng trên primary khi insert nến lỗi   |
+| `signer`, `custodyd`, `fiatd`, MPC | Như biên hiện tại                                                 | Vào mạng của edge hoặc giữ fencing token            |
 
 `AppState.engine_tx` chỉ còn trong process sequencer. Edge gửi lệnh qua API nội bộ, mTLS, và chỉ danh tính của `edge-api` được gọi cổng đó. `command_id` trên đường này là mã khách đã gửi. Edge thử lại cùng mã khi đứt kết nối. Edge không sinh mã khác. Sequencer trả lại kết quả đã lưu nếu lệnh đó đã có kết cục.
 
@@ -172,13 +172,13 @@ Cùng một crate `apps/backend`. Khác nhau bằng lệnh khởi động, khôn
 
 Đọc tách khỏi vòng khớp:
 
-| Dữ liệu | Nguồn |
-| --- | --- |
-| Kết quả đặt, hủy, hủy hết | Phản hồi từ sequencer |
-| Số dư và lệnh đang mở của chính chủ | Primary |
-| Lịch sử lệnh và lịch sử khớp | Replica |
-| Danh sách thị trường, sổ lệnh công khai, nến | Cache trên edge, replica, ClickHouse |
-| Kênh riêng trên WebSocket | Bus, rồi snapshot primary khi lệch seq |
+| Dữ liệu                                      | Nguồn                                  |
+| -------------------------------------------- | -------------------------------------- |
+| Kết quả đặt, hủy, hủy hết                    | Phản hồi từ sequencer                  |
+| Số dư và lệnh đang mở của chính chủ          | Primary                                |
+| Lịch sử lệnh và lịch sử khớp                 | Replica                                |
+| Danh sách thị trường, sổ lệnh công khai, nến | Cache trên edge, replica, ClickHouse   |
+| Kênh riêng trên WebSocket                    | Bus, rồi snapshot primary khi lệch seq |
 
 Replica được trễ tới 1 giây cho lịch sử. Số dư vừa khớp không lấy từ replica. UI dùng phản hồi lệnh và bản tin kênh riêng.
 
@@ -244,11 +244,11 @@ PgBouncer chạy chế độ transaction cho `edge-api`, `ops`, `ingest`, bot. S
 
 Ba role trên primary, timeout gắn với phiên:
 
-| Role | `statement_timeout` | Việc |
-| --- | --- | --- |
-| `edge` | 2 giây | Đọc số dư và lệnh đang mở. Hết giờ thì lỗi, không giữ khóa |
-| `sequencer` | 5 giây | Commit khớp và fence |
-| `report` | Không có `CONNECT` vào primary | Báo cáo tháng, export quản lý, gói lưu trữ. Chỉ replica hoặc bản restore |
+| Role        | `statement_timeout`            | Việc                                                                     |
+| ----------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `edge`      | 2 giây                         | Đọc số dư và lệnh đang mở. Hết giờ thì lỗi, không giữ khóa               |
+| `sequencer` | 5 giây                         | Commit khớp và fence                                                     |
+| `report`    | Không có `CONNECT` vào primary | Báo cáo tháng, export quản lý, gói lưu trữ. Chỉ replica hoặc bản restore |
 
 `balance_projections` giữ autovacuum. Cấm `VACUUM FULL` trên bảng này khi còn thị trường `trading`.
 
@@ -289,44 +289,44 @@ Redis không phát sự kiện khớp. Pub/sub của Redis được phép rơi b
 
 Một namespace cho một sổ, đúng như `exchange-vn`. Overlay kustomize:
 
-| Overlay | Việc |
-| --- | --- |
-| `deploy/k8s/vn` lab | Giữ hành vi hiện tại, một replica, để dựng thử. README ghi không nhận tiền thật |
-| `deploy/k8s/vn/overlays/prod` | Đích của spec này. Chỉ apply lên cụm trong lãnh thổ |
+| Overlay                       | Việc                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `deploy/k8s/vn` lab           | Giữ hành vi hiện tại, một replica, để dựng thử. README ghi không nhận tiền thật |
+| `deploy/k8s/vn/overlays/prod` | Đích của spec này. Chỉ apply lên cụm trong lãnh thổ                             |
 
 Prod dùng bốn nhóm nút. Pod không chọn nhóm thì không được xếp vào nút `trade` hoặc `custody`.
 
-| Nhóm nút | Pod | Quy tắc |
-| --- | --- | --- |
-| `edge` | frontend, frontend-admin, edge-api, edge-ws, ops | Vòng tự mở rộng ở mục 15. Request và limit bắt buộc |
-| `trade` | sequencer | Hai pod trên hai nút. QoS Guaranteed. Không đặt chung Postgres, Redis, NATS, bot |
-| `data` | Postgres operator, PgBouncer, Redis, NATS, ClickHouse | Ổ riêng. Không dùng ổ node tạm cho primary |
+| Nhóm nút  | Pod                                                       | Quy tắc                                                                                             |
+| --------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `edge`    | frontend, frontend-admin, edge-api, edge-ws, ops          | Vòng tự mở rộng ở mục 15. Request và limit bắt buộc                                                 |
+| `trade`   | sequencer                                                 | Hai pod trên hai nút. QoS Guaranteed. Không đặt chung Postgres, Redis, NATS, bot                    |
+| `data`    | Postgres operator, PgBouncer, Redis, NATS, ClickHouse     | Ổ riêng. Không dùng ổ node tạm cho primary                                                          |
 | `custody` | signer, participant MPC, coordinator, `custodyd`, `fiatd` | Không Ingress. NetworkPolicy chỉ nhận đường đã có: signer đọc hàng `approved`, không nghe API khách |
 
 Ai được tự thêm pod, thêm lúc nào, và trần nằm ở mục 15. Tóm tắt để khỏi đặt HPA lên nhầm Deployment:
 
-| Deployment | Tự mở rộng |
-| --- | --- |
-| frontend, frontend-admin | Có, từ S1 |
-| edge-api, edge-ws | Có, từ S3 |
-| sequencer | Không. Đúng 2 pod |
-| bots, signer, MPC, Postgres, Redis, NATS | Không |
+| Deployment                               | Tự mở rộng        |
+| ---------------------------------------- | ----------------- |
+| frontend, frontend-admin                 | Có, từ S1         |
+| edge-api, edge-ws                        | Có, từ S3         |
+| sequencer                                | Không. Đúng 2 pod |
+| bots, signer, MPC, Postgres, Redis, NATS | Không             |
 
 Probe:
 
-| Pod | Readiness | Liveness |
-| --- | --- | --- |
-| sequencer | Holder: đang giữ fence và sổ đã đuổi kịp seq. Standby không mở cổng lệnh nên không vào Service nhận lệnh | Process sống. Cấm restart vì recover đang chạy, vì đang đuổi seq, hoặc vì hàng đợi dài |
-| edge-api, edge-ws | Nghe cổng và tới được primary hoặc replica đúng vai trò | Process sống |
-| ops | Nghe cổng ops | Process sống |
+| Pod               | Readiness                                                                                                | Liveness                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| sequencer         | Holder: đang giữ fence và sổ đã đuổi kịp seq. Standby không mở cổng lệnh nên không vào Service nhận lệnh | Process sống. Cấm restart vì recover đang chạy, vì đang đuổi seq, hoặc vì hàng đợi dài |
+| edge-api, edge-ws | Nghe cổng và tới được primary hoặc replica đúng vai trò                                                  | Process sống                                                                           |
+| ops               | Nghe cổng ops                                                                                            | Process sống                                                                           |
 
 Cổng:
 
-| Host | Service | Ghi chú |
-| --- | --- | --- |
-| `example.vn` | frontend | CDN được phép cache asset tĩnh |
-| `api.example.vn` | edge-api | Không cache đặt lệnh. Cache được danh sách thị trường công khai với TTL ngắn |
-| `ws.example.vn` | edge-ws | Timeout dài, không buffer |
+| Host             | Service        | Ghi chú                                                                                                           |
+| ---------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `example.vn`     | frontend       | CDN được phép cache asset tĩnh                                                                                    |
+| `api.example.vn` | edge-api       | Không cache đặt lệnh. Cache được danh sách thị trường công khai với TTL ngắn                                      |
+| `ws.example.vn`  | edge-ws        | Timeout dài, không buffer                                                                                         |
 | `ops.example.vn` | frontend-admin | UI nhân sự. Trình duyệt chỉ gọi host này. Pod chuyển `/ops` tới Service `ops:8002`. Không có Ingress cho cổng ops |
 
 `PORT` khách và cổng ops là hai cổng, hai Service. Service `edge-api` không chọn cổng ops. Điều kiện loopback của sổ đã niêm trong `main.rs` đổi thành điều kiện này khi chạy overlay prod: sai cổng thì process thoát. Lab vẫn bind `127.0.0.1`.
@@ -355,10 +355,10 @@ Mẫu đo cũ hơn 30 giây thì coi là mù: không tăng pod, không giảm po
 
 Có hai mức.
 
-| Mức | Ý nghĩa | Việc |
-| --- | --- | --- |
-| Mềm | Còn chỗ, nhưng hết chỗ nếu tải giữ hướng này | Thêm pod của Deployment được phép |
-| Cứng | Sát trần một pod hoặc sát trần cả cụm | Ngừng nhận việc mới, báo người. Không chờ tới đây mới scale |
+| Mức  | Ý nghĩa                                      | Việc                                                        |
+| ---- | -------------------------------------------- | ----------------------------------------------------------- |
+| Mềm  | Còn chỗ, nhưng hết chỗ nếu tải giữ hướng này | Thêm pod của Deployment được phép                           |
+| Cứng | Sát trần một pod hoặc sát trần cả cụm        | Ngừng nhận việc mới, báo người. Không chờ tới đây mới scale |
 
 Dự báo dùng độ dốc 2 phút gần nhất, nhìn trước 120 giây:
 
@@ -370,12 +370,12 @@ Sắp chạm khi đo hiện tại ≥ ngưỡng mềm, hoặc dự báo trong 12
 
 Hành vi HPA:
 
-| Chiều | Luật |
-| --- | --- |
-| Tăng | Cửa ổn định 30 giây. Tối đa gấp đôi số pod trong một phút |
-| Giảm | Cả đo hiện tại và dự báo dưới 40% ngưỡng mềm, liên tục 10 phút. Mỗi lần bớt một pod, cách nhau 3 phút |
-| Sàn | `minReplicas` trong `scale-policy`. Prod để 2 với frontend và edge khi còn thị trường `trading` |
-| Trần | `maxReplicas` tính sẵn trong `scale-policy`. Vòng scale không tự nâng số này |
+| Chiều | Luật                                                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------------- |
+| Tăng  | Cửa ổn định 30 giây. Tối đa gấp đôi số pod trong một phút                                             |
+| Giảm  | Cả đo hiện tại và dự báo dưới 40% ngưỡng mềm, liên tục 10 phút. Mỗi lần bớt một pod, cách nhau 3 phút |
+| Sàn   | `minReplicas` trong `scale-policy`. Prod để 2 với frontend và edge khi còn thị trường `trading`       |
+| Trần  | `maxReplicas` tính sẵn trong `scale-policy`. Vòng scale không tự nâng số này                          |
 
 Đang ở `maxReplicas` mà vẫn sắp chạm: giữ nguyên số pod, cảnh báo `AT_CAP`, từ chối phần việc mới vượt chỗ còn lại. Nâng trần là một thay đổi manifest sau khi đã xem kết nối Postgres và số nút.
 
@@ -383,11 +383,11 @@ Hành vi HPA:
 
 Trần một pod WebSocket là 20.000 kết nối, như mục 3.
 
-| Deployment | Ngưỡng mềm, bắt đầu thêm pod | Ngưỡng cứng, ngừng nhận thêm | Trần pod |
-| --- | --- | --- | --- |
-| `edge-ws` | 60% kết nối của trần một pod | 85% kết nối trên một pod | Số nút nhóm `edge` còn xếp được, ghi trong `scale-policy` |
-| `edge-api` | CPU 50% request, hoặc p99 xử lý trên pod 30 ms | CPU 80% request, hoặc p99 45 ms | `floor(chỗ kết nối dành cho edge / số kết nối một pod)` |
-| frontend, frontend-admin | CPU 50% request | CPU 80% request | Ghi trong `scale-policy` |
+| Deployment               | Ngưỡng mềm, bắt đầu thêm pod                   | Ngưỡng cứng, ngừng nhận thêm    | Trần pod                                                  |
+| ------------------------ | ---------------------------------------------- | ------------------------------- | --------------------------------------------------------- |
+| `edge-ws`                | 60% kết nối của trần một pod                   | 85% kết nối trên một pod        | Số nút nhóm `edge` còn xếp được, ghi trong `scale-policy` |
+| `edge-api`               | CPU 50% request, hoặc p99 xử lý trên pod 30 ms | CPU 80% request, hoặc p99 45 ms | `floor(chỗ kết nối dành cho edge / số kết nối một pod)`   |
+| frontend, frontend-admin | CPU 50% request                                | CPU 80% request                 | Ghi trong `scale-policy`                                  |
 
 p99 30 ms trên edge nằm dưới ngân sách 50 ms của cả đường đặt lệnh, nên edge được thêm pod trước khi khách thấy p99 50 ms. Phần còn lại của 50 ms dành cho sequencer và primary.
 
@@ -403,11 +403,11 @@ Hàng khớp và p99 khớp là trần của một holder, không phải thiếu
 
 Sequencer tự tính dự báo hàng của từng thị trường từ độ sâu hiện tại và tốc độ nhận trong 30 giây. Cửa sổ này ngắn hơn 120 giây của Prometheus vì burst ở mục 3 chỉ dài 10 giây. Prometheus vẫn cào cùng số đó để cảnh báo, không để ra lệnh scale.
 
-| Dự báo hàng | Việc |
-| --- | --- |
-| ≥ 40% trần trong 30 giây | Cảnh báo. Không đổi số pod |
+| Dự báo hàng              | Việc                                                               |
+| ------------------------ | ------------------------------------------------------------------ |
+| ≥ 40% trần trong 30 giây | Cảnh báo. Không đổi số pod                                         |
 | ≥ 70% trần trong 30 giây | Sequencer trả `503` mã `SHED` cho đặt mới. Hủy và hủy hết vẫn nhận |
-| Đầy | `503` mã `QUEUE_FULL`, như mục 8 |
+| Đầy                      | `503` mã `QUEUE_FULL`, như mục 8                                   |
 
 `SHED` là từ chối sớm cho cả thị trường. `QUEUE_FULL` là hàng chung đã kín. `ACCOUNT_QUEUE` là trần riêng của một tài khoản ở mục 8 và không bật `SHED`. Edge chuyển nguyên mã sequencer trả về, không xếp thêm trong RAM, không mở thêm pod edge vì các mã này.
 
@@ -423,26 +423,26 @@ Nhóm `trade`, `data` và `custody` không tự thêm nút theo HPA. Pod edge �
 
 ### 15.6 Lúc bật
 
-| Bước | Vòng đo |
-| --- | --- |
-| S1 | Cào metric, rule dự báo, cảnh báo. Tự mở rộng frontend và frontend-admin. `backend` không có HPA |
-| S3 | Bật thêm HPA của `edge-api` và `edge-ws` |
-| Lab | Tắt |
+| Bước | Vòng đo                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------ |
+| S1   | Cào metric, rule dự báo, cảnh báo. Tự mở rộng frontend và frontend-admin. `backend` không có HPA |
+| S3   | Bật thêm HPA của `edge-api` và `edge-ws`                                                         |
+| Lab  | Tắt                                                                                              |
 
 ### 15.7 Suy hao
 
 Người trực xếp mức theo [runbook sự cố](../core/12-runbook-ir-dr.md). Lệch sổ cái vẫn là S1 của runbook. Bảng này chỉ nói pod và cache làm gì khi một phần chết mà sổ chưa lệch.
 
-| Hỏng | Khớp | Khách thấy | Pod |
-| --- | --- | --- | --- |
-| Primary mất | Ngừng nhận lệnh đến khi fence nằm trên primary mới | Lệnh mới lỗi. Lệnh đã commit còn | Không thêm sequencer |
-| Mất quorum bus | Tiếp tục commit | WebSocket báo gap, lấy snapshot | Không scale vì bus |
-| Còn 2 trong 3 nút NATS | Tiếp tục | WebSocket vẫn nhận | Không đổi |
-| Replica mất hoặc trễ quá 500 ms | Tiếp tục | Lịch sử `503`. Số dư và lệnh đang mở vẫn đọc primary | Ngừng tăng `edge-api` |
-| Redis mất | Tiếp tục | Hạn mức siết. Phiên qua một query primary cho mỗi hash | Không tăng edge để chịu thay cache |
-| Một pod `edge-ws` mất | Tiếp tục | Client pod đó nối lại có jitter | Pod còn lại không vượt ngưỡng cứng |
-| Vault không cấp token mới | Pod đang chạy giữ token đến hết hạn | Pod mới không ready, không nhận traffic | Không login hàng loạt |
-| `SHED` hoặc `AT_CAP` kéo dài | Tiếp tục với phần còn chỗ | Đặt mới bị từ chối theo mã tương ứng | Không thêm sequencer. Mở hồ sơ S3 nếu sổ vẫn khớp đúng |
+| Hỏng                            | Khớp                                               | Khách thấy                                             | Pod                                                    |
+| ------------------------------- | -------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| Primary mất                     | Ngừng nhận lệnh đến khi fence nằm trên primary mới | Lệnh mới lỗi. Lệnh đã commit còn                       | Không thêm sequencer                                   |
+| Mất quorum bus                  | Tiếp tục commit                                    | WebSocket báo gap, lấy snapshot                        | Không scale vì bus                                     |
+| Còn 2 trong 3 nút NATS          | Tiếp tục                                           | WebSocket vẫn nhận                                     | Không đổi                                              |
+| Replica mất hoặc trễ quá 500 ms | Tiếp tục                                           | Lịch sử `503`. Số dư và lệnh đang mở vẫn đọc primary   | Ngừng tăng `edge-api`                                  |
+| Redis mất                       | Tiếp tục                                           | Hạn mức siết. Phiên qua một query primary cho mỗi hash | Không tăng edge để chịu thay cache                     |
+| Một pod `edge-ws` mất           | Tiếp tục                                           | Client pod đó nối lại có jitter                        | Pod còn lại không vượt ngưỡng cứng                     |
+| Vault không cấp token mới       | Pod đang chạy giữ token đến hết hạn                | Pod mới không ready, không nhận traffic                | Không login hàng loạt                                  |
+| `SHED` hoặc `AT_CAP` kéo dài    | Tiếp tục với phần còn chỗ                          | Đặt mới bị từ chối theo mã tương ứng                   | Không thêm sequencer. Mở hồ sơ S3 nếu sổ vẫn khớp đúng |
 
 ## 16. Lệnh
 
@@ -452,15 +452,15 @@ Máy lập trình có Docker là đủ cho `Làm scale 1` và `Làm scale 2`. Kh
 
 Lệnh tiếp theo là `Làm scale 3`.
 
-| # | Câu lệnh | Làm | Đóng khi | Chưa được làm |
-| --- | --- | --- | --- | --- |
-| 1 | `Làm scale 1` | S1 | CI từ chối manifest lab nếu Deployment vừa giữ sổ nhớ vừa phục vụ API có `replicas` khác 1. Lab vẫn một replica. Có số đo một process trên Docker, ghi ở `docs/spec/scale-do-s1.md`, không ghi secret. `just test` xanh | Sửa vòng khớp. Cài cụm. Apply overlay prod. Gắn HPA vào `backend` |
-| 2 | `Làm scale 2` | S2 | Test một task mỗi thị trường, `ACCOUNT_QUEUE`, hủy đứng trước đặt của cùng tài khoản, hai thị trường không chi quá `available`. `just test` xanh | Tách process. Tăng `replicas` |
-| 3 | `Làm scale 3 hợp đồng` | Chỉ sửa spec này | Có schema `sequencer_fence` và `market_seq`, bản ghi standby dùng để áp sổ, path cùng identity mTLS, và `SHED`, `OUTCOME_UNKNOWN`, `ACCOUNT_QUEUE` trong mô tả lỗi sẽ vào OpenAPI | Đổi Rust. Đổi manifest. Tách process |
-| 4 | `Làm scale 3` | S3 | Test fence, standby không mở cổng, `command_id` không bị đổi, `OUTCOME_UNKNOWN` khi chưa có kết cục. `just test` xanh. Manifest prod được viết. Laptop không bắt buộc apply | HPA cho sequencer. Cài kind hoặc k3d, trừ khi câu lệnh bảo chạy cụm |
-| 5 | `Làm scale 4` | S4 | Đọc lịch sử không đụng role ghi của primary. Cache miss cùng hash chỉ một query. `just test` xanh | Thêm primary thứ hai |
-| 6 | `Làm scale 5` | S5 | NetworkPolicy và chỗ trống edge có trong manifest. Anti-affinity sequencer được kiểm trên cụm ít nhất hai nút. Cụm đó là kind hoặc k3d cài trong lệnh này nếu máy chưa có cụm. Minikube không phải yêu cầu | Coi Minikube một nút là overlay prod |
-| 7 | `Làm scale 6` | S6 | Chỉ mở sau khi mục 18 đạt mốc 1 triệu trên cụm trong vùng. Commit gộp chỉ khi bản đo chỉ ra WAL là trần | Làm trước khi mốc 1 triệu đo đạt |
+| #   | Câu lệnh               | Làm              | Đóng khi                                                                                                                                                                                                                | Chưa được làm                                                       |
+| --- | ---------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 1   | `Làm scale 1`          | S1               | CI từ chối manifest lab nếu Deployment vừa giữ sổ nhớ vừa phục vụ API có `replicas` khác 1. Lab vẫn một replica. Có số đo một process trên Docker, ghi ở `docs/spec/scale-do-s1.md`, không ghi secret. `just test` xanh | Sửa vòng khớp. Cài cụm. Apply overlay prod. Gắn HPA vào `backend`   |
+| 2   | `Làm scale 2`          | S2               | Test một task mỗi thị trường, `ACCOUNT_QUEUE`, hủy đứng trước đặt của cùng tài khoản, hai thị trường không chi quá `available`. `just test` xanh                                                                        | Tách process. Tăng `replicas`                                       |
+| 3   | `Làm scale 3 hợp đồng` | Chỉ sửa spec này | Có schema `sequencer_fence` và `market_seq`, bản ghi standby dùng để áp sổ, path cùng identity mTLS, và `SHED`, `OUTCOME_UNKNOWN`, `ACCOUNT_QUEUE` trong mô tả lỗi sẽ vào OpenAPI                                       | Đổi Rust. Đổi manifest. Tách process                                |
+| 4   | `Làm scale 3`          | S3               | Test fence, standby không mở cổng, `command_id` không bị đổi, `OUTCOME_UNKNOWN` khi chưa có kết cục. `just test` xanh. Manifest prod được viết. Laptop không bắt buộc apply                                             | HPA cho sequencer. Cài kind hoặc k3d, trừ khi câu lệnh bảo chạy cụm |
+| 5   | `Làm scale 4`          | S4               | Đọc lịch sử không đụng role ghi của primary. Cache miss cùng hash chỉ một query. `just test` xanh                                                                                                                       | Thêm primary thứ hai                                                |
+| 6   | `Làm scale 5`          | S5               | NetworkPolicy và chỗ trống edge có trong manifest. Anti-affinity sequencer được kiểm trên cụm ít nhất hai nút. Cụm đó là kind hoặc k3d cài trong lệnh này nếu máy chưa có cụm. Minikube không phải yêu cầu              | Coi Minikube một nút là overlay prod                                |
+| 7   | `Làm scale 6`          | S6               | Chỉ mở sau khi mục 18 đạt mốc 1 triệu trên cụm trong vùng. Commit gộp chỉ khi bản đo chỉ ra WAL là trần                                                                                                                 | Làm trước khi mốc 1 triệu đo đạt                                    |
 
 ## 16.1 Việc từng lệnh làm
 
@@ -568,34 +568,34 @@ Bài đo chạy trên overlay prod trong vùng của sổ, dữ liệu riêng, k
 
 Bài phá:
 
-| Việc | Kỳ vọng |
-| --- | --- |
-| `kill -9` holder khi standby đã đuổi kịp | Holder mới chỉ phát lại đuôi và nhận lệnh trong 30 giây. Bất biến giai đoạn A sạch. Không giao dịch trùng `command_id` |
-| Standby lệch quá cửa sổ rồi mới được promote | Không mở cổng cho đến khi `recover()` đầy đủ xong |
-| Job `sequencer-promote` | Pod mới giữ epoch trước. Pod cũ không nhận SIGTERM khi vẫn còn epoch. Sau promote chỉ còn một holder |
-| `SIGSTOP` holder lâu hơn hạn thuê | Epoch tăng. Process cũ không commit được dòng nào sau đó |
-| Xóa một pod `edge-ws` | Socket pod đó đứt. Client nối lại có jitter. Pod khác vẫn nhận seq và không vượt ngưỡng cứng |
-| Một socket ngừng đọc | Socket đó bị đóng trong 2 giây. Socket khác trên cùng pod vẫn nhận bản tin |
-| Ngắt quorum bus 60 giây | Khớp vẫn commit. WebSocket báo gap. Hết ngắt thì seq đuổi kịp hoặc snapshot lấp lỗ |
-| Tắt một trong ba nút NATS | Khớp và WebSocket vẫn chạy |
-| Ngắt Redis | Đặt lệnh vẫn chạy. Hạn mức siết. Các request cùng hash phiên chỉ tạo một query primary |
-| Failover primary trong vùng | Sequencer ngừng nhận lệnh đến khi fence nằm trên primary mới, rồi nhận tiếp. Không hai primary cùng ghi |
-| Hai tài khoản trên hai pod edge | Không đọc và không nhận sự kiện riêng của nhau |
-| Một tài khoản gửi đặt liên tục quá 32 lệnh đang chờ | Tài khoản đó nhận `ACCOUNT_QUEUE`. Tài khoản khác trên thị trường vẫn đặt được. Không có `SHED` chỉ vì tài khoản này |
-| Cắt phản hồi sau khi sequencer đã commit, edge thử lại | Cùng `command_id`, một giao dịch. Edge không sinh mã mới |
-| Edge chờ quá 2 giây khi chưa có kết cục đã lưu | Khách nhận `OUTCOME_UNKNOWN`. Gửi lại cùng mã thì nhận kết quả đã lưu nếu lệnh đã commit |
-| Role `report` nối vào primary | Bị từ chối `CONNECT` |
-| Pod mới chưa có token Vault | Không ready, không nhận traffic |
+| Việc                                                   | Kỳ vọng                                                                                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `kill -9` holder khi standby đã đuổi kịp               | Holder mới chỉ phát lại đuôi và nhận lệnh trong 30 giây. Bất biến giai đoạn A sạch. Không giao dịch trùng `command_id` |
+| Standby lệch quá cửa sổ rồi mới được promote           | Không mở cổng cho đến khi `recover()` đầy đủ xong                                                                      |
+| Job `sequencer-promote`                                | Pod mới giữ epoch trước. Pod cũ không nhận SIGTERM khi vẫn còn epoch. Sau promote chỉ còn một holder                   |
+| `SIGSTOP` holder lâu hơn hạn thuê                      | Epoch tăng. Process cũ không commit được dòng nào sau đó                                                               |
+| Xóa một pod `edge-ws`                                  | Socket pod đó đứt. Client nối lại có jitter. Pod khác vẫn nhận seq và không vượt ngưỡng cứng                           |
+| Một socket ngừng đọc                                   | Socket đó bị đóng trong 2 giây. Socket khác trên cùng pod vẫn nhận bản tin                                             |
+| Ngắt quorum bus 60 giây                                | Khớp vẫn commit. WebSocket báo gap. Hết ngắt thì seq đuổi kịp hoặc snapshot lấp lỗ                                     |
+| Tắt một trong ba nút NATS                              | Khớp và WebSocket vẫn chạy                                                                                             |
+| Ngắt Redis                                             | Đặt lệnh vẫn chạy. Hạn mức siết. Các request cùng hash phiên chỉ tạo một query primary                                 |
+| Failover primary trong vùng                            | Sequencer ngừng nhận lệnh đến khi fence nằm trên primary mới, rồi nhận tiếp. Không hai primary cùng ghi                |
+| Hai tài khoản trên hai pod edge                        | Không đọc và không nhận sự kiện riêng của nhau                                                                         |
+| Một tài khoản gửi đặt liên tục quá 32 lệnh đang chờ    | Tài khoản đó nhận `ACCOUNT_QUEUE`. Tài khoản khác trên thị trường vẫn đặt được. Không có `SHED` chỉ vì tài khoản này   |
+| Cắt phản hồi sau khi sequencer đã commit, edge thử lại | Cùng `command_id`, một giao dịch. Edge không sinh mã mới                                                               |
+| Edge chờ quá 2 giây khi chưa có kết cục đã lưu         | Khách nhận `OUTCOME_UNKNOWN`. Gửi lại cùng mã thì nhận kết quả đã lưu nếu lệnh đã commit                               |
+| Role `report` nối vào primary                          | Bị từ chối `CONNECT`                                                                                                   |
+| Pod mới chưa có token Vault                            | Không ready, không nhận traffic                                                                                        |
 
 Bài tự mở rộng, chạy sau S3, `maxReplicas` của `edge-ws` để cao hơn số pod lúc đầu ít nhất hai pod:
 
-| Việc | Kỳ vọng |
-| --- | --- |
+| Việc                                                      | Kỳ vọng                                                                                                                           |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Tăng kết nối đều trong 3 phút, hướng tới 60% trần một pod | Pod mới ready trước khi pod nào tới 85%. `exchange_scale_actions_total` tăng với `reason` là `ws_connections` hoặc `predicted_ws` |
-| Giữ tải dưới 40% ngưỡng mềm | Không giảm pod trong 10 phút đầu. Sau 10 phút mới được bớt từng pod |
-| Ngừng cào metric quá 30 giây | Số pod đứng yên. Có cảnh báo `METRICS_STALE` |
-| Đẩy tốc độ đặt lệnh để dự báo hàng vượt 70% trần | Khách nhận `SHED`. Số pod sequencer vẫn là 2. `edge-api` không tăng vì mã này |
-| Giữ `edge-ws` ở `maxReplicas` rồi tiếp tục thêm kết nối | Không tự nâng trần. Có `AT_CAP`. Kết nối mới không vào pod đã quá ngưỡng cứng |
+| Giữ tải dưới 40% ngưỡng mềm                               | Không giảm pod trong 10 phút đầu. Sau 10 phút mới được bớt từng pod                                                               |
+| Ngừng cào metric quá 30 giây                              | Số pod đứng yên. Có cảnh báo `METRICS_STALE`                                                                                      |
+| Đẩy tốc độ đặt lệnh để dự báo hàng vượt 70% trần          | Khách nhận `SHED`. Số pod sequencer vẫn là 2. `edge-api` không tăng vì mã này                                                     |
+| Giữ `edge-ws` ở `maxReplicas` rồi tiếp tục thêm kết nối   | Không tự nâng trần. Có `AT_CAP`. Kết nối mới không vào pod đã quá ngưỡng cứng                                                     |
 
 Metric cần có trước S3, gắn trên cổng nội bộ như `GET /metrics` hiện tại, không gắn nhãn tài khoản: độ sâu hàng từng thị trường, tốc độ nhận lệnh để sequencer tính dự báo 30 giây, `engine_match_duration_seconds`, epoch fence, số lần phát bus lỗi, số kết nối WebSocket từng pod, độ trễ replica, số `QUEUE_FULL`, số `SHED`, số `ACCOUNT_QUEUE`, số `OUTCOME_UNKNOWN`. `exchange_scale_actions_total` nằm ở Prometheus, không nằm trên cổng công khai.
 
@@ -705,17 +705,15 @@ Trong transaction đã giữ fence, số tiếp theo là `COALESCE(MAX(market_se
 
 `apply` là bản ghi standby áp vào sổ, cùng thao tác holder gọi sau commit:
 
-| `kind` và `state` | Standby làm |
-| --- | --- |
-| `place`, `committed` | Với từng phần tử `maker_fills`, gọi cùng một lần cập nhật maker như `apply_maker_fill(order_id, fill_size, quote_locked)`. `fill_size` là khối lượng của lần khớp đó, cộng một lần vào `filled_size`. Rồi nếu `rest` khác null thì `add_order` đúng object đó |
-| `cancel` hoặc `cancel_all`, `committed` | `remove_order` từng id trong `remove_order_ids` |
-| `rejected`, hoặc `apply` rỗng | Sổ không đổi. Con trỏ vẫn tiến |
+| `kind` và `state`                       | Standby làm                                                                                                                                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `place`, `committed`                    | Với từng phần tử `maker_fills`, gọi cùng một lần cập nhật maker như `apply_maker_fill(order_id, fill_size, quote_locked)`. `fill_size` là khối lượng của lần khớp đó, cộng một lần vào `filled_size`. Rồi nếu `rest` khác null thì `add_order` đúng object đó |
+| `cancel` hoặc `cancel_all`, `committed` | `remove_order` từng id trong `remove_order_ids`                                                                                                                                                                                                               |
+| `rejected`, hoặc `apply` rỗng           | Sổ không đổi. Con trỏ vẫn tiến                                                                                                                                                                                                                                |
 
 ```json
 {
-  "maker_fills": [
-    { "order_id": "uuid", "fill_size": "1", "quote_locked": "0" }
-  ],
+  "maker_fills": [{ "order_id": "uuid", "fill_size": "1", "quote_locked": "0" }],
   "rest": null,
   "remove_order_ids": []
 }
@@ -744,12 +742,12 @@ Bản tin công khai và bản tin riêng của thị trường mang `market_seq
 
 Cổng lệnh của sequencer, ClusterIP nội bộ, TLS bắt buộc chứng chỉ client:
 
-| | |
-| --- | --- |
-| Phương thức và path | `POST /internal/sequencer/commands` |
-| Identity được nhận | URI SAN đúng `spiffe://<venue_id>/sa/edge-api`. Sổ `vn` là `spiffe://vn/sa/edge-api` |
-| Body | `TradeRequest` khách đã gửi. `command_id` giữ nguyên. Edge không sinh mã khác |
-| Trả lời | Đúng status và body mà khách nhận khi sequencer đã có kết cục, gồm kết cục đã lưu khi gọi lại cùng mã |
+|                     |                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------- |
+| Phương thức và path | `POST /internal/sequencer/commands`                                                                   |
+| Identity được nhận  | URI SAN đúng `spiffe://<venue_id>/sa/edge-api`. Sổ `vn` là `spiffe://vn/sa/edge-api`                  |
+| Body                | `TradeRequest` khách đã gửi. `command_id` giữ nguyên. Edge không sinh mã khác                         |
+| Trả lời             | Đúng status và body mà khách nhận khi sequencer đã có kết cục, gồm kết cục đã lưu khi gọi lại cùng mã |
 
 Identity khác, thiếu chứng chỉ client, hoặc path khác trên cổng này: HTTP 403, `code` là `FORBIDDEN`, không ghi `received`. Ingress công khai không có path này. Process một replica của lab không mở path này.
 
@@ -773,11 +771,11 @@ QUEUE_FULL: the market queue is full. SHED: new places are refused because the m
 
 Body tương ứng:
 
-| `code` | HTTP | `error` |
-| --- | --- | --- |
-| `ACCOUNT_QUEUE` | 429 | `Account queue is full` |
-| `QUEUE_FULL` | 503 | `Market queue is full` |
-| `SHED` | 503 | `Market is shedding new orders` |
-| `OUTCOME_UNKNOWN` | 503 | `Outcome is not yet known` |
+| `code`            | HTTP | `error`                         |
+| ----------------- | ---- | ------------------------------- |
+| `ACCOUNT_QUEUE`   | 429  | `Account queue is full`         |
+| `QUEUE_FULL`      | 503  | `Market queue is full`          |
+| `SHED`            | 503  | `Market is shedding new orders` |
+| `OUTCOME_UNKNOWN` | 503  | `Outcome is not yet known`      |
 
 Ba mã đầu đã có trên `ExchangeError`. `OUTCOME_UNKNOWN` thêm lúc `Làm scale 3`, cùng `error` ở bảng. `ACCOUNT_QUEUE` từ chối trước khi ghi `received`. `SHED` và `QUEUE_FULL` cũng vậy. `OUTCOME_UNKNOWN` chỉ do edge trả khi chưa thấy kết cục đã lưu.

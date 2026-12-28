@@ -29,7 +29,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const opsUrl = sameOrigin ? undefined : readPublicEnv("OPS_BASE_URL");
   const venue = process.env["OPS_VENUE"]?.trim().toLowerCase();
   const lines = [
-    sameOrigin ? "window.__OPS_SAME_ORIGIN__=true;" : opsUrl ? `window.__NEXT_PUBLIC_OPS_BASE_URL__=${JSON.stringify(opsUrl)};` : "",
+    sameOrigin
+      ? "window.__OPS_SAME_ORIGIN__=true;"
+      : opsUrl
+        ? `window.__NEXT_PUBLIC_OPS_BASE_URL__=${JSON.stringify(opsUrl)};`
+        : "",
     venue ? `window.__OPS_VENUE__=${JSON.stringify(venue)};` : "",
   ].filter(Boolean);
   const script = lines.join("");

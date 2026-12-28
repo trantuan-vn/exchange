@@ -1,26 +1,26 @@
 # 09. Bảo mật
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-SEC |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Đọc thêm | [kiến trúc bảo mật](../core/05-kien-truc-bao-mat.md), [Vault/KMS/HSM/MPC](../spec/kien-truc-vault-kms-hsm-mpc-cex.md), [ADR](../spec/adr-bao-mat-0-kiem-ke.md) |
+| Trường    | Giá trị                                                                                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mã        | HO-EX-SEC                                                                                                                                                      |
+| Phiên bản | 1.0                                                                                                                                                            |
+| Ngày      | 28/12/2026                                                                                                                                                     |
+| Đọc thêm  | [kiến trúc bảo mật](../core/05-kien-truc-bao-mat.md), [Vault/KMS/HSM/MPC](../spec/kien-truc-vault-kms-hsm-mpc-cex.md), [ADR](../spec/adr-bao-mat-0-kiem-ke.md) |
 
 Tài liệu này tóm tắt biên tin cậy đang có trong mã và Compose. Nó không thay hồ sơ thẩm định cấp độ 4.
 
 ## 1. Biên tin cậy
 
-| Vùng | Được tin | Không được tin |
-| --- | --- | --- |
-| Trình duyệt khách | Passkey trên thiết bị khách | Mọi trường body chưa qua cửa |
-| API khách `:8888` | Phiên, chữ ký khóa, cửa engine | Client tự khai `source` |
-| Cổng ops | Phiên staff, vai, loopback trên sổ `vn` lab | Phiên khách |
-| Engine | Lệnh đã qua cửa | KYC, chain, ngân hàng |
-| Signer | Hàng `approved` | Frontend |
-| MPC participant | Đúng một mảnh | Secret đầy đủ |
-| Vault | Token workload theo role | Root token trong app |
-| Postgres | Nguồn sự thật sau commit | ClickHouse cho số dư |
+| Vùng              | Được tin                                    | Không được tin               |
+| ----------------- | ------------------------------------------- | ---------------------------- |
+| Trình duyệt khách | Passkey trên thiết bị khách                 | Mọi trường body chưa qua cửa |
+| API khách `:8888` | Phiên, chữ ký khóa, cửa engine              | Client tự khai `source`      |
+| Cổng ops          | Phiên staff, vai, loopback trên sổ `vn` lab | Phiên khách                  |
+| Engine            | Lệnh đã qua cửa                             | KYC, chain, ngân hàng        |
+| Signer            | Hàng `approved`                             | Frontend                     |
+| MPC participant   | Đúng một mảnh                               | Secret đầy đủ                |
+| Vault             | Token workload theo role                    | Root token trong app         |
+| Postgres          | Nguồn sự thật sau commit                    | ClickHouse cho số dư         |
 
 ## 2. Danh tính khách
 

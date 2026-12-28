@@ -17,27 +17,27 @@ Ra lệnh bằng câu `Làm bảo mật 1`, `Làm bảo mật 2`, và tiếp t�
 
 ## 2. Bảng lệnh
 
-| Lệnh | Làm | Đọc |
-| --- | --- | --- |
-| Bảo mật 0 | Kiểm kê secrets/khóa, chốt biên tin cậy, ghi nợ Turnkey | Kiến trúc mục 1, 2, 8, 16; [05 bảo mật](../core/05-kien-truc-bao-mat.md) |
-| Bảo mật 1 | Nền tảng secrets: Vault (hoặc tương đương), workload identity, quét secret | Kiến trúc mục 4, 9, 10 |
-| Bảo mật 2 | KMS + envelope encryption cho dữ liệu nhạy cảm | Kiến trúc mục 5, 8; giai đoạn B phần PII |
-| Bảo mật 3 | Tích hợp HSM / ranh giới phần cứng cho KEK và material nhạy cảm | Kiến trúc mục 5.5, 6 |
-| Bảo mật 4 | Cụm MPC self-hosted tại VN + nối `signer`/rút; gỡ đường ký SaaS | Kiến trúc mục 7, 9.3; giai đoạn C mục signer |
-| Bảo mật 5 | Gỡ Turnkey trên frontend; WebAuthn/passkey + phiên máy chủ | Kiến trúc mục 7.6; [07 giao diện](07-giao-dien.md); giai đoạn A phiên |
-| Bảo mật 6 | Audit bất biến, HA/DR onshore, pause rút, diễn tập, nghiệm thu | Kiến trúc mục 11, 12, 13, 15.1; [12 runbook](../core/12-runbook-ir-dr.md) |
+| Lệnh      | Làm                                                                        | Đọc                                                                       |
+| --------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Bảo mật 0 | Kiểm kê secrets/khóa, chốt biên tin cậy, ghi nợ Turnkey                    | Kiến trúc mục 1, 2, 8, 16; [05 bảo mật](../core/05-kien-truc-bao-mat.md)  |
+| Bảo mật 1 | Nền tảng secrets: Vault (hoặc tương đương), workload identity, quét secret | Kiến trúc mục 4, 9, 10                                                    |
+| Bảo mật 2 | KMS + envelope encryption cho dữ liệu nhạy cảm                             | Kiến trúc mục 5, 8; giai đoạn B phần PII                                  |
+| Bảo mật 3 | Tích hợp HSM / ranh giới phần cứng cho KEK và material nhạy cảm            | Kiến trúc mục 5.5, 6                                                      |
+| Bảo mật 4 | Cụm MPC self-hosted tại VN + nối `signer`/rút; gỡ đường ký SaaS            | Kiến trúc mục 7, 9.3; giai đoạn C mục signer                              |
+| Bảo mật 5 | Gỡ Turnkey trên frontend; WebAuthn/passkey + phiên máy chủ                 | Kiến trúc mục 7.6; [07 giao diện](07-giao-dien.md); giai đoạn A phiên     |
+| Bảo mật 6 | Audit bất biến, HA/DR onshore, pause rút, diễn tập, nghiệm thu             | Kiến trúc mục 11, 12, 13, 15.1; [12 runbook](../core/12-runbook-ir-dr.md) |
 
 Bảo mật 0 được làm ngay, kể cả khi đang làm giai đoạn sản phẩm 1 của spec 08. Bảo mật 4 giả định giai đoạn C đã có (hoặc đang có) mô hình `signer` tách khỏi API. Bảo mật 5 có thể bắt đầu sau Bảo mật 0; không bắt buộc xong MPC mới gỡ Turnkey phía khách.
 
 ## 3. Quan hệ với đường sản phẩm
 
-| Đường sản phẩm (08) | Việc bảo mật liên quan |
-| --- | --- |
-| Giai đoạn 1 (UI) | Không nhúng lại Turnkey; chỗ đăng nhập để sẵn cho Bảo mật 5 |
-| Giai đoạn 2 (C + ví) | API không ký; `signer` sẵn sàng thay bằng MPC ở Bảo mật 4 |
-| Giai đoạn 3 (D + ops) | Cổng nhân sự không dùng SDK ví khách; duyệt ấm/lạnh theo dual control |
-| Giai đoạn 4 (E) | Lập trình và test fixture được làm khi Bảo mật 4–6 đã đóng. Tiền thật vẫn chờ nghiệm thu onshore và hồ sơ pháp lý |
-| Giai đoạn 5 (F) | Key domain và database tách; không chia sẻ cụm MPC sổ VN. Lập trình F không chờ giấy phép sở tại |
+| Đường sản phẩm (08)   | Việc bảo mật liên quan                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Giai đoạn 1 (UI)      | Không nhúng lại Turnkey; chỗ đăng nhập để sẵn cho Bảo mật 5                                                       |
+| Giai đoạn 2 (C + ví)  | API không ký; `signer` sẵn sàng thay bằng MPC ở Bảo mật 4                                                         |
+| Giai đoạn 3 (D + ops) | Cổng nhân sự không dùng SDK ví khách; duyệt ấm/lạnh theo dual control                                             |
+| Giai đoạn 4 (E)       | Lập trình và test fixture được làm khi Bảo mật 4–6 đã đóng. Tiền thật vẫn chờ nghiệm thu onshore và hồ sơ pháp lý |
+| Giai đoạn 5 (F)       | Key domain và database tách; không chia sẻ cụm MPC sổ VN. Lập trình F không chờ giấy phép sở tại                  |
 
 ## 4. Thứ tự làm chi tiết
 

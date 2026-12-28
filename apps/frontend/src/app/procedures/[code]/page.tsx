@@ -54,9 +54,12 @@ export default function ProcedurePage() {
       <p className="mt-4 text-xs text-text-dim">{pending && item ? copy.pending : copy.issued}</p>
       <h1 className="mt-1 text-xl text-text">{title}</h1>
       <article className="mt-6 max-w-2xl space-y-4 text-sm leading-7 text-text">
-        {text.split(/\n{2,}/).filter(Boolean).map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
+        {text
+          .split(/\n{2,}/)
+          .filter(Boolean)
+          .map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
       </article>
       {others.length > 0 && (
         <section className="mt-10 border-t border-line pt-6">

@@ -12,15 +12,15 @@ Bảng số dư khách đọc nhanh là hình chiếu. Cập nhật hình chiế
 
 Các tài khoản sổ cái đang có trong enum `ledger_account`:
 
-| Nhóm | Giá trị |
-| --- | --- |
-| Khách | `client_available`, `client_locked` |
-| Phí và thuế | `fee`, `tax`, `bank_fee_tax` |
-| Mở sổ | `opening` |
-| Đang chuyển và lệch | `suspense`, `shortfall` |
-| Lưu ký | `client_custody`, `withdrawal_broadcast`, `network_fee`, `operating_float` |
-| Ngân hàng | `bank_client`, `bank_house` |
-| Nhà cái | `house`, `house_locked`, `house_custody` |
+| Nhóm                | Giá trị                                                                    |
+| ------------------- | -------------------------------------------------------------------------- |
+| Khách               | `client_available`, `client_locked`                                        |
+| Phí và thuế         | `fee`, `tax`, `bank_fee_tax`                                               |
+| Mở sổ               | `opening`                                                                  |
+| Đang chuyển và lệch | `suspense`, `shortfall`                                                    |
+| Lưu ký              | `client_custody`, `withdrawal_broadcast`, `network_fee`, `operating_float` |
+| Ngân hàng           | `bank_client`, `bank_house`                                                |
+| Nhà cái             | `house`, `house_locked`, `house_custody`                                   |
 
 `ledger_entries` chỉ chèn. Mỗi dòng một bên nợ hoặc một bên có, kèm `business_code`, `command_id` và `tx_id`.
 
@@ -62,14 +62,14 @@ Nến OHLCV phục vụ `POST /api/candles`. Host debug qua `localhost:8123` và
 
 ## 4. File ngoài database
 
-| Chỗ | Giữ | Ai đọc |
-| --- | --- | --- |
-| `data/<stack>/vault` | Unseal, mật khẩu Postgres, env ClickHouse | Entrypoint Vault, Postgres, ClickHouse |
-| `data/<stack>/vault/tokens` | Token workload, không có unseal | Backend và signer, chỉ đọc |
-| `data/<stack>/kyc` | Byte hồ sơ. Postgres không chứa file này | Backend sổ `vn` |
-| Volume `mpc_share_*` | Một mảnh mỗi participant, gắn read-only lúc chạy | Đúng participant đó |
-| Volume `mpc_public`, `mpc_client`, `mpc_peer` | Điểm công khai và token nói chuyện trong cụm | Coordinator và signer, tùy volume |
-| `deploy/mpc/policy.toml`, `deploy/mpc/whitelist` | Trần và danh sách local | Coordinator |
+| Chỗ                                              | Giữ                                              | Ai đọc                                 |
+| ------------------------------------------------ | ------------------------------------------------ | -------------------------------------- |
+| `data/<stack>/vault`                             | Unseal, mật khẩu Postgres, env ClickHouse        | Entrypoint Vault, Postgres, ClickHouse |
+| `data/<stack>/vault/tokens`                      | Token workload, không có unseal                  | Backend và signer, chỉ đọc             |
+| `data/<stack>/kyc`                               | Byte hồ sơ. Postgres không chứa file này         | Backend sổ `vn`                        |
+| Volume `mpc_share_*`                             | Một mảnh mỗi participant, gắn read-only lúc chạy | Đúng participant đó                    |
+| Volume `mpc_public`, `mpc_client`, `mpc_peer`    | Điểm công khai và token nói chuyện trong cụm     | Coordinator và signer, tùy volume      |
+| `deploy/mpc/policy.toml`, `deploy/mpc/whitelist` | Trần và danh sách local                          | Coordinator                            |
 
 Backend và signer không mount thư mục unseal. Coordinator không mount mảnh khóa.
 

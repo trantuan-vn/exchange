@@ -42,7 +42,11 @@ export function Balances() {
         header: () => <div className="text-right">Tổng</div>,
         cell: ({ row }) => {
           const decimals = tokens[row.original.token_ticker]?.decimals ?? 0;
-          return <div className="num text-[13px]">{formatAtoms(sumAtoms(row.original.available, row.original.locked, row.original.withdrawing), decimals)}</div>;
+          return (
+            <div className="num text-[13px]">
+              {formatAtoms(sumAtoms(row.original.available, row.original.locked, row.original.withdrawing), decimals)}
+            </div>
+          );
         },
       },
       {

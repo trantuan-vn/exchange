@@ -29,11 +29,11 @@ Số xác nhận là tham số theo từng tài sản, do rủi ro đặt trư�
 
 Giá trị khởi điểm để rủi ro xem, chưa phải quyết định vận hành:
 
-| Họ mạng | Mức khởi điểm để đem ra chốt |
-| --- | --- |
-| Bitcoin | 3 xác nhận cho ghi có nội bộ thử; 6 trước tiền thật |
-| EVM | 12 xác nhận cho thử; 64 trước tiền thật nếu mạng có lịch sử reorg sâu |
-| Mạng khác | Không niêm yết cho đến khi có số viết thành quyết định |
+| Họ mạng   | Mức khởi điểm để đem ra chốt                                          |
+| --------- | --------------------------------------------------------------------- |
+| Bitcoin   | 3 xác nhận cho ghi có nội bộ thử; 6 trước tiền thật                   |
+| EVM       | 12 xác nhận cho thử; 64 trước tiền thật nếu mạng có lịch sử reorg sâu |
+| Mạng khác | Không niêm yết cho đến khi có số viết thành quyết định                |
 
 Đổi số xác nhận không sửa các khoản đã đóng. Khoản đang `suspense` dùng số đang hiệu lực tại thời điểm xét.
 

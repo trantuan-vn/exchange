@@ -15,11 +15,31 @@ export function Preferences({ labeled = false }: { labeled?: boolean }) {
 
   return (
     <div className="flex items-center gap-1">
-      <div className="flex rounded-md border border-line bg-surface p-0.5" role="group" aria-label={t("settings.theme")}>
-        <Seg active={current === "dark"} label={t("settings.theme.dark")} icon={<Moon className="h-3.5 w-3.5" />} labeled={labeled} onClick={() => setTheme("dark")} />
-        <Seg active={current === "light"} label={t("settings.theme.light")} icon={<Sun className="h-3.5 w-3.5" />} labeled={labeled} onClick={() => setTheme("light")} />
+      <div
+        className="flex rounded-md border border-line bg-surface p-0.5"
+        role="group"
+        aria-label={t("settings.theme")}
+      >
+        <Seg
+          active={current === "dark"}
+          label={t("settings.theme.dark")}
+          icon={<Moon className="h-3.5 w-3.5" />}
+          labeled={labeled}
+          onClick={() => setTheme("dark")}
+        />
+        <Seg
+          active={current === "light"}
+          label={t("settings.theme.light")}
+          icon={<Sun className="h-3.5 w-3.5" />}
+          labeled={labeled}
+          onClick={() => setTheme("light")}
+        />
       </div>
-      <div className="flex rounded-md border border-line bg-surface p-0.5" role="group" aria-label={t("settings.language")}>
+      <div
+        className="flex rounded-md border border-line bg-surface p-0.5"
+        role="group"
+        aria-label={t("settings.language")}
+      >
         <TextSeg active={locale === "vi"} label="VI" onClick={() => setLocale("vi" satisfies Locale)} />
         <TextSeg active={locale === "en"} label="EN" onClick={() => setLocale("en" satisfies Locale)} />
       </div>

@@ -130,7 +130,9 @@ export default function ReconciliationPage() {
                   <Badge tone={row.clean ? "ok" : "danger"}>{row.clean ? t("recon.clean") : t("recon.gap")}</Badge>
                 </td>
                 <td className={td}>
-                  <Badge tone={row.withdrawals_enabled ? "ok" : "danger"}>{row.withdrawals_enabled ? t("recon.on") : t("recon.off")}</Badge>
+                  <Badge tone={row.withdrawals_enabled ? "ok" : "danger"}>
+                    {row.withdrawals_enabled ? t("recon.on") : t("recon.off")}
+                  </Badge>
                 </td>
               </tr>
             ))}
@@ -140,7 +142,13 @@ export default function ReconciliationPage() {
       <div className="mt-4 max-w-lg space-y-3">
         <p className="text-sm font-medium">{t("recon.clear")}</p>
         {blockReason && <p className="text-sm text-warn">{blockReason}</p>}
-        <DualBlock role="reconciliation" actorB={actorB} onActorB={setActorB} disabled={!canClear} showConfirm={false} />
+        <DualBlock
+          role="reconciliation"
+          actorB={actorB}
+          onActorB={setActorB}
+          disabled={!canClear}
+          showConfirm={false}
+        />
         <ConfirmDestroy
           expect={selected?.token ?? "NGAT"}
           value={confirm}
@@ -180,8 +188,20 @@ export default function ReconciliationPage() {
           <option value="fee">fee</option>
           <option value="tax">tax</option>
         </select>
-        <input className={fieldClass} value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={t("recon.col.amount")} />
-        <DualBlock role="reconciliation" actorB={sweepB} onActorB={setSweepB} disabled={!staff?.may_approve} onConfirm={() => void askSweep()} confirmLabel={t("recon.sweepAsk")} />
+        <input
+          className={fieldClass}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder={t("recon.col.amount")}
+        />
+        <DualBlock
+          role="reconciliation"
+          actorB={sweepB}
+          onActorB={setSweepB}
+          disabled={!staff?.may_approve}
+          onConfirm={() => void askSweep()}
+          confirmLabel={t("recon.sweepAsk")}
+        />
       </div>
       {house && (
         <div className="mt-6 max-w-lg space-y-3">
@@ -193,13 +213,30 @@ export default function ReconciliationPage() {
               </li>
             ))}
           </ul>
-          <input className={fieldClass} value={poolToken} onChange={(event) => setPoolToken(event.target.value)} placeholder={t("recon.col.token")} />
-          <input className={fieldClass} value={poolAmount} onChange={(event) => setPoolAmount(event.target.value)} placeholder={t("recon.col.amount")} />
+          <input
+            className={fieldClass}
+            value={poolToken}
+            onChange={(event) => setPoolToken(event.target.value)}
+            placeholder={t("recon.col.token")}
+          />
+          <input
+            className={fieldClass}
+            value={poolAmount}
+            onChange={(event) => setPoolAmount(event.target.value)}
+            placeholder={t("recon.col.amount")}
+          />
           <select className={fieldClass} value={poolDir} onChange={(event) => setPoolDir(event.target.value)}>
             <option value="to_house">to_house</option>
             <option value="to_pool">to_pool</option>
           </select>
-          <DualBlock role="reconciliation" actorB={poolB} onActorB={setPoolB} disabled={!staff?.may_approve} onConfirm={() => void askPool()} confirmLabel={t("recon.pool")} />
+          <DualBlock
+            role="reconciliation"
+            actorB={poolB}
+            onActorB={setPoolB}
+            disabled={!staff?.may_approve}
+            onConfirm={() => void askPool()}
+            confirmLabel={t("recon.pool")}
+          />
         </div>
       )}
       {!staff?.may_approve && <p className="mt-3 text-sm text-warn">{t("header.cooloff")}</p>}

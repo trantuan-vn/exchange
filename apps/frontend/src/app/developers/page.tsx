@@ -71,7 +71,8 @@ const vi: LocaleCopy = {
   sessionNote: "Tạo, xem và thu hồi khóa dùng phiên đăng nhập trên web. Khóa API không gọi được những đường đó.",
   signIntro:
     "Ký đúng byte body sẽ gửi. Mỗi trường một dòng, không thêm dòng trống cuối. Khóa HMAC là 32 byte giải từ hex, không phải chuỗi hex.",
-  signNote: "Cửa sổ nhận mặc định 5000 ms, tối đa 60000. Timestamp là Unix milli. path gồm query nếu có, không gồm host.",
+  signNote:
+    "Cửa sổ nhận mặc định 5000 ms, tối đa 60000. Timestamp là Unix milli. path gồm query nếu có, không gồm host.",
   examples: "Chọn ngôn ngữ, điền key_id và secret, rồi chạy. Mẫu ký đúng byte body được gửi.",
   order:
     "price và size là chuỗi số nguyên. size là đơn vị nhỏ nhất của tài sản cơ sở. price là đơn vị nhỏ nhất của tài sản định giá cho một đơn vị cơ sở. BTC/VND có lot 10000. Mỗi lệnh mới dùng một command_id. Gửi lại cùng command_id và cùng body thì nhận lại đúng lệnh. Đổi body với cùng command_id thì nhận COMMAND_CONFLICT. Server gán source = api.",
@@ -123,7 +124,8 @@ const en: LocaleCopy = {
   ],
   allowlistNote:
     "For example 203.0.113.10/32. If the API runs in Docker, a request from the host is usually seen as the bridge address, such as 172.20.0.1/32.",
-  sessionNote: "Creating, listing, and revoking keys uses the logged-in web session. An API key cannot call those routes.",
+  sessionNote:
+    "Creating, listing, and revoking keys uses the logged-in web session. An API key cannot call those routes.",
   signIntro:
     "Sign the exact body bytes you send. One field per line, with no trailing blank line. The HMAC key is the 32 decoded bytes, not the hex text.",
   signNote:
@@ -131,14 +133,27 @@ const en: LocaleCopy = {
   examples: "Pick a language, fill in key_id and the secret, then run. The sample signs the exact body bytes it sends.",
   order:
     "price and size are integer strings. size is in the base asset's smallest unit. price is quote units for one whole base unit. BTC/VND has a lot of 10000. Each new order uses a new command_id. Sending the same command_id and the same body returns that order again. A different body with the same command_id returns COMMAND_CONFLICT. The server assigns source = api.",
-  wsHint: "Send auth_api before subscribing to a private channel. It requires can_read. The window is fixed at 5000 ms.",
-  endpoints: "can_read covers reads. can_trade covers placing and cancelling orders. Withdrawals and transfers return API_KEY_SCOPE.",
-  errors: "A bad MAC, an unknown key, and a revoked key share one code, so a caller cannot tell whether the key exists.",
-  limits: "Per key, in a 10 second window: 200 read requests and 100 trade requests. Over the cap the response is 429 with Retry-After.",
-  socket: "The signed string is exchange.ws.v1, key_id, and timestamp, one field per line. The signature is hex HMAC-SHA256 of the 32-byte secret.",
+  wsHint:
+    "Send auth_api before subscribing to a private channel. It requires can_read. The window is fixed at 5000 ms.",
+  endpoints:
+    "can_read covers reads. can_trade covers placing and cancelling orders. Withdrawals and transfers return API_KEY_SCOPE.",
+  errors:
+    "A bad MAC, an unknown key, and a revoked key share one code, so a caller cannot tell whether the key exists.",
+  limits:
+    "Per key, in a 10 second window: 200 read requests and 100 trade requests. Over the cap the response is 429 with Retry-After.",
+  socket:
+    "The signed string is exchange.ws.v1, key_id, and timestamp, one field per line. The signature is hex HMAC-SHA256 of the 32-byte secret.",
   socketLink: "The connection sample is under Examples, on the WebSocket tab.",
   money: "Withdrawals and transfers cannot be authenticated with an API key.",
-  cols: { method: "Method", path: "Path", scope: "Scope", body: "Body", code: "Code", http: "HTTP", meaning: "Meaning" },
+  cols: {
+    method: "Method",
+    path: "Path",
+    scope: "Scope",
+    body: "Body",
+    code: "Code",
+    http: "HTTP",
+    meaning: "Meaning",
+  },
   facts: { rest: "REST", ws: "WebSocket", docs: "OpenAPI" },
 };
 
@@ -190,9 +205,7 @@ function useActiveSection(ids: string[]) {
 
   useEffect(() => {
     const idList = key.split("|").filter(Boolean);
-    const nodes = idList
-      .map((id) => document.getElementById(id))
-      .filter((node): node is HTMLElement => node !== null);
+    const nodes = idList.map((id) => document.getElementById(id)).filter((node): node is HTMLElement => node !== null);
     if (nodes.length === 0) return;
     const visible = new Set<string>();
     const observer = new IntersectionObserver(
@@ -260,159 +273,159 @@ export default function DevelopersPage() {
 
         {guide?.id === "bot-1" && (
           <div className="min-w-0">
-        <Section id={anchor("bot-1", "start")} title={copy.toc[0]?.label ?? ""}>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Fact label={copy.facts.rest} value={base} />
-            <Fact label={copy.facts.ws} value={ws} />
-            <Fact label={copy.facts.docs} value={`${base}/api/docs`} href={`${base}/api/docs`} />
-          </div>
-        </Section>
+            <Section id={anchor("bot-1", "start")} title={copy.toc[0]?.label ?? ""}>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Fact label={copy.facts.rest} value={base} />
+                <Fact label={copy.facts.ws} value={ws} />
+                <Fact label={copy.facts.docs} value={`${base}/api/docs`} href={`${base}/api/docs`} />
+              </div>
+            </Section>
 
-        <Section id={anchor("bot-1", "keys")} title={copy.toc[1]?.label ?? ""}>
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <ol className="space-y-2.5">
-              {copy.steps.map((step, index) => (
-                <li key={step} className="flex gap-3 text-sm leading-6">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] text-text">
-                    {index + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-            <Link
-              href="/account#api-keys"
-              className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-3 text-sm font-medium text-primary-foreground"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              {copy.manage}
-            </Link>
-          </div>
-          <p className="text-sm leading-6 text-text-dim">{copy.allowlistNote}</p>
-          <p className="text-sm leading-6 text-text-dim">{copy.sessionNote}</p>
-        </Section>
+            <Section id={anchor("bot-1", "keys")} title={copy.toc[1]?.label ?? ""}>
+              <div className="rounded-lg border border-line bg-surface p-4">
+                <ol className="space-y-2.5">
+                  {copy.steps.map((step, index) => (
+                    <li key={step} className="flex gap-3 text-sm leading-6">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] text-text">
+                        {index + 1}
+                      </span>
+                      <span>{step}</span>
+                    </li>
+                  ))}
+                </ol>
+                <Link
+                  href="/account#api-keys"
+                  className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md bg-brand px-3 text-sm font-medium text-primary-foreground"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {copy.manage}
+                </Link>
+              </div>
+              <p className="text-sm leading-6 text-text-dim">{copy.allowlistNote}</p>
+              <p className="text-sm leading-6 text-text-dim">{copy.sessionNote}</p>
+            </Section>
 
-        <Section id={anchor("bot-1", "sign")} title={copy.toc[2]?.label ?? ""}>
-          <p>{copy.signIntro}</p>
-          <Snippet
-            label={copy.copy}
-            done={copy.copied}
-            code={`exchange.api.v1
+            <Section id={anchor("bot-1", "sign")} title={copy.toc[2]?.label ?? ""}>
+              <p>{copy.signIntro}</p>
+              <Snippet
+                label={copy.copy}
+                done={copy.copied}
+                code={`exchange.api.v1
 {key_id}
 {timestamp}
 {recv_window}
 POST
 {path}
 {sha256_hex(body)}`}
-          />
-          <div className="overflow-hidden rounded-lg border border-line">
-            <table className="w-full text-left text-sm">
-              <tbody>
-                {HEADERS.map((row) => (
-                  <tr key={row[0]} className="border-t border-line first:border-t-0">
-                    <td className="px-3 py-2 font-mono text-xs text-text">{row[0]}</td>
-                    <td className="px-3 py-2 text-text-dim">{row[1]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-text-dim">{copy.signNote}</p>
-        </Section>
+              />
+              <div className="overflow-hidden rounded-lg border border-line">
+                <table className="w-full text-left text-sm">
+                  <tbody>
+                    {HEADERS.map((row) => (
+                      <tr key={row[0]} className="border-t border-line first:border-t-0">
+                        <td className="px-3 py-2 font-mono text-xs text-text">{row[0]}</td>
+                        <td className="px-3 py-2 text-text-dim">{row[1]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-text-dim">{copy.signNote}</p>
+            </Section>
 
-        <Section id={anchor("bot-1", "examples")} title={copy.toc[3]?.label ?? ""}>
-          <p>{copy.examples}</p>
-          <CodePanel
-            base={base}
-            ws={ws}
-            kind={sampleKind}
-            onKind={setSampleKind}
-            copyLabel={copy.copy}
-            copiedLabel={copy.copied}
-            order={copy.order}
-            wsHint={copy.wsHint}
-          />
-        </Section>
+            <Section id={anchor("bot-1", "examples")} title={copy.toc[3]?.label ?? ""}>
+              <p>{copy.examples}</p>
+              <CodePanel
+                base={base}
+                ws={ws}
+                kind={sampleKind}
+                onKind={setSampleKind}
+                copyLabel={copy.copy}
+                copiedLabel={copy.copied}
+                order={copy.order}
+                wsHint={copy.wsHint}
+              />
+            </Section>
 
-        <Section id={anchor("bot-1", "endpoints")} title={copy.toc[4]?.label ?? ""}>
-          <p>{copy.endpoints}</p>
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-2 text-xs text-text-dim">
-                <tr>
-                  <th className="px-3 py-2 font-normal">{copy.cols.method}</th>
-                  <th className="px-3 py-2 font-normal">{copy.cols.path}</th>
-                  <th className="px-3 py-2 font-normal">{copy.cols.scope}</th>
-                  <th className="px-3 py-2 font-normal">{copy.cols.body}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ENDPOINTS.map((row) => (
-                  <tr key={row[1]} className="border-t border-line">
-                    <td className="px-3 py-2.5 font-mono text-xs">{row[0]}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs">{row[1]}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[2]}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[3]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-text-dim">{copy.money}</p>
-        </Section>
+            <Section id={anchor("bot-1", "endpoints")} title={copy.toc[4]?.label ?? ""}>
+              <p>{copy.endpoints}</p>
+              <div className="overflow-x-auto rounded-lg border border-line">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2 text-xs text-text-dim">
+                    <tr>
+                      <th className="px-3 py-2 font-normal">{copy.cols.method}</th>
+                      <th className="px-3 py-2 font-normal">{copy.cols.path}</th>
+                      <th className="px-3 py-2 font-normal">{copy.cols.scope}</th>
+                      <th className="px-3 py-2 font-normal">{copy.cols.body}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ENDPOINTS.map((row) => (
+                      <tr key={row[1]} className="border-t border-line">
+                        <td className="px-3 py-2.5 font-mono text-xs">{row[0]}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs">{row[1]}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[2]}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[3]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-text-dim">{copy.money}</p>
+            </Section>
 
-        <Section id={anchor("bot-1", "errors")} title={copy.toc[5]?.label ?? ""}>
-          <p>{copy.errors}</p>
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-2 text-xs text-text-dim">
-                <tr>
-                  <th className="px-3 py-2 font-normal">{copy.cols.code}</th>
-                  <th className="px-3 py-2 font-normal">{copy.cols.http}</th>
-                  <th className="px-3 py-2 font-normal">{copy.cols.meaning}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {errors.map((row) => (
-                  <tr key={row[0]} className="border-t border-line">
-                    <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{row[0]}</td>
-                    <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[1]}</td>
-                    <td className="px-3 py-2.5 text-text">{row[2]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
+            <Section id={anchor("bot-1", "errors")} title={copy.toc[5]?.label ?? ""}>
+              <p>{copy.errors}</p>
+              <div className="overflow-x-auto rounded-lg border border-line">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-2 text-xs text-text-dim">
+                    <tr>
+                      <th className="px-3 py-2 font-normal">{copy.cols.code}</th>
+                      <th className="px-3 py-2 font-normal">{copy.cols.http}</th>
+                      <th className="px-3 py-2 font-normal">{copy.cols.meaning}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {errors.map((row) => (
+                      <tr key={row[0]} className="border-t border-line">
+                        <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">{row[0]}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-text-dim">{row[1]}</td>
+                        <td className="px-3 py-2.5 text-text">{row[2]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Section>
 
-        <Section id={anchor("bot-1", "limits")} title={copy.toc[6]?.label ?? ""}>
-          <p>{copy.limits}</p>
-        </Section>
+            <Section id={anchor("bot-1", "limits")} title={copy.toc[6]?.label ?? ""}>
+              <p>{copy.limits}</p>
+            </Section>
 
-        <Section id={anchor("bot-1", "ws")} title={copy.toc[7]?.label ?? ""}>
-          <p>{copy.socket}</p>
-          <Snippet
-            label={copy.copy}
-            done={copy.copied}
-            code={`exchange.ws.v1
+            <Section id={anchor("bot-1", "ws")} title={copy.toc[7]?.label ?? ""}>
+              <p>{copy.socket}</p>
+              <Snippet
+                label={copy.copy}
+                done={copy.copied}
+                code={`exchange.ws.v1
 {key_id}
 {timestamp}`}
-          />
-          <p className="text-text-dim">
-            <a
-              href={`#${anchor("bot-1", "examples")}`}
-              className="text-brand hover:underline"
-              onClick={(event) => {
-                event.preventDefault();
-                setSampleKind("ws");
-                openSection("bot-1", "examples");
-              }}
-            >
-              {copy.socketLink}
-            </a>
-          </p>
-          <p className="font-mono text-xs text-text-dim">{ws}</p>
-        </Section>
+              />
+              <p className="text-text-dim">
+                <a
+                  href={`#${anchor("bot-1", "examples")}`}
+                  className="text-brand hover:underline"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setSampleKind("ws");
+                    openSection("bot-1", "examples");
+                  }}
+                >
+                  {copy.socketLink}
+                </a>
+              </p>
+              <p className="font-mono text-xs text-text-dim">{ws}</p>
+            </Section>
           </div>
         )}
       </div>
@@ -451,7 +464,12 @@ function GuideTree({
                 aria-expanded={expanded}
                 onClick={() => onToggle(guide.id)}
               >
-                <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-text-dim transition-transform duration-150", !expanded && "-rotate-90")} />
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 text-text-dim transition-transform duration-150",
+                    !expanded && "-rotate-90"
+                  )}
+                />
                 {guide.label}
               </button>
               {expanded && (
@@ -590,7 +608,10 @@ function CodePanel({
             type="button"
             role="tab"
             aria-selected={kind === id}
-            className={cn("rounded-md px-2.5 py-1 text-xs", kind === id ? "bg-surface text-text" : "text-text-dim hover:text-text")}
+            className={cn(
+              "rounded-md px-2.5 py-1 text-xs",
+              kind === id ? "bg-surface text-text" : "text-text-dim hover:text-text"
+            )}
             onClick={() => {
               onKind(id);
               setCopied(false);
@@ -608,7 +629,9 @@ function CodePanel({
       >
         {code}
       </pre>
-      <p className="border-t border-line px-4 py-3 text-sm leading-6 text-text-dim">{kind === "rest" ? order : wsHint}</p>
+      <p className="border-t border-line px-4 py-3 text-sm leading-6 text-text-dim">
+        {kind === "rest" ? order : wsHint}
+      </p>
     </div>
   );
 }

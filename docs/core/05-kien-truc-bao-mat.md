@@ -6,16 +6,16 @@ Mục tiêu của sổ vận hành là đủ hồ sơ cho cấp độ 4 trước
 
 ## 1. Tài sản
 
-| Tài sản | Hậu quả nếu mất |
-| --- | --- |
-| Khóa ví lạnh và mảnh đa chữ ký | Mất tài sản khách hàng |
-| Khóa ký ví nóng | Rút vượt hạn mức cho đến khi ngắt |
-| Sổ cái và lệnh mở | Sai số dư, không khôi phục được phiên |
-| Hồ sơ KYC, ảnh giấy tờ, sinh trắc | Lộ dữ liệu nhạy cảm |
-| Phiên nhân sự cổng vận hành | Duyệt rút hoặc đổi cấu hình trái phép |
-| Khóa API của khách | Đặt lệnh hoặc rút nếu quyền rút đang bật |
-| Nhật ký | Không giải trình được với khách và với cơ quan |
-| Biểu phí và trạng thái thị trường | Thu sai tiền, giao dịch khi đang ngắt |
+| Tài sản                           | Hậu quả nếu mất                                |
+| --------------------------------- | ---------------------------------------------- |
+| Khóa ví lạnh và mảnh đa chữ ký    | Mất tài sản khách hàng                         |
+| Khóa ký ví nóng                   | Rút vượt hạn mức cho đến khi ngắt              |
+| Sổ cái và lệnh mở                 | Sai số dư, không khôi phục được phiên          |
+| Hồ sơ KYC, ảnh giấy tờ, sinh trắc | Lộ dữ liệu nhạy cảm                            |
+| Phiên nhân sự cổng vận hành       | Duyệt rút hoặc đổi cấu hình trái phép          |
+| Khóa API của khách                | Đặt lệnh hoặc rút nếu quyền rút đang bật       |
+| Nhật ký                           | Không giải trình được với khách và với cơ quan |
+| Biểu phí và trạng thái thị trường | Thu sai tiền, giao dịch khi đang ngắt          |
 
 Số dư trên bảng vật hóa không phải tài sản độc lập. Sai bảng đó mà sổ cái còn nguyên thì sửa bằng cách dựng lại từ sổ cái.
 
@@ -44,23 +44,23 @@ Những điều sau nằm ngoài biên tin cậy của tiến trình ứng dụn
 
 Mỗi dòng là việc phải có kiểm soát. Không mô tả cách gây ra việc đó.
 
-| Nhóm | Việc cần chặn | Kiểm soát |
-| --- | --- | --- |
-| Giả danh | Đọc hoặc đặt lệnh bằng cách khai địa chỉ người khác | Phiên máy chủ hoặc chữ ký kiểm được. Body không chọn chủ. Hai kênh lệch tài khoản thì từ chối |
-| Leo quyền | Khóa API chỉ có quyền đọc lại rút được tiền | Quyền tách. Rút qua API tắt mặc định. Rút trên ngưỡng cần hai người |
-| Từ chối sửa sổ | Sổ nhớ và database lệch sau khi tiến trình chết | Nhật ký `received` trước khi khớp. Một commit cho sổ cái và lệnh. Sửa sổ nhớ sau commit |
-| Đúc số dư | Route faucet hoặc câu lệnh cộng số dư trên bản vận hành | Cờ `test-tools` mặc định tắt. Xóa hàm cộng trừ số dư trực tiếp. Ảnh vận hành không có route |
-| Ăn độ sâu | Lệnh market khớp mọi mức giá | Trần lệch và giá bảo vệ. Ngoài trần thì từ chối, không khóa số dư |
-| Tự khớp | Một chủ đứng hai phía để tạo giá hoặc phí | Cấm cùng tài khoản. Từ giai đoạn có chủ sở hữu hưởng lợi, cấm cùng chủ |
-| Lộ dữ liệu riêng | Kênh WebSocket riêng đăng ký bằng địa chỉ người khác | Kênh riêng chỉ gắn sau xác thực, với chính chủ. Băng công khai không có định danh hai bên |
-| Lệch lưu ký | Ghi có khi chain chưa chắc, hoặc rút khi sổ cái và ví đã lệch | Xác nhận tối thiểu, sổ tạm, đối soát, ngắt rút khi lệch |
-| Reorg | Giao dịch nạp biến mất sau khi đã ghi có | Theo dõi độ sâu xác nhận sau ghi có. Đảo bằng bút toán, chi tiết ở spec ví |
-| Lạm dụng nội bộ | Một nhân sự tự duyệt rút lớn hoặc sửa biểu phí | Hai người. Nhật ký chỉ chèn. Vai trò xem KYC tách khỏi vai trò rút |
-| Mất khóa nóng | Ký ngoài hạn mức ngày | Trần ngày trên ví nóng, danh sách đích, ngắt ký tự động |
-| Mất khóa lạnh | Ký được khi thiếu đủ số mảnh | Đa chữ ký ngoài máy chủ ứng dụng. Không đủ số người thì không ký. Diễn tập mất mảnh |
-| Phụ thuộc bên thứ ba | Mất tài sản tại bên giữ khóa hoặc bên cloud | Sàn vẫn giải trình và bồi thường. Không dùng Turnkey/SaaS custody ngoài lãnh thổ cho sổ VN. Hợp đồng với bên còn lại phải xuất được dữ liệu. Khóa lạnh/MPC self-hosted không giao cho bên chạy web |
-| Xuyên sổ | Dùng phiên sổ Việt Nam gọi sổ nước ngoài | Triển khai, khóa và database tách. Không có bút toán xuyên pháp nhân |
-| Niêm yết sai | Đưa tài sản vào giao dịch trước khi báo cáo | Trạng thái `pending_notice` không nhận lệnh |
+| Nhóm                 | Việc cần chặn                                                 | Kiểm soát                                                                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Giả danh             | Đọc hoặc đặt lệnh bằng cách khai địa chỉ người khác           | Phiên máy chủ hoặc chữ ký kiểm được. Body không chọn chủ. Hai kênh lệch tài khoản thì từ chối                                                                                                      |
+| Leo quyền            | Khóa API chỉ có quyền đọc lại rút được tiền                   | Quyền tách. Rút qua API tắt mặc định. Rút trên ngưỡng cần hai người                                                                                                                                |
+| Từ chối sửa sổ       | Sổ nhớ và database lệch sau khi tiến trình chết               | Nhật ký `received` trước khi khớp. Một commit cho sổ cái và lệnh. Sửa sổ nhớ sau commit                                                                                                            |
+| Đúc số dư            | Route faucet hoặc câu lệnh cộng số dư trên bản vận hành       | Cờ `test-tools` mặc định tắt. Xóa hàm cộng trừ số dư trực tiếp. Ảnh vận hành không có route                                                                                                        |
+| Ăn độ sâu            | Lệnh market khớp mọi mức giá                                  | Trần lệch và giá bảo vệ. Ngoài trần thì từ chối, không khóa số dư                                                                                                                                  |
+| Tự khớp              | Một chủ đứng hai phía để tạo giá hoặc phí                     | Cấm cùng tài khoản. Từ giai đoạn có chủ sở hữu hưởng lợi, cấm cùng chủ                                                                                                                             |
+| Lộ dữ liệu riêng     | Kênh WebSocket riêng đăng ký bằng địa chỉ người khác          | Kênh riêng chỉ gắn sau xác thực, với chính chủ. Băng công khai không có định danh hai bên                                                                                                          |
+| Lệch lưu ký          | Ghi có khi chain chưa chắc, hoặc rút khi sổ cái và ví đã lệch | Xác nhận tối thiểu, sổ tạm, đối soát, ngắt rút khi lệch                                                                                                                                            |
+| Reorg                | Giao dịch nạp biến mất sau khi đã ghi có                      | Theo dõi độ sâu xác nhận sau ghi có. Đảo bằng bút toán, chi tiết ở spec ví                                                                                                                         |
+| Lạm dụng nội bộ      | Một nhân sự tự duyệt rút lớn hoặc sửa biểu phí                | Hai người. Nhật ký chỉ chèn. Vai trò xem KYC tách khỏi vai trò rút                                                                                                                                 |
+| Mất khóa nóng        | Ký ngoài hạn mức ngày                                         | Trần ngày trên ví nóng, danh sách đích, ngắt ký tự động                                                                                                                                            |
+| Mất khóa lạnh        | Ký được khi thiếu đủ số mảnh                                  | Đa chữ ký ngoài máy chủ ứng dụng. Không đủ số người thì không ký. Diễn tập mất mảnh                                                                                                                |
+| Phụ thuộc bên thứ ba | Mất tài sản tại bên giữ khóa hoặc bên cloud                   | Sàn vẫn giải trình và bồi thường. Không dùng Turnkey/SaaS custody ngoài lãnh thổ cho sổ VN. Hợp đồng với bên còn lại phải xuất được dữ liệu. Khóa lạnh/MPC self-hosted không giao cho bên chạy web |
+| Xuyên sổ             | Dùng phiên sổ Việt Nam gọi sổ nước ngoài                      | Triển khai, khóa và database tách. Không có bút toán xuyên pháp nhân                                                                                                                               |
+| Niêm yết sai         | Đưa tài sản vào giao dịch trước khi báo cáo                   | Trạng thái `pending_notice` không nhận lệnh                                                                                                                                                        |
 
 Kiểm thử xâm nhập phải phủ các biên ở bảng này trên môi trường diễn tập, với dữ liệu giả. Kết quả lưu ở hồ sơ cấp độ 4, không dán payload vào repo.
 
@@ -83,11 +83,11 @@ Giai đoạn B thay đường tự mở tài khoản bằng trạng thái duyệ
 
 Tỷ lệ là tham số rủi ro, do bộ phận rủi ro đặt trước khi niêm yết từng tài sản. Không hard-code trong engine.
 
-| Lớp | Ký thế nào | Giữ bao nhiêu | Việc |
-| --- | --- | --- | --- |
-| Nóng | Tự động, trong hạn mức ngày và hạn mức một lệnh | Phần nhỏ, đủ rút nhỏ | Máy chủ ký không phải máy chủ nhận lệnh |
-| Ấm | Một người đề nghị, một người duyệt, hai vai trò khác nhau | Phần bổ sung cho nóng theo lịch | Không ký từ laptop cá nhân |
-| Lạnh | Đa chữ ký, đủ số người theo quy chế, trên thiết bị ngoài mạng ứng dụng | Phần lớn tài sản khách | Không tham gia rút thường |
+| Lớp  | Ký thế nào                                                             | Giữ bao nhiêu                   | Việc                                    |
+| ---- | ---------------------------------------------------------------------- | ------------------------------- | --------------------------------------- |
+| Nóng | Tự động, trong hạn mức ngày và hạn mức một lệnh                        | Phần nhỏ, đủ rút nhỏ            | Máy chủ ký không phải máy chủ nhận lệnh |
+| Ấm   | Một người đề nghị, một người duyệt, hai vai trò khác nhau              | Phần bổ sung cho nóng theo lịch | Không ký từ laptop cá nhân              |
+| Lạnh | Đa chữ ký, đủ số người theo quy chế, trên thiết bị ngoài mạng ứng dụng | Phần lớn tài sản khách          | Không tham gia rút thường               |
 
 Khóa lạnh không nằm trên máy chủ ứng dụng, không nằm trong biến môi trường, không nằm trong ảnh container, không nằm trong kho mã.
 
@@ -105,14 +105,14 @@ Sổ Việt Nam không dùng Turnkey hay ví SaaS ngoài lãnh thổ. Đăng nh�
 
 ## 6. Phân quyền vận hành
 
-| Vai trò | Được | Không được |
-| --- | --- | --- |
-| Duyệt KYC | Xem hồ sơ, chuyển trạng thái trong ma trận chính sách | Duyệt rút, giữ mảnh khóa |
-| Duyệt rút | Duyệt trong hạn mức vai trò của mình | Tự tạo và tự duyệt cùng một lệnh trên ngưỡng |
-| Vận hành thị trường | Đổi trạng thái thị trường, hủy hàng loạt khi đang sự cố | Sửa số dư |
-| Đối soát | Đọc sổ cái, ví, sao kê | Sửa bút toán đã ghi |
-| Tuân thủ | Đọc hồ sơ giám sát, chặn rút, chuyển `restricted` | Xóa cảnh báo |
-| Kỹ thuật | Nhật ký kỹ thuật, triển khai theo quy trình thay đổi | Xem ảnh giấy tờ, giữ mảnh khóa lạnh |
+| Vai trò             | Được                                                    | Không được                                   |
+| ------------------- | ------------------------------------------------------- | -------------------------------------------- |
+| Duyệt KYC           | Xem hồ sơ, chuyển trạng thái trong ma trận chính sách   | Duyệt rút, giữ mảnh khóa                     |
+| Duyệt rút           | Duyệt trong hạn mức vai trò của mình                    | Tự tạo và tự duyệt cùng một lệnh trên ngưỡng |
+| Vận hành thị trường | Đổi trạng thái thị trường, hủy hàng loạt khi đang sự cố | Sửa số dư                                    |
+| Đối soát            | Đọc sổ cái, ví, sao kê                                  | Sửa bút toán đã ghi                          |
+| Tuân thủ            | Đọc hồ sơ giám sát, chặn rút, chuyển `restricted`       | Xóa cảnh báo                                 |
+| Kỹ thuật            | Nhật ký kỹ thuật, triển khai theo quy trình thay đổi    | Xem ảnh giấy tờ, giữ mảnh khóa lạnh          |
 
 Mọi hành động đổi quyền, đổi biểu phí, đổi trạng thái thị trường, duyệt rút và xem dữ liệu nhạy cảm ghi `audit_log` chỉ chèn. Role ứng dụng không có `UPDATE` và `DELETE` trên sổ cái và trên nhật ký.
 

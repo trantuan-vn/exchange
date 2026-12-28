@@ -16,12 +16,12 @@ Overlay này:
 
 Nút trong vùng phải có nhãn `topology.kubernetes.io/region=vn` và một nhãn `pool`. Bốn nhóm:
 
-| Nhóm | Pod | Taint |
-| --- | --- | --- |
-| `edge` | frontend, frontend-admin, edge-api, edge-ws, ops, strategy, bots | không |
-| `trade` | sequencer | `pool=trade:NoSchedule` |
-| `data` | Postgres, PgBouncer, Redis, NATS ba pod, ClickHouse, object storage, ingest, surveillance, Vault | không |
-| `custody` | signer, ba participant MPC, coordinator, custodyd, fiatd | `pool=custody:NoSchedule` |
+| Nhóm      | Pod                                                                                              | Taint                     |
+| --------- | ------------------------------------------------------------------------------------------------ | ------------------------- |
+| `edge`    | frontend, frontend-admin, edge-api, edge-ws, ops, strategy, bots                                 | không                     |
+| `trade`   | sequencer                                                                                        | `pool=trade:NoSchedule`   |
+| `data`    | Postgres, PgBouncer, Redis, NATS ba pod, ClickHouse, object storage, ingest, surveillance, Vault | không                     |
+| `custody` | signer, ba participant MPC, coordinator, custodyd, fiatd                                         | `pool=custody:NoSchedule` |
 
 Pod không chịu taint `trade` hoặc `custody` không được xếp lên hai nhóm đó. Cluster autoscaler chỉ thêm nút `edge`. Deployment `edge-overprovisioning` giữ chỗ một nút edge (4 CPU, 8Gi), bằng tổng request của workload edge đang chạy làm tròn lên theo cỡ nút, đủ cho một lần gấp đôi. Pod thật chiếm chỗ đó trước. Sequencer là QoS Guaranteed, `replicas: 2`, anti-affinity bắt buộc theo hostname, không có HPA.
 

@@ -28,7 +28,11 @@ export default function MarketsPage() {
         </div>
       }
     >
-      {isLoading ? <p className="text-sm text-text-dim">{t("markets.loading")}</p> : <MarketBoard markets={markets} filter={filter} />}
+      {isLoading ? (
+        <p className="text-sm text-text-dim">{t("markets.loading")}</p>
+      ) : (
+        <MarketBoard markets={markets} filter={filter} />
+      )}
     </PageFrame>
   );
 }

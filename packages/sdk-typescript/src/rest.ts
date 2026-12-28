@@ -145,11 +145,13 @@ export class RestClient {
 
   // ===== User Endpoints =====
 
-  async getOrders(params: {
-    marketId?: string;
-    status?: OrderStatus;
-    limit?: number;
-  } = {}): Promise<EnhancedOrder[]> {
+  async getOrders(
+    params: {
+      marketId?: string;
+      status?: OrderStatus;
+      limit?: number;
+    } = {}
+  ): Promise<EnhancedOrder[]> {
     const request: UserRequest = {
       type: "orders",
       market_id: params.marketId,
@@ -337,9 +339,11 @@ export class RestClient {
     return { orderId: response.order_id };
   }
 
-  async cancelAllOrders(params: {
-    marketId?: string;
-  } = {}): Promise<{ cancelledOrderIds: string[]; count: number }> {
+  async cancelAllOrders(
+    params: {
+      marketId?: string;
+    } = {}
+  ): Promise<{ cancelledOrderIds: string[]; count: number }> {
     const request: TradeRequest = {
       type: "cancel_all_orders",
       command_id: crypto.randomUUID(),
@@ -381,13 +385,7 @@ export class RestClient {
     return this.get(`/api/fees${query}`);
   }
 
-  async preview(params: {
-    marketId: string;
-    side: Side;
-    orderType: OrderType;
-    price: string;
-    size: string;
-  }): Promise<{
+  async preview(params: { marketId: string; side: Side; orderType: OrderType; price: string; size: string }): Promise<{
     quote_amount: string;
     fee_amount: string;
     fee_token: string;
@@ -476,10 +474,7 @@ export class RestClient {
     return this.get("/api/kyc/application");
   }
 
-  async uploadKycDocument(
-    kind: string,
-    file: File
-  ): Promise<{ document_id: string; plaintext_sha256: string }> {
+  async uploadKycDocument(kind: string, file: File): Promise<{ document_id: string; plaintext_sha256: string }> {
     const form = new FormData();
     form.append("kind", kind);
     form.append("file", file);
@@ -511,6 +506,14 @@ export class RestClient {
 
   async submitKycApplication(body: Record<string, unknown>): Promise<{ application_id: string; status: string }> {
     return this.post("/api/kyc/applications", body);
+  }
+
+  async reopenKycApplication(): Promise<{ status: string }> {
+    return this.post("/api/kyc/reopen", {});
+  }
+
+  async cancelKycEdit(): Promise<{ status: string }> {
+    return this.post("/api/kyc/reopen/cancel", {});
   }
 
   // ===== Deposits / Withdrawals / VND (phase C) =====
@@ -563,7 +566,11 @@ export class RestClient {
     return this.get("/api/fiat/reference");
   }
 
-  async linkBankAccount(params: { account_number: string; holder_name: string; bank_code: string }): Promise<BankAccount> {
+  async linkBankAccount(params: {
+    account_number: string;
+    holder_name: string;
+    bank_code: string;
+  }): Promise<BankAccount> {
     return this.post("/api/fiat/bank-accounts", {
       account_number: params.account_number,
       holder_name: params.holder_name,

@@ -38,13 +38,13 @@ Mỗi thị trường có một sổ. Giá mua nằm trong `BTreeMap` giảm d�
 
 Giá được coi là khớp được:
 
-| Lệnh đến | Điều kiện với giá maker |
-| --- | --- |
-| Mua limit | Giá giới hạn lớn hơn hoặc bằng giá maker |
-| Bán limit | Giá giới hạn nhỏ hơn hoặc bằng giá maker |
-| Mua market, hiện tại | Khớp mọi giá đang có |
-| Bán market, hiện tại | Khớp mọi giá đang có |
-| Mua market, đích giai đoạn A | Giá maker không vượt `min(giá bảo vệ, trần mua)` |
+| Lệnh đến                     | Điều kiện với giá maker                              |
+| ---------------------------- | ---------------------------------------------------- |
+| Mua limit                    | Giá giới hạn lớn hơn hoặc bằng giá maker             |
+| Bán limit                    | Giá giới hạn nhỏ hơn hoặc bằng giá maker             |
+| Mua market, hiện tại         | Khớp mọi giá đang có                                 |
+| Bán market, hiện tại         | Khớp mọi giá đang có                                 |
+| Mua market, đích giai đoạn A | Giá maker không vượt `min(giá bảo vệ, trần mua)`     |
 | Bán market, đích giai đoạn A | Giá maker không thấp hơn `max(giá bảo vệ, trần bán)` |
 
 Trần giai đoạn A, số nguyên:
@@ -62,13 +62,13 @@ Cột `markets.max_slippage_bps` mặc định 500 trên sổ thử. Mỗi thị
 
 ## 4. Loại lệnh
 
-| Loại | Hiện tại | Đích |
-| --- | --- | --- |
-| `limit` | Vào sổ phần chưa khớp | Giữ |
-| `market` | Khớp hết mức có thể, không nằm lại trên sổ, phần chưa khớp được mở khóa | Thêm giá bảo vệ và trần |
-| `ioc` | Chưa có | Khớp phần có thể, hủy phần còn, không nằm lại trên sổ |
-| `fok` | Chưa có | Chỉ khớp nếu toàn bộ kích thước nằm trong các mức được phép. Không đủ thì từ chối cả lệnh, không khóa |
-| `post_only` | Chưa có | Nếu ăn được thanh khoản thì từ chối. Không ăn thì vào sổ như maker |
+| Loại        | Hiện tại                                                                | Đích                                                                                                  |
+| ----------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `limit`     | Vào sổ phần chưa khớp                                                   | Giữ                                                                                                   |
+| `market`    | Khớp hết mức có thể, không nằm lại trên sổ, phần chưa khớp được mở khóa | Thêm giá bảo vệ và trần                                                                               |
+| `ioc`       | Chưa có                                                                 | Khớp phần có thể, hủy phần còn, không nằm lại trên sổ                                                 |
+| `fok`       | Chưa có                                                                 | Chỉ khớp nếu toàn bộ kích thước nằm trong các mức được phép. Không đủ thì từ chối cả lệnh, không khóa |
+| `post_only` | Chưa có                                                                 | Nếu ăn được thanh khoản thì từ chối. Không ăn thì vào sổ như maker                                    |
 
 Lệnh dừng chưa có trong engine. Chúng cần một tín hiệu giá bên ngoài vòng khớp và chỉ được xét sau giai đoạn E.
 
@@ -130,11 +130,11 @@ Thứ tự một lệnh hợp lệ về mặt cú pháp:
 4. Sửa sổ nhớ.
 5. Trả lời khách.
 
-| Chết ở | Khi khởi động lại |
-| --- | --- |
-| Trước commit `received` | Không có tác dụng phụ. Khách gửi lại |
-| Sau `received`, trước commit sổ cái | Phát lại đúng lệnh đó trên sổ vừa nạp |
-| Sau commit sổ cái | Nạp lệnh mở. Không phát lại. Gửi lại cùng `command_id` trả kết quả cũ |
+| Chết ở                              | Khi khởi động lại                                                     |
+| ----------------------------------- | --------------------------------------------------------------------- |
+| Trước commit `received`             | Không có tác dụng phụ. Khách gửi lại                                  |
+| Sau `received`, trước commit sổ cái | Phát lại đúng lệnh đó trên sổ vừa nạp                                 |
+| Sau commit sổ cái                   | Nạp lệnh mở. Không phát lại. Gửi lại cùng `command_id` trả kết quả cũ |
 
 Nạp sổ:
 
@@ -149,12 +149,12 @@ Phát lại mà không ghi được kết cục thì engine không mở cổng n
 
 ## 10. Trạng thái lệnh
 
-| Trạng thái | Trên sổ nhớ | Số dư khóa |
-| --- | --- | --- |
-| `pending` | Có | Toàn bộ reserve |
-| `partially_filled` | Có | Reserve của phần còn |
-| `filled` | Không | Không, của lệnh này |
-| `cancelled` | Không | Không, của lệnh này |
+| Trạng thái         | Trên sổ nhớ | Số dư khóa           |
+| ------------------ | ----------- | -------------------- |
+| `pending`          | Có          | Toàn bộ reserve      |
+| `partially_filled` | Có          | Reserve của phần còn |
+| `filled`           | Không       | Không, của lệnh này  |
+| `cancelled`        | Không       | Không, của lệnh này  |
 
 ## 11. Việc engine chưa làm
 

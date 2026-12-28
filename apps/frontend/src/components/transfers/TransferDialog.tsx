@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { BankAccount, Deposit, DepositAddress, TransferPolicy, Withdrawal, WithdrawalPreview } from "@exchange/sdk";
+import type {
+  BankAccount,
+  Deposit,
+  DepositAddress,
+  TransferPolicy,
+  Withdrawal,
+  WithdrawalPreview,
+} from "@exchange/sdk";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -62,9 +69,13 @@ export function TransferDialog({
       <DialogContent className="max-h-[85dvh] overflow-y-auto border-line bg-surface duration-150 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl text-text">{token}</DialogTitle>
-          <DialogDescription className="text-text-dim">{tf("transfer.dialogLead", { token: token ?? "" })}</DialogDescription>
+          <DialogDescription className="text-text-dim">
+            {tf("transfer.dialogLead", { token: token ?? "" })}
+          </DialogDescription>
         </DialogHeader>
-        {token && <TransferPanel key={`${token}:${initialTab}`} token={token} initialTab={initialTab} transfers={transfers} />}
+        {token && (
+          <TransferPanel key={`${token}:${initialTab}`} token={token} initialTab={initialTab} transfers={transfers} />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -300,8 +311,7 @@ function VndDeposit() {
         </p>
       ) : accounts === null ? null : linked.length > 0 ? (
         <p className="text-sm text-text">
-          {t("transfer.fromLinked")}{" "}
-          <span className="num">{linked.map((row) => `••••${row.last4}`).join(", ")}</span>.
+          {t("transfer.fromLinked")} <span className="num">{linked.map((row) => `••••${row.last4}`).join(", ")}</span>.
         </p>
       ) : (
         <p className="text-sm text-text">
@@ -377,11 +387,16 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
   const tooPrecise = amountText !== "" && fractionDigits(amountText) > decimals;
   const amountAtoms = amountText && !tooPrecise ? decimalToAtoms(amountText, decimals) : null;
   const overAvailable = amountAtoms !== null && compareAtoms(amountAtoms, available) > 0;
-  const belowMinimum = amountAtoms !== null && policy !== null && compareAtoms(amountAtoms, policy.min_withdrawal_atoms) < 0;
+  const belowMinimum =
+    amountAtoms !== null && policy !== null && compareAtoms(amountAtoms, policy.min_withdrawal_atoms) < 0;
 
   const dedicated = accounts?.find((row) => row.kind === "dedicated") ?? null;
   const linked = accounts?.filter((row) => row.kind === "linked") ?? [];
-  const chosenAccount = fiat ? (foreign ? dedicated : (linked.find((row) => row.id === selectedAccountId) ?? null)) : null;
+  const chosenAccount = fiat
+    ? foreign
+      ? dedicated
+      : (linked.find((row) => row.id === selectedAccountId) ?? null)
+    : null;
   const destination = fiat ? destinationInput.replace(/\D/g, "") : destinationInput.trim();
   const destinationOk = fiat
     ? chosenAccount !== null &&
@@ -442,7 +457,12 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
           : overAvailable
             ? { sentence: t("transfer.overAvailable") }
             : belowMinimum && policy
-              ? { sentence: tf("transfer.belowMin", { amount: formatAtoms(policy.min_withdrawal_atoms, decimals), token }) }
+              ? {
+                  sentence: tf("transfer.belowMin", {
+                    amount: formatAtoms(policy.min_withdrawal_atoms, decimals),
+                    token,
+                  }),
+                }
               : !destinationOk
                 ? { sentence: destinationSentence(t, tf, fiat, foreign, accounts, chosenAccount) }
                 : !purposeOk
@@ -456,7 +476,11 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
                         : !beneficiaryOk
                           ? { sentence: t("transfer.enterBeneficiary") }
                           : currentSubmitProblem;
-  const canSubmit = !submitting && currentPreview !== null && amountAtoms !== null && (reason === null || reason === currentSubmitProblem);
+  const canSubmit =
+    !submitting &&
+    currentPreview !== null &&
+    amountAtoms !== null &&
+    (reason === null || reason === currentSubmitProblem);
 
   async function submit() {
     if (!canSubmit || !amountAtoms) return;
@@ -498,153 +522,166 @@ function WithdrawForm({ token, transfers }: { token: string; transfers: Transfer
       {blocked?.code === "CUSTODY_DISABLED" ? (
         <ClosedTransfer sentence={tf("transfer.withdrawClosed", { token })} code={blocked.code} />
       ) : (
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <label className="block text-xs text-text-dim">
-          <span className="flex items-center justify-between">
-            <span>{t("transfer.amount")}</span>
-            <button
-              type="button"
-              className="text-brand"
-              onClick={() => setAmountInput(atomsToDecimal(available, decimals))}
-            >
-              {t("transfer.available")} <span className="num">{formatAtoms(available, decimals)}</span> {token}
-            </button>
-          </span>
-          <Input
-            className="num mt-1 text-right"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0"
-            value={amountInput}
-            onChange={(event) => setAmountInput(event.target.value.replace(",", "."))}
-          />
-        </label>
-        {policy && (
-          <p className="text-xs text-text-dim">
-            {t("transfer.minWithdraw")} <span className="num">{formatAtoms(policy.min_withdrawal_atoms, decimals)}</span> {token}.
-          </p>
-        )}
-
-        {fiat ? (
-          <>
-            {foreign ? (
-              <p className="text-sm text-text">
-                {dedicated ? (
-                  <>
-                    {t("transfer.withdrawToDedicated")} <span className="num">••••{dedicated.last4}</span>.
-                  </>
-                ) : accounts === null ? (
-                  t("transfer.readingDedicated")
-                ) : (
-                  t("transfer.noDedicated")
-                )}
-              </p>
-            ) : (
-              <label className="block text-xs text-text-dim">
-                {t("transfer.linkedAccount")}
-                <select
-                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
-                  value={selectedAccountId}
-                  onChange={(event) => setSelectedAccountId(event.target.value)}
-                  disabled={linked.length === 0}
-                >
-                  <option value="">{linked.length === 0 ? t("transfer.noLinked") : t("transfer.pickAccount")}</option>
-                  {linked.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      ••••{row.last4} · {row.bank_code}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {chosenAccount && (
-              <label className="block text-xs text-text-dim">
-                {tf("transfer.enterAccount", { last4: chosenAccount.last4 })}
-                <Input
-                  className="num mt-1"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={destinationInput}
-                  onChange={(event) => setDestinationInput(event.target.value)}
-                />
-              </label>
-            )}
-            <label className="block text-xs text-text-dim">
-              {t("transfer.purpose")}
-              <Input
-                className="mt-1"
-                maxLength={140}
-                value={purpose}
-                onChange={(event) => setPurpose(event.target.value)}
-              />
-            </label>
-          </>
-        ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
           <label className="block text-xs text-text-dim">
-            {t("transfer.destination")}
+            <span className="flex items-center justify-between">
+              <span>{t("transfer.amount")}</span>
+              <button
+                type="button"
+                className="text-brand"
+                onClick={() => setAmountInput(atomsToDecimal(available, decimals))}
+              >
+                {t("transfer.available")} <span className="num">{formatAtoms(available, decimals)}</span> {token}
+              </button>
+            </span>
             <Input
-              className="mt-1 font-mono"
+              className="num mt-1 text-right"
+              inputMode="decimal"
               autoComplete="off"
-              spellCheck={false}
-              value={destinationInput}
-              onChange={(event) => setDestinationInput(event.target.value)}
+              placeholder="0"
+              value={amountInput}
+              onChange={(event) => setAmountInput(event.target.value.replace(",", "."))}
             />
           </label>
-        )}
-
-        {needBeneficiary && (
-          <div className="space-y-2 rounded-md border border-line p-3">
+          {policy && (
             <p className="text-xs text-text-dim">
-              {t("transfer.beneficiary")}
-              {currentPreview?.beneficiary_reason === "NO_VND_PRICE"
-                ? t("transfer.beneficiaryNoPrice")
-                : t("transfer.beneficiaryThreshold")}
+              {t("transfer.minWithdraw")}{" "}
+              <span className="num">{formatAtoms(policy.min_withdrawal_atoms, decimals)}</span> {token}.
             </p>
-            <Input placeholder={t("transfer.fullName")} value={fullName} onChange={(event) => setFullName(event.target.value)} />
-            <Input
-              placeholder={t("transfer.homeAddress")}
-              value={beneficiaryAddress}
-              onChange={(event) => setBeneficiaryAddress(event.target.value)}
-            />
-            <p className="text-xs text-text-dim">
-              {tf("transfer.beneficiaryDest", { kind: fiat ? t("transfer.bankAccount") : t("transfer.walletAddress") })}
-            </p>
-          </div>
-        )}
+          )}
 
-        {currentPreview && (
-          <div className="space-y-1 text-sm">
-            {!fiat && currentPreview.gas_payer === "venue" && (
-              <p className="text-text">{t("transfer.venuePaysGas")}</p>
-            )}
-            {currentPreview.tier === "warm" && <p className="text-warn">{t("transfer.warmWait")}</p>}
-            {currentPreview.value_vnd && !fiat && (
-              <p className="text-text-dim">
-                {t("transfer.markValue")} <span className="num">{formatAtoms(currentPreview.value_vnd, vndDecimals)}</span> VND
+          {fiat ? (
+            <>
+              {foreign ? (
+                <p className="text-sm text-text">
+                  {dedicated ? (
+                    <>
+                      {t("transfer.withdrawToDedicated")} <span className="num">••••{dedicated.last4}</span>.
+                    </>
+                  ) : accounts === null ? (
+                    t("transfer.readingDedicated")
+                  ) : (
+                    t("transfer.noDedicated")
+                  )}
+                </p>
+              ) : (
+                <label className="block text-xs text-text-dim">
+                  {t("transfer.linkedAccount")}
+                  <select
+                    className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+                    value={selectedAccountId}
+                    onChange={(event) => setSelectedAccountId(event.target.value)}
+                    disabled={linked.length === 0}
+                  >
+                    <option value="">{linked.length === 0 ? t("transfer.noLinked") : t("transfer.pickAccount")}</option>
+                    {linked.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        ••••{row.last4} · {row.bank_code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {chosenAccount && (
+                <label className="block text-xs text-text-dim">
+                  {tf("transfer.enterAccount", { last4: chosenAccount.last4 })}
+                  <Input
+                    className="num mt-1"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={destinationInput}
+                    onChange={(event) => setDestinationInput(event.target.value)}
+                  />
+                </label>
+              )}
+              <label className="block text-xs text-text-dim">
+                {t("transfer.purpose")}
+                <Input
+                  className="mt-1"
+                  maxLength={140}
+                  value={purpose}
+                  onChange={(event) => setPurpose(event.target.value)}
+                />
+              </label>
+            </>
+          ) : (
+            <label className="block text-xs text-text-dim">
+              {t("transfer.destination")}
+              <Input
+                className="mt-1 font-mono"
+                autoComplete="off"
+                spellCheck={false}
+                value={destinationInput}
+                onChange={(event) => setDestinationInput(event.target.value)}
+              />
+            </label>
+          )}
+
+          {needBeneficiary && (
+            <div className="space-y-2 rounded-md border border-line p-3">
+              <p className="text-xs text-text-dim">
+                {t("transfer.beneficiary")}
+                {currentPreview?.beneficiary_reason === "NO_VND_PRICE"
+                  ? t("transfer.beneficiaryNoPrice")
+                  : t("transfer.beneficiaryThreshold")}
               </p>
-            )}
-          </div>
-        )}
+              <Input
+                placeholder={t("transfer.fullName")}
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+              />
+              <Input
+                placeholder={t("transfer.homeAddress")}
+                value={beneficiaryAddress}
+                onChange={(event) => setBeneficiaryAddress(event.target.value)}
+              />
+              <p className="text-xs text-text-dim">
+                {tf("transfer.beneficiaryDest", {
+                  kind: fiat ? t("transfer.bankAccount") : t("transfer.walletAddress"),
+                })}
+              </p>
+            </div>
+          )}
 
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="h-9 w-full rounded-md bg-surface-2 px-3 text-sm text-text transition-colors duration-150 disabled:opacity-50"
-        >
-          {submitting ? t("transfer.sending") : tf("transfer.withdrawToken", { token })}
-        </button>
-        {reason && (
-          <p className={cn("text-sm", reason === blocked || reason === currentSubmitProblem ? "text-danger" : "text-text-dim")}>
-            {reason.sentence} {reason.code && <span className="text-text-dim">{reason.code}</span>}
-          </p>
-        )}
-      </form>
+          {currentPreview && (
+            <div className="space-y-1 text-sm">
+              {!fiat && currentPreview.gas_payer === "venue" && (
+                <p className="text-text">{t("transfer.venuePaysGas")}</p>
+              )}
+              {currentPreview.tier === "warm" && <p className="text-warn">{t("transfer.warmWait")}</p>}
+              {currentPreview.value_vnd && !fiat && (
+                <p className="text-text-dim">
+                  {t("transfer.markValue")}{" "}
+                  <span className="num">{formatAtoms(currentPreview.value_vnd, vndDecimals)}</span> VND
+                </p>
+              )}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="h-9 w-full rounded-md bg-surface-2 px-3 text-sm text-text transition-colors duration-150 disabled:opacity-50"
+          >
+            {submitting ? t("transfer.sending") : tf("transfer.withdrawToken", { token })}
+          </button>
+          {reason && (
+            <p
+              className={cn(
+                "text-sm",
+                reason === blocked || reason === currentSubmitProblem ? "text-danger" : "text-text-dim"
+              )}
+            >
+              {reason.sentence} {reason.code && <span className="text-text-dim">{reason.code}</span>}
+            </p>
+          )}
+        </form>
       )}
 
       <section>

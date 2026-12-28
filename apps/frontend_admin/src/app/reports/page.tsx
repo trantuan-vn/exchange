@@ -49,13 +49,33 @@ export default function ReportsPage() {
       <PageHeader title={t("nav.reports")} hint={t("reports.body")} />
       <Panel className="max-w-xl space-y-3 p-4">
         <p className="text-sm text-text-dim">{t("reports.out")}</p>
-        <input className={fieldClass} value={out} onChange={(event) => setOut(event.target.value)} placeholder="/var/tmp/exchange-reports" />
-        <input className={fieldClass} value={month} onChange={(event) => setMonth(event.target.value)} placeholder="2026-12" />
+        <input
+          className={fieldClass}
+          value={out}
+          onChange={(event) => setOut(event.target.value)}
+          placeholder="/var/tmp/exchange-reports"
+        />
+        <input
+          className={fieldClass}
+          value={month}
+          onChange={(event) => setMonth(event.target.value)}
+          placeholder="2026-12"
+        />
         <Button type="button" onClick={() => void monthly()}>
           {t("reports.month")}
         </Button>
-        <input className={fieldClass} value={from} onChange={(event) => setFrom(event.target.value)} placeholder={t("list.from")} />
-        <input className={fieldClass} value={to} onChange={(event) => setTo(event.target.value)} placeholder={t("list.to")} />
+        <input
+          className={fieldClass}
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          placeholder={t("list.from")}
+        />
+        <input
+          className={fieldClass}
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          placeholder={t("list.to")}
+        />
         <Button type="button" onClick={() => void retention()}>
           {t("reports.retention")}
         </Button>

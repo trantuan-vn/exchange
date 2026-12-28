@@ -1,14 +1,14 @@
 # 00. Kiểm soát tài liệu
 
-| Trường | Giá trị |
-| --- | --- |
-| Tên bộ | Tài liệu chuyển giao dự án Exchange |
-| Mã bộ | HO-EX |
-| Phiên bản | 1.0 |
-| Ngày lập | 28/12/2026 |
-| Phạm vi | Repo `exchange` tại thời điểm lập |
+| Trường    | Giá trị                                              |
+| --------- | ---------------------------------------------------- |
+| Tên bộ    | Tài liệu chuyển giao dự án Exchange                  |
+| Mã bộ     | HO-EX                                                |
+| Phiên bản | 1.0                                                  |
+| Ngày lập  | 28/12/2026                                           |
+| Phạm vi   | Repo `exchange` tại thời điểm lập                    |
 | Đối tượng | Đội phát triển, vận hành và phân tích mới nhận dự án |
-| Phân loại | Nội bộ kỹ thuật. Không chứa secret, khóa, mật khẩu |
+| Phân loại | Nội bộ kỹ thuật. Không chứa secret, khóa, mật khẩu   |
 
 ## 1. Mục đích
 
@@ -56,6 +56,6 @@ Khi sửa hành vi khách, nhân sự, API hoặc triển khai:
 
 ## 6. Lịch sử
 
-| Phiên bản | Ngày | Việc |
-| --- | --- | --- |
-| 1.0 | 28/12/2026 | Lập bộ chuyển giao as-built cho đội phát triển mới |
+| Phiên bản | Ngày       | Việc                                               |
+| --------- | ---------- | -------------------------------------------------- |
+| 1.0       | 28/12/2026 | Lập bộ chuyển giao as-built cho đội phát triển mới |

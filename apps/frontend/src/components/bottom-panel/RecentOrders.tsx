@@ -31,7 +31,11 @@ export function RecentOrders({ mode }: { mode: "open" | "history" }) {
       {
         accessorKey: "created_at",
         header: "Giờ",
-        cell: ({ row }) => <span className="text-xs text-text-dim">{(row.getValue("created_at") as Date).toLocaleTimeString("vi-VN")}</span>,
+        cell: ({ row }) => (
+          <span className="text-xs text-text-dim">
+            {(row.getValue("created_at") as Date).toLocaleTimeString("vi-VN")}
+          </span>
+        ),
       },
       { accessorKey: "market_id", header: "Cặp" },
       {
@@ -45,7 +49,9 @@ export function RecentOrders({ mode }: { mode: "open" | "history" }) {
       {
         accessorKey: "order_type",
         header: "Loại",
-        cell: ({ row }) => <span className="text-text-dim">{row.getValue("order_type") === "limit" ? "Limit" : "Market"}</span>,
+        cell: ({ row }) => (
+          <span className="text-text-dim">{row.getValue("order_type") === "limit" ? "Limit" : "Market"}</span>
+        ),
       },
       {
         accessorKey: "priceDisplay",

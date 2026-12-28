@@ -37,32 +37,32 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 
 ## 2. Ngoài giai đoạn này
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Pháp nhân nước ngoài, đồng thanh toán không phải VND | F |
-| Phát hành tài sản mã hóa mới, `issuance_enabled = true` | Dự án riêng sau E. Hàm đặt cờ vẫn trả `ISSUANCE_DISABLED` |
-| Lệnh dừng và lệnh algo | Dự án riêng sau E. Cần một tín hiệu giá ngoài vòng khớp |
-| `ioc`, `fok`, `post_only` theo nghĩa loại lệnh | Trước E. Không thêm loại lệnh trong migration của giai đoạn này |
-| Khóa API tách quyền đọc, giao dịch, rút | Sau khi phiên khách đã ổn. Bot nhà cái dùng chữ ký của tài khoản nhà cái, không dùng khóa API |
-| Ứng dụng di động riêng | Ngoài khung đến hết giai đoạn này. Web hiện tại là kênh khách |
-| Nối sổ Hyperliquid hoặc sàn khác thành lệnh trên sổ Việt Nam | Không làm. Bot phản chiếu chỉ sống ở sổ `internal` hoặc, sau này, ở sổ nước ngoài nếu giấy phép sở tại cho phép |
-| Tự gửi email cho Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an | Không có route. Phần mềm chỉ ghi mã văn bản pháp chế đã gửi |
-| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 11 của khung |
+| Việc                                                          | Giai đoạn nhận                                                                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Pháp nhân nước ngoài, đồng thanh toán không phải VND          | F                                                                                                               |
+| Phát hành tài sản mã hóa mới, `issuance_enabled = true`       | Dự án riêng sau E. Hàm đặt cờ vẫn trả `ISSUANCE_DISABLED`                                                       |
+| Lệnh dừng và lệnh algo                                        | Dự án riêng sau E. Cần một tín hiệu giá ngoài vòng khớp                                                         |
+| `ioc`, `fok`, `post_only` theo nghĩa loại lệnh                | Trước E. Không thêm loại lệnh trong migration của giai đoạn này                                                 |
+| Khóa API tách quyền đọc, giao dịch, rút                       | Sau khi phiên khách đã ổn. Bot nhà cái dùng chữ ký của tài khoản nhà cái, không dùng khóa API                   |
+| Ứng dụng di động riêng                                        | Ngoài khung đến hết giai đoạn này. Web hiện tại là kênh khách                                                   |
+| Nối sổ Hyperliquid hoặc sàn khác thành lệnh trên sổ Việt Nam  | Không làm. Bot phản chiếu chỉ sống ở sổ `internal` hoặc, sau này, ở sổ nước ngoài nếu giấy phép sở tại cho phép |
+| Tự gửi email cho Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an | Không có route. Phần mềm chỉ ghi mã văn bản pháp chế đã gửi                                                     |
+| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng                        | Ngoài phần mềm, đúng mục 11 của khung                                                                           |
 
 `DAY-1` không gọi `pilot_arm`. Tiền của ngày giả lập giai đoạn D vẫn vào bằng `sim_observe` và sao kê giả, trên sổ chưa `pilot_open`.
 
 ## 3. Chỗ giai đoạn này phải bịt
 
-| Việc sau giai đoạn D | Hệ quả nếu để nguyên |
-| --- | --- |
-| `house_enabled` bị check chặn mọi hàng | Không có đường vốn nhà cái nào đúng spec |
-| `source = house_bot` bị bỏ | Bot không tách được khỏi lệnh khách trên báo cáo |
-| `apps/bots` phản chiếu Hyperliquid bằng `user_address` trong `config.toml` | Giá và độ sâu sàn khác thành lệnh, không có vốn nằm trên sổ `house` |
-| `apps/bots/src/markets/bp_usdc/lmsr_market_maker.rs` tính giá bằng `f64` | Lọt số thực vào đường tiền nếu bot này trỏ vào sổ `vn` |
-| Báo cáo tháng dừng ở một file JSON | Đúng hạn là việc của người, hệ thống không biết đã gửi hay chưa |
-| Công bố 24 giờ chỉ được diễn trong `DAY-1` | Chưa có cửa diễn tập trên sổ đã mở mà không đội lốt sự cố thật |
-| Đối soát giai đoạn C cộng mọi claim khách vào một quỹ | Lát khớp với nhà cái làm `claim_gap` dương và ngắt rút khách, hoặc làm lệch bị nuốt |
-| Niêm yết giai đoạn D mở `trading` khi có đủ công văn | Sổ đã cấp phép vẫn mở được tài sản chưa có sáu mục rủi ro và chưa có lần đối soát tiền của chính sàn |
+| Việc sau giai đoạn D                                                       | Hệ quả nếu để nguyên                                                                                 |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `house_enabled` bị check chặn mọi hàng                                     | Không có đường vốn nhà cái nào đúng spec                                                             |
+| `source = house_bot` bị bỏ                                                 | Bot không tách được khỏi lệnh khách trên báo cáo                                                     |
+| `apps/bots` phản chiếu Hyperliquid bằng `user_address` trong `config.toml` | Giá và độ sâu sàn khác thành lệnh, không có vốn nằm trên sổ `house`                                  |
+| `apps/bots/src/markets/bp_usdc/lmsr_market_maker.rs` tính giá bằng `f64`   | Lọt số thực vào đường tiền nếu bot này trỏ vào sổ `vn`                                               |
+| Báo cáo tháng dừng ở một file JSON                                         | Đúng hạn là việc của người, hệ thống không biết đã gửi hay chưa                                      |
+| Công bố 24 giờ chỉ được diễn trong `DAY-1`                                 | Chưa có cửa diễn tập trên sổ đã mở mà không đội lốt sự cố thật                                       |
+| Đối soát giai đoạn C cộng mọi claim khách vào một quỹ                      | Lát khớp với nhà cái làm `claim_gap` dương và ngắt rút khách, hoặc làm lệch bị nuốt                  |
+| Niêm yết giai đoạn D mở `trading` khi có đủ công văn                       | Sổ đã cấp phép vẫn mở được tài sản chưa có sáu mục rủi ro và chưa có lần đối soát tiền của chính sàn |
 
 `apps/backend/src/engine/` vẫn không gọi ngân hàng, không gọi chain, không đọc hàng rút. Engine chỉ chọn mã sổ `house` hoặc `client_*` theo `accounts.kind` đã nạp cùng lệnh. Matcher không có nhánh ưu tiên nhà cái.
 
@@ -92,19 +92,19 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 
 Hàm đọc, không tự điền. Thiếu một dòng thì trả `PILOT_BLOCKED` kèm danh sách mã thiếu, không ghi `pilot_open`.
 
-| Mã thiếu | Điều kiện đủ |
-| --- | --- |
-| `license` | `license_ref` dài từ 4 đến 128 ký tự, `license_granted_on` không sau ngày gọi hàm |
-| `assessment` | `assessment_ref` dài từ 4 đến 128 |
-| `pentest` | `pentest_ref` cùng khuôn |
-| `logs` | `log_sink_ref` cùng khuôn |
-| `network` | `network_ref` cùng khuôn |
-| `cold_key` | `cold_key_ref` cùng khuôn |
-| `bank_letter` | `bank_attestation_ref` cùng khuôn |
-| `banks` | `venue_bank_accounts` có đủ `client`, `fee_tax`, `house`, ba HMAC khác nhau |
-| `restore_drill` | một `drill_runs` kind `restore`, `outcome = passed`, `rpo_seconds <= 300`, `read_door_seconds <= 14400` |
-| `hot_wallet_drill` | một `drill_runs` kind `hot_wallet`, `outcome = passed`, có `retired_address` và `replacement_address` khác nhau |
-| `procedure` | bản `issued` mới nhất của mã `house` có hash trùng tệp `docs/ops/quy-trinh/tu-doanh.md`, và tệp chứa đúng câu ở mục 5.4 |
+| Mã thiếu           | Điều kiện đủ                                                                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `license`          | `license_ref` dài từ 4 đến 128 ký tự, `license_granted_on` không sau ngày gọi hàm                                       |
+| `assessment`       | `assessment_ref` dài từ 4 đến 128                                                                                       |
+| `pentest`          | `pentest_ref` cùng khuôn                                                                                                |
+| `logs`             | `log_sink_ref` cùng khuôn                                                                                               |
+| `network`          | `network_ref` cùng khuôn                                                                                                |
+| `cold_key`         | `cold_key_ref` cùng khuôn                                                                                               |
+| `bank_letter`      | `bank_attestation_ref` cùng khuôn                                                                                       |
+| `banks`            | `venue_bank_accounts` có đủ `client`, `fee_tax`, `house`, ba HMAC khác nhau                                             |
+| `restore_drill`    | một `drill_runs` kind `restore`, `outcome = passed`, `rpo_seconds <= 300`, `read_door_seconds <= 14400`                 |
+| `hot_wallet_drill` | một `drill_runs` kind `hot_wallet`, `outcome = passed`, có `retired_address` và `replacement_address` khác nhau         |
+| `procedure`        | bản `issued` mới nhất của mã `house` có hash trùng tệp `docs/ops/quy-trinh/tu-doanh.md`, và tệp chứa đúng câu ở mục 5.4 |
 
 `authorization_record(actor_a, actor_b, ...)` cần một `legal` và một `engineering`, khác nhau, cùng sổ, không phải `system`. Ghi đè là dòng mới. Dòng cũ giữ. Hàm dùng dòng mới nhất. Cột ref không nhận chuỗi `null`, `test`, `fixture`, `TODO`. Trên binary `test-tools`, một dòng được phép `test_fixture = true` và được phép các chuỗi đó khi chúng có tiền tố `fixture:`. Binary không feature bỏ qua mọi dòng `test_fixture = true` và trả `PILOT_BLOCKED` như khi chưa ghi.
 
@@ -155,14 +155,14 @@ Sửa quy trình đã `issued` là dòng `procedure_versions` mới, hai `legal`
 
 Cả sáu phải đúng tại thời điểm gọi. Thiếu thì `ASSET_NOT_READY` kèm mã mục, trạng thái thị trường không đổi.
 
-| Mã | Đủ khi |
-| --- | --- |
+| Mã              | Đủ khi                                                                                                                                                                                                                                                                                  |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `confirmations` | Dòng `asset_policies` đang hiệu lực của token cơ sở có `confirmations_final` lớn hơn hoặc bằng `confirmations_credit`, và lớn hơn hoặc bằng sàn của họ mạng: Bitcoin 6, EVM 64. `network = sim` chỉ đủ khi hàm chạy trong binary `test-tools`. `network = other` luôn `NETWORK_UNKNOWN` |
-| `limits` | Cùng dòng chính sách có `hot_per_tx`, `hot_daily`, `warm_per_tx`, `warm_daily`, `account_per_tx`, `account_daily` đều lớn hơn 0, và `warm_per_tx` lớn hơn hoặc bằng `hot_per_tx` |
-| `price_band` | Có `circuit_breakers` đang hiệu lực của đúng thị trường, và một dòng `market_risk` đang hiệu lực ghi `max_slippage_bps` từ 1 đến 10000. Không lấy mặc định 500 của sổ thử nếu chưa có dòng này |
-| `recon` | `recon_tolerance_atoms` của dòng chính sách đã ghi, kể cả giá trị 0 |
-| `surveillance` | Có `surveillance_parameters` đang hiệu lực của sổ, gồm ngưỡng `house_dominance` |
-| `proving` | Một `treasury_credit` của đúng token, `book = client`, số lượng lớn hơn 0, và một hàng đối soát sạch của token đó mới hơn khoản này. Với VND: một dòng sao kê `purpose = client` và một dòng `purpose = house`, mỗi dòng ít nhất 1, và hàng đối soát VND mới nhất sạch |
+| `limits`        | Cùng dòng chính sách có `hot_per_tx`, `hot_daily`, `warm_per_tx`, `warm_daily`, `account_per_tx`, `account_daily` đều lớn hơn 0, và `warm_per_tx` lớn hơn hoặc bằng `hot_per_tx`                                                                                                        |
+| `price_band`    | Có `circuit_breakers` đang hiệu lực của đúng thị trường, và một dòng `market_risk` đang hiệu lực ghi `max_slippage_bps` từ 1 đến 10000. Không lấy mặc định 500 của sổ thử nếu chưa có dòng này                                                                                          |
+| `recon`         | `recon_tolerance_atoms` của dòng chính sách đã ghi, kể cả giá trị 0                                                                                                                                                                                                                     |
+| `surveillance`  | Có `surveillance_parameters` đang hiệu lực của sổ, gồm ngưỡng `house_dominance`                                                                                                                                                                                                         |
+| `proving`       | Một `treasury_credit` của đúng token, `book = client`, số lượng lớn hơn 0, và một hàng đối soát sạch của token đó mới hơn khoản này. Với VND: một dòng sao kê `purpose = client` và một dòng `purpose = house`, mỗi dòng ít nhất 1, và hàng đối soát VND mới nhất sạch                  |
 
 `market_risk` chỉ chèn. Dòng hiệu lực là dòng có `effective_at` lớn nhất không vượt quá lúc xét. Hai `market` không cần ký dòng này; một `market` chèn là đủ, vì cửa hai người nằm ở `asset_go_live`.
 
@@ -209,12 +209,12 @@ Nhà cái không có `close_only`. Không chuyển `kind` sau khi tạo. Đóng 
 
 Migration đầu chỉ thêm giá trị enum. Migration sau mới ghi.
 
-| Mã | Chiều tăng | Chủ | Token | Việc |
-| --- | --- | --- | --- | --- |
-| `house` | có | tài khoản nhà cái | Mọi token | Vốn được đặt lệnh hoặc rút |
-| `house_locked` | có | tài khoản nhà cái | Mọi token | Đang khóa cho lệnh mở hoặc lệnh rút của nhà cái |
-| `house_custody` | nợ | không chủ | Khác `VND` | Tài sản nằm ở địa chỉ `book = house` |
-| `bank_house` | nợ | không chủ | Chỉ `VND` | Tiền nằm ở ngân hàng `purpose = house` |
+| Mã              | Chiều tăng | Chủ               | Token      | Việc                                            |
+| --------------- | ---------- | ----------------- | ---------- | ----------------------------------------------- |
+| `house`         | có         | tài khoản nhà cái | Mọi token  | Vốn được đặt lệnh hoặc rút                      |
+| `house_locked`  | có         | tài khoản nhà cái | Mọi token  | Đang khóa cho lệnh mở hoặc lệnh rút của nhà cái |
+| `house_custody` | nợ         | không chủ         | Khác `VND` | Tài sản nằm ở địa chỉ `book = house`            |
+| `bank_house`    | nợ         | không chủ         | Chỉ `VND`  | Tiền nằm ở ngân hàng `purpose = house`          |
 
 `client_available` của tài khoản nhà cái phải luôn bằng không. `house` của một tài khoản `kind = customer` phải luôn bằng không. Cả hai là bất biến ở mục 17.
 
@@ -226,19 +226,19 @@ Migration đầu chỉ thêm giá trị enum. Migration sau mới ghi.
 
 Khớp được mã tham chiếu do `house_open` cấp một lần, hoặc khớp đúng HMAC tài khoản ngân hàng của chính pháp nhân đã ghi trong đơn nội bộ:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `bank_house` | `suspense` | Số trên sao kê | `house_seen` |
-| `suspense` | `house` của tài khoản nhà cái | Đúng số đã treo | `house_credit` |
+| Nợ           | Có                            | Số lượng        | `business_code` |
+| ------------ | ----------------------------- | --------------- | --------------- |
+| `bank_house` | `suspense`                    | Số trên sao kê  | `house_seen`    |
+| `suspense`   | `house` của tài khoản nhà cái | Đúng số đã treo | `house_credit`  |
 
 Dòng sao kê của `purpose = client` không bao giờ gọi `house_credit`. Hàm trả `POOL_MISMATCH` nếu ai đó trỏ mã này vào tài khoản khách.
 
 **Tài sản mã hóa.** Địa chỉ `book = house` không gắn `account_id` khách. Nạp đủ xác nhận, các nguồn thống nhất:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `house_custody` | `suspense` | Số trên chain | `house_seen` |
-| `suspense` | `house` của tài khoản nhà cái | Đúng số đã treo | `house_credit` |
+| Nợ              | Có                            | Số lượng        | `business_code` |
+| --------------- | ----------------------------- | --------------- | --------------- |
+| `house_custody` | `suspense`                    | Số trên chain   | `house_seen`    |
+| `suspense`      | `house` của tài khoản nhà cái | Đúng số đã treo | `house_credit`  |
 
 Địa chỉ nạp khách (`book = client` và có `account_id`) không ghi có vào `house`. Địa chỉ nhà cái không ghi có vào `client_available`.
 
@@ -248,9 +248,9 @@ Dòng sao kê của `purpose = client` không bao giờ gọi `house_credit`. H�
 
 Đặt lệnh của tài khoản nhà cái, trong cùng giao dịch với phần còn lại của lát khớp:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `house` | `house_locked` | `reserve` theo giai đoạn A | `house_lock` |
+| Nợ      | Có             | Số lượng                   | `business_code` |
+| ------- | -------------- | -------------------------- | --------------- |
+| `house` | `house_locked` | `reserve` theo giai đoạn A | `house_lock`    |
 
 Hủy hoặc phần market không khớp: `house_locked` sang `house`, mã `house_unlock`.
 
@@ -276,10 +276,10 @@ Nhà cái bán thì thuế bằng 0. Khách trả 10000 VND. Nhà cái nhận 99
 
 `house_limits` chỉ chèn. Dòng hiệu lực theo `(venue_id, token_ticker)` là dòng `effective_at` mới nhất không vượt quá lúc xét. Hai người, một `market` và một `reconciliation`. Thiếu dòng của đúng token thì lệnh nhà cái trên token đó bị `HOUSE_LIMIT`, không ghi `received`.
 
-| Cột | Việc |
-| --- | --- |
+| Cột                 | Việc                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `orders_per_second` | Trần số lệnh đặt đã nhận trong một giây đồng hồ của tiến trình. Vượt thì HTTP 429, mã `HOUSE_LIMIT`, trước `received` |
-| `max_atoms` | Trần `house + house_locked` của token sau khi khóa lệnh mới. Vượt thì `HOUSE_LIMIT`, không khóa |
+| `max_atoms`         | Trần `house + house_locked` của token sau khi khóa lệnh mới. Vượt thì `HOUSE_LIMIT`, không khóa                       |
 
 Trần kiểm trong giao dịch sổ cái, sau `SELECT FOR UPDATE` hàng projection của tài khoản nhà cái. Hủy không bị trần tốc độ này chặn: hủy nhà cái vẫn đi trước đặt mới của chính tài khoản đó, đúng giai đoạn A, và không vượt lên trước lệnh của khách khác.
 
@@ -373,19 +373,19 @@ Bẩn phía khách ngắt rút và ghi có của khách, không ngắt đặt l�
 
 **VND.** Yêu cầu nằm `awaiting_bank` cho đến khi có hai dòng sao kê cùng `reference`: một dòng âm và một dòng dương đúng `amount`, đứng ở hai tài khoản `client` và `house` theo đúng chiều. Khi đủ:
 
-| Chiều | Nợ | Có | `business_code` |
-| --- | --- | --- | --- |
-| `to_house` | `bank_house` | `bank_client` | `house_settle` |
-| `to_client` | `bank_client` | `bank_house` | `house_settle` |
+| Chiều       | Nợ            | Có            | `business_code` |
+| ----------- | ------------- | ------------- | --------------- |
+| `to_house`  | `bank_house`  | `bank_client` | `house_settle`  |
+| `to_client` | `bank_client` | `bank_house`  | `house_settle`  |
 
 Rồi `pool_owed` trừ `amount` nếu `to_house`, cộng `amount` nếu `to_client`. `client_available` và `house` không có trong bút toán này. Gọi lại khi đã `posted` trả cùng `tx_id`.
 
 **Token chain.** Tạo một chuyển nội bộ giữa một địa chỉ `book = client` và một địa chỉ `book = house`, cùng máy ký của giai đoạn C, cùng hạn mức nóng hoặc ấm. Khi đủ `confirmations_final`, cùng giao dịch với lần đối soát đó:
 
-| Chiều | Nợ | Có | `business_code` |
-| --- | --- | --- | --- |
-| `to_house` | `house_custody` | `client_custody` | `book_settle` |
-| `to_client` | `client_custody` | `house_custody` | `book_settle` |
+| Chiều       | Nợ               | Có               | `business_code` |
+| ----------- | ---------------- | ---------------- | --------------- |
+| `to_house`  | `house_custody`  | `client_custody` | `book_settle`   |
+| `to_client` | `client_custody` | `house_custody`  | `book_settle`   |
 
 Trước xác nhận chốt, số trên chain có thể đã đổi trong khi sổ chưa đổi. Lần đối soát giờ đó được phép bẩn và được phép ngắt rút. Không nới dung sai để che cửa sổ này. `PILOT-DAY` dùng một lần `sim_observe` chốt ngay, nên hàng đóng ngày phải sạch.
 
@@ -406,10 +406,10 @@ unswept_tax(pool) = thuế VND của các lát có người mua thuộc pool
 
 `SWP-D` là người mua khách, `pool = client`, số giữ nguyên. Lát nhà cái đứng phía mua mà quét `pool = client` quá phần phí của người mua khách thì `SWEEP_EXCEEDS`. Quét `pool = house` đọc hai dòng sao kê ở `house` và `fee_tax`.
 
-| Nợ | Có | Pool |
-| --- | --- | --- |
+| Nợ             | Có            | Pool     |
+| -------------- | ------------- | -------- |
 | `bank_fee_tax` | `bank_client` | `client` |
-| `bank_fee_tax` | `bank_house` | `house` |
+| `bank_fee_tax` | `bank_house`  | `house`  |
 
 Phí thu bằng tài sản cơ sở vẫn nằm trong ví, không qua lệnh quét VND này.
 
@@ -669,10 +669,10 @@ Check chủ trên `ledger_entries` nới thêm: `house` và `house_locked` bắt
 
 ### 14.1 Cổng công khai
 
-| Việc | Đường |
-| --- | --- |
+| Việc         | Đường                                                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Sổ đang chạy | `GET /api/venue` không cần đăng nhập. Trả `venue_id`, `pilot_open`, `house_enabled`. Không trả ref, không trả số dư, không trả hạn mức |
-| Công bố | `GET /api/disclosures` thêm trường `drill` |
+| Công bố      | `GET /api/disclosures` thêm trường `drill`                                                                                             |
 
 Đặt lệnh, nạp, rút giữ đường giai đoạn A và C. Mã mới trên các đường đó: `HOUSE_LIMIT`, `HOUSE_SESSION`, `HOUSE_HALTED`, `HOUSE_TO_CLIENT`, `CLIENT_TO_HOUSE`, `PILOT_CLOSED` khi tài khoản nhà cái đặt trong lúc chưa `pilot_open`.
 
@@ -682,19 +682,19 @@ Khách thường không nhận `PILOT_CLOSED`. Thị trường của họ hoặc
 
 Tất cả cần Bearer nhân sự đúng sổ. Thân không nhận `venue_id`.
 
-| Việc | Đường |
-| --- | --- |
-| Ghi tham chiếu | `POST /ops/pilot/authorization` |
-| Ghi diễn tập | `POST /ops/pilot/drills` |
-| Mở thí điểm | `POST /ops/pilot/arm` |
-| Mở một tài sản | `POST /ops/markets/{id}/go-live` |
-| Mở nhà cái | `POST /ops/house/open` |
-| Hạn mức | `POST /ops/house/limits` |
-| Đích rút nhà cái | `POST /ops/house/beneficiaries` |
-| Gỡ ngắt nhà cái | `POST /ops/house/halt-clear` |
-| Quét hai quỹ | `POST /ops/pool/sweeps` |
-| Đóng ngày | `POST /ops/recon/daily-close` |
-| Ghi đã gửi báo cáo | `POST /ops/reports/filings` |
+| Việc                | Đường                                   |
+| ------------------- | --------------------------------------- |
+| Ghi tham chiếu      | `POST /ops/pilot/authorization`         |
+| Ghi diễn tập        | `POST /ops/pilot/drills`                |
+| Mở thí điểm         | `POST /ops/pilot/arm`                   |
+| Mở một tài sản      | `POST /ops/markets/{id}/go-live`        |
+| Mở nhà cái          | `POST /ops/house/open`                  |
+| Hạn mức             | `POST /ops/house/limits`                |
+| Đích rút nhà cái    | `POST /ops/house/beneficiaries`         |
+| Gỡ ngắt nhà cái     | `POST /ops/house/halt-clear`            |
+| Quét hai quỹ        | `POST /ops/pool/sweeps`                 |
+| Đóng ngày           | `POST /ops/recon/daily-close`           |
+| Ghi đã gửi báo cáo  | `POST /ops/reports/filings`             |
 | Mở diễn tập công bố | `POST /ops/incidents` nhận thêm `drill` |
 
 `POST /ops/reports/monthly` giữ giai đoạn D, chỉ build file. Không gửi.

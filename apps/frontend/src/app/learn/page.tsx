@@ -30,7 +30,10 @@ export default function LearnPage() {
           <ul className="mt-3 space-y-2">
             {rows.map((row) => (
               <li key={row.id}>
-                <Link href={`/disclosures/${row.id}`} className="block rounded-lg border border-line bg-surface px-4 py-3 text-sm text-text hover:border-brand/40">
+                <Link
+                  href={`/disclosures/${row.id}`}
+                  className="block rounded-lg border border-line bg-surface px-4 py-3 text-sm text-text hover:border-brand/40"
+                >
                   {row.title || copy.title}
                 </Link>
               </li>

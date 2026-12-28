@@ -15,21 +15,21 @@ Local chỉ có hai stack. Mã còn có cửa niêm phong và `foreign_arm` cho 
 
 ## 1. Khác nhau khi chạy local
 
-| | `internal` | `vn` |
-| --- | --- | --- |
-| Lệnh | `just compose-internal-up` | `just compose-vn-up` |
-| Project Docker | `exchange-internal` | `exchange-vn` |
-| Dữ liệu | `data/internal` | `data/vn` |
-| Biên dịch backend | `--features test-tools` | không feature thử |
-| Config thị trường | `apps/backend/config.toml` | `apps/backend/config.vn.toml` |
-| Cặp trong config | nhiều cặp `*/USDC` | `BTC/VND`, `BP/VND` |
-| Trạng thái thị trường lúc tạo | `trading` | `pending_notice` |
-| Faucet `POST /api/drip` | có | không có route |
-| KYC | tắt, `KycDisabled` | bật, hồ sơ ở `KYC_STORE` |
-| Passkey | bật | bật, origin `http://localhost:3000` |
-| Bot `apps/bots` | chạy bot USDC | thoát `MIRROR_FORBIDDEN`, không gọi API |
-| Profile `mpc` | không bật | bật: signer và cụm 2-of-3 |
-| Cửa trước khi lắng nghe | bỏ qua | một dòng `venues` đã niêm phong, đúng vùng, không có `DATABASE_URL` thứ hai |
+|                               | `internal`                 | `vn`                                                                        |
+| ----------------------------- | -------------------------- | --------------------------------------------------------------------------- |
+| Lệnh                          | `just compose-internal-up` | `just compose-vn-up`                                                        |
+| Project Docker                | `exchange-internal`        | `exchange-vn`                                                               |
+| Dữ liệu                       | `data/internal`            | `data/vn`                                                                   |
+| Biên dịch backend             | `--features test-tools`    | không feature thử                                                           |
+| Config thị trường             | `apps/backend/config.toml` | `apps/backend/config.vn.toml`                                               |
+| Cặp trong config              | nhiều cặp `*/USDC`         | `BTC/VND`, `BP/VND`                                                         |
+| Trạng thái thị trường lúc tạo | `trading`                  | `pending_notice`                                                            |
+| Faucet `POST /api/drip`       | có                         | không có route                                                              |
+| KYC                           | tắt, `KycDisabled`         | bật, hồ sơ ở `KYC_STORE`                                                    |
+| Passkey                       | bật                        | bật, origin `http://localhost:3000`                                         |
+| Bot `apps/bots`               | chạy bot USDC              | thoát `MIRROR_FORBIDDEN`, không gọi API                                     |
+| Profile `mpc`                 | không bật                  | bật: signer và cụm 2-of-3                                                   |
+| Cửa trước khi lắng nghe       | bỏ qua                     | một dòng `venues` đã niêm phong, đúng vùng, không có `DATABASE_URL` thứ hai |
 
 `just compose` không tham số thì đi vào sổ `vn`. `just backend` trên máy host biên dịch `test-tools` và dùng database stack `internal`.
 

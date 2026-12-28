@@ -59,7 +59,9 @@ export default function AccountPage() {
                     type="button"
                     className={cn(
                       "flex w-full items-center gap-2 rounded-md border-l-2 px-3 py-2 text-left text-sm",
-                      active ? "border-brand bg-surface-2 text-text" : "border-transparent text-text-dim hover:text-text"
+                      active
+                        ? "border-brand bg-surface-2 text-text"
+                        : "border-transparent text-text-dim hover:text-text"
                     )}
                     aria-current={active ? "page" : undefined}
                     onClick={() => select(item.id)}
@@ -72,9 +74,7 @@ export default function AccountPage() {
             })}
           </ul>
         </nav>
-        <div className="min-w-0">
-          {section === "profile" ? <AccountView /> : <ApiKeysPanel />}
-        </div>
+        <div className="min-w-0">{section === "profile" ? <AccountView /> : <ApiKeysPanel />}</div>
       </div>
     </PageFrame>
   );

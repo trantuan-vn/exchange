@@ -435,18 +435,33 @@ pub async fn load_view(
     view.decision = application.decision;
     view.decision_reason = application.decision_reason;
     for attribute in db.party_attributes(application.id).await? {
-        view.fields
-            .insert(attribute.field, keys.open_string(&attribute.ciphertext)?);
+        match keys.open_string(&attribute.ciphertext) {
+            Ok(value) => {
+                view.fields.insert(attribute.field, value);
+            }
+            Err(error) => {
+                log::warn!("kyc field decrypt failed: {error}");
+            }
+        }
     }
     for owner in db.beneficial_owners(application.id).await? {
-        let id: SealedOwnerId = serde_json::from_slice(&keys.open(&owner.id_ciphertext)?)
-            .map_err(|error| ExchangeError::Internal(format!("decode owner id: {error}")))?;
-        view.beneficial_owners.push(KycBeneficialOwner {
-            full_name: keys.open_string(&owner.name_ciphertext)?,
-            id_kind: id.id_kind,
-            id_number: id.id_number,
-            nationality: Some(id.nationality),
+        let opened = keys.open(&owner.id_ciphertext).and_then(|bytes| {
+            serde_json::from_slice::<SealedOwnerId>(&bytes)
+                .map_err(|error| ExchangeError::Internal(format!("decode owner id: {error}")))
         });
+        match (opened, keys.open_string(&owner.name_ciphertext)) {
+            (Ok(id), Ok(full_name)) => {
+                view.beneficial_owners.push(KycBeneficialOwner {
+                    full_name,
+                    id_kind: id.id_kind,
+                    id_number: id.id_number,
+                    nationality: Some(id.nationality),
+                });
+            }
+            (Err(error), _) | (_, Err(error)) => {
+                log::warn!("kyc owner decrypt failed: {error}");
+            }
+        }
     }
     view.documents = db
         .kyc_documents_for_application(application.id)

@@ -22,38 +22,38 @@ Các mã nghiệm thu ở mục 15. Chúng không thay `DAY-1`, `DUAL-1`, `BOOK-
 
 ## 2. Ngoài spec này
 
-| Việc | Chỗ nhận |
-| --- | --- |
-| Đổi khớp lệnh, loại lệnh, trần giá engine | Spec giai đoạn A và engine |
-| Passkey nhân sự, ứng dụng di động | Spec 07 mục 2, chưa nhận |
-| Màn đặt lệnh hộ nhà cái trên cổng nhân sự | Không làm. Bot nhà cái đi kênh khách của đúng tài khoản `kind = house` |
-| Gửi email cơ quan, tự nhận đã đạt cấp độ 4 | Spec D và E. Phần mềm chỉ ghi mã tham chiếu |
-| Tạo token, thị trường, faucet qua `POST /api/admin` | Chỉ bản `test-tools`. Cổng nhân sự không gọi `/api/admin` |
-| WebSocket riêng cho cổng nhân sự | Sau đợt 5, nếu làm mới 15 giây không đủ |
-| Sổ nước ngoài ngoài các nút đã có ở `/foreign` | Spec F. Spec này chỉ bắt các nút đó hết giá trị cứng |
+| Việc                                                | Chỗ nhận                                                               |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| Đổi khớp lệnh, loại lệnh, trần giá engine           | Spec giai đoạn A và engine                                             |
+| Passkey nhân sự, ứng dụng di động                   | Spec 07 mục 2, chưa nhận                                               |
+| Màn đặt lệnh hộ nhà cái trên cổng nhân sự           | Không làm. Bot nhà cái đi kênh khách của đúng tài khoản `kind = house` |
+| Gửi email cơ quan, tự nhận đã đạt cấp độ 4          | Spec D và E. Phần mềm chỉ ghi mã tham chiếu                            |
+| Tạo token, thị trường, faucet qua `POST /api/admin` | Chỉ bản `test-tools`. Cổng nhân sự không gọi `/api/admin`              |
+| WebSocket riêng cho cổng nhân sự                    | Sau đợt 5, nếu làm mới 15 giây không đủ                                |
+| Sổ nước ngoài ngoài các nút đã có ở `/foreign`      | Spec F. Spec này chỉ bắt các nút đó hết giá trị cứng                   |
 
 ## 3. Hiện trạng phải gỡ
 
 Đối chiếu ngày viết spec. Cột “UI đang làm” là `apps/frontend_admin`. Cột “API đã có” là `apps/backend/src/api/rest/ops.rs`.
 
-| Màn | UI đang làm | API đã có mà UI chưa gọi | Việc còn thiếu cả API |
-| --- | --- | --- | --- |
-| `/` | Đếm KYC, rút, cảnh báo, khiếu nại | — | Dải rủi ro, làm mới, liên kết đúng hàng |
-| `/kyc` | Hàng chờ, mở ảnh, duyệt hàng đầu | `decide` nhận mọi `status` và `actor_b` | Lọc, từ chối trên đúng hồ sơ, khối hai người |
-| `/markets` | Ngắt và mở lại một cặp | Hủy lệnh mở, ngắt sổ, mở cờ sổ, phí, go-live | Trang chi tiết, checklist niêm yết, `withdraw_only`, `delisted`, `post_only` |
-| `/withdrawals` | Bảng 200 dòng, duyệt ngay trên hàng | — | Ngăn đủ đích, hai lần duyệt, lọc trạng thái |
-| `/reconciliation` | Đọc đối soát và danh sách quét | `POST /ops/sweeps`, `POST /ops/halts/clear`, pool | Nút gỡ ngắt, yêu cầu quét, điều kiện tắt nút |
-| `/surveillance` | Đóng cảnh báo mở đầu bằng `not_suspicious` | `close-only` | Chi tiết `detail`, ba outcome, liên kết tài khoản |
-| `/complaints` | Nhận việc | `resolve` | Thân vụ, hạn, đóng vụ |
-| `/publications` | Đọc mã quy trình, dải sự cố | Soạn quy trình, công bố, mở sự cố, ghi chú | Bảng sự cố, form đủ trường |
-| `/staff` | Đọc tên và vai trò | Tạo nhân sự, cấp và gỡ vai trò | Lịch sử vai trò, tắt nhân sự, gắn `subject_account_id` |
-| `/reports` | Một đoạn chữ | Xuất tháng, mười nhóm, gói cấp phép | Các nút xuất |
-| `/parameters` | Đọc tham số đang hiệu lực | — | Lịch sử và cửa chèn. `/risk` nhận việc ghi |
-| `/statistics` | Tổng theo cửa sổ | — | Giữ đọc. Không biến thành chỗ ghi |
-| `/engineering` | 50 hành động, không `detail` | — | Lọc theo thời gian. Vẫn không có khách |
-| `/pilot` | Đọc `pilot_open`, `house_enabled`, `missing` | Arm, ủy quyền, diễn tập, daily close, filings | Form đủ trường, không để mã API trần |
-| `/foreign` | Ba nút giá trị cứng | Seal, arm, permit, ủy quyền nước ngoài | Form thật, chỉ sổ nước ngoài |
-| *(chưa có)* | — | — | `/assets`, `/risk`, `/accounts/[id]`, `/house`, `/markets/[id]`, `/fees` |
+| Màn               | UI đang làm                                  | API đã có mà UI chưa gọi                          | Việc còn thiếu cả API                                                        |
+| ----------------- | -------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `/`               | Đếm KYC, rút, cảnh báo, khiếu nại            | —                                                 | Dải rủi ro, làm mới, liên kết đúng hàng                                      |
+| `/kyc`            | Hàng chờ, mở ảnh, duyệt hàng đầu             | `decide` nhận mọi `status` và `actor_b`           | Lọc, từ chối trên đúng hồ sơ, khối hai người                                 |
+| `/markets`        | Ngắt và mở lại một cặp                       | Hủy lệnh mở, ngắt sổ, mở cờ sổ, phí, go-live      | Trang chi tiết, checklist niêm yết, `withdraw_only`, `delisted`, `post_only` |
+| `/withdrawals`    | Bảng 200 dòng, duyệt ngay trên hàng          | —                                                 | Ngăn đủ đích, hai lần duyệt, lọc trạng thái                                  |
+| `/reconciliation` | Đọc đối soát và danh sách quét               | `POST /ops/sweeps`, `POST /ops/halts/clear`, pool | Nút gỡ ngắt, yêu cầu quét, điều kiện tắt nút                                 |
+| `/surveillance`   | Đóng cảnh báo mở đầu bằng `not_suspicious`   | `close-only`                                      | Chi tiết `detail`, ba outcome, liên kết tài khoản                            |
+| `/complaints`     | Nhận việc                                    | `resolve`                                         | Thân vụ, hạn, đóng vụ                                                        |
+| `/publications`   | Đọc mã quy trình, dải sự cố                  | Soạn quy trình, công bố, mở sự cố, ghi chú        | Bảng sự cố, form đủ trường                                                   |
+| `/staff`          | Đọc tên và vai trò                           | Tạo nhân sự, cấp và gỡ vai trò                    | Lịch sử vai trò, tắt nhân sự, gắn `subject_account_id`                       |
+| `/reports`        | Một đoạn chữ                                 | Xuất tháng, mười nhóm, gói cấp phép               | Các nút xuất                                                                 |
+| `/parameters`     | Đọc tham số đang hiệu lực                    | —                                                 | Lịch sử và cửa chèn. `/risk` nhận việc ghi                                   |
+| `/statistics`     | Tổng theo cửa sổ                             | —                                                 | Giữ đọc. Không biến thành chỗ ghi                                            |
+| `/engineering`    | 50 hành động, không `detail`                 | —                                                 | Lọc theo thời gian. Vẫn không có khách                                       |
+| `/pilot`          | Đọc `pilot_open`, `house_enabled`, `missing` | Arm, ủy quyền, diễn tập, daily close, filings     | Form đủ trường, không để mã API trần                                         |
+| `/foreign`        | Ba nút giá trị cứng                          | Seal, arm, permit, ủy quyền nước ngoài            | Form thật, chỉ sổ nước ngoài                                                 |
+| _(chưa có)_       | —                                            | —                                                 | `/assets`, `/risk`, `/accounts/[id]`, `/house`, `/markets/[id]`, `/fees`     |
 
 Thoát hiện chỉ xóa `sessionStorage`. Phải gọi `DELETE /ops/session` rồi mới xóa.
 
@@ -63,12 +63,12 @@ Không có trang chi tiết, không lọc, không phân trang. Rút bị cắt 2
 
 Mỗi mục quản lý có bốn việc. Chữ trên UI là tiếng Việt.
 
-| Việc | Nghĩa trên cổng | Cấm |
-| --- | --- | --- |
-| Tạo | Chèn nhân sự, đề xuất, sự cố, dòng tham số, yêu cầu quét | Tạo số dư, tạo lệnh hộ khách, mint |
-| Đọc | Danh sách lọc được, trang hoặc ngăn chi tiết, lịch sử dòng cũ | Đưa số giấy tờ, ảnh gốc, Bearer vào URL, bảng, toast |
-| Thay | Chèn phiên bản mới với `effective_at`. Dòng cũ giữ | `UPDATE` tại chỗ, dropdown ghi đè vai trò, sửa số lượng rút |
-| Đóng | Ngắt, gỡ vai trò, disposition, resolve, delist, tắt nhân sự | `DELETE` hàng, xóa cảnh báo, xóa khiếu nại |
+| Việc | Nghĩa trên cổng                                               | Cấm                                                         |
+| ---- | ------------------------------------------------------------- | ----------------------------------------------------------- |
+| Tạo  | Chèn nhân sự, đề xuất, sự cố, dòng tham số, yêu cầu quét      | Tạo số dư, tạo lệnh hộ khách, mint                          |
+| Đọc  | Danh sách lọc được, trang hoặc ngăn chi tiết, lịch sử dòng cũ | Đưa số giấy tờ, ảnh gốc, Bearer vào URL, bảng, toast        |
+| Thay | Chèn phiên bản mới với `effective_at`. Dòng cũ giữ            | `UPDATE` tại chỗ, dropdown ghi đè vai trò, sửa số lượng rút |
+| Đóng | Ngắt, gỡ vai trò, disposition, resolve, delist, tắt nhân sự   | `DELETE` hàng, xóa cảnh báo, xóa khiếu nại                  |
 
 Bảng chỉ chèn giữ nguyên: tham số, cảnh báo, disposition, khiếu nại, quy trình, công bố, sự kiện thị trường, `audit_log`, sổ cái. “Sửa biểu phí” là đề xuất rồi duyệt. “Xóa nhân sự” là `disabled_at`, phiên đang mở bị thu hồi.
 
@@ -88,13 +88,13 @@ Sau mỗi lần ghi thành công, tải lại đúng hàng hoặc đúng trang. 
 
 Giữ đăng nhập, header, thanh trái và luật vai trò của spec 07 mục 8.1. Thêm mục thanh trái:
 
-| Mục | Vai trò | Route |
-| --- | --- | --- |
-| Tài sản | `market` hoặc `reconciliation` | `/assets` |
-| Biểu phí | `market` | `/fees` |
-| Rủi ro | `legal`, `reconciliation`, `support`, `compliance`, `market` | `/risk` |
-| Nhà cái | `market` hoặc `reconciliation` hoặc `legal` | `/house`, chỉ khi `house_enabled` |
-| Tài khoản | `kyc` hoặc `compliance` hoặc `withdrawals` | `/accounts/[id]`, không có mục lục trống trên thanh trái |
+| Mục       | Vai trò                                                      | Route                                                    |
+| --------- | ------------------------------------------------------------ | -------------------------------------------------------- |
+| Tài sản   | `market` hoặc `reconciliation`                               | `/assets`                                                |
+| Biểu phí  | `market`                                                     | `/fees`                                                  |
+| Rủi ro    | `legal`, `reconciliation`, `support`, `compliance`, `market` | `/risk`                                                  |
+| Nhà cái   | `market` hoặc `reconciliation` hoặc `legal`                  | `/house`, chỉ khi `house_enabled`                        |
+| Tài khoản | `kyc` hoặc `compliance` hoặc `withdrawals`                   | `/accounts/[id]`, không có mục lục trống trên thanh trái |
 
 `/parameters` chuyển hướng sang `/risk`. `/statistics` giữ.
 
@@ -102,16 +102,16 @@ Thoát gọi `DELETE /ops/session`. Hết hạn, 401, mất phiên: xóa token, 
 
 `/` làm mới mỗi 15 giây khi tab đang mở. Mỗi vai trò chỉ thấy ô mình được đọc.
 
-| Ô | Ai thấy | Dẫn tới |
-| --- | --- | --- |
-| Hồ sơ `in_review` | `kyc` | `/kyc` |
-| Rút `requested` hoặc chờ người thứ hai | `withdrawals` | `/withdrawals` |
-| Cảnh báo chưa disposition | `compliance` | `/surveillance` |
-| Khiếu nại chưa đóng | `support` | `/complaints` |
-| Thị trường `halt` hoặc `post_only` | `market` | `/markets` |
-| Đối soát lệch hoặc rút đang tắt | `reconciliation` | `/reconciliation` |
-| Sự cố `customer_impact` chưa công bố | `legal` hoặc `market` | `/publications` |
-| Việc pháp chế còn mở trên `/pilot` | `legal` | `/pilot` |
+| Ô                                      | Ai thấy               | Dẫn tới           |
+| -------------------------------------- | --------------------- | ----------------- |
+| Hồ sơ `in_review`                      | `kyc`                 | `/kyc`            |
+| Rút `requested` hoặc chờ người thứ hai | `withdrawals`         | `/withdrawals`    |
+| Cảnh báo chưa disposition              | `compliance`          | `/surveillance`   |
+| Khiếu nại chưa đóng                    | `support`             | `/complaints`     |
+| Thị trường `halt` hoặc `post_only`     | `market`              | `/markets`        |
+| Đối soát lệch hoặc rút đang tắt        | `reconciliation`      | `/reconciliation` |
+| Sự cố `customer_impact` chưa công bố   | `legal` hoặc `market` | `/publications`   |
+| Việc pháp chế còn mở trên `/pilot`     | `legal`               | `/pilot`          |
 
 `engineering` không thấy các ô trên. Thấy một câu vào `/engineering`.
 
@@ -135,11 +135,11 @@ Hàng `in_review` giữ cột spec 07. Thêm lọc sàng lọc. Mở đúng hàn
 
 Ngăn hồ sơ: trạng thái, loại chủ thể, sàng lọc, ảnh watermark. Nút theo ma trận:
 
-| Sàng lọc | Nút |
-| --- | --- |
-| `clear` | Duyệt một người, hoặc từ chối / `restricted` một người, có lý do |
+| Sàng lọc                  | Nút                                                                    |
+| ------------------------- | ---------------------------------------------------------------------- |
+| `clear`                   | Duyệt một người, hoặc từ chối / `restricted` một người, có lý do       |
 | `hit_pep`, `inconclusive` | Chỉ khối hai người `kyc` để lên `approved`. Một người vẫn từ chối được |
-| `hit_sanctions` | Không có nút lên `approved`. Câu `SCREENING_BLOCKED` |
+| `hit_sanctions`           | Không có nút lên `approved`. Câu `SCREENING_BLOCKED`                   |
 
 `APPROVAL_NEEDS_SECOND` hiện khối hai người, không hiện ô UUID.
 
@@ -195,21 +195,21 @@ Mỗi hàng là một mục. Cột cửa: 1 = một người, 2 = hai người.
 
 Đọc: danh sách và `/markets/[id]`. Chi tiết có trạng thái, diện nhà đầu tư, lệnh mở, tick, lot, min size, `max_slippage_bps` đang hiệu lực, dòng `circuit_breakers` đang hiệu lực, biểu phí đang hiệu lực, người đã ngắt.
 
-| Việc | Ai | Cửa |
-| --- | --- | --- |
-| `trading` → `halt` | `market` | 1, lý do |
-| `halt` → `trading` | `market` khác người đã ngắt | 1, lý do. Cờ sổ đang tắt |
-| Đặt `post_only` từ `trading` | `market` | 1, lý do |
-| `trading` hoặc `halt` → `withdraw_only` | `market` | 2 |
-| `withdraw_only` → `delisted` | `market` | 2, hết lệnh mở |
-| `pending_notice` → `trading` | `market` | 2, đủ hồ sơ mục 6.4 spec D hoặc `asset_go_live` khi thí điểm đã mở |
-| Hủy lệnh mở | `market` | 2, chỉ khi `halt` hoặc sổ đang ngắt |
-| Ngắt cả sổ | `market` | 2, chọn `customer_impact`, lý do |
-| Mở cờ sổ | một `market` và một `reconciliation` | 2. Không tự mở từng thị trường |
-| Chèn `market_risk` | `market` | 1, đúng hàm đã có |
-| Chèn `circuit_breakers` | `market` | 1 |
-| Đề xuất biểu phí | `market` | 1 |
-| Duyệt biểu phí | `market` khác người đề xuất | 2 |
+| Việc                                    | Ai                                   | Cửa                                                                |
+| --------------------------------------- | ------------------------------------ | ------------------------------------------------------------------ |
+| `trading` → `halt`                      | `market`                             | 1, lý do                                                           |
+| `halt` → `trading`                      | `market` khác người đã ngắt          | 1, lý do. Cờ sổ đang tắt                                           |
+| Đặt `post_only` từ `trading`            | `market`                             | 1, lý do                                                           |
+| `trading` hoặc `halt` → `withdraw_only` | `market`                             | 2                                                                  |
+| `withdraw_only` → `delisted`            | `market`                             | 2, hết lệnh mở                                                     |
+| `pending_notice` → `trading`            | `market`                             | 2, đủ hồ sơ mục 6.4 spec D hoặc `asset_go_live` khi thí điểm đã mở |
+| Hủy lệnh mở                             | `market`                             | 2, chỉ khi `halt` hoặc sổ đang ngắt                                |
+| Ngắt cả sổ                              | `market`                             | 2, chọn `customer_impact`, lý do                                   |
+| Mở cờ sổ                                | một `market` và một `reconciliation` | 2. Không tự mở từng thị trường                                     |
+| Chèn `market_risk`                      | `market`                             | 1, đúng hàm đã có                                                  |
+| Chèn `circuit_breakers`                 | `market`                             | 1                                                                  |
+| Đề xuất biểu phí                        | `market`                             | 1                                                                  |
+| Duyệt biểu phí                          | `market` khác người đề xuất          | 2                                                                  |
 
 Không dropdown nhảy trạng thái. Thiếu hồ sơ niêm yết thì liệt kê mục thiếu. `delisted` không có nút về `trading`.
 
@@ -239,12 +239,12 @@ Mở nhà cái: `POST /ops/house`, một `legal` và một `market`, đúng spec
 
 `/accounts/[id]` không phải hàng chờ. Vào từ KYC, cảnh báo, hoặc rút.
 
-| Vai trò | Được xem | Được ghi |
-| --- | --- | --- |
-| `kyc` | Trạng thái, loại chủ thể, sàng lọc, lịch sử trạng thái. Ảnh chỉ sau `kyc/view` | Quyết định hồ sơ |
-| `compliance` | Trạng thái, `close_only`, cảnh báo của tài khoản, hạn mức rủi ro đang áp | `close_only`, chuyển `restricted` khi mẫu cho phép, siết `account_risk_limits` |
-| `withdrawals` | Rút gần đây của tài khoản, hạn mức ngày còn lại | Duyệt rút từ ngăn rút, không từ trang này nếu chưa mở ngăn |
-| `engineering`, `support`, `legal` | Không vào | Không |
+| Vai trò                           | Được xem                                                                       | Được ghi                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `kyc`                             | Trạng thái, loại chủ thể, sàng lọc, lịch sử trạng thái. Ảnh chỉ sau `kyc/view` | Quyết định hồ sơ                                                               |
+| `compliance`                      | Trạng thái, `close_only`, cảnh báo của tài khoản, hạn mức rủi ro đang áp       | `close_only`, chuyển `restricted` khi mẫu cho phép, siết `account_risk_limits` |
+| `withdrawals`                     | Rút gần đây của tài khoản, hạn mức ngày còn lại                                | Duyệt rút từ ngăn rút, không từ trang này nếu chưa mở ngăn                     |
+| `engineering`, `support`, `legal` | Không vào                                                                      | Không                                                                          |
 
 Không hiện số giấy tờ trên trang này. Không có nút cộng số dư.
 
@@ -254,18 +254,18 @@ Siết hạn mức một tài khoản: chèn `account_risk_limits` chặt hơn d
 
 `GET /ops/parameters` giữ để đọc dòng đang hiệu lực. Ghi là route mục 12. `/risk` xếp theo vai trò, cùng cách `desk.rs` đang cắt trường.
 
-| Nhóm | Đọc | Ghi | Cửa |
-| --- | --- | --- | --- |
-| `tax_parameters` | `legal`, `reconciliation` | `legal` | 2 |
-| `complaint_parameters` | `legal`, `support` | `legal` | 1, đúng spec D “pháp chế đổi bằng một dòng” |
-| `compliance_parameters` | `compliance` | `compliance` | 2 |
-| `surveillance_parameters` | `compliance` | `compliance` | 2, đúng spec D mục 8.2 |
-| `venue_risk_caps` | `market` | `market` | 2 |
-| `circuit_breakers` | `market` | `market` | 1 |
-| `market_risk` | `market` | `market` | 1 |
-| `asset_policies` | `market`, `reconciliation` | `market` + `reconciliation` | 2 |
-| `house_limits` | `market`, `reconciliation` | `market` + `reconciliation` | 2 |
-| `user_bots_enabled` | `market` | `market` | 2, gọi đúng `set_user_bots_enabled` |
+| Nhóm                      | Đọc                        | Ghi                         | Cửa                                         |
+| ------------------------- | -------------------------- | --------------------------- | ------------------------------------------- |
+| `tax_parameters`          | `legal`, `reconciliation`  | `legal`                     | 2                                           |
+| `complaint_parameters`    | `legal`, `support`         | `legal`                     | 1, đúng spec D “pháp chế đổi bằng một dòng” |
+| `compliance_parameters`   | `compliance`               | `compliance`                | 2                                           |
+| `surveillance_parameters` | `compliance`               | `compliance`                | 2, đúng spec D mục 8.2                      |
+| `venue_risk_caps`         | `market`                   | `market`                    | 2                                           |
+| `circuit_breakers`        | `market`                   | `market`                    | 1                                           |
+| `market_risk`             | `market`                   | `market`                    | 1                                           |
+| `asset_policies`          | `market`, `reconciliation` | `market` + `reconciliation` | 2                                           |
+| `house_limits`            | `market`, `reconciliation` | `market` + `reconciliation` | 2                                           |
+| `user_bots_enabled`       | `market`                   | `market`                    | 2, gọi đúng `set_user_bots_enabled`         |
 
 `venue_risk_caps` hiện là một hàng `UPDATE`. Đợt 1 chuyển sang lịch sử chỉ chèn: dòng hiệu lực là dòng `effective_at` lớn nhất không vượt lúc xét. Hàng đang chạy được chép thành dòng mở. Engine đọc dòng hiệu lực, không đọc một hàng bị ghi đè.
 
@@ -290,16 +290,16 @@ Bám [09 quản trị rủi ro](../core/09-quan-tri-rui-ro.md). Cảnh báo khô
 
 Làm mới 15 giây. Màu `danger` khi đang xấu, `warn` khi sắp hạn, `ok` khi sạch.
 
-| Tín hiệu | Ai thấy | Ngưỡng hiện |
-| --- | --- | --- |
-| Sổ `trading_halted` | `market`, `reconciliation` | Đang ngắt |
-| Số thị trường `halt` | `market` | Lớn hơn 0 |
-| Đối soát `clean = false` | `reconciliation` | Có hàng bẩn |
-| Rút đang tắt theo tài sản | `reconciliation`, `withdrawals` | Cờ tắt |
-| Cảnh báo mở quá 4 giờ | `compliance` | Đếm |
-| Sự cố `customer_impact` chưa công bố | `legal`, `market` | Đồng hồ 24 giờ |
-| Nhà cái: cảnh báo `house_dominance` mở | `market`, `compliance` | Có dòng mở |
-| Go-live bị `FILING_OVERDUE` hoặc `PREVIOUS_ASSET_OPEN` | `market`, `legal` | Câu trên `/markets` và `/pilot` |
+| Tín hiệu                                               | Ai thấy                         | Ngưỡng hiện                     |
+| ------------------------------------------------------ | ------------------------------- | ------------------------------- |
+| Sổ `trading_halted`                                    | `market`, `reconciliation`      | Đang ngắt                       |
+| Số thị trường `halt`                                   | `market`                        | Lớn hơn 0                       |
+| Đối soát `clean = false`                               | `reconciliation`                | Có hàng bẩn                     |
+| Rút đang tắt theo tài sản                              | `reconciliation`, `withdrawals` | Cờ tắt                          |
+| Cảnh báo mở quá 4 giờ                                  | `compliance`                    | Đếm                             |
+| Sự cố `customer_impact` chưa công bố                   | `legal`, `market`               | Đồng hồ 24 giờ                  |
+| Nhà cái: cảnh báo `house_dominance` mở                 | `market`, `compliance`          | Có dòng mở                      |
+| Go-live bị `FILING_OVERDUE` hoặc `PREVIOUS_ASSET_OPEN` | `market`, `legal`               | Câu trên `/markets` và `/pilot` |
 
 Chưa có API độ sâu sổ lệnh trên cổng ops thì không vẽ cột độ sâu. Không bịa số.
 
@@ -327,47 +327,47 @@ Mọi route cần Bearer nhân sự. Thiếu vai trò: 403 `ROLE_FORBIDDEN`. Sai
 
 ### 12.1 Đọc thêm
 
-| Route | Vai trò | Việc |
-| --- | --- | --- |
-| `GET /ops/kyc/queue` | `kyc` | Thêm `screening`, `limit`, `cursor` |
-| `GET /ops/withdrawals` | `withdrawals` | Thêm `status`, `limit`, `cursor`. Trả `approver_a` rút gọn, không trả tên |
-| `GET /ops/withdrawals/{id}` | `withdrawals` | Đủ đích, số lượng, trạng thái, sàng lọc địa chỉ nếu có |
-| `GET /ops/surveillance` | `compliance` | Thêm `rule`, `open`, `limit`, `cursor` |
-| `GET /ops/surveillance/{id}` | `compliance` | `detail` nội bộ, disposition mới nhất |
-| `GET /ops/complaints/{id}` | `support` | Thân vụ, hạn, sự kiện |
-| `GET /ops/markets/{id}` | `market` | Chi tiết mục 8.1, checklist niêm yết |
-| `GET /ops/fees` | `market` | Đã có. UI phải gọi |
-| `GET /ops/assets` | `market` hoặc `reconciliation` | Token, chính sách hiệu lực, cờ nạp rút |
-| `GET /ops/assets/{ticker}/policies` | cùng | Lịch sử chính sách |
-| `GET /ops/parameters/history` | cùng tập đọc `/ops/parameters` | Lịch sử từng nhóm người đó được đọc |
-| `GET /ops/accounts/{id}` | `kyc` hoặc `compliance` hoặc `withdrawals` | Trường mục 8.5, theo vai trò |
-| `GET /ops/staff/{id}/roles` | `legal` | Lịch sử vai trò |
-| `GET /ops/house` | `market` hoặc `reconciliation` hoặc `legal` | Hạn mức, vị thế, `pool_owed`. 404 khi nhà cái chưa mở |
-| `GET /ops/risk/today` | Bearer | Dải mục 11.1, cắt theo vai trò |
-| `GET /ops/audit` | `engineering` hoặc `legal` | Lọc `action`, khoảng thời gian, `limit`, `cursor`. Không `detail` chứa PII. `engineering` không thấy `account_id` |
+| Route                               | Vai trò                                     | Việc                                                                                                              |
+| ----------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /ops/kyc/queue`                | `kyc`                                       | Thêm `screening`, `limit`, `cursor`                                                                               |
+| `GET /ops/withdrawals`              | `withdrawals`                               | Thêm `status`, `limit`, `cursor`. Trả `approver_a` rút gọn, không trả tên                                         |
+| `GET /ops/withdrawals/{id}`         | `withdrawals`                               | Đủ đích, số lượng, trạng thái, sàng lọc địa chỉ nếu có                                                            |
+| `GET /ops/surveillance`             | `compliance`                                | Thêm `rule`, `open`, `limit`, `cursor`                                                                            |
+| `GET /ops/surveillance/{id}`        | `compliance`                                | `detail` nội bộ, disposition mới nhất                                                                             |
+| `GET /ops/complaints/{id}`          | `support`                                   | Thân vụ, hạn, sự kiện                                                                                             |
+| `GET /ops/markets/{id}`             | `market`                                    | Chi tiết mục 8.1, checklist niêm yết                                                                              |
+| `GET /ops/fees`                     | `market`                                    | Đã có. UI phải gọi                                                                                                |
+| `GET /ops/assets`                   | `market` hoặc `reconciliation`              | Token, chính sách hiệu lực, cờ nạp rút                                                                            |
+| `GET /ops/assets/{ticker}/policies` | cùng                                        | Lịch sử chính sách                                                                                                |
+| `GET /ops/parameters/history`       | cùng tập đọc `/ops/parameters`              | Lịch sử từng nhóm người đó được đọc                                                                               |
+| `GET /ops/accounts/{id}`            | `kyc` hoặc `compliance` hoặc `withdrawals`  | Trường mục 8.5, theo vai trò                                                                                      |
+| `GET /ops/staff/{id}/roles`         | `legal`                                     | Lịch sử vai trò                                                                                                   |
+| `GET /ops/house`                    | `market` hoặc `reconciliation` hoặc `legal` | Hạn mức, vị thế, `pool_owed`. 404 khi nhà cái chưa mở                                                             |
+| `GET /ops/risk/today`               | Bearer                                      | Dải mục 11.1, cắt theo vai trò                                                                                    |
+| `GET /ops/audit`                    | `engineering` hoặc `legal`                  | Lọc `action`, khoảng thời gian, `limit`, `cursor`. Không `detail` chứa PII. `engineering` không thấy `account_id` |
 
 `GET /ops/today` giữ. `/ops/risk/today` không thay bốn số hàng chờ.
 
 ### 12.2 Ghi thêm
 
-| Route | Vai trò | Cửa | Việc |
-| --- | --- | --- | --- |
-| `POST /ops/staff/disable` | `legal` | 2 | Đặt `disabled_at`, thu hồi phiên |
-| `POST /ops/staff/subject` | `legal` | 2 | Gọi `staff_set_subject` |
-| `POST /ops/parameters/surveillance` | `compliance` | 2 | Chèn `surveillance_parameters` |
-| `POST /ops/parameters/complaints` | `legal` | 1 | Chèn `complaint_parameters` |
-| `POST /ops/parameters/tax` | `legal` | 2 | Chèn `tax_parameters` |
-| `POST /ops/parameters/compliance` | `compliance` | 2 | Chèn `compliance_parameters` |
-| `POST /ops/parameters/risk-caps` | `market` | 2 | Chèn dòng trần sổ mới |
-| `POST /ops/parameters/circuit` | `market` | 1 | Chèn `circuit_breakers` |
-| `POST /ops/parameters/market-risk` | `market` | 1 | Gọi `market_risk_insert` |
-| `POST /ops/parameters/house-limits` | `market` rồi `reconciliation` | 2 | Gọi `house_limits_insert` |
-| `POST /ops/parameters/user-bots` | `market` | 2 | Gọi `set_user_bots_enabled` |
-| `POST /ops/assets/policies` | `market` + `reconciliation` | 2 | Chèn `asset_policies`, cùng luật CLI hiện tại |
-| `POST /ops/assets` | `legal` + `market` | 2 | Tạo token, không mint |
-| `POST /ops/markets` | `legal` + `market` | 2 | Tạo thị trường `pending_notice` |
-| `POST /ops/markets/params` | `market` | 2 | Đổi tick, lot, min size, `effective_at` |
-| `POST /ops/accounts/risk-limits` | `compliance` hoặc `market` | 1 khi siết, 2 khi nới | Chèn `account_risk_limits` |
+| Route                               | Vai trò                       | Cửa                   | Việc                                          |
+| ----------------------------------- | ----------------------------- | --------------------- | --------------------------------------------- |
+| `POST /ops/staff/disable`           | `legal`                       | 2                     | Đặt `disabled_at`, thu hồi phiên              |
+| `POST /ops/staff/subject`           | `legal`                       | 2                     | Gọi `staff_set_subject`                       |
+| `POST /ops/parameters/surveillance` | `compliance`                  | 2                     | Chèn `surveillance_parameters`                |
+| `POST /ops/parameters/complaints`   | `legal`                       | 1                     | Chèn `complaint_parameters`                   |
+| `POST /ops/parameters/tax`          | `legal`                       | 2                     | Chèn `tax_parameters`                         |
+| `POST /ops/parameters/compliance`   | `compliance`                  | 2                     | Chèn `compliance_parameters`                  |
+| `POST /ops/parameters/risk-caps`    | `market`                      | 2                     | Chèn dòng trần sổ mới                         |
+| `POST /ops/parameters/circuit`      | `market`                      | 1                     | Chèn `circuit_breakers`                       |
+| `POST /ops/parameters/market-risk`  | `market`                      | 1                     | Gọi `market_risk_insert`                      |
+| `POST /ops/parameters/house-limits` | `market` rồi `reconciliation` | 2                     | Gọi `house_limits_insert`                     |
+| `POST /ops/parameters/user-bots`    | `market`                      | 2                     | Gọi `set_user_bots_enabled`                   |
+| `POST /ops/assets/policies`         | `market` + `reconciliation`   | 2                     | Chèn `asset_policies`, cùng luật CLI hiện tại |
+| `POST /ops/assets`                  | `legal` + `market`            | 2                     | Tạo token, không mint                         |
+| `POST /ops/markets`                 | `legal` + `market`            | 2                     | Tạo thị trường `pending_notice`               |
+| `POST /ops/markets/params`          | `market`                      | 2                     | Đổi tick, lot, min size, `effective_at`       |
+| `POST /ops/accounts/risk-limits`    | `compliance` hoặc `market`    | 1 khi siết, 2 khi nới | Chèn `account_risk_limits`                    |
 
 Các `POST` đã có mà UI chưa gọi không đổi chữ ký, trừ khi thiếu `limit` đọc. UI đợt 2 gọi đúng chữ ký hiện tại.
 
@@ -398,26 +398,26 @@ Giữ token, hàng 36px, thanh trái 232px của spec 07. Bổ sung:
 
 ## 15. Nghiệm thu
 
-| Mã | Việc phải thấy |
-| --- | --- |
-| OPS-1 | `support` mở `/risk` không thấy form ngưỡng giám sát. Gọi `POST /ops/parameters/surveillance` nhận 403 |
-| OPS-2 | Đổi `cancel_min_count` tạo dòng mới. `GET /ops/parameters` trả số mới sau `effective_at`. Dòng cũ còn trong lịch sử |
-| OPS-3 | KYC mở đúng hồ sơ hàng thứ hai rồi từ chối. Hồ sơ hàng đầu không đổi |
-| OPS-4 | `hit_sanctions` không có nút lên `approved` |
-| OPS-5 | Rút: ngăn hiện đủ đích. Người thứ nhất duyệt xong thấy chờ người thứ hai. Cùng người bấm lần hai nhận `SELF_APPROVAL` |
-| OPS-6 | Cảnh báo mở hiện `detail`. Đóng bằng `watch` không xóa hàng. Khách không có route đọc mẫu |
-| OPS-7 | Khiếu nại đóng được với `result`. Người có tên trong thân vụ không nhận và không đóng được |
-| OPS-8 | Tạo nhân sự rồi cấp `kyc` cần hai `legal` khác người được cấp. Lịch sử hiện hai dòng sự kiện nếu vừa tạo vừa cấp |
-| OPS-9 | `/markets` ngắt cả sổ cần hai `market`. Mở cờ sổ cần `market` và `reconciliation`. Thị trường không tự về `trading` |
-| OPS-10 | Hủy lệnh mở khi đang `trading` nhận `MARKET_NOT_HALTED` |
-| OPS-11 | `/` của `compliance` hiện số cảnh báo mở quá 4 giờ và dẫn tới `/surveillance` đã lọc |
-| OPS-12 | `engineering` vào `/accounts/[id]` thấy trang từ chối, không gọi API tài khoản |
-| OPS-13 | Thoát gọi `DELETE /ops/session`. Token cũ gọi `GET /ops/today` nhận 401 |
-| OPS-14 | `/api/admin` không được gọi từ `frontend_admin`. Tạo thị trường trên cổng đi `POST /ops/markets` |
-| OPS-15 | Siết `account_risk_limits` một người được. Nới một người nhận `RISK_CAP_LOOSEN` hoặc `APPROVAL_NEEDS_SECOND` |
+| Mã     | Việc phải thấy                                                                                                             |
+| ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| OPS-1  | `support` mở `/risk` không thấy form ngưỡng giám sát. Gọi `POST /ops/parameters/surveillance` nhận 403                     |
+| OPS-2  | Đổi `cancel_min_count` tạo dòng mới. `GET /ops/parameters` trả số mới sau `effective_at`. Dòng cũ còn trong lịch sử        |
+| OPS-3  | KYC mở đúng hồ sơ hàng thứ hai rồi từ chối. Hồ sơ hàng đầu không đổi                                                       |
+| OPS-4  | `hit_sanctions` không có nút lên `approved`                                                                                |
+| OPS-5  | Rút: ngăn hiện đủ đích. Người thứ nhất duyệt xong thấy chờ người thứ hai. Cùng người bấm lần hai nhận `SELF_APPROVAL`      |
+| OPS-6  | Cảnh báo mở hiện `detail`. Đóng bằng `watch` không xóa hàng. Khách không có route đọc mẫu                                  |
+| OPS-7  | Khiếu nại đóng được với `result`. Người có tên trong thân vụ không nhận và không đóng được                                 |
+| OPS-8  | Tạo nhân sự rồi cấp `kyc` cần hai `legal` khác người được cấp. Lịch sử hiện hai dòng sự kiện nếu vừa tạo vừa cấp           |
+| OPS-9  | `/markets` ngắt cả sổ cần hai `market`. Mở cờ sổ cần `market` và `reconciliation`. Thị trường không tự về `trading`        |
+| OPS-10 | Hủy lệnh mở khi đang `trading` nhận `MARKET_NOT_HALTED`                                                                    |
+| OPS-11 | `/` của `compliance` hiện số cảnh báo mở quá 4 giờ và dẫn tới `/surveillance` đã lọc                                       |
+| OPS-12 | `engineering` vào `/accounts/[id]` thấy trang từ chối, không gọi API tài khoản                                             |
+| OPS-13 | Thoát gọi `DELETE /ops/session`. Token cũ gọi `GET /ops/today` nhận 401                                                    |
+| OPS-14 | `/api/admin` không được gọi từ `frontend_admin`. Tạo thị trường trên cổng đi `POST /ops/markets`                           |
+| OPS-15 | Siết `account_risk_limits` một người được. Nới một người nhận `RISK_CAP_LOOSEN` hoặc `APPROVAL_NEEDS_SECOND`               |
 | OPS-16 | Hai `market` chèn `venue_risk_caps` mới. Engine từ chối lệnh vượt trần mới. Không còn `UPDATE` tại chỗ trên đường vận hành |
-| OPS-17 | Gỡ ngắt rút khi đối soát còn bẩn: nút tắt, câu nói điều kiện. API vẫn từ chối nếu gọi thẳng |
-| OPS-18 | `/reports` xuất được tháng. File không chứa số định danh. UI không có câu đã đạt cấp độ 4 |
+| OPS-17 | Gỡ ngắt rút khi đối soát còn bẩn: nút tắt, câu nói điều kiện. API vẫn từ chối nếu gọi thẳng                                |
+| OPS-18 | `/reports` xuất được tháng. File không chứa số định danh. UI không có câu đã đạt cấp độ 4                                  |
 
 Xem trên trình duyệt cổng 3001, vai trò khác nhau. Giữ `UI-8` đến `UI-12`.
 
@@ -425,13 +425,13 @@ Xem trên trình duyệt cổng 3001, vai trò khác nhau. Giữ `UI-8` đến `
 
 Một tin nhắn một lệnh. Đợt trước chưa xong thì không làm đợt sau. Trong đợt, làm API trước UI của cùng đợt. Route chưa có thì không vẽ form.
 
-| Lệnh | Làm | Xong khi |
-| --- | --- | --- |
-| `Làm vận hành 1` | Route mục 12, hàm SQL, chuyển `venue_risk_caps` sang lịch sử chỉ chèn, test vai trò và hai người | OPS API: thiếu vai trò 403, tự duyệt `SELF_APPROVAL`, lịch sử tham số đọc được. UI chưa bắt buộc đổi, trừ chỗ gãy vì đổi đọc trần sổ |
-| `Làm vận hành 2` | Hoàn thiện hàng chờ mục 7 trên UI: KYC, rút, cảnh báo, khiếu nại, đối soát, nhân sự, công bố, báo cáo, thí điểm, foreign, thoát phiên | OPS-3 đến OPS-8, OPS-13, OPS-17, OPS-18 |
-| `Làm vận hành 3` | `/markets/[id]`, `/fees`, `/assets`, tạo token và thị trường, go-live, hủy lệnh mở, ngắt sổ | OPS-9, OPS-10, OPS-14 |
-| `Làm vận hành 4` | `/risk` đọc lịch sử và chèn ngưỡng. `/parameters` chuyển hướng | OPS-1, OPS-2, OPS-16 |
-| `Làm vận hành 5` | Dải `/`, `/accounts/[id]`, `/house`, làm mới 15 giây | OPS-11, OPS-12, OPS-15 |
+| Lệnh             | Làm                                                                                                                                   | Xong khi                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `Làm vận hành 1` | Route mục 12, hàm SQL, chuyển `venue_risk_caps` sang lịch sử chỉ chèn, test vai trò và hai người                                      | OPS API: thiếu vai trò 403, tự duyệt `SELF_APPROVAL`, lịch sử tham số đọc được. UI chưa bắt buộc đổi, trừ chỗ gãy vì đổi đọc trần sổ |
+| `Làm vận hành 2` | Hoàn thiện hàng chờ mục 7 trên UI: KYC, rút, cảnh báo, khiếu nại, đối soát, nhân sự, công bố, báo cáo, thí điểm, foreign, thoát phiên | OPS-3 đến OPS-8, OPS-13, OPS-17, OPS-18                                                                                              |
+| `Làm vận hành 3` | `/markets/[id]`, `/fees`, `/assets`, tạo token và thị trường, go-live, hủy lệnh mở, ngắt sổ                                           | OPS-9, OPS-10, OPS-14                                                                                                                |
+| `Làm vận hành 4` | `/risk` đọc lịch sử và chèn ngưỡng. `/parameters` chuyển hướng                                                                        | OPS-1, OPS-2, OPS-16                                                                                                                 |
+| `Làm vận hành 5` | Dải `/`, `/accounts/[id]`, `/house`, làm mới 15 giây                                                                                  | OPS-11, OPS-12, OPS-15                                                                                                               |
 
 Giữ test giai đoạn đã đóng. Không gộp `Làm vận hành N` với `Làm scale N` hay `Làm bảo mật N`.
 

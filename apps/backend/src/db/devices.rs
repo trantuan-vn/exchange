@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -6,6 +7,17 @@ use crate::errors::Result;
 
 pub fn ua_hash(user_agent: &[u8]) -> [u8; 32] {
     Sha256::digest(user_agent).into()
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct DeviceRow {
+    pub id: Uuid,
+    pub user_agent: String,
+    pub ua_hash: Vec<u8>,
+    pub first_ip: Option<String>,
+    pub last_ip: Option<String>,
+    pub first_seen_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
 }
 
 impl Db {
@@ -34,6 +46,21 @@ impl Db {
         .fetch_one(&self.postgres)
         .await?;
         Ok(id)
+    }
+
+    pub async fn list_devices(&self, account_id: Uuid) -> Result<Vec<DeviceRow>> {
+        let rows = sqlx::query_as::<_, DeviceRow>(
+            r#"
+            SELECT id, user_agent, ua_hash, first_ip, last_ip, first_seen_at, last_seen_at
+            FROM devices
+            WHERE account_id = $1
+            ORDER BY last_seen_at DESC, id
+            "#,
+        )
+        .bind(account_id)
+        .fetch_all(&self.postgres)
+        .await?;
+        Ok(rows)
     }
 }
 

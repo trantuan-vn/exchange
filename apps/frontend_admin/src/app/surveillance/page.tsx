@@ -20,7 +20,15 @@ type Detail = {
 };
 
 const PAGE = 50;
-const RULES = ["wash", "cancel_burst", "price_push", "risky_withdraw", "shared_device", "pass_through", "house_dominance"];
+const RULES = [
+  "wash",
+  "cancel_burst",
+  "price_push",
+  "risky_withdraw",
+  "shared_device",
+  "pass_through",
+  "house_dominance",
+];
 
 export default function SurveillancePage() {
   const { t, locale } = useI18n();
@@ -137,10 +145,20 @@ export default function SurveillancePage() {
           </select>
         </FilterField>
         <FilterField label={t("list.from")}>
-          <input type="datetime-local" className={fieldClass} value={from} onChange={(event) => setFrom(event.target.value)} />
+          <input
+            type="datetime-local"
+            className={fieldClass}
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
         </FilterField>
         <FilterField label={t("list.to")}>
-          <input type="datetime-local" className={fieldClass} value={to} onChange={(event) => setTo(event.target.value)} />
+          <input
+            type="datetime-local"
+            className={fieldClass}
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
         </FilterField>
       </FilterBar>
       <Panel>
@@ -160,14 +178,19 @@ export default function SurveillancePage() {
               return (
                 <tr
                   key={row.id}
-                  className={cn("cursor-pointer border-b border-line last:border-0 hover:bg-surface-2", stale && "bg-warn/10")}
+                  className={cn(
+                    "cursor-pointer border-b border-line last:border-0 hover:bg-surface-2",
+                    stale && "bg-warn/10"
+                  )}
                   onClick={() => void openAlert(row.id)}
                 >
                   <td className={`${td} num`}>{shortId(row.id)}</td>
                   <td className={`${td} num`}>{row.rule}</td>
                   <td className={`${td} num text-text-dim`}>{formatWhen(row.created_at, locale)}</td>
                   <td className={td}>
-                    <Badge tone={row.closed ? "neutral" : stale ? "warn" : "warn"}>{row.closed ? t("alerts.closed") : t("alerts.open")}</Badge>
+                    <Badge tone={row.closed ? "neutral" : stale ? "warn" : "warn"}>
+                      {row.closed ? t("alerts.closed") : t("alerts.open")}
+                    </Badge>
                     {stale && <span className="ml-2 text-xs text-warn">{t("alerts.stale")}</span>}
                   </td>
                 </tr>

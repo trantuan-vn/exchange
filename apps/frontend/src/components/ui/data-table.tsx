@@ -112,9 +112,7 @@ export function DataTable<TData, TValue>({
                           <span className="relative flex h-3 w-3 shrink-0 items-center justify-center">
                             <span
                               className={`absolute text-xs transition-all duration-300 ease-out ${
-                                header.column.getIsSorted() === "asc"
-                                  ? "rotate-0 text-brand"
-                                  : "rotate-180 text-brand"
+                                header.column.getIsSorted() === "asc" ? "rotate-0 text-brand" : "rotate-180 text-brand"
                               }`}
                             >
                               ↑

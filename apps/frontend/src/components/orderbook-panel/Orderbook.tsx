@@ -43,7 +43,9 @@ export function Orderbook() {
           value="orderbook"
           className="overflow-hidden flex flex-col mt-0 flex-1 min-h-0 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-bottom-1 data-[state=active]:duration-200"
         >
-          <OrderbookHeader columns={[`Giá (${selectedMarket.quote_ticker})`, `Khối lượng (${selectedMarket.base_ticker})`]} />
+          <OrderbookHeader
+            columns={[`Giá (${selectedMarket.quote_ticker})`, `Khối lượng (${selectedMarket.base_ticker})`]}
+          />
 
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {/* Asks (Sell orders - Red) - Takes up top half, aligned to bottom */}

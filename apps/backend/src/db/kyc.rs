@@ -65,6 +65,28 @@ impl Db {
         Ok(())
     }
 
+    /// Approved profile returns to draft so the customer can submit a new application.
+    pub async fn reopen_kyc_for_edit(&self, account_id: Uuid) -> Result<()> {
+        sqlx::query("SELECT kyc_reopen_for_edit($1, $2)")
+            .bind(venue::id())
+            .bind(account_id)
+            .execute(&self.postgres)
+            .await
+            .map_err(ExchangeError::from_raised)?;
+        Ok(())
+    }
+
+    /// Restore approved after a customer edit that was not resubmitted.
+    pub async fn cancel_kyc_customer_edit(&self, account_id: Uuid) -> Result<()> {
+        sqlx::query("SELECT kyc_cancel_customer_edit($1, $2)")
+            .bind(venue::id())
+            .bind(account_id)
+            .execute(&self.postgres)
+            .await
+            .map_err(ExchangeError::from_raised)?;
+        Ok(())
+    }
+
     /// Runs `submit_kyc_application`, which owns the `draft -> in_review` edge.
     pub async fn submit_kyc_application(
         &self,

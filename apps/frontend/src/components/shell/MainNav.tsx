@@ -3,7 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Braces, ChevronDown, LifeBuoy, LineChart, Megaphone, Percent, Receipt, SlidersHorizontal, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  Bot,
+  Braces,
+  ChevronDown,
+  LifeBuoy,
+  LineChart,
+  Megaphone,
+  Percent,
+  Receipt,
+  SlidersHorizontal,
+  Wallet,
+} from "lucide-react";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -89,12 +101,12 @@ export function MainNav({ tradeHref }: { tradeHref: string }) {
           className={cn(
             "inline-flex items-center gap-1 rounded-md px-3 py-2 text-sm transition-colors duration-150",
             pathname === "/fees" ||
-            pathname.startsWith("/disclosures") ||
-            pathname.startsWith("/support") ||
-            pathname.startsWith("/developers") ||
-            pathname === "/parameters" ||
-            pathname === "/stats" ||
-            moreOpen
+              pathname.startsWith("/disclosures") ||
+              pathname.startsWith("/support") ||
+              pathname.startsWith("/developers") ||
+              pathname === "/parameters" ||
+              pathname === "/stats" ||
+              moreOpen
               ? "bg-surface-2 text-text"
               : "text-text-dim hover:text-text"
           )}

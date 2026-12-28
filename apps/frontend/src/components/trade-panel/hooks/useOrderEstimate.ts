@@ -63,11 +63,7 @@ export function useOrderEstimate({
     }
     const sizeAtoms = decimalToAtoms(size, baseToken.decimals);
     const priceAtoms =
-      orderType === "limit"
-        ? decimalToAtoms(price, quoteToken.decimals)
-        : side === "buy"
-          ? bestAskAtoms
-          : bestBidAtoms;
+      orderType === "limit" ? decimalToAtoms(price, quoteToken.decimals) : side === "buy" ? bestAskAtoms : bestBidAtoms;
     if (!sizeAtoms || !priceAtoms) {
       setState({ status: "idle", estimate: null });
       return;

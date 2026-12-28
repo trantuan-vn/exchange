@@ -2011,3 +2011,49 @@ async fn rec_b_kill_after_commit_keeps_one_tax_line() {
     assert_eq!(tax_lines_of(&db, *trade_id).await, (1, 1_000));
     assert_eq!(vn.balance(seller_id, VND).await.0, 998_000);
 }
+
+#[tokio::test]
+async fn account_lists_devices_and_export_destinations() {
+    let vn = setup_vn().await;
+    let address = "0x00000000000000000000000000000000000000b1";
+    vn.draft(address).await;
+    let token = vn.session(address).await;
+
+    let unauth = vn
+        .client
+        .get(vn.server.url("/api/devices"))
+        .send()
+        .await
+        .expect("devices unauth");
+    assert_eq!(unauth.status(), 401);
+
+    let devices = vn
+        .client
+        .get(vn.server.url("/api/devices"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .expect("devices");
+    assert_eq!(devices.status(), 200);
+    let body: Value = devices.json().await.expect("devices json");
+    let rows = body["devices"].as_array().expect("devices array");
+    assert!(
+        rows.iter()
+            .any(|row| row["user_agent"] == USER_AGENT && row["current"] == true),
+        "{body}"
+    );
+
+    let destinations = vn
+        .client
+        .get(vn.server.url("/api/kyc/export-destinations"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .expect("destinations");
+    assert_eq!(destinations.status(), 200);
+    let body: Value = destinations.json().await.expect("destinations json");
+    let ids = body["destinations"].as_array().expect("destinations array");
+    assert!(!ids.iter().any(|id| id == "vn"), "{body}");
+    assert!(!ids.iter().any(|id| id == "intl"), "{body}");
+    assert!(ids.is_empty(), "{body}");
+}

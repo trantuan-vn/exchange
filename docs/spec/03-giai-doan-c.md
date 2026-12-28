@@ -31,20 +31,20 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 
 ## 2. Ngoài giai đoạn này
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Cổng vận hành trên web, đăng nhập nhân sự, màn hai người duyệt | D. Quy tắc hai người của ví ấm nằm ở database trong giai đoạn này |
-| Hai người duyệt đổi biểu phí, giám sát, báo cáo tháng, trang công bố | D |
-| Cho `restricted` đặt lệnh đóng vị thế, hủy hàng loạt khi ngắt thị trường | D |
-| Buổi ký lạnh, HSM, chuyển mảnh khóa | Trước E. Giai đoạn này chỉ từ chối ký |
-| Nối RPC Bitcoin hoặc EVM, nối API ngân hàng hoặc Napas | Trước khi tài sản đó `trading` trên sổ vận hành. Giai đoạn này có trait và chain giả |
-| Khóa API tách quyền đọc, giao dịch, rút | Sau giai đoạn này. Rút dùng phiên hoặc chữ ký lệnh như đặt lệnh. Không gắn quyền rút vào token phiên |
-| Quét phí và thuế từ tài khoản tiền khách sang tài khoản phí | D, có hai người. Giai đoạn này chỉ mở ba tài khoản, số dư phí vẫn nằm trong tài khoản tiền khách |
-| Gom bụi sang ví sàn, tự chuyển nóng sang lạnh | Có bảng chuyển nội bộ, không có tiến trình tự chuyển |
-| `ioc`, `fok`, `post_only`, lệnh dừng | Sau A, trước E. Không phải cổng đóng của giai đoạn này |
-| Khách hàng nội bộ tự doanh, bot `house_bot` | E |
-| Giá đánh dấu lấy từ sổ lệnh hoặc từ sàn khác | Cấm cho ngưỡng người thụ hưởng. Giá là một dòng nhân sự chèn |
-| Nhận tiền thật | E, sau giấy phép, tài khoản ngân hàng tách biệt, cấp độ 4 và diễn tập phục hồi |
+| Việc                                                                     | Giai đoạn nhận                                                                                       |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Cổng vận hành trên web, đăng nhập nhân sự, màn hai người duyệt           | D. Quy tắc hai người của ví ấm nằm ở database trong giai đoạn này                                    |
+| Hai người duyệt đổi biểu phí, giám sát, báo cáo tháng, trang công bố     | D                                                                                                    |
+| Cho `restricted` đặt lệnh đóng vị thế, hủy hàng loạt khi ngắt thị trường | D                                                                                                    |
+| Buổi ký lạnh, HSM, chuyển mảnh khóa                                      | Trước E. Giai đoạn này chỉ từ chối ký                                                                |
+| Nối RPC Bitcoin hoặc EVM, nối API ngân hàng hoặc Napas                   | Trước khi tài sản đó `trading` trên sổ vận hành. Giai đoạn này có trait và chain giả                 |
+| Khóa API tách quyền đọc, giao dịch, rút                                  | Sau giai đoạn này. Rút dùng phiên hoặc chữ ký lệnh như đặt lệnh. Không gắn quyền rút vào token phiên |
+| Quét phí và thuế từ tài khoản tiền khách sang tài khoản phí              | D, có hai người. Giai đoạn này chỉ mở ba tài khoản, số dư phí vẫn nằm trong tài khoản tiền khách     |
+| Gom bụi sang ví sàn, tự chuyển nóng sang lạnh                            | Có bảng chuyển nội bộ, không có tiến trình tự chuyển                                                 |
+| `ioc`, `fok`, `post_only`, lệnh dừng                                     | Sau A, trước E. Không phải cổng đóng của giai đoạn này                                               |
+| Khách hàng nội bộ tự doanh, bot `house_bot`                              | E                                                                                                    |
+| Giá đánh dấu lấy từ sổ lệnh hoặc từ sàn khác                             | Cấm cho ngưỡng người thụ hưởng. Giá là một dòng nhân sự chèn                                         |
+| Nhận tiền thật                                                           | E, sau giấy phép, tài khoản ngân hàng tách biệt, cấp độ 4 và diễn tập phục hồi                       |
 
 Faucet của bản `test-tools` vẫn cấp số dư cho token không có chính sách lưu ký. Token đã có chính sách chain hoặc chính sách VND thì faucet trả `CUSTODY_ASSET` và không ghi bút toán. Diễn tập lưu ký không dùng faucet để tạo số dư của tài sản đang diễn tập.
 
@@ -54,14 +54,14 @@ Repo đang chạy chưa có nạp, rút, ví, sao kê hay đối soát. `apps/ba
 
 Giai đoạn A và B để lại các điểm sau. Chúng là đối tượng phải bị thay khi đụng nạp rút.
 
-| Việc sau giai đoạn B | Hệ quả nếu để nguyên |
-| --- | --- |
-| `client_locked` chỉ là phần khóa của lệnh mở | Rút và đặt lệnh cùng một số dư không bị bất biến bắt |
-| Chưa có `suspense`, `client_custody`, `withdrawal_broadcast` | Nạp ghi thẳng vào khả dụng, hoặc không có chỗ để treo |
-| Engine không biết hạn mức rút | Đúng như kiến trúc. Cổng rút không được gọi matcher để trừ số dư |
-| `dedicated_account_ref` là chuỗi hồ sơ, chưa đối soát sao kê | Nhà đầu tư nước ngoài nạp từ tài khoản bất kỳ vẫn được ghi có |
-| `tax_lots.original_cost_quote` khác null và chỉ mở bằng `trade_id` | Nạp của tổ chức Việt Nam không có lô, hoặc bị bịa giá vốn |
-| Faucet cộng `client_available` mà không có tài sản đối ứng | Bật đối soát lên token đó thì mọi lần faucet đều thành lệch |
+| Việc sau giai đoạn B                                               | Hệ quả nếu để nguyên                                             |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `client_locked` chỉ là phần khóa của lệnh mở                       | Rút và đặt lệnh cùng một số dư không bị bất biến bắt             |
+| Chưa có `suspense`, `client_custody`, `withdrawal_broadcast`       | Nạp ghi thẳng vào khả dụng, hoặc không có chỗ để treo            |
+| Engine không biết hạn mức rút                                      | Đúng như kiến trúc. Cổng rút không được gọi matcher để trừ số dư |
+| `dedicated_account_ref` là chuỗi hồ sơ, chưa đối soát sao kê       | Nhà đầu tư nước ngoài nạp từ tài khoản bất kỳ vẫn được ghi có    |
+| `tax_lots.original_cost_quote` khác null và chỉ mở bằng `trade_id` | Nạp của tổ chức Việt Nam không có lô, hoặc bị bịa giá vốn        |
+| Faucet cộng `client_available` mà không có tài sản đối ứng         | Bật đối soát lên token đó thì mọi lần faucet đều thành lệch      |
 
 `apps/backend/src/engine/` không được thêm client chain, parser sao kê, hay khóa ví. Engine giữ việc khớp. Khóa projection dùng chung nằm ở lớp sổ cái mà cả engine và cổng rút đều gọi.
 
@@ -89,15 +89,15 @@ Giai đoạn A và B để lại các điểm sau. Chúng là đối tượng ph
 
 Migration đầu chỉ thêm giá trị enum. Migration sau mới ghi các giá trị đó. Cùng cách với `tax` ở giai đoạn B.
 
-| Mã | Chiều tăng | Chủ | Token | Việc |
-| --- | --- | --- | --- | --- |
-| `suspense` | có | `account_id` hoặc null | Mọi token | Đã thấy tiền, chưa được tiêu |
-| `client_custody` | nợ | không chủ | Khác `VND` | Tài sản đang nằm ở địa chỉ lưu ký, theo số dư tại độ sâu chốt |
-| `withdrawal_broadcast` | có | `account_id` | Khác `VND` | Rút đã có hash, chưa đủ xác nhận chốt |
-| `operating_float` | có | không chủ | Mọi token | Tiền sàn đã nạp vào địa chỉ `treasury` để trả phí mạng hoặc để nằm chờ |
-| `shortfall` | nợ | `account_id` | Mọi token | Khách còn nợ sàn sau reorg, vì số khả dụng không đủ để đảo |
-| `network_fee` | nợ | không chủ | Khác `VND` | Phí mạng đã trả từ ví lưu ký |
-| `bank_client` | nợ | không chủ | Chỉ `VND` | Tiền nằm ở tài khoản ngân hàng mục đích `client` |
+| Mã                     | Chiều tăng | Chủ                    | Token      | Việc                                                                   |
+| ---------------------- | ---------- | ---------------------- | ---------- | ---------------------------------------------------------------------- |
+| `suspense`             | có         | `account_id` hoặc null | Mọi token  | Đã thấy tiền, chưa được tiêu                                           |
+| `client_custody`       | nợ         | không chủ              | Khác `VND` | Tài sản đang nằm ở địa chỉ lưu ký, theo số dư tại độ sâu chốt          |
+| `withdrawal_broadcast` | có         | `account_id`           | Khác `VND` | Rút đã có hash, chưa đủ xác nhận chốt                                  |
+| `operating_float`      | có         | không chủ              | Mọi token  | Tiền sàn đã nạp vào địa chỉ `treasury` để trả phí mạng hoặc để nằm chờ |
+| `shortfall`            | nợ         | `account_id`           | Mọi token  | Khách còn nợ sàn sau reorg, vì số khả dụng không đủ để đảo             |
+| `network_fee`          | nợ         | không chủ              | Khác `VND` | Phí mạng đã trả từ ví lưu ký                                           |
+| `bank_client`          | nợ         | không chủ              | Chỉ `VND`  | Tiền nằm ở tài khoản ngân hàng mục đích `client`                       |
 
 `opening`, `fee`, `tax`, `client_available`, `client_locked` giữ nguyên nghĩa. `house` vẫn chưa có. Không ghi phí mạng vào `opening` hoặc `fee`.
 
@@ -109,44 +109,44 @@ Dòng số lượng bằng không không ghi.
 
 **Thấy giao dịch trên khối, các nguồn đã thống nhất, chưa ghi có**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `client_custody` | `suspense` | Số trên chain | `deposit_seen` |
+| Nợ               | Có         | Số lượng      | `business_code` |
+| ---------------- | ---------- | ------------- | --------------- |
+| `client_custody` | `suspense` | Số trên chain | `deposit_seen`  |
 
 Chủ của `suspense` là tài khoản của địa chỉ nếu memo đúng hoặc tài sản không yêu cầu memo. Sai memo, địa chỉ lạ, hoặc dưới ngưỡng bụi: chủ là null. Cả hai trường hợp đều ghi cặp bút toán này. Khách không tiêu được `suspense`.
 
 **Đủ xác nhận, tài khoản `approved`, chủ đã biết, không phải bụi, cửa ghi có đang mở**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ                      | Có                         | Số lượng        | `business_code`  |
+| ----------------------- | -------------------------- | --------------- | ---------------- |
 | `suspense` của đúng chủ | `client_available` của chủ | Đúng số đã treo | `deposit_credit` |
 
 `client_custody` không đổi ở bước này. Tiền vẫn nằm trên chain.
 
 **Nạp vào địa chỉ `treasury`, đủ xác nhận, các nguồn thống nhất**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ               | Có                | Số lượng      | `business_code`   |
+| ---------------- | ----------------- | ------------- | ----------------- |
 | `client_custody` | `operating_float` | Số trên chain | `treasury_credit` |
 
 Địa chỉ `treasury` không bao giờ ghi có cho khách.
 
 **Khóa một lệnh rút**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ                 | Có              | Số lượng    | `business_code`   |
+| ------------------ | --------------- | ----------- | ----------------- |
 | `client_available` | `client_locked` | Số tiền rút | `withdrawal_lock` |
 
 **Hủy trước khi ký, hoặc sàng lọc từ chối**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ              | Có                 | Số lượng        | `business_code`      |
+| --------------- | ------------------ | --------------- | -------------------- |
 | `client_locked` | `client_available` | Đúng số đã khóa | `withdrawal_release` |
 
 **Đã phát lên mạng và đã lưu hash**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ              | Có                     | Số lượng    | `business_code`        |
+| --------------- | ---------------------- | ----------- | ---------------------- |
 | `client_locked` | `withdrawal_broadcast` | Số tiền rút | `withdrawal_broadcast` |
 
 `client_custody` chưa giảm. Số dư tại độ sâu chốt vẫn còn khoản này.
@@ -155,35 +155,35 @@ Chủ của `suspense` là tài khoản của địa chỉ nếu memo đúng ho�
 
 Phí mạng gọi là `gas`. `gas = 0` thì không ghi hai dòng phí mạng.
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ                     | Có               | Số lượng    | `business_code`    |
+| ---------------------- | ---------------- | ----------- | ------------------ |
 | `withdrawal_broadcast` | `client_custody` | Số tiền rút | `withdrawal_final` |
-| `network_fee` | `client_custody` | `gas` | `network_fee` |
+| `network_fee`          | `client_custody` | `gas`       | `network_fee`      |
 
 Khách nhận trên chain đúng số đã yêu cầu. `gas` không trừ vào số đó.
 
 **Giao dịch rút rơi khỏi chuỗi trước khi chốt**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ                     | Có              | Số lượng    | `business_code`   |
+| ---------------------- | --------------- | ----------- | ----------------- |
 | `withdrawal_broadcast` | `client_locked` | Số tiền rút | `withdrawal_dead` |
 
 Số khóa trở lại. Không trả về khả dụng ở bước này.
 
 **Reorg làm mất nạp còn đang `suspense`**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ         | Có               | Số lượng   | `business_code`   |
+| ---------- | ---------------- | ---------- | ----------------- |
 | `suspense` | `client_custody` | Số đã treo | `deposit_reverse` |
 
 **Reorg làm mất nạp đã ghi có**
 
 Gọi `have` là `client_available` của đúng tài khoản và đúng token tại thời điểm đảo, trong cùng giao dịch, sau khi đã khóa dòng projection.
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `client_available` | `client_custody` | `min(have, amount)` | `deposit_reverse` |
-| `shortfall` | `client_custody` | `amount - min(have, amount)` | `shortfall_open` |
+| Nợ                 | Có               | Số lượng                     | `business_code`   |
+| ------------------ | ---------------- | ---------------------------- | ----------------- |
+| `client_available` | `client_custody` | `min(have, amount)`          | `deposit_reverse` |
+| `shortfall`        | `client_custody` | `amount - min(have, amount)` | `shortfall_open`  |
 
 Dòng nào bằng không thì bỏ. Không lấy từ `client_locked` của lệnh mở hoặc của lệnh rút. Không làm âm projection.
 
@@ -197,9 +197,9 @@ VND không đi qua `client_custody` và không đi qua `withdrawal_broadcast`.
 
 **Một dòng sao kê tiền vào đã được import**
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `bank_client` | `suspense` | Số trên sao kê | `fiat_seen` |
+| Nợ            | Có         | Số lượng       | `business_code` |
+| ------------- | ---------- | -------------- | --------------- |
+| `bank_client` | `suspense` | Số trên sao kê | `fiat_seen`     |
 
 Chủ `suspense` là null cho đến khi khớp.
 
@@ -207,17 +207,17 @@ Chủ `suspense` là null cho đến khi khớp.
 
 Có thể nằm cùng `tx_id` với `fiat_seen` nếu ba yếu tố khớp ngay. Vẫn ghi đủ hai cặp. Hai cặp cân với nhau và phần `suspense` của khoản đó về không.
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `suspense` | `client_available` | Đúng số đã treo | `fiat_credit` |
+| Nợ         | Có                 | Số lượng        | `business_code` |
+| ---------- | ------------------ | --------------- | --------------- |
+| `suspense` | `client_available` | Đúng số đã treo | `fiat_credit`   |
 
 Thiếu một trong ba yếu tố: dừng ở `fiat_seen`. Không có hàm ghi có tay.
 
 **Rút VND** dùng `withdrawal_lock` và `withdrawal_release` như mục 5.2. Khi ngân hàng báo đã chi đúng số, đúng mã tham chiếu:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `client_locked` | `bank_client` | Số đã khóa | `fiat_settle` |
+| Nợ              | Có            | Số lượng   | `business_code` |
+| --------------- | ------------- | ---------- | --------------- |
+| `client_locked` | `bank_client` | Số đã khóa | `fiat_settle`   |
 
 Báo từ chối hoặc số tiền không khớp: giữ khóa, ghi `fiat_exceptions`, không ghi `fiat_settle`. Giải phóng là `withdrawal_release`, chỉ từ CLI `fiat_release`, sau khi không có dòng sao kê `settled` của cùng mã.
 
@@ -225,10 +225,10 @@ Báo từ chối hoặc số tiền không khớp: giữ khóa, ghi `fiat_except
 
 `balance_projections` thêm cột `withdrawing`, `NUMERIC(39,0)`, không âm, mặc định 0.
 
-| Cột | Bằng |
-| --- | --- |
-| `available` | Có trừ nợ của `client_available` |
-| `locked` | Có trừ nợ của `client_locked` |
+| Cột           | Bằng                                              |
+| ------------- | ------------------------------------------------- |
+| `available`   | Có trừ nợ của `client_available`                  |
+| `locked`      | Có trừ nợ của `client_locked`                     |
 | `withdrawing` | Có trừ nợ của `withdrawal_broadcast` của đúng chủ |
 
 Mọi giao dịch sổ cái đụng một projection phải `SELECT ... FOR UPDATE` dòng `(account_id, token_ticker)` đó trước khi đọc số dư. Nhiều dòng thì khóa theo thứ tự `account_id` rồi `token_ticker`. Engine đặt lệnh và cổng rút dùng cùng một hàm. Hai giao dịch không còn cùng đọc một số khả dụng rồi cùng khóa.
@@ -297,21 +297,21 @@ Cá nhân và tổ chức nước ngoài không sinh lô vì nạp. Nạp VND kh
 
 `asset_policies` chỉ chèn. Dòng hiệu lực là dòng có `effective_at` lớn nhất không vượt quá thời điểm xét. Đổi số xác nhận, hạn mức hoặc ngưỡng bụi là dòng mới. Khoản đã `credited` hoặc `final` giữ số đã ghi.
 
-| Cột | Ý nghĩa |
-| --- | --- |
-| `confirmations_credit` | Đủ thì được xét ghi có. Khoản đang `suspense` dùng số của dòng đang hiệu lực |
-| `confirmations_final` | Độ sâu đối soát và độ sâu đóng lệnh rút. Không nhỏ hơn `confirmations_credit` |
-| `dust_atoms` | Nhỏ hơn thì chủ `suspense` là null, lý do `dust`, không ghi có |
-| `min_withdrawal_atoms` | Nhỏ hơn thì từ chối trước khi khóa |
-| `gas_atoms` | Phí mạng dự kiến, do sàn trả |
-| `hot_per_tx`, `hot_daily` | Trần ký nóng |
-| `warm_per_tx`, `warm_daily` | Trần ví ấm. Lớn hơn trần ấm thì `needs_cold` |
-| `account_per_tx`, `account_daily` | Trần một tài khoản |
-| `recon_tolerance_atoms` | Mặc định 0 |
-| `recon_max_age` | Mặc định 1 giờ |
-| `requires_memo` | Đúng thì memo lệch mẫu là chưa khớp chủ |
-| `address_pattern` | Regex đích rút. Chain giả dùng `^sim1[0-9a-f]{32}$` |
-| `min_sources` | Mặc định 2 |
+| Cột                               | Ý nghĩa                                                                       |
+| --------------------------------- | ----------------------------------------------------------------------------- |
+| `confirmations_credit`            | Đủ thì được xét ghi có. Khoản đang `suspense` dùng số của dòng đang hiệu lực  |
+| `confirmations_final`             | Độ sâu đối soát và độ sâu đóng lệnh rút. Không nhỏ hơn `confirmations_credit` |
+| `dust_atoms`                      | Nhỏ hơn thì chủ `suspense` là null, lý do `dust`, không ghi có                |
+| `min_withdrawal_atoms`            | Nhỏ hơn thì từ chối trước khi khóa                                            |
+| `gas_atoms`                       | Phí mạng dự kiến, do sàn trả                                                  |
+| `hot_per_tx`, `hot_daily`         | Trần ký nóng                                                                  |
+| `warm_per_tx`, `warm_daily`       | Trần ví ấm. Lớn hơn trần ấm thì `needs_cold`                                  |
+| `account_per_tx`, `account_daily` | Trần một tài khoản                                                            |
+| `recon_tolerance_atoms`           | Mặc định 0                                                                    |
+| `recon_max_age`                   | Mặc định 1 giờ                                                                |
+| `requires_memo`                   | Đúng thì memo lệch mẫu là chưa khớp chủ                                       |
+| `address_pattern`                 | Regex đích rút. Chain giả dùng `^sim1[0-9a-f]{32}$`                           |
+| `min_sources`                     | Mặc định 2                                                                    |
 
 Dòng mở sổ của một tài sản được phép hiệu lực ngay, cùng kiểu `opening` của biểu phí. Dòng sau đổi `dust_atoms` hoặc `min_withdrawal_atoms` so với dòng hiệu lực ngay trước phải cách `announced_at` ít nhất 30 ngày. Đổi số xác nhận và đổi hạn mức là tham số rủi ro, hiệu lực theo `effective_at` đã ghi, không chờ 30 ngày. Trigger `asset_policies_notice` so với dòng trước vì một `CHECK` trên một hàng không thấy dòng trước.
 
@@ -325,12 +325,12 @@ Giá trị khởi điểm để rủi ro xem, khi nào chèn chính sách cho t�
 
 `custody_addresses.tier` là `hot`, `warm`, `cold` hoặc `treasury`.
 
-| Tầng | Ai ký | Giai đoạn này làm gì |
-| --- | --- | --- |
-| `hot` | Binary `signer` trong hạn mức | Ký lệnh rút khách và lệnh chuyển từ nóng sang một địa chỉ lưu ký khác |
-| `warm` | Cùng binary, sau hai người duyệt | Không ký nếu thiếu một chữ ký duyệt |
-| `cold` | Không tiến trình nào | Tính vào đối soát. Signer trả `COLD_REQUIRED` |
-| `treasury` | Không rút cho khách | Chỉ nhận `treasury_credit` |
+| Tầng       | Ai ký                            | Giai đoạn này làm gì                                                  |
+| ---------- | -------------------------------- | --------------------------------------------------------------------- |
+| `hot`      | Binary `signer` trong hạn mức    | Ký lệnh rút khách và lệnh chuyển từ nóng sang một địa chỉ lưu ký khác |
+| `warm`     | Cùng binary, sau hai người duyệt | Không ký nếu thiếu một chữ ký duyệt                                   |
+| `cold`     | Không tiến trình nào             | Tính vào đối soát. Signer trả `COLD_REQUIRED`                         |
+| `treasury` | Không rút cho khách              | Chỉ nhận `treasury_credit`                                            |
 
 Một tài sản muốn bật `credits_enabled` phải có ít nhất một địa chỉ vận hành `hot`, một `cold`, một `treasury`, và ít nhất `min_sources` nguồn. Thiếu thì hàm bật trả `CUSTODY_INCOMPLETE` và không có ghi có.
 
@@ -369,9 +369,9 @@ Khách `approved` gọi `POST /api/deposits/address` với `token`. Máy chủ c
 
 Tiền tới địa chỉ đó đi theo mục 5.2. Trạng thái tài khoản xét tại lúc ghi có, không phải tại lúc cấp địa chỉ.
 
-| Trạng thái lúc xét ghi có | Kết quả |
-| --- | --- |
-| `approved` | `deposit_credit` |
+| Trạng thái lúc xét ghi có                                 | Kết quả                                |
+| --------------------------------------------------------- | -------------------------------------- |
+| `approved`                                                | `deposit_credit`                       |
 | `draft`, `in_review`, `restricted`, `suspended`, `closed` | Ở lại `seen` hoặc `held`, không ghi có |
 
 Khi tài khoản về `approved` và cửa ghi có đang mở, vòng sau ghi có các khoản `seen` còn đủ xác nhận. Khoản `held` không được hưởng bước này.
@@ -506,10 +506,10 @@ Người khởi tạo luôn lưu, lấy từ hồ sơ đã duyệt tại thời 
 
 Người thụ hưởng, khi bắt buộc:
 
-| Kênh | Trường |
-| --- | --- |
-| Chain | `full_name`, `address`, `wallet_address` trùng địa chỉ đích |
-| VND | `full_name`, `address`, `account_number` trùng tài khoản đích đã liên kết |
+| Kênh  | Trường                                                                    |
+| ----- | ------------------------------------------------------------------------- |
+| Chain | `full_name`, `address`, `wallet_address` trùng địa chỉ đích               |
+| VND   | `full_name`, `address`, `account_number` trùng tài khoản đích đã liên kết |
 
 Thiếu trường hoặc đích không trùng: `BENEFICIARY_REQUIRED`, trước bút toán khóa. Không có đường bổ sung sau khi đã `signed`.
 
@@ -537,12 +537,12 @@ Nhân sự `system` do migration tạo, `display_name = system`, mỗi sổ mộ
 
 ## 13. Tiến trình và khóa
 
-| Binary | Feature | Việc | Không làm |
-| --- | --- | --- | --- |
-| `backend` | không feature trên ảnh API | Khóa rút, hủy rút, cấp địa chỉ, đọc sao kê của chính chủ | Ký, phát chain, ghi có từ quan sát |
-| `custodyd` | không `hot-signer` | Quan sát, `deposit_seen`, ghi có, reorg, phát thân đã ký, đối soát, ngắt | Khớp lệnh, ký |
-| `fiatd` | không `hot-signer` | Sao kê, khớp VND, `fiat_settle`, đối soát VND | Ký chain |
-| `signer` | `hot-signer` | Ký các yêu cầu `approved` trong hạn mức | Sửa `client_available`, giữ khóa lạnh |
+| Binary     | Feature                    | Việc                                                                     | Không làm                             |
+| ---------- | -------------------------- | ------------------------------------------------------------------------ | ------------------------------------- |
+| `backend`  | không feature trên ảnh API | Khóa rút, hủy rút, cấp địa chỉ, đọc sao kê của chính chủ                 | Ký, phát chain, ghi có từ quan sát    |
+| `custodyd` | không `hot-signer`         | Quan sát, `deposit_seen`, ghi có, reorg, phát thân đã ký, đối soát, ngắt | Khớp lệnh, ký                         |
+| `fiatd`    | không `hot-signer`         | Sao kê, khớp VND, `fiat_settle`, đối soát VND                            | Ký chain                              |
+| `signer`   | `hot-signer`               | Ký các yêu cầu `approved` trong hạn mức                                  | Sửa `client_available`, giữ khóa lạnh |
 
 `Cargo.toml` thêm `hot-signer` cạnh `test-tools`. `default` vẫn rỗng. `test-tools` không kéo theo `hot-signer`.
 
@@ -571,13 +571,13 @@ Log của bốn tiến trình không có token phiên, thân chữ ký còn hi�
 
 `GET /metrics` thêm:
 
-| Chỉ số | Kiểu | Nhãn |
-| --- | --- | --- |
-| `custody_chain_gap_atoms` | gauge | `token` |
-| `custody_claim_gap_atoms` | gauge | `token` |
-| `custody_withdrawals` | gauge | `token`, `status` |
+| Chỉ số                      | Kiểu  | Nhãn              |
+| --------------------------- | ----- | ----------------- |
+| `custody_chain_gap_atoms`   | gauge | `token`           |
+| `custody_claim_gap_atoms`   | gauge | `token`           |
+| `custody_withdrawals`       | gauge | `token`, `status` |
 | `custody_source_tip_height` | gauge | `token`, `source` |
-| `fiat_unmatched_count` | gauge | không nhãn |
+| `fiat_unmatched_count`      | gauge | không nhãn        |
 
 Gauge cập nhật sau mỗi vòng đối soát. Chưa đặt ngưỡng cảnh báo cho người trực. Ngắt là cờ trong database, không phải luật trên metric.
 
@@ -911,42 +911,42 @@ Role `exchange_app` không `UPDATE` các bảng chỉ chèn: chính sách, quan 
 
 Giữ hợp đồng giai đoạn A và B. Thêm các route sau vào OpenAPI của bản mặc định. `just types` sinh lại SDK. Route giả của `test-tools` và CLI nhân sự không nằm trong schema đó.
 
-| Route | Xác thực | Việc |
-| --- | --- | --- |
-| `POST /api/deposits/address` | Chủ | Cấp hoặc trả địa chỉ nạp của một token |
-| `GET /api/deposits` | Chủ | Các `chain_transfers` có `account_id` của chủ |
-| `POST /api/withdrawals/preview` | Chủ | Không ghi sổ. Trả `beneficiary_required`, `value_vnd`, `tier` sẽ áp, `gas_payer = venue` |
-| `POST /api/withdrawals` | Chủ | Tạo yêu cầu. Body có `command_id`, `token`, `amount`, `destination`, và người thụ hưởng khi cần |
-| `POST /api/withdrawals/{id}/cancel` | Chủ | Hủy nếu chưa ký |
-| `GET /api/withdrawals` | Chủ | Yêu cầu của chủ, gồm trạng thái |
-| `GET /api/fiat/reference` | Chủ | Mã tham chiếu VND |
-| `POST /api/fiat/bank-accounts` | Chủ | Liên kết tài khoản trong nước |
-| `GET /api/fiat/bank-accounts` | Chủ | Tài khoản đã liên kết, số tài khoản chỉ còn 4 chữ số cuối |
-| `GET /api/transfers/policy?token=` | Không | Ngưỡng bụi, rút tối thiểu, số xác nhận. Không có hạn mức nóng |
+| Route                               | Xác thực | Việc                                                                                            |
+| ----------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `POST /api/deposits/address`        | Chủ      | Cấp hoặc trả địa chỉ nạp của một token                                                          |
+| `GET /api/deposits`                 | Chủ      | Các `chain_transfers` có `account_id` của chủ                                                   |
+| `POST /api/withdrawals/preview`     | Chủ      | Không ghi sổ. Trả `beneficiary_required`, `value_vnd`, `tier` sẽ áp, `gas_payer = venue`        |
+| `POST /api/withdrawals`             | Chủ      | Tạo yêu cầu. Body có `command_id`, `token`, `amount`, `destination`, và người thụ hưởng khi cần |
+| `POST /api/withdrawals/{id}/cancel` | Chủ      | Hủy nếu chưa ký                                                                                 |
+| `GET /api/withdrawals`              | Chủ      | Yêu cầu của chủ, gồm trạng thái                                                                 |
+| `GET /api/fiat/reference`           | Chủ      | Mã tham chiếu VND                                                                               |
+| `POST /api/fiat/bank-accounts`      | Chủ      | Liên kết tài khoản trong nước                                                                   |
+| `GET /api/fiat/bank-accounts`       | Chủ      | Tài khoản đã liên kết, số tài khoản chỉ còn 4 chữ số cuối                                       |
+| `GET /api/transfers/policy?token=`  | Không    | Ngưỡng bụi, rút tối thiểu, số xác nhận. Không có hạn mức nóng                                   |
 
 `POST /api/user` biến thể số dư trả thêm `withdrawing`, là chuỗi nguyên. `available` và `locked` giữ nghĩa cũ.
 
 Mã lỗi mới:
 
-| Mã | HTTP |
-| --- | --- |
-| `CUSTODY_DISABLED` | 503 |
-| `CUSTODY_INCOMPLETE` | 409 |
-| `CUSTODY_ASSET` | 400 |
-| `FIAT_DISABLED` | 503 |
-| `FIAT_INCOMPLETE` | 409 |
-| `RECON_HALT` | 409 |
-| `BENEFICIARY_REQUIRED` | 400 |
-| `ADDRESS_INVALID` | 400 |
-| `ADDRESS_BLOCKED` | 400 |
-| `LIMIT_EXCEEDED` | 400 |
-| `PURPOSE_REQUIRED` | 400 |
-| `BANK_NAME_MISMATCH` | 400 |
-| `DEDICATED_ACCOUNT_INVALID` | 400 |
-| `WITHDRAWAL_SIGNED` | 409 |
-| `PREVIOUS_ATTEMPT_LIVE` | 409 |
-| `COLD_REQUIRED` | 409 |
-| `NO_VND_PRICE` | 400 |
+| Mã                          | HTTP |
+| --------------------------- | ---- |
+| `CUSTODY_DISABLED`          | 503  |
+| `CUSTODY_INCOMPLETE`        | 409  |
+| `CUSTODY_ASSET`             | 400  |
+| `FIAT_DISABLED`             | 503  |
+| `FIAT_INCOMPLETE`           | 409  |
+| `RECON_HALT`                | 409  |
+| `BENEFICIARY_REQUIRED`      | 400  |
+| `ADDRESS_INVALID`           | 400  |
+| `ADDRESS_BLOCKED`           | 400  |
+| `LIMIT_EXCEEDED`            | 400  |
+| `PURPOSE_REQUIRED`          | 400  |
+| `BANK_NAME_MISMATCH`        | 400  |
+| `DEDICATED_ACCOUNT_INVALID` | 400  |
+| `WITHDRAWAL_SIGNED`         | 409  |
+| `PREVIOUS_ATTEMPT_LIVE`     | 409  |
+| `COLD_REQUIRED`             | 409  |
+| `NO_VND_PRICE`              | 400  |
 
 `NO_VND_PRICE` chỉ trả trên `preview` để giải thích vì sao người thụ hưởng đang bắt buộc. Lệnh rút thật, khi thiếu giá, đi theo cửa người thụ hưởng. `INSUFFICIENT_BALANCE`, `ACCOUNT_NOT_APPROVED`, `COMMAND_CONFLICT`, `SELF_APPROVAL`, `FORBIDDEN` giữ mã đã có.
 

@@ -32,7 +32,10 @@ export default function ProceduresPage() {
           const badge = status === "ready" ? (issued.has(item.code) ? copy.issued : copy.pending) : null;
           return (
             <li key={item.code}>
-              <Link href={`/procedures/${item.code}`} className="block rounded-lg border border-line bg-surface p-4 hover:border-brand/40">
+              <Link
+                href={`/procedures/${item.code}`}
+                className="block rounded-lg border border-line bg-surface p-4 hover:border-brand/40"
+              >
                 <span className="flex items-start justify-between gap-3">
                   <span className="text-sm text-text">{item.title}</span>
                   {badge && <span className="shrink-0 text-xs text-text-dim">{badge}</span>}

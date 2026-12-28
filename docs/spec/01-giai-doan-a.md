@@ -23,16 +23,16 @@ Thêm bốn cổng ra, vì khung đã ghi chúng vào việc của giai đoạn 
 
 Chi tiết các việc chuyển sang giai đoạn B nằm ở [02-giai-doan-b.md](02-giai-doan-b.md).
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Hồ sơ định danh, trạng thái duyệt, `investor_scope`, cặp `*/VND` | B |
-| Biểu phí có ngày hiệu lực, thông báo 30 ngày, `fee_schedule_id` | B |
-| Khấu trừ thuế, sổ giá vốn, mã hóa dữ liệu nhạy cảm, nhật ký thiết bị | B |
-| Nạp rút, ví, ngân hàng, `suspense`, `client_custody`, `withdrawal_broadcast` | C |
-| Cổng vận hành hai người, giám sát, báo cáo tháng, cấp độ 4 | D |
-| Khách hàng nội bộ tự doanh, ưu tiên kênh tạo thanh khoản | E |
-| Khớp đồng thời nhiều thị trường, cam kết độ trễ với khách | Làm cứng, sau khi có số đo của giai đoạn này |
-| Khóa API với quyền tách đọc, giao dịch, rút | Sau giai đoạn này, khi có phiên ổn định |
+| Việc                                                                         | Giai đoạn nhận                               |
+| ---------------------------------------------------------------------------- | -------------------------------------------- |
+| Hồ sơ định danh, trạng thái duyệt, `investor_scope`, cặp `*/VND`             | B                                            |
+| Biểu phí có ngày hiệu lực, thông báo 30 ngày, `fee_schedule_id`              | B                                            |
+| Khấu trừ thuế, sổ giá vốn, mã hóa dữ liệu nhạy cảm, nhật ký thiết bị         | B                                            |
+| Nạp rút, ví, ngân hàng, `suspense`, `client_custody`, `withdrawal_broadcast` | C                                            |
+| Cổng vận hành hai người, giám sát, báo cáo tháng, cấp độ 4                   | D                                            |
+| Khách hàng nội bộ tự doanh, ưu tiên kênh tạo thanh khoản                     | E                                            |
+| Khớp đồng thời nhiều thị trường, cam kết độ trễ với khách                    | Làm cứng, sau khi có số đo của giai đoạn này |
+| Khóa API với quyền tách đọc, giao dịch, rút                                  | Sau giai đoạn này, khi có phiên ổn định      |
 
 `venue_id` của giai đoạn này là `internal`. Dữ liệu thử không được mang sang sổ được cấp phép. Giai đoạn B tạo sổ Việt Nam bằng dữ liệu mới.
 
@@ -40,18 +40,18 @@ Chi tiết các việc chuyển sang giai đoạn B nằm ở [02-giai-doan-b.md
 
 Các việc dưới đây là đối tượng phải bị thay, không phải gợi ý.
 
-| Việc hôm nay | Chỗ | Hệ quả khi tiến trình chết giữa chừng |
-| --- | --- | --- |
-| Khóa số dư một câu lệnh riêng, rồi mới ghi lệnh | `MatchingEngine::handle_place_order` | Số dư đã khóa, không có lệnh |
-| Khớp và thu phí một giao dịch riêng, phần market còn lại mở khóa bằng câu lệnh sau đó | `engine/executor.rs`, nhánh market trong `engine/mod.rs` | Phí và khớp đã vào database, phần khóa còn lại thì chưa |
-| Sửa sổ lệnh trong bộ nhớ sau khi đã ghi giao dịch | `orderbook.apply_trades` | Database và bộ nhớ lệch cho đến khi tiến trình chết; lúc chết thì bộ nhớ mất sạch |
-| Khởi động với sổ lệnh rỗng | `MatchingEngine::new` | Lệnh mở trong database không còn trên sổ |
-| `signature` bị bỏ qua | `api/rest/trade.rs`, `user.rs`, `drip.rs` | Body tự khai `user_address` |
-| Kênh riêng đăng ký bằng `user_address` | `api/ws/client.rs` | Ai cũng nghe số dư của người khác |
-| Market khớp mọi mức giá | `Matcher::can_match_price` | Một lệnh ăn hết độ sâu |
-| Một hàng `mpsc` đến trước xử lý trước | `MatchingEngine::run` | Hủy xếp sau đặt mới của cùng tài khoản |
-| `POST /api/drip` và `AdminRequest::Faucet` cộng `balances` | `drip.rs`, `admin.rs` | Đúc số dư, và đúc ngoài sổ cái |
-| Ảnh Docker build `--release` không có cờ tính năng | `apps/backend/Dockerfile` | Giữ nguyên lệnh build. Cờ thử phải mặc định tắt để ảnh này không có faucet |
+| Việc hôm nay                                                                          | Chỗ                                                      | Hệ quả khi tiến trình chết giữa chừng                                             |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Khóa số dư một câu lệnh riêng, rồi mới ghi lệnh                                       | `MatchingEngine::handle_place_order`                     | Số dư đã khóa, không có lệnh                                                      |
+| Khớp và thu phí một giao dịch riêng, phần market còn lại mở khóa bằng câu lệnh sau đó | `engine/executor.rs`, nhánh market trong `engine/mod.rs` | Phí và khớp đã vào database, phần khóa còn lại thì chưa                           |
+| Sửa sổ lệnh trong bộ nhớ sau khi đã ghi giao dịch                                     | `orderbook.apply_trades`                                 | Database và bộ nhớ lệch cho đến khi tiến trình chết; lúc chết thì bộ nhớ mất sạch |
+| Khởi động với sổ lệnh rỗng                                                            | `MatchingEngine::new`                                    | Lệnh mở trong database không còn trên sổ                                          |
+| `signature` bị bỏ qua                                                                 | `api/rest/trade.rs`, `user.rs`, `drip.rs`                | Body tự khai `user_address`                                                       |
+| Kênh riêng đăng ký bằng `user_address`                                                | `api/ws/client.rs`                                       | Ai cũng nghe số dư của người khác                                                 |
+| Market khớp mọi mức giá                                                               | `Matcher::can_match_price`                               | Một lệnh ăn hết độ sâu                                                            |
+| Một hàng `mpsc` đến trước xử lý trước                                                 | `MatchingEngine::run`                                    | Hủy xếp sau đặt mới của cùng tài khoản                                            |
+| `POST /api/drip` và `AdminRequest::Faucet` cộng `balances`                            | `drip.rs`, `admin.rs`                                    | Đúc số dư, và đúc ngoài sổ cái                                                    |
+| Ảnh Docker build `--release` không có cờ tính năng                                    | `apps/backend/Dockerfile`                                | Giữ nguyên lệnh build. Cờ thử phải mặc định tắt để ảnh này không có faucet        |
 
 Phí hôm nay cộng vào user `system`. Giai đoạn này chuyển số đó sang sổ `fee`. User `system` hết vai trò số dư.
 
@@ -78,12 +78,12 @@ quote_amount = price_atoms * size_atoms / 10^base_decimals
 
 ### 5.1 Sổ được ghi trong giai đoạn này
 
-| Mã | Chủ | Chiều tăng | Việc |
-| --- | --- | --- | --- |
-| `client_available` | một `account_id` | có | Đặt được lệnh |
-| `client_locked` | một `account_id` | có | Đang giữ cho lệnh mở |
-| `fee` | không có chủ, theo `venue_id` | có | Phí đã thu |
-| `opening` | không có chủ, theo `venue_id` | nợ | Đối ứng của số dư đầu và của faucet thử |
+| Mã                 | Chủ                           | Chiều tăng | Việc                                    |
+| ------------------ | ----------------------------- | ---------- | --------------------------------------- |
+| `client_available` | một `account_id`              | có         | Đặt được lệnh                           |
+| `client_locked`    | một `account_id`              | có         | Đang giữ cho lệnh mở                    |
+| `fee`              | không có chủ, theo `venue_id` | có         | Phí đã thu                              |
+| `opening`          | không có chủ, theo `venue_id` | nợ         | Đối ứng của số dư đầu và của faucet thử |
 
 `opening` chỉ để sổ cân. Nó không phải tiền khách và không có API đọc cho khách.
 
@@ -99,8 +99,8 @@ Ràng buộc hoãn đến cuối giao dịch kiểm tra cân. Ứng dụng khôn
 
 Mua, khóa báo giá. Bán, khóa cơ sở. `reserve` tính theo mục 5.3.
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                           | Có                        | Số lượng  |
+| ---------------------------- | ------------------------- | --------- |
 | `client_available` của khách | `client_locked` của khách | `reserve` |
 
 **Khớp một phần**
@@ -111,33 +111,33 @@ Gọi `pay = floor(match_price * fill_size / 10^base_decimals)`. Phí người m
 
 Token cơ sở:
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                            | Có                               | Số lượng                |
+| ----------------------------- | -------------------------------- | ----------------------- |
 | `client_locked` của người bán | `client_available` của người mua | `fill_size - buyer_fee` |
-| `client_locked` của người bán | `fee` | `buyer_fee` |
+| `client_locked` của người bán | `fee`                            | `buyer_fee`             |
 
 Token báo giá, lệnh mua đã khóa ở giá giới hạn nên có thể dư so với giá khớp:
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
-| `client_locked` của người mua | `client_available` của người mua | `release - pay` |
+| Nợ                            | Có                               | Số lượng           |
+| ----------------------------- | -------------------------------- | ------------------ |
+| `client_locked` của người mua | `client_available` của người mua | `release - pay`    |
 | `client_locked` của người mua | `client_available` của người bán | `pay - seller_fee` |
-| `client_locked` của người mua | `fee` | `seller_fee` |
+| `client_locked` của người mua | `fee`                            | `seller_fee`       |
 
 Dòng nào có số lượng bằng không thì không ghi. `buyer_fee` và `seller_fee` không vượt quá số chúng được trừ vào.
 
 **Phần còn lại của lệnh market, hoặc hủy**
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                        | Có                           | Số lượng                        |
+| ------------------------- | ---------------------------- | ------------------------------- |
 | `client_locked` của khách | `client_available` của khách | phần `reserve` còn lại của lệnh |
 
 **Faucet của bản `test-tools`, và số dư chuyển từ bảng `balances`**
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
-| `opening` | `client_available` | phần khả dụng |
-| `opening` | `client_locked` | phần đang khóa cho lệnh mở còn sống |
+| Nợ        | Có                 | Số lượng                            |
+| --------- | ------------------ | ----------------------------------- |
+| `opening` | `client_available` | phần khả dụng                       |
+| `opening` | `client_locked`    | phần đang khóa cho lệnh mở còn sống |
 
 ### 5.3 Cách tính phần khóa
 
@@ -380,11 +380,11 @@ Hủy và hủy hết đi cùng thứ tự. Chúng không gọi matcher.
 
 Điểm hỏng và cách xử lý:
 
-| Chết ở | Database | Khởi động lại |
-| --- | --- | --- |
-| Trước commit của `received` | Không có lệnh | Khách gửi lại. Chưa có tác dụng phụ |
-| Sau `received`, trước commit sổ cái | Có `received`, sổ cái chưa đổi, sổ nhớ của tiến trình chết không còn | Phát lại lệnh này |
-| Sau commit sổ cái, trước khi sửa sổ nhớ hoặc trước khi trả lời | Sổ cái và `committed` đã đủ | Nạp lệnh mở từ database. Không phát lại. Gửi lại cùng `command_id` trả `result` đã lưu, không khớp lần hai |
+| Chết ở                                                         | Database                                                             | Khởi động lại                                                                                              |
+| -------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Trước commit của `received`                                    | Không có lệnh                                                        | Khách gửi lại. Chưa có tác dụng phụ                                                                        |
+| Sau `received`, trước commit sổ cái                            | Có `received`, sổ cái chưa đổi, sổ nhớ của tiến trình chết không còn | Phát lại lệnh này                                                                                          |
+| Sau commit sổ cái, trước khi sửa sổ nhớ hoặc trước khi trả lời | Sổ cái và `committed` đã đủ                                          | Nạp lệnh mở từ database. Không phát lại. Gửi lại cùng `command_id` trả `result` đã lưu, không khớp lần hai |
 
 Phát lại chỉ chạy với `received` chưa có hàng `committed` hoặc `rejected`, theo `seq` tăng dần. Phát lại dùng chính bộ lập khớp, trên sổ vừa nạp từ lệnh mở. Vì lần chạy trước chưa sửa sổ nhớ và chưa commit sổ cái, kết quả phát lại là kết quả của một lần chạy sạch.
 
@@ -526,25 +526,25 @@ Giữ nguyên, không xác thực: `GET /api/health`, `POST /api/info`, `POST /a
 
 Đổi:
 
-| Route | Việc |
-| --- | --- |
-| `POST /api/session` | Mở phiên. Body: `signing_address`, `nonce`, `issued_at`, `signature`. Trả `token`, `account_id`, `expires_at` |
-| `DELETE /api/session` | Thu hồi phiên của Bearer đang gửi |
-| `POST /api/trade` | Như enum hiện tại, bỏ `user_address` và `signature` ở đường Bearer. Thêm `command_id`. Đường ký từng lệnh vẫn có `signature`, `signing_address`, `nonce`, `issued_at` |
-| `POST /api/user` | `orders`, `balances`, `trades` của chính chủ. Bỏ `user_address` |
+| Route                 | Việc                                                                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/session`   | Mở phiên. Body: `signing_address`, `nonce`, `issued_at`, `signature`. Trả `token`, `account_id`, `expires_at`                                                         |
+| `DELETE /api/session` | Thu hồi phiên của Bearer đang gửi                                                                                                                                     |
+| `POST /api/trade`     | Như enum hiện tại, bỏ `user_address` và `signature` ở đường Bearer. Thêm `command_id`. Đường ký từng lệnh vẫn có `signature`, `signing_address`, `nonce`, `issued_at` |
+| `POST /api/user`      | `orders`, `balances`, `trades` của chính chủ. Bỏ `user_address`                                                                                                       |
 
 `ApiOrder.user_address` thành `account_id`. `ApiBalance` trả `available` và `locked`, bỏ `amount` và `open_interest`. `ApiTrade` trên đường riêng của khách trả `buyer_account_id` và `seller_account_id` vì người gọi là một bên của giao dịch. Băng công khai không trả hai trường này.
 
 Mã lỗi mới, cùng kiểu `ErrorResponse` hiện có:
 
-| Mã | HTTP |
-| --- | --- |
-| `UNAUTHENTICATED` | 401 |
-| `BAD_SIGNATURE` | 401 |
-| `FORBIDDEN` | 403 |
-| `COMMAND_CONFLICT` | 409 |
-| `MARKET_PROTECTION` | 400 |
-| `ORDER_NOT_FOUND` | 404 |
+| Mã                  | HTTP |
+| ------------------- | ---- |
+| `UNAUTHENTICATED`   | 401  |
+| `BAD_SIGNATURE`     | 401  |
+| `FORBIDDEN`         | 403  |
+| `COMMAND_CONFLICT`  | 409  |
+| `MARKET_PROTECTION` | 400  |
+| `ORDER_NOT_FOUND`   | 404  |
 
 `InsufficientBalance` giữ, và chỉ nói về tài khoản đã xác thực.
 
@@ -611,14 +611,14 @@ Test nào cần faucet hoặc `issue_session` gắn `#[cfg(feature = "test-tools
 
 Đồng hồ bắt đầu khi engine lấy ra một lệnh đã xác thực. Đồng hồ dừng khi commit sổ cái thành công, hoặc khi hàng `rejected` đã commit.
 
-| Chỉ số | Kiểu | Nhãn |
-| --- | --- | --- |
-| `engine_match_duration_seconds` | histogram | `command` = `place`, `cancel`, `cancel_all`; `result` = `committed`, `rejected` |
-| `engine_queue_depth` | gauge | không nhãn. Số lệnh đã vào lịch, chưa chạy |
-| `orderbook_best_size` | gauge | `market`, `side` |
-| `orderbook_level_count` | gauge | `market`, `side` |
-| `orderbook_cum_size` | gauge | `market`, `side`, `levels` = `1`, `5`, `10` |
-| `engine_commands_replayed_total` | counter | không nhãn |
+| Chỉ số                           | Kiểu      | Nhãn                                                                            |
+| -------------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `engine_match_duration_seconds`  | histogram | `command` = `place`, `cancel`, `cancel_all`; `result` = `committed`, `rejected` |
+| `engine_queue_depth`             | gauge     | không nhãn. Số lệnh đã vào lịch, chưa chạy                                      |
+| `orderbook_best_size`            | gauge     | `market`, `side`                                                                |
+| `orderbook_level_count`          | gauge     | `market`, `side`                                                                |
+| `orderbook_cum_size`             | gauge     | `market`, `side`, `levels` = `1`, `5`, `10`                                     |
+| `engine_commands_replayed_total` | counter   | không nhãn                                                                      |
 
 Bucket của histogram, đơn vị giây: `0.0001, 0.0005, 0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 1`.
 

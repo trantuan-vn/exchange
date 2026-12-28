@@ -21,10 +21,10 @@ kubectl apply -k deploy/k8s/kind
 
 Host kind, phân giải về `127.0.0.1`:
 
-| Sổ | UI | API | Admin |
-| --- | --- | --- | --- |
+| Sổ       | UI                        | API                           | Admin                         |
+| -------- | ------------------------- | ----------------------------- | ----------------------------- |
 | internal | http://internal.localhost | http://api.internal.localhost | http://ops.internal.localhost |
-| vn | http://vn.localhost | http://api.vn.localhost | http://ops.vn.localhost |
+| vn       | http://vn.localhost       | http://api.vn.localhost       | http://ops.vn.localhost       |
 
 Cụm thật, sau khi đã có Ingress controller và ảnh trên registry:
 

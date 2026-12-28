@@ -1,25 +1,25 @@
 # 10. Triển khai và môi trường
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-DEP |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
+| Trường             | Giá trị                                    |
+| ------------------ | ------------------------------------------ |
+| Mã                 | HO-EX-DEP                                  |
+| Phiên bản          | 1.0                                        |
+| Ngày               | 28/12/2026                                 |
 | Mục lục triển khai | [deploy/README.md](../../deploy/README.md) |
 
 ## 1. Các môi trường
 
-| Môi trường | Sổ | Mục đích | Tài liệu |
-| --- | --- | --- | --- |
-| Compose local thử | `internal` | Dev, faucet, bot USDC | [deploy/local](../../deploy/local/README.md) |
-| Compose local VN | `vn` | Dev sát luật sổ Việt Nam, MPC | cùng file, `just compose-vn-up` |
-| Host từng phần | `internal` | Sửa backend/frontend nhanh | [README gốc](../../README.md) |
-| Kind | cả hai namespace | Thử Kubernetes local | [k8s/kind](../../deploy/k8s/kind/README.md) |
-| K8s lab | `vn` hoặc `internal` | Một replica | [k8s/vn](../../deploy/k8s/vn/README.md) |
-| Overlay prod | `vn` | Tách vai, custodyd, fiatd | [overlays/prod](../../deploy/k8s/vn/overlays/prod/README.md) |
-| Demo OCI / GCP / AWS | `vn` | Cụm thu nhỏ | README từng overlay demo |
-| Prod OCI / GCP / AWS | `vn` | Mốc nhiều tài khoản | README từng overlay prod |
-| Railway | `vn` | PaaS | [railway/vn](../../deploy/railway/vn/README.md) |
+| Môi trường           | Sổ                   | Mục đích                      | Tài liệu                                                     |
+| -------------------- | -------------------- | ----------------------------- | ------------------------------------------------------------ |
+| Compose local thử    | `internal`           | Dev, faucet, bot USDC         | [deploy/local](../../deploy/local/README.md)                 |
+| Compose local VN     | `vn`                 | Dev sát luật sổ Việt Nam, MPC | cùng file, `just compose-vn-up`                              |
+| Host từng phần       | `internal`           | Sửa backend/frontend nhanh    | [README gốc](../../README.md)                                |
+| Kind                 | cả hai namespace     | Thử Kubernetes local          | [k8s/kind](../../deploy/k8s/kind/README.md)                  |
+| K8s lab              | `vn` hoặc `internal` | Một replica                   | [k8s/vn](../../deploy/k8s/vn/README.md)                      |
+| Overlay prod         | `vn`                 | Tách vai, custodyd, fiatd     | [overlays/prod](../../deploy/k8s/vn/overlays/prod/README.md) |
+| Demo OCI / GCP / AWS | `vn`                 | Cụm thu nhỏ                   | README từng overlay demo                                     |
+| Prod OCI / GCP / AWS | `vn`                 | Mốc nhiều tài khoản           | README từng overlay prod                                     |
+| Railway              | `vn`                 | PaaS                          | [railway/vn](../../deploy/railway/vn/README.md)              |
 
 Bản vận hành sổ `vn`: không `test-tools`, không faucet, `BACKEND_CONFIG=config.vn.toml`.
 
@@ -42,33 +42,33 @@ Compose không chạy `custodyd`, `fiatd`, `vault_token_renewer`. Nạp chain v�
 
 Không chép secret vào tài liệu này. Tên biến thường gặp:
 
-| Biến | Việc |
-| --- | --- |
-| `VENUE_ID` | `internal` hoặc `vn` |
-| `BACKEND_CONFIG` | `config.toml` hoặc `config.vn.toml` |
-| `CARGO_FEATURES` | Trống trên bản vận hành |
-| `PASSKEY_ORIGIN`, `PASSKEY_RP_ID` | Khớp origin trình duyệt |
-| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | URL công khai backend |
-| `NEXT_PUBLIC_OPS_BASE_URL` | URL cổng nhân sự |
-| `NEXT_PUBLIC_TEST_TOOLS` | `1` chỉ trên sổ thử |
-| `OPS_ADDR` | Cổng ops |
-| `VAULT_ADDR`, `VAULT_TOKEN_DIR` | Vault |
-| `KYC_STORE` | Thư mục hồ sơ sổ `vn` |
-| `PG_*`, `CH_*` | Database |
-| `SCALE_OVERLAY` | `prod` khi tách vai |
-| `SEQUENCER_URL`, `NATS_URL` | Khi tách process |
+| Biến                                        | Việc                                |
+| ------------------------------------------- | ----------------------------------- |
+| `VENUE_ID`                                  | `internal` hoặc `vn`                |
+| `BACKEND_CONFIG`                            | `config.toml` hoặc `config.vn.toml` |
+| `CARGO_FEATURES`                            | Trống trên bản vận hành             |
+| `PASSKEY_ORIGIN`, `PASSKEY_RP_ID`           | Khớp origin trình duyệt             |
+| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` | URL công khai backend               |
+| `NEXT_PUBLIC_OPS_BASE_URL`                  | URL cổng nhân sự                    |
+| `NEXT_PUBLIC_TEST_TOOLS`                    | `1` chỉ trên sổ thử                 |
+| `OPS_ADDR`                                  | Cổng ops                            |
+| `VAULT_ADDR`, `VAULT_TOKEN_DIR`             | Vault                               |
+| `KYC_STORE`                                 | Thư mục hồ sơ sổ `vn`               |
+| `PG_*`, `CH_*`                              | Database                            |
+| `SCALE_OVERLAY`                             | `prod` khi tách vai                 |
+| `SEQUENCER_URL`, `NATS_URL`                 | Khi tách process                    |
 
 Mẫu Railway: `deploy/railway/vn/env.example`. Mẫu K8s: `deploy/k8s/vn/secrets.example.yaml`. Copy thành secret thật, không commit.
 
 ## 4. Image
 
-| Image | Dockerfile | Ghi chú |
-| --- | --- | --- |
-| backend | `apps/backend/Dockerfile` | Chứa `backend`, `init_exchange`, `custodyd`, `fiatd`, renewer |
-| frontend | `apps/frontend/Dockerfile` | Cần URL API lúc build |
-| frontend-admin | `apps/frontend_admin/Dockerfile` | Cần URL ops lúc build |
-| bots | `apps/bots/Dockerfile` | Sổ `vn` thoát nếu mirror bật |
-| MPC | `apps/backend/Dockerfile.mpc` | signer, coordinator, participant, keygen |
+| Image          | Dockerfile                       | Ghi chú                                                       |
+| -------------- | -------------------------------- | ------------------------------------------------------------- |
+| backend        | `apps/backend/Dockerfile`        | Chứa `backend`, `init_exchange`, `custodyd`, `fiatd`, renewer |
+| frontend       | `apps/frontend/Dockerfile`       | Cần URL API lúc build                                         |
+| frontend-admin | `apps/frontend_admin/Dockerfile` | Cần URL ops lúc build                                         |
+| bots           | `apps/bots/Dockerfile`           | Sổ `vn` thoát nếu mirror bật                                  |
+| MPC            | `apps/backend/Dockerfile.mpc`    | signer, coordinator, participant, keygen                      |
 
 ## 5. Kubernetes sổ `vn`
 

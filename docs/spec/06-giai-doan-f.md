@@ -31,17 +31,17 @@ Thêm các cổng ra vì khung đã ghi chúng vào việc của giai đoạn n�
 
 ## 2. Ngoài giai đoạn này
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Đổi cặp, thuế, diện nhà đầu tư, báo cáo tháng hoặc cổng `pilot_arm` của sổ `vn` | Không làm. Những cửa đó đã đóng ở B, D và E |
-| Phái sinh, đòn bẩy, vay ký quỹ, giá thanh lý | Dự án riêng của đúng pháp nhân, sau khi giấy phép sở tại cho phép. Không thêm cờ trên engine giao ngay |
-| Phát hành tài sản mã hóa mới | Dự án riêng sau E. `issuance_enabled` vẫn không bật được |
-| Lệnh dừng và lệnh algo | Dự án riêng sau E. Khóa `stop_price` trong body là từ chối, chưa phải bộ theo dõi giá |
-| `ioc`, `fok`, `post_only` nếu giai đoạn trước E chưa làm | Việc của giai đoạn đó. Migration giai đoạn này không thêm loại lệnh |
-| Ứng dụng di động riêng | Ngoài khung |
-| Nối sổ lệnh `vn` với sổ `intl`, hoặc với Hyperliquid, thành một sổ khớp | Không làm. Cùng một hash on-chain được mỗi sổ ghi một chân của chính sổ đó |
-| Chọn quốc gia, viết điều lệ và xin giấy phép sở tại | Pháp chế. Phần mềm nhận chuỗi tham chiếu |
-| Mẫu báo cáo của cơ quan sở tại | Pháp chế. Gói `local-v1` chỉ là tệp nội bộ để khỏi gọi nhầm gói Việt Nam |
+| Việc                                                                            | Giai đoạn nhận                                                                                         |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Đổi cặp, thuế, diện nhà đầu tư, báo cáo tháng hoặc cổng `pilot_arm` của sổ `vn` | Không làm. Những cửa đó đã đóng ở B, D và E                                                            |
+| Phái sinh, đòn bẩy, vay ký quỹ, giá thanh lý                                    | Dự án riêng của đúng pháp nhân, sau khi giấy phép sở tại cho phép. Không thêm cờ trên engine giao ngay |
+| Phát hành tài sản mã hóa mới                                                    | Dự án riêng sau E. `issuance_enabled` vẫn không bật được                                               |
+| Lệnh dừng và lệnh algo                                                          | Dự án riêng sau E. Khóa `stop_price` trong body là từ chối, chưa phải bộ theo dõi giá                  |
+| `ioc`, `fok`, `post_only` nếu giai đoạn trước E chưa làm                        | Việc của giai đoạn đó. Migration giai đoạn này không thêm loại lệnh                                    |
+| Ứng dụng di động riêng                                                          | Ngoài khung                                                                                            |
+| Nối sổ lệnh `vn` với sổ `intl`, hoặc với Hyperliquid, thành một sổ khớp         | Không làm. Cùng một hash on-chain được mỗi sổ ghi một chân của chính sổ đó                             |
+| Chọn quốc gia, viết điều lệ và xin giấy phép sở tại                             | Pháp chế. Phần mềm nhận chuỗi tham chiếu                                                               |
+| Mẫu báo cáo của cơ quan sở tại                                                  | Pháp chế. Gói `local-v1` chỉ là tệp nội bộ để khỏi gọi nhầm gói Việt Nam                               |
 
 Sổ thử `internal` giữ hành vi giai đoạn A: chưa niêm phong, vẫn nhận `exchange.session.v1`, vẫn tạo được cặp quote khác `VND`. `just backend` tiếp tục chạy sổ này với `test-tools`.
 
@@ -49,18 +49,18 @@ Sổ thử `internal` giữ hành vi giai đoạn A: chưa niêm phong, vẫn nh
 
 Code hôm nay và các spec A–E còn những đường sau. Chúng là đối tượng phải bị thay khi làm giai đoạn này.
 
-| Việc hiện có | Chỗ | Hệ quả nếu để nguyên |
-| --- | --- | --- |
-| Một database migration vừa có `internal` vừa có `vn` | spec A và B, bảng `venues` | Sổ đã cấp phép vẫn đọc được dòng sổ kia nếu quên `WHERE venue_id` |
-| Thông điệp `exchange.session.v1` và `exchange.command.v1` không có mã sổ | spec A, mục 8.2 và 8.3 | Cùng một chữ ký địa chỉ mở được phiên ở sổ nào còn giữ địa chỉ đó |
-| `sessions.token_hash` unique toàn bảng, tra theo hash | spec A | Hash chép sang database kia, hoặc còn chung database, là đủ để nhận phiên |
-| Khóa API chưa có bảng | khung mục 9, `ISO-6` trong kế hoạch kiểm thử | Cổng ra của giai đoạn này không có vật để từ chối |
-| `apps/bots/src/config.rs` nhận `user_address` cho `orderbook_mirror`, `trade_mirror`, `lmsr`, `synthetic_trader` | `apps/bots` | Bot tự khai danh tính, không gắn tài khoản nhà cái của đúng sổ |
-| `lmsr_market_maker.rs` tính giá bằng `f64` | `apps/bots/src/markets/bp_usdc/` | Số thực lọt vào đường tiền nếu mục này trỏ vào sổ đã cấp phép |
-| `house_open` tạo party `vn_organization`, diện `domestic` | spec E, mục 7.1 | Pháp nhân nước ngoài bị ghi thành tổ chức Việt Nam và đi vào đường thuế Thông tư 32 |
-| `regulatory_report_build` luôn có khóa cơ quan Việt Nam | spec D và E | Sổ nước ngoài xuất nhầm gói gửi Bộ Tài chính |
-| `bank_house` chỉ dành cho `VND` bằng tên token | spec E, mục 7.2 | Sổ báo giá crypto không có chỗ từ chối một bút toán ngân hàng, hoặc bị buộc phải đẻ token `VND` |
-| Một `DATABASE_URL` là quy ước vận hành, chưa phải cửa của `main` | spec D chỉ cấm faucet bằng biến môi trường | Thêm một URL thứ hai là đủ để một tiến trình cầm hai sổ |
+| Việc hiện có                                                                                                     | Chỗ                                          | Hệ quả nếu để nguyên                                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Một database migration vừa có `internal` vừa có `vn`                                                             | spec A và B, bảng `venues`                   | Sổ đã cấp phép vẫn đọc được dòng sổ kia nếu quên `WHERE venue_id`                               |
+| Thông điệp `exchange.session.v1` và `exchange.command.v1` không có mã sổ                                         | spec A, mục 8.2 và 8.3                       | Cùng một chữ ký địa chỉ mở được phiên ở sổ nào còn giữ địa chỉ đó                               |
+| `sessions.token_hash` unique toàn bảng, tra theo hash                                                            | spec A                                       | Hash chép sang database kia, hoặc còn chung database, là đủ để nhận phiên                       |
+| Khóa API chưa có bảng                                                                                            | khung mục 9, `ISO-6` trong kế hoạch kiểm thử | Cổng ra của giai đoạn này không có vật để từ chối                                               |
+| `apps/bots/src/config.rs` nhận `user_address` cho `orderbook_mirror`, `trade_mirror`, `lmsr`, `synthetic_trader` | `apps/bots`                                  | Bot tự khai danh tính, không gắn tài khoản nhà cái của đúng sổ                                  |
+| `lmsr_market_maker.rs` tính giá bằng `f64`                                                                       | `apps/bots/src/markets/bp_usdc/`             | Số thực lọt vào đường tiền nếu mục này trỏ vào sổ đã cấp phép                                   |
+| `house_open` tạo party `vn_organization`, diện `domestic`                                                        | spec E, mục 7.1                              | Pháp nhân nước ngoài bị ghi thành tổ chức Việt Nam và đi vào đường thuế Thông tư 32             |
+| `regulatory_report_build` luôn có khóa cơ quan Việt Nam                                                          | spec D và E                                  | Sổ nước ngoài xuất nhầm gói gửi Bộ Tài chính                                                    |
+| `bank_house` chỉ dành cho `VND` bằng tên token                                                                   | spec E, mục 7.2                              | Sổ báo giá crypto không có chỗ từ chối một bút toán ngân hàng, hoặc bị buộc phải đẻ token `VND` |
+| Một `DATABASE_URL` là quy ước vận hành, chưa phải cửa của `main`                                                 | spec D chỉ cấm faucet bằng biến môi trường   | Thêm một URL thứ hai là đủ để một tiến trình cầm hai sổ                                         |
 
 `apps/backend/src/engine/` vẫn không gọi KYC, không gọi ngân hàng, không gọi chain, không mở database thứ hai. Engine không nhận `venue_id` trong body lệnh. Mã sổ là mã của tiến trình, đã gắn vào lệnh từ lúc ghi `received`.
 
@@ -109,10 +109,10 @@ Mọi tên biến bắt đầu bằng `DATABASE_URL` mà không phải đúng `D
 
 Migration của giai đoạn này không tạo sổ `intl`. Nó gắn hồ sơ lên hai dòng đã có:
 
-| `venues.id` | `regime` | Quote | `data_region` | `retention_years` |
-| --- | --- | --- | --- | --- |
-| `internal` | `internal` | null | null | null |
-| `vn` | `vn` | `VND`, `quote_kind = fiat`, `quote_decimals = 0` | `vn` | 10 |
+| `venues.id` | `regime`   | Quote                                            | `data_region` | `retention_years` |
+| ----------- | ---------- | ------------------------------------------------ | ------------- | ----------------- |
+| `internal`  | `internal` | null                                             | null          | null              |
+| `vn`        | `vn`       | `VND`, `quote_kind = fiat`, `quote_decimals = 0` | `vn`          | 10                |
 
 `venue_seal(target_id, actor_a, actor_b, profile)` là `SECURITY DEFINER`. Hai nhân sự `legal` và `engineering`, khác nhau, cùng sổ đang xét. Role `exchange_app` không có `UPDATE` trên các cột hồ sơ.
 
@@ -122,12 +122,12 @@ Migration của giai đoạn này không tạo sổ `intl`. Nó gắn hồ sơ l
 
 Profile bắt buộc:
 
-| Cột | Ràng buộc |
-| --- | --- |
-| `quote_ticker` | Token đã có trong `tokens`. `decimals` của token bằng `quote_decimals` gửi kèm. `decimals` từ 0 đến 18 |
-| `quote_kind` | `crypto` hoặc `fiat` |
-| `data_region` | 2 đến 32 ký tự, không phải chuỗi rỗng. Fixture của test là `fixture-intl` |
-| `retention_years` | Số nguyên từ 1 đến 100 |
+| Cột               | Ràng buộc                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------ |
+| `quote_ticker`    | Token đã có trong `tokens`. `decimals` của token bằng `quote_decimals` gửi kèm. `decimals` từ 0 đến 18 |
+| `quote_kind`      | `crypto` hoặc `fiat`                                                                                   |
+| `data_region`     | 2 đến 32 ký tự, không phải chuỗi rỗng. Fixture của test là `fixture-intl`                              |
+| `retention_years` | Số nguyên từ 1 đến 100                                                                                 |
 
 Fixture `ISO-6` niêm phong `intl` với `USDC`, `decimals = 6`, `quote_kind = crypto`, `data_region = fixture-intl`, `retention_years = 7`. Bảy năm là số của fixture để khỏi chép hạn 10 năm của Nghị quyết 05 sang một sổ khác. Pháp chế sở tại đặt số thật lúc niêm phong database thật.
 
@@ -187,11 +187,11 @@ Bí mật trả một lần, dạng `exk.` + `venue_id` + `.` + 64 ký tự hex.
 
 Khách gửi khóa bằng header `X-Api-Key`. Phần `venue_id` trong chuỗi khác sổ của tiến trình: `VENUE_MISMATCH`, không tra hash, không ghi log phần hex. Hash không có hoặc đã `revoked_at`: `UNAUTHENTICATED`.
 
-| Quyền | Được |
-| --- | --- |
-| `can_read` | Số dư, lệnh, giao dịch, sao kê của đúng tài khoản |
-| `can_trade` | Đặt và hủy. Vẫn đi qua toàn bộ cửa hạn mức, diện nhà đầu tư và trạng thái `approved` |
-| `can_withdraw` | Tạo lệnh rút. Tắt cho đến khi khách gọi đường riêng |
+| Quyền          | Được                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `can_read`     | Số dư, lệnh, giao dịch, sao kê của đúng tài khoản                                    |
+| `can_trade`    | Đặt và hủy. Vẫn đi qua toàn bộ cửa hạn mức, diện nhà đầu tư và trạng thái `approved` |
+| `can_withdraw` | Tạo lệnh rút. Tắt cho đến khi khách gọi đường riêng                                  |
 
 `POST /api/keys/{id}/withdraw` cần Bearer phiên, không nhận khóa API, và một chữ ký `exchange.command.v2` của thông điệp cố định `api-key-withdraw` cộng `key_id`. Hàm `api_key_set_withdraw` bật cờ. Role ứng dụng không có `UPDATE` trên `api_keys`. `DELETE /api/keys/{id}` ghi `revoked_at` qua hàm, không xóa dòng.
 
@@ -254,13 +254,13 @@ Trigger `bank_rail_token`: bút toán `bank_client`, `bank_house`, `bank_fee_tax
 
 `reject_residency()` chạy trong `main` ngay sau `reject_unsealed()`, trước khi nghe cổng.
 
-| Cửa | Đủ khi |
-| --- | --- |
-| `DATA_REGION` | Bằng `venues.data_region` của dòng đã niêm phong. `vn` chỉ chấp nhận `vn` |
-| `BACKUP_REGION` | Bằng cùng chuỗi đó. Thiếu biến cũng là lệch |
-| `KYC_STORE` | File `{KYC_STORE}/.venue` chứa đúng `VENUE_ID`. Thư mục trống thì tiến trình ghi file này một lần, mode `0600`. File khác sổ: thoát `STORE_VENUE`, không ghi đè |
-| `CLICKHOUSE_DATABASE` | Bằng `exchange_` + `VENUE_ID` |
-| `PII_KEY`, `PII_HMAC_KEY` | Vẫn bắt buộc trên mọi sổ khác `internal`, đúng giai đoạn B. Hai sổ không dùng chung giá trị. Phần mềm không có chỗ dán khóa của sổ kia |
+| Cửa                       | Đủ khi                                                                                                                                                          |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATA_REGION`             | Bằng `venues.data_region` của dòng đã niêm phong. `vn` chỉ chấp nhận `vn`                                                                                       |
+| `BACKUP_REGION`           | Bằng cùng chuỗi đó. Thiếu biến cũng là lệch                                                                                                                     |
+| `KYC_STORE`               | File `{KYC_STORE}/.venue` chứa đúng `VENUE_ID`. Thư mục trống thì tiến trình ghi file này một lần, mode `0600`. File khác sổ: thoát `STORE_VENUE`, không ghi đè |
+| `CLICKHOUSE_DATABASE`     | Bằng `exchange_` + `VENUE_ID`                                                                                                                                   |
+| `PII_KEY`, `PII_HMAC_KEY` | Vẫn bắt buộc trên mọi sổ khác `internal`, đúng giai đoạn B. Hai sổ không dùng chung giá trị. Phần mềm không có chỗ dán khóa của sổ kia                          |
 
 Không có lời gọi mạng để hỏi vùng của nhà cung cấp đám mây. `region_attestation_ref` ở mục 12 là chuỗi pháp chế đã đối chiếu hợp đồng vùng, cùng kiểu tham chiếu giai đoạn E không tự biến thành câu “đã đạt”.
 
@@ -276,9 +276,9 @@ Trên `licensed_foreign`, nộp hồ sơ với `vn_individual` hoặc `vn_organi
 
 `foreign_individual` và `foreign_organization` được nộp. Trên sổ này hai loại đó không có nghĩa “không cư trú theo Thông tư 32” và không kích hoạt khấu trừ. Trường bắt buộc của fixture, chèn vào `kyc_requirements` lúc niêm phong:
 
-| Loại | Trường | Tài liệu |
-| --- | --- | --- |
-| `foreign_individual` | `full_name`, `date_of_birth`, `nationality`, `address`, `passport_number` | `passport` |
+| Loại                   | Trường                                                                                     | Tài liệu                     |
+| ---------------------- | ------------------------------------------------------------------------------------------ | ---------------------------- |
+| `foreign_individual`   | `full_name`, `date_of_birth`, `nationality`, `address`, `passport_number`                  | `passport`                   |
 | `foreign_organization` | `legal_name`, `registration_number`, `address`, `representative_name`, `representative_id` | `registration`, `resolution` |
 
 Không có `dedicated_account_ref`, không có số định danh 12 chữ số. HMAC giấy tờ vẫn theo quy tắc giai đoạn B, và unique vẫn là `(venue_id, id_hmac)` trong database này. Trùng một người đã mở trên sổ kia không nhìn thấy, vì đó là database khác. Trùng trong cùng sổ vẫn `DUPLICATE_IDENTITY`.
@@ -311,9 +311,9 @@ Không có route nhân sự kéo hồ sơ khách từ database kia.
 
 `liquidity_permits` chỉ chèn. Dòng hiệu lực của một sổ là dòng `effective_at` mới nhất.
 
-| `mode` | Ý nghĩa |
-| --- | --- |
-| `house_only` | Chỉ bot nhà cái đọc giá từ các lệnh đã khớp trên chính sổ. Đây là mặc định sau `house_open` |
+| `mode`               | Ý nghĩa                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `house_only`         | Chỉ bot nhà cái đọc giá từ các lệnh đã khớp trên chính sổ. Đây là mặc định sau `house_open`     |
 | `external_reference` | Bot phản chiếu được phép mở socket ra Hyperliquid, và chỉ đặt lệnh của tài khoản `kind = house` |
 
 Trigger từ chối `external_reference` khi `regime = vn`. API trả `MIRROR_FORBIDDEN`. Sổ Việt Nam không có dòng nào hợp lệ ngoài `house_only`.
@@ -326,11 +326,11 @@ Cửa giai đoạn E trên `apps/bots` giữ nguyên với `vn` và với LMSR. 
 
 Trước khi mở socket, tiến trình đọc `VENUE_ID` và `GET /api/venue`. Lệch nhau: `VENUE_MISMATCH`.
 
-| Mục `config.toml` | `internal` | `vn` | `licensed_foreign` |
-| --- | --- | --- | --- |
-| `orderbook_mirror`, `trade_mirror` | Được, như môi trường thử | Thoát `MIRROR_FORBIDDEN` | Thoát `MIRROR_FORBIDDEN` khi mode hiệu lực khác `external_reference`. Khi được phép: chỉ ký bằng `signing_key_path` của nhà cái |
-| `lmsr`, `synthetic_trader` | Được | Thoát `MIRROR_FORBIDDEN` | Thoát `MIRROR_FORBIDDEN` |
-| `house` quoter | Không chạy | Như giai đoạn E, quote phải `VND` | Chạy khi `pilot_open`, `house_enabled`, và quote của thị trường bằng `quote_ticker` của hồ sơ |
+| Mục `config.toml`                  | `internal`               | `vn`                              | `licensed_foreign`                                                                                                              |
+| ---------------------------------- | ------------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `orderbook_mirror`, `trade_mirror` | Được, như môi trường thử | Thoát `MIRROR_FORBIDDEN`          | Thoát `MIRROR_FORBIDDEN` khi mode hiệu lực khác `external_reference`. Khi được phép: chỉ ký bằng `signing_key_path` của nhà cái |
+| `lmsr`, `synthetic_trader`         | Được                     | Thoát `MIRROR_FORBIDDEN`          | Thoát `MIRROR_FORBIDDEN`                                                                                                        |
+| `house` quoter                     | Không chạy               | Như giai đoạn E, quote phải `VND` | Chạy khi `pilot_open`, `house_enabled`, và quote của thị trường bằng `quote_ticker` của hồ sơ                                   |
 
 Mục mirror đang `enabled` mà còn khóa `user_address`: thoát `CONFIG_FORBIDDEN` trên mọi `regime` khác `internal`. Đường tự khai địa chỉ không còn trên sổ đã cấp phép. Khóa ký nằm ngoài worktree, đúng `KEY_IN_TREE` của giai đoạn E. File cấu hình vẫn cấm `ops_token`, `ops_url`, `database_url`.
 
@@ -346,16 +346,16 @@ Bot phản chiếu, khi đã được phép, biến mức giá bên ngoài thàn
 
 Hàm đọc dòng `foreign_authorizations` mới nhất. Thiếu một ô thì `FOREIGN_BLOCKED` kèm mã ô, `pilot_open` vẫn false.
 
-| Mã thiếu | Đủ khi |
-| --- | --- |
-| `license` | `license_ref` dài 4 đến 128 |
-| `region` | `region_attestation_ref` cùng khuôn |
-| `cold_key` | `cold_key_ref` cùng khuôn |
-| `pentest` | `pentest_ref` cùng khuôn |
-| `logs` | `log_sink_ref` cùng khuôn |
-| `rail` | `quote_kind = crypto`, hoặc `quote_kind = fiat` và `fiat_rail_ref` cùng khuôn |
-| `profile` | Dòng `venues` đã niêm phong, quote token còn `decimals` đúng `quote_decimals` |
-| `kyc` | Có `kyc_requirements` của đúng sổ cho cả hai loại chủ thể mục 10.1 |
+| Mã thiếu   | Đủ khi                                                                        |
+| ---------- | ----------------------------------------------------------------------------- |
+| `license`  | `license_ref` dài 4 đến 128                                                   |
+| `region`   | `region_attestation_ref` cùng khuôn                                           |
+| `cold_key` | `cold_key_ref` cùng khuôn                                                     |
+| `pentest`  | `pentest_ref` cùng khuôn                                                      |
+| `logs`     | `log_sink_ref` cùng khuôn                                                     |
+| `rail`     | `quote_kind = crypto`, hoặc `quote_kind = fiat` và `fiat_rail_ref` cùng khuôn |
+| `profile`  | Dòng `venues` đã niêm phong, quote token còn `decimals` đúng `quote_decimals` |
+| `kyc`      | Có `kyc_requirements` của đúng sổ cho cả hai loại chủ thể mục 10.1            |
 
 Cùng giao dịch khi đủ: `pilot_open = true`, `pilot_opened_at = now()` nếu đang null, mọi thị trường `trading` hoặc `post_only` của sổ này sang `halt`. Không có mã cơ quan Việt Nam trong `audit_log.detail`. Detail chỉ liệt kê các mã ô đã đủ.
 
@@ -544,16 +544,16 @@ Role `exchange_app` không có `UPDATE` và không có `DELETE` trên `api_keys`
 
 ### 14.1 Cổng công khai
 
-| Việc | Đường |
-| --- | --- |
-| Hồ sơ sổ | `GET /api/venue` thêm `regime`, `quote_ticker`, `quote_kind`, `data_region` |
-| Tạo khóa | `POST /api/keys` |
-| Liệt kê khóa | `GET /api/keys` trả `id`, `label`, `prefix`, ba cờ, `created_at`, `revoked_at`. Không trả hash |
-| Thu hồi | `DELETE /api/keys/{id}` |
-| Bật rút | `POST /api/keys/{id}/withdraw` |
-| Đồng ý chuyển hồ sơ | `POST /api/kyc/export-consent` |
-| Xuất gói | `POST /api/kyc/export` |
-| Nhập gói | `POST /api/kyc/import` |
+| Việc                | Đường                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| Hồ sơ sổ            | `GET /api/venue` thêm `regime`, `quote_ticker`, `quote_kind`, `data_region`                    |
+| Tạo khóa            | `POST /api/keys`                                                                               |
+| Liệt kê khóa        | `GET /api/keys` trả `id`, `label`, `prefix`, ba cờ, `created_at`, `revoked_at`. Không trả hash |
+| Thu hồi             | `DELETE /api/keys/{id}`                                                                        |
+| Bật rút             | `POST /api/keys/{id}/withdraw`                                                                 |
+| Đồng ý chuyển hồ sơ | `POST /api/kyc/export-consent`                                                                 |
+| Xuất gói            | `POST /api/kyc/export`                                                                         |
+| Nhập gói            | `POST /api/kyc/import`                                                                         |
 
 Đặt lệnh, nạp, rút giữ đường cũ. Mã mới trên các đường đó: `VENUE_MISMATCH`, `SESSION_VERSION`, `QUOTE_NOT_PROFILE`, `SCOPE_VN_ONLY`, `REGIME_PARTY`, `PRODUCT_OUT_OF_SCOPE`, `REGIME_RAIL`.
 
@@ -563,14 +563,14 @@ Role `exchange_app` không có `UPDATE` và không có `DELETE` trên `api_keys`
 
 Thân không nhận `venue_id`. Bearer nhân sự đúng sổ.
 
-| Việc | Đường |
-| --- | --- |
-| Niêm phong | `POST /ops/venue/seal` |
+| Việc                         | Đường                             |
+| ---------------------------- | --------------------------------- |
+| Niêm phong                   | `POST /ops/venue/seal`            |
 | Ghi tham chiếu sổ nước ngoài | `POST /ops/foreign/authorization` |
-| Mở sổ nước ngoài | `POST /ops/foreign/arm` |
-| Suất thuế sở tại | `POST /ops/tax/policies` |
-| Giấy phép thanh khoản | `POST /ops/liquidity/permits` |
-| Gói nội bộ | `POST /ops/reports/local` |
+| Mở sổ nước ngoài             | `POST /ops/foreign/arm`           |
+| Suất thuế sở tại             | `POST /ops/tax/policies`          |
+| Giấy phép thanh khoản        | `POST /ops/liquidity/permits`     |
+| Gói nội bộ                   | `POST /ops/reports/local`         |
 
 `POST /ops/pilot/arm` trên `licensed_foreign` trả `REGIME_GATE`, HTTP 409. `POST /ops/foreign/arm` trên `vn` cũng vậy. `POST /ops/reports/monthly` trên `licensed_foreign` trả `REGIME_REPORT`.
 

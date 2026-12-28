@@ -11,13 +11,39 @@ use crate::kyc::crypto::{self, PiiKeys};
 use crate::models::domain::Account;
 use crate::venue;
 
+/// Books a customer may send an identity package to. The current book is omitted.
+/// Only ids listed in `EXPORT_DESTINATION_VENUES` are offered. An unset or empty
+/// value means no destination book is available on this deployment.
+pub fn export_destinations() -> Vec<String> {
+    let current = venue::id();
+    let raw = std::env::var("EXPORT_DESTINATION_VENUES").unwrap_or_default();
+    let mut destinations = Vec::new();
+    for part in raw.split(',') {
+        let id = part.trim().to_ascii_lowercase();
+        if id.len() < 2 || id == current || destinations.iter().any(|seen| seen == &id) {
+            continue;
+        }
+        destinations.push(id);
+    }
+    destinations
+}
+
+pub fn is_export_destination(destination_venue: &str) -> bool {
+    export_destinations()
+        .iter()
+        .any(|id| id == destination_venue)
+}
+
 pub async fn consent(
     db: &Db,
     account: &Account,
     destination_venue: &str,
     statement_sha256: &str,
 ) -> Result<Uuid> {
-    if destination_venue == venue::id() || destination_venue.len() < 2 {
+    if destination_venue == venue::id()
+        || destination_venue.len() < 2
+        || !is_export_destination(destination_venue)
+    {
         return Err(ExchangeError::InvalidParameter {
             message: "destination".into(),
         });
@@ -316,4 +342,22 @@ fn parse_key(hex_key: &str) -> Result<[u8; 32]> {
     let mut key = [0u8; 32];
     key.copy_from_slice(&bytes);
     Ok(key)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn destinations_omit_the_current_book() {
+        let current = crate::venue::id();
+        let destinations = super::export_destinations();
+        assert!(!destinations.iter().any(|id| id == current));
+        assert!(destinations.iter().all(|id| id.len() >= 2));
+        if std::env::var("EXPORT_DESTINATION_VENUES")
+            .unwrap_or_default()
+            .trim()
+            .is_empty()
+        {
+            assert!(destinations.is_empty());
+        }
+    }
 }

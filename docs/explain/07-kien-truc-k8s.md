@@ -4,11 +4,11 @@ Manifest trong `deploy/k8s` dựng hai sổ lab và một overlay prod cho sổ 
 
 ## 1. Ba lối apply
 
-| Lối | Lệnh | Cái được dựng |
-| --- | --- | --- |
-| Kind local | `kubectl apply -k deploy/k8s/kind` | Cả hai lab, host `*.localhost` |
-| Lab một sổ | `kubectl apply -k deploy/k8s/internal` hoặc `deploy/k8s/vn` | Một namespace |
-| Prod sổ `vn` | `kubectl apply -k deploy/k8s/vn/overlays/prod` | Lab `vn` cộng vai tách, pool, NetworkPolicy |
+| Lối          | Lệnh                                                        | Cái được dựng                               |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------- |
+| Kind local   | `kubectl apply -k deploy/k8s/kind`                          | Cả hai lab, host `*.localhost`              |
+| Lab một sổ   | `kubectl apply -k deploy/k8s/internal` hoặc `deploy/k8s/vn` | Một namespace                               |
+| Prod sổ `vn` | `kubectl apply -k deploy/k8s/vn/overlays/prod`              | Lab `vn` cộng vai tách, pool, NetworkPolicy |
 
 Cụm kind lấy tên từ `deploy/k8s/kind/cluster.yaml`: cụm `exchange`, node `kindest/node:v1.32.2`, một control-plane và một worker. Control-plane map cổng host `80` và `443`. File cụm không apply lên cụm thật. Kustomize kind gồm `deploy/k8s/internal` và `deploy/k8s/vn`, rồi vá host và HSM. Overlay prod không nằm trong lối đó.
 
@@ -18,11 +18,11 @@ Cụm kind lấy tên từ `deploy/k8s/kind/cluster.yaml`: cụm `exchange`, nod
 
 Hai namespace, `exchange-internal` và `exchange-vn`. Mỗi sổ một Deployment `backend` `replicas: 1`, không truyền đối số. Service `backend` chỉ cổng `8888`. Tăng replica của Deployment đó là hai sổ nhớ.
 
-| | `internal` | `vn` |
-| --- | --- | --- |
-| Ảnh backend | `test-tools`, `config.toml` | không `test-tools`, `config.vn.toml` |
-| HSM trong ConfigMap | `dev` / `fake` | `production` / `pkcs11` |
-| Bot `exchange-bots` | `replicas: 1`, `VENUE_ID=internal` | `replicas: 0` |
+|                       | `internal`                                                         | `vn`                                             |
+| --------------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
+| Ảnh backend           | `test-tools`, `config.toml`                                        | không `test-tools`, `config.vn.toml`             |
+| HSM trong ConfigMap   | `dev` / `fake`                                                     | `production` / `pkcs11`                          |
+| Bot `exchange-bots`   | `replicas: 1`, `VENUE_ID=internal`                                 | `replicas: 0`                                    |
 | Host UI / API / admin | `internal.example`, `api.internal.example`, `ops.internal.example` | `example.vn`, `api.example.vn`, `ops.example.vn` |
 
 Kind đổi host `vn` thành `vn.localhost`, `api.vn.localhost`, `ops.vn.localhost`, và host `internal` thành `internal.localhost`, `api.internal.localhost`, `ops.internal.localhost`. Kind cũng ghi `HSM_ENV=dev`, `HSM_PROVIDER=fake` cho ConfigMap `exchange-vn`.
@@ -110,26 +110,26 @@ Giải thích:
 
 ## 5. Workload overlay prod
 
-| Workload | Replica | Lệnh | Nhóm nút | Postgres |
-| --- | --- | --- | --- | --- |
-| `backend` | 0 | mặc định của image, vai `all` | cùng nút Vault | `postgres-rw` nếu pod được bật |
-| `edge-api` | 2, HPA tới 6 | `backend edge-api` | `edge` | `postgres-pool` |
-| `edge-ws` | 2, HPA tới 6 | `backend edge-ws` | `edge` | `postgres-ro` qua `PG_REPLICA_HOST` |
-| `sequencer` | 2, không HPA | `backend sequencer` | `trade` | `postgres-rw` |
-| `ops` | 1 | `backend ops` | `edge` | `postgres-pool` |
-| `strategy` | 1 | `backend strategy` | `edge` | `postgres-pool` |
-| `surveillance` | 1 | `backend surveillance` | `data` | `postgres-ro` |
-| `ingest` | 1, không HPA | `backend ingest` | `data` | `postgres-rw` |
-| `frontend` | 1, HPA 2 tới 8 | image Next.js | `edge` | — |
-| `frontend-admin` | 1, HPA 2 tới 4 | image Next.js | `edge` | — |
-| `bots` | 0 | image bot | `edge` | `EXCHANGE_URL=http://edge-api:8888` |
-| `vault-token-renewer` | 1 | `vault_token_renewer` | `data` | — |
-| `nats` | 3 | `nats:2.10 -js` | `data` | — |
-| `redis` | 2 | `redis:7` | `data` | — |
-| `object-storage` | 1 | MinIO | `data` | — |
-| `signer`, `mpc-coordinator`, `mpc-1`, `mpc-2`, `mpc-3` | 1 | ảnh MPC | `custody` | — |
-| `custodyd`, `fiatd` | 1 | binary cùng tên | `custody` | — |
-| `edge-overprovisioning` | 1 | `pause` | `edge` | — |
+| Workload                                               | Replica        | Lệnh                          | Nhóm nút       | Postgres                            |
+| ------------------------------------------------------ | -------------- | ----------------------------- | -------------- | ----------------------------------- |
+| `backend`                                              | 0              | mặc định của image, vai `all` | cùng nút Vault | `postgres-rw` nếu pod được bật      |
+| `edge-api`                                             | 2, HPA tới 6   | `backend edge-api`            | `edge`         | `postgres-pool`                     |
+| `edge-ws`                                              | 2, HPA tới 6   | `backend edge-ws`             | `edge`         | `postgres-ro` qua `PG_REPLICA_HOST` |
+| `sequencer`                                            | 2, không HPA   | `backend sequencer`           | `trade`        | `postgres-rw`                       |
+| `ops`                                                  | 1              | `backend ops`                 | `edge`         | `postgres-pool`                     |
+| `strategy`                                             | 1              | `backend strategy`            | `edge`         | `postgres-pool`                     |
+| `surveillance`                                         | 1              | `backend surveillance`        | `data`         | `postgres-ro`                       |
+| `ingest`                                               | 1, không HPA   | `backend ingest`              | `data`         | `postgres-rw`                       |
+| `frontend`                                             | 1, HPA 2 tới 8 | image Next.js                 | `edge`         | —                                   |
+| `frontend-admin`                                       | 1, HPA 2 tới 4 | image Next.js                 | `edge`         | —                                   |
+| `bots`                                                 | 0              | image bot                     | `edge`         | `EXCHANGE_URL=http://edge-api:8888` |
+| `vault-token-renewer`                                  | 1              | `vault_token_renewer`         | `data`         | —                                   |
+| `nats`                                                 | 3              | `nats:2.10 -js`               | `data`         | —                                   |
+| `redis`                                                | 2              | `redis:7`                     | `data`         | —                                   |
+| `object-storage`                                       | 1              | MinIO                         | `data`         | —                                   |
+| `signer`, `mpc-coordinator`, `mpc-1`, `mpc-2`, `mpc-3` | 1              | ảnh MPC                       | `custody`      | —                                   |
+| `custodyd`, `fiatd`                                    | 1              | binary cùng tên               | `custody`      | —                                   |
+| `edge-overprovisioning`                                | 1              | `pause`                       | `edge`         | —                                   |
 
 `sequencer` để request bằng limit, anti-affinity bắt buộc theo hostname, `PodDisruptionBudget` `minAvailable: 1`, `maxUnavailable: 0`, `maxSurge: 1`. `preStop` đợi tối đa 25 giây rồi thoát khi `/ready` không còn là `holder`. Job `sequencer-promote` nằm `suspend: true`. Apply không đổi holder.
 
@@ -147,35 +147,35 @@ Prometheus cào `GET /metrics` mỗi 15 giây, cổng `9090`, trên pod có nhã
 
 ## 6. Host và cửa mạng
 
-| Host | Service | Cổng |
-| --- | --- | --- |
-| `example.vn` | `frontend` | 3000 |
-| `api.example.vn` | `edge-api` | 8888 |
-| `ws.example.vn` | `edge-ws` | 8888 |
+| Host             | Service          | Cổng |
+| ---------------- | ---------------- | ---- |
+| `example.vn`     | `frontend`       | 3000 |
+| `api.example.vn` | `edge-api`       | 8888 |
+| `ws.example.vn`  | `edge-ws`        | 8888 |
 | `ops.example.vn` | `frontend-admin` | 3001 |
 
 Ingress `exchange-vn` (UI, API, UI nhân sự) đặt `limit-rps: 20` và tắt buffer. Ingress WebSocket thêm `limit-rps: 10`, `limit-connections: 20`, và ba annotation `exchange.vn/ws-*` ghi trần handshake. Timeout đọc và ghi `3600` giữ từ Ingress lab.
 
 NetworkPolicy `default-deny-ingress` chặn vào mọi pod, rồi từng policy mở cửa:
 
-| Policy | Cửa được mở |
-| --- | --- |
-| `ingress-frontend`, `ingress-frontend-admin` | Namespace có nhãn `exchange.vn/ingress=allow` |
-| `ingress-ops` | Chỉ pod `frontend-admin` vào `8002`. Cổng `9090` vẫn mở để cào metric |
-| `edge-api` | Ingress và `bots` vào `8888`. `strategy` và `ops` vào `9102` |
-| `edge-ws` | Ingress vào `8888`. Ra replica, Redis, NATS, Vault. Không ra primary |
-| `sequencer-commands` | Mọi nguồn vào `9100` và `9090`. Chỉ `edge-api` vào `9101` |
-| `bots-edge-api` | DNS và `edge-api:8888` |
-| `custody-signer` | DNS, primary, Vault, coordinator cổng `8090` |
-| `custody-coordinator` | Coordinator tới participant |
-| `custody-participant` | Chỉ coordinator vào `8091` |
-| `postgres-primary` | `pgbouncer`, `sequencer`, `ingest`, `signer`, `custodyd`, `fiatd`, replica |
-| `postgres-replica` | `edge-api`, `edge-ws`, `surveillance` |
-| `pgbouncer` | `edge-api`, `ops`, `strategy`, `ingest` |
-| `nats` | Các pod NATS với nhau. `sequencer`, `edge-api`, `edge-ws`, `ingest`, `surveillance` vào `4222` |
-| `clickhouse` | `ingest` và `edge-api` |
-| `object-storage` | `edge-api`, `ops`, cụm Postgres, cổng `9000` |
-| `vault` | Mọi pod trong namespace, cổng `8200` |
+| Policy                                       | Cửa được mở                                                                                    |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `ingress-frontend`, `ingress-frontend-admin` | Namespace có nhãn `exchange.vn/ingress=allow`                                                  |
+| `ingress-ops`                                | Chỉ pod `frontend-admin` vào `8002`. Cổng `9090` vẫn mở để cào metric                          |
+| `edge-api`                                   | Ingress và `bots` vào `8888`. `strategy` và `ops` vào `9102`                                   |
+| `edge-ws`                                    | Ingress vào `8888`. Ra replica, Redis, NATS, Vault. Không ra primary                           |
+| `sequencer-commands`                         | Mọi nguồn vào `9100` và `9090`. Chỉ `edge-api` vào `9101`                                      |
+| `bots-edge-api`                              | DNS và `edge-api:8888`                                                                         |
+| `custody-signer`                             | DNS, primary, Vault, coordinator cổng `8090`                                                   |
+| `custody-coordinator`                        | Coordinator tới participant                                                                    |
+| `custody-participant`                        | Chỉ coordinator vào `8091`                                                                     |
+| `postgres-primary`                           | `pgbouncer`, `sequencer`, `ingest`, `signer`, `custodyd`, `fiatd`, replica                     |
+| `postgres-replica`                           | `edge-api`, `edge-ws`, `surveillance`                                                          |
+| `pgbouncer`                                  | `edge-api`, `ops`, `strategy`, `ingest`                                                        |
+| `nats`                                       | Các pod NATS với nhau. `sequencer`, `edge-api`, `edge-ws`, `ingest`, `surveillance` vào `4222` |
+| `clickhouse`                                 | `ingest` và `edge-api`                                                                         |
+| `object-storage`                             | `edge-api`, `ops`, cụm Postgres, cổng `9000`                                                   |
+| `vault`                                      | Mọi pod trong namespace, cổng `8200`                                                           |
 
 Nhóm custody không nhận namespace khác. Secret `mpc-material` và Secret TLS `sequencer-tls` tạo ngoài git. Kustomize prod có `postgres-roles.example.yaml` và `object-secret.example.yaml`.
 

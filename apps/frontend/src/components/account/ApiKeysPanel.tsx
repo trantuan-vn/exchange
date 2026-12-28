@@ -82,7 +82,9 @@ export function ApiKeysPanel() {
   }, [isAuthenticated, load]);
 
   if (!isAuthenticated) {
-    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">{t("account.api.login")}</p>;
+    return (
+      <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">{t("account.api.login")}</p>
+    );
   }
 
   const copy = (kind: "key" | "secret", value: string) => {
@@ -130,11 +132,17 @@ export function ApiKeysPanel() {
     setError(null);
     try {
       const token = client.rest.getSessionToken();
-      const result = await apiJson<{ id: string; revoked_at: string }>(`/api/keys/${encodeURIComponent(id)}/revoke`, token, {
-        method: "POST",
-        body: "{}",
-      });
-      setKeys((current) => current?.map((key) => (key.id === id ? { ...key, revoked_at: result.revoked_at } : key)) ?? current);
+      const result = await apiJson<{ id: string; revoked_at: string }>(
+        `/api/keys/${encodeURIComponent(id)}/revoke`,
+        token,
+        {
+          method: "POST",
+          body: "{}",
+        }
+      );
+      setKeys(
+        (current) => current?.map((key) => (key.id === id ? { ...key, revoked_at: result.revoked_at } : key)) ?? current
+      );
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : t("account.api.failed"));
     }
@@ -196,7 +204,9 @@ export function ApiKeysPanel() {
           />
         </label>
         <p className="text-xs text-text-dim">{t("account.api.allowlistHint")}</p>
-        <p className="text-xs text-text-dim">Withdraw stays off until a later signed step. This form does not turn it on.</p>
+        <p className="text-xs text-text-dim">
+          Withdraw stays off until a later signed step. This form does not turn it on.
+        </p>
         {error && <p className="text-sm text-down">{error}</p>}
         <button
           type="submit"
@@ -208,7 +218,9 @@ export function ApiKeysPanel() {
       </form>
       <section className="rounded-lg border border-line bg-surface p-4">
         {keys === null ? (
-          error ? null : <p className="text-sm text-text-dim">{t("account.api.loading")}</p>
+          error ? null : (
+            <p className="text-sm text-text-dim">{t("account.api.loading")}</p>
+          )
         ) : keys.length === 0 ? (
           <p className="text-sm text-text">{t("account.api.empty")}</p>
         ) : (
@@ -219,8 +231,7 @@ export function ApiKeysPanel() {
                 <li key={key.id} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="text-sm text-text">
-                      {key.label}{" "}
-                      <span className="font-mono text-xs text-text-dim">{key.key_id}</span>
+                      {key.label} <span className="font-mono text-xs text-text-dim">{key.key_id}</span>
                     </p>
                     <p className="mt-1 text-xs text-text-dim">
                       {scopes(key, t)}
@@ -246,7 +257,17 @@ export function ApiKeysPanel() {
   );
 }
 
-function CopyRow({ label, value, action, onCopy }: { label: string; value: string; action: string; onCopy: () => void }) {
+function CopyRow({
+  label,
+  value,
+  action,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  action: string;
+  onCopy: () => void;
+}) {
   return (
     <div className="mt-3">
       <p className="text-xs text-text-dim">{label}</p>

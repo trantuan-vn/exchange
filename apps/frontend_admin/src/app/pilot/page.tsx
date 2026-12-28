@@ -77,7 +77,10 @@ export default function PilotPage() {
   const pool = body?.pool_owed ?? [];
 
   async function post(path: string, payload: Record<string, unknown>) {
-    const { ok, body: next } = await opsJson<{ code?: string }>(path, { method: "POST", body: JSON.stringify(payload) });
+    const { ok, body: next } = await opsJson<{ code?: string }>(path, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
     setMessage(ok ? t("action.recorded") : next.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
     if (ok) await load();
   }
@@ -112,7 +115,9 @@ export default function PilotPage() {
             </div>
             <div>
               <dt className="text-text-dim">pool_owed</dt>
-              <dd className="mt-1">{pool.length === 0 ? "—" : pool.map((row) => `${row.token} ${row.owed}`).join(", ")}</dd>
+              <dd className="mt-1">
+                {pool.length === 0 ? "—" : pool.map((row) => `${row.token} ${row.owed}`).join(", ")}
+              </dd>
             </div>
           </dl>
         ) : null}
@@ -120,10 +125,30 @@ export default function PilotPage() {
       {hasRole(staff, "legal") && body && !body.house_enabled && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("house.open")}</h2>
-          <input className={fieldClass} value={houseAddress} onChange={(event) => setHouseAddress(event.target.value)} placeholder={t("house.address")} />
-          <input className={fieldClass} value={houseName} onChange={(event) => setHouseName(event.target.value)} placeholder={t("house.legalName")} />
-          <input className={fieldClass} value={houseReg} onChange={(event) => setHouseReg(event.target.value)} placeholder={t("house.reg")} />
-          <input className={fieldClass} value={houseBank} onChange={(event) => setHouseBank(event.target.value)} placeholder={t("house.bank")} />
+          <input
+            className={fieldClass}
+            value={houseAddress}
+            onChange={(event) => setHouseAddress(event.target.value)}
+            placeholder={t("house.address")}
+          />
+          <input
+            className={fieldClass}
+            value={houseName}
+            onChange={(event) => setHouseName(event.target.value)}
+            placeholder={t("house.legalName")}
+          />
+          <input
+            className={fieldClass}
+            value={houseReg}
+            onChange={(event) => setHouseReg(event.target.value)}
+            placeholder={t("house.reg")}
+          />
+          <input
+            className={fieldClass}
+            value={houseBank}
+            onChange={(event) => setHouseBank(event.target.value)}
+            placeholder={t("house.bank")}
+          />
           <DualBlock
             role="market"
             actorB={houseB}
@@ -145,14 +170,54 @@ export default function PilotPage() {
       {hasRole(staff, "legal") && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("pilot.auth")}</h2>
-          <input className={fieldClass} value={license} onChange={(event) => setLicense(event.target.value)} placeholder="license_ref" />
-          <input className={fieldClass} value={granted} onChange={(event) => setGranted(event.target.value)} placeholder="YYYY-MM-DD" />
-          <input className={fieldClass} value={assessment} onChange={(event) => setAssessment(event.target.value)} placeholder="assessment_ref" />
-          <input className={fieldClass} value={pentest} onChange={(event) => setPentest(event.target.value)} placeholder="pentest_ref" />
-          <input className={fieldClass} value={logs} onChange={(event) => setLogs(event.target.value)} placeholder="log_sink_ref" />
-          <input className={fieldClass} value={network} onChange={(event) => setNetwork(event.target.value)} placeholder="network_ref" />
-          <input className={fieldClass} value={cold} onChange={(event) => setCold(event.target.value)} placeholder="cold_key_ref" />
-          <input className={fieldClass} value={bank} onChange={(event) => setBank(event.target.value)} placeholder="bank_attestation_ref" />
+          <input
+            className={fieldClass}
+            value={license}
+            onChange={(event) => setLicense(event.target.value)}
+            placeholder="license_ref"
+          />
+          <input
+            className={fieldClass}
+            value={granted}
+            onChange={(event) => setGranted(event.target.value)}
+            placeholder="YYYY-MM-DD"
+          />
+          <input
+            className={fieldClass}
+            value={assessment}
+            onChange={(event) => setAssessment(event.target.value)}
+            placeholder="assessment_ref"
+          />
+          <input
+            className={fieldClass}
+            value={pentest}
+            onChange={(event) => setPentest(event.target.value)}
+            placeholder="pentest_ref"
+          />
+          <input
+            className={fieldClass}
+            value={logs}
+            onChange={(event) => setLogs(event.target.value)}
+            placeholder="log_sink_ref"
+          />
+          <input
+            className={fieldClass}
+            value={network}
+            onChange={(event) => setNetwork(event.target.value)}
+            placeholder="network_ref"
+          />
+          <input
+            className={fieldClass}
+            value={cold}
+            onChange={(event) => setCold(event.target.value)}
+            placeholder="cold_key_ref"
+          />
+          <input
+            className={fieldClass}
+            value={bank}
+            onChange={(event) => setBank(event.target.value)}
+            placeholder="bank_attestation_ref"
+          />
           <DualBlock
             role="engineering"
             actorB={authB}
@@ -183,12 +248,42 @@ export default function PilotPage() {
             confirmLabel={t("pilot.arm")}
           />
           <h2 className="text-lg font-medium">{t("pilot.filing")}</h2>
-          <input className={fieldClass} value={month} onChange={(event) => setMonth(event.target.value)} placeholder="2026-12" />
-          <input className={fieldClass} value={reportId} onChange={(event) => setReportId(event.target.value)} placeholder="report_id" />
-          <input className={fieldClass} value={mof} onChange={(event) => setMof(event.target.value)} placeholder="mof_ref" />
-          <input className={fieldClass} value={mps} onChange={(event) => setMps(event.target.value)} placeholder="mps_ref" />
-          <input className={fieldClass} value={sbv} onChange={(event) => setSbv(event.target.value)} placeholder="sbv_ref" />
-          <input className={fieldClass} value={asOf} onChange={(event) => setAsOf(event.target.value)} placeholder="as_of RFC3339" />
+          <input
+            className={fieldClass}
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+            placeholder="2026-12"
+          />
+          <input
+            className={fieldClass}
+            value={reportId}
+            onChange={(event) => setReportId(event.target.value)}
+            placeholder="report_id"
+          />
+          <input
+            className={fieldClass}
+            value={mof}
+            onChange={(event) => setMof(event.target.value)}
+            placeholder="mof_ref"
+          />
+          <input
+            className={fieldClass}
+            value={mps}
+            onChange={(event) => setMps(event.target.value)}
+            placeholder="mps_ref"
+          />
+          <input
+            className={fieldClass}
+            value={sbv}
+            onChange={(event) => setSbv(event.target.value)}
+            placeholder="sbv_ref"
+          />
+          <input
+            className={fieldClass}
+            value={asOf}
+            onChange={(event) => setAsOf(event.target.value)}
+            placeholder="as_of RFC3339"
+          />
           <DualBlock
             role="legal"
             actorB={fileB}
@@ -225,7 +320,14 @@ export default function PilotPage() {
             actorB={drillB}
             onActorB={setDrillB}
             disabled={!staff?.may_approve}
-            onConfirm={() => void post("/ops/pilot/drill", { actor_b: drillB, kind: drillKind, outcome: drillOutcome, test_fixture: false })}
+            onConfirm={() =>
+              void post("/ops/pilot/drill", {
+                actor_b: drillB,
+                kind: drillKind,
+                outcome: drillOutcome,
+                test_fixture: false,
+              })
+            }
             confirmLabel={t("pilot.drill")}
           />
         </div>
@@ -233,7 +335,12 @@ export default function PilotPage() {
       {hasRole(staff, "reconciliation") && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("pilot.close")}</h2>
-          <input className={fieldClass} value={bookDate} onChange={(event) => setBookDate(event.target.value)} placeholder="YYYY-MM-DD" />
+          <input
+            className={fieldClass}
+            value={bookDate}
+            onChange={(event) => setBookDate(event.target.value)}
+            placeholder="YYYY-MM-DD"
+          />
           <Button type="button" onClick={() => void post("/ops/daily-close", { book_date: bookDate })}>
             {t("pilot.close")}
           </Button>

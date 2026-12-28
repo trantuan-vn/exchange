@@ -8,20 +8,20 @@ Hướng dẫn này khóa cách làm [giai đoạn E](05-giai-doan-e.md) và [gi
 
 ## 1. Ba lớp việc, không trộn
 
-| Lớp | Khi nào | Việc | Không làm |
-| --- | --- | --- | --- |
-| Lập trình | Ngay, chưa cần giấy phép | Viết đủ hàm, cổng, bot, màn ops, phiên, niêm phong, test | Mở thí điểm trên máy vận hành |
-| Kiểm thử | Ngay sau khi code từng giai đoạn | Chạy test fixture, bấm thử trên binary `test-tools` | Coi Docker `vn` không feature là chỗ test thí điểm |
-| Cấu hình pháp lý | Khi pháp chế đưa hồ sơ thật | Ghi ref thật, diễn tập thật, `pilot_arm` / `foreign_arm`, mở từng tài sản | Sửa engine, nới cổng, bịa ref |
+| Lớp              | Khi nào                          | Việc                                                                      | Không làm                                          |
+| ---------------- | -------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------- |
+| Lập trình        | Ngay, chưa cần giấy phép         | Viết đủ hàm, cổng, bot, màn ops, phiên, niêm phong, test                  | Mở thí điểm trên máy vận hành                      |
+| Kiểm thử         | Ngay sau khi code từng giai đoạn | Chạy test fixture, bấm thử trên binary `test-tools`                       | Coi Docker `vn` không feature là chỗ test thí điểm |
+| Cấu hình pháp lý | Khi pháp chế đưa hồ sơ thật      | Ghi ref thật, diễn tập thật, `pilot_arm` / `foreign_arm`, mở từng tài sản | Sửa engine, nới cổng, bịa ref                      |
 
 Mục tiêu: code đủ chức năng trước. Khi có pháp lý, chỉ cấu hình dữ liệu. Không viết lại cửa.
 
 ## 2. Lệnh
 
-| Lệnh | Đóng khi | Được làm khi |
-| --- | --- | --- |
-| `Làm giai đoạn 4` | `PILOT-DAY`, `GATE-1`, `HOUSE-1`, `MIRROR-1`, `FILE-1`, `DRILL-1` xanh; test A–D vẫn xanh | Giai đoạn 3 và Bảo mật 4, 5, 6 đã đóng |
-| `Làm giai đoạn 5` | `ISO-6` và các cổng F xanh; test A–E vẫn xanh | Giai đoạn 4 đã đóng theo test, chưa cần `pilot_open` trên máy vận hành |
+| Lệnh              | Đóng khi                                                                                  | Được làm khi                                                           |
+| ----------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `Làm giai đoạn 4` | `PILOT-DAY`, `GATE-1`, `HOUSE-1`, `MIRROR-1`, `FILE-1`, `DRILL-1` xanh; test A–D vẫn xanh | Giai đoạn 3 và Bảo mật 4, 5, 6 đã đóng                                 |
+| `Làm giai đoạn 5` | `ISO-6` và các cổng F xanh; test A–E vẫn xanh                                             | Giai đoạn 4 đã đóng theo test, chưa cần `pilot_open` trên máy vận hành |
 
 “Đóng giai đoạn 4” nghĩa là bộ test E xanh trên database test. Không nghĩa là sổ Docker `vn` đã giao dịch, không nghĩa là đã có giấy phép.
 
@@ -48,23 +48,23 @@ Khi làm F trên repo hiện tại:
 
 Test tự do chỉ trên đường test:
 
-| Được | Chỗ |
-| --- | --- |
-| `cargo test` với `test-tools`, chain giả, sao kê giả | `apps/backend/tests/` |
-| Ref `fixture:…` và `test_fixture = true` | Chỉ binary / router test |
-| `PILOT-DAY`, `ISO-6`, `GATE-1`, `GATE-F` | Đúng mục kiểm thử của E và F |
-| Sổ `internal` + `just backend` (`test-tools`) | UI và bot thử giai đoạn A |
-| Hai Postgres testcontainers | `ISO-6B` |
+| Được                                                 | Chỗ                          |
+| ---------------------------------------------------- | ---------------------------- |
+| `cargo test` với `test-tools`, chain giả, sao kê giả | `apps/backend/tests/`        |
+| Ref `fixture:…` và `test_fixture = true`             | Chỉ binary / router test     |
+| `PILOT-DAY`, `ISO-6`, `GATE-1`, `GATE-F`             | Đúng mục kiểm thử của E và F |
+| Sổ `internal` + `just backend` (`test-tools`)        | UI và bot thử giai đoạn A    |
+| Hai Postgres testcontainers                          | `ISO-6B`                     |
 
 Không dùng các chỗ sau để “test cho đã”:
 
-| Cấm | Vì sao |
-| --- | --- |
+| Cấm                                                               | Vì sao                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | Docker compose hiện tại, `VENUE_ID=vn`, binary không `test-tools` | Đây là binary vận hành. Fixture bị bỏ. `pilot_arm` phải `PILOT_BLOCKED` |
-| `main` với `test-tools` và `VENUE_ID=vn` | Giai đoạn D đã bắt tiến trình này thoát |
-| Biến môi trường bật `pilot_open` / `house_enabled` | Spec E cấm |
-| Ghi `fixture:` vào database Docker vận hành | Làm bẩn sổ thật; binary không feature vẫn bỏ qua, nhưng dữ liệu đã sai |
-| Mở `BTC/VND` bằng faucet hoặc sửa cột `pilot_open` | Phá `MINT-1` và cửa hai người |
+| `main` với `test-tools` và `VENUE_ID=vn`                          | Giai đoạn D đã bắt tiến trình này thoát                                 |
+| Biến môi trường bật `pilot_open` / `house_enabled`                | Spec E cấm                                                              |
+| Ghi `fixture:` vào database Docker vận hành                       | Làm bẩn sổ thật; binary không feature vẫn bỏ qua, nhưng dữ liệu đã sai  |
+| Mở `BTC/VND` bằng faucet hoặc sửa cột `pilot_open`                | Phá `MINT-1` và cửa hai người                                           |
 
 Muốn bấm tay luồng thí điểm trước khi có giấy phép: dựng harness test hoặc một database test riêng, binary `test-tools`, ref `fixture:`. Không dùng volume Postgres đang chạy cho khách local `vn`.
 

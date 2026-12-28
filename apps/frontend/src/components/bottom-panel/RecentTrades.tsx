@@ -25,7 +25,9 @@ export function RecentTrades() {
         accessorKey: "timestamp",
         header: "Giờ",
         cell: ({ row }) => (
-          <span className="text-xs text-text-dim">{(row.getValue("timestamp") as Date).toLocaleTimeString("vi-VN")}</span>
+          <span className="text-xs text-text-dim">
+            {(row.getValue("timestamp") as Date).toLocaleTimeString("vi-VN")}
+          </span>
         ),
       },
       { accessorKey: "market_id", header: "Cặp" },

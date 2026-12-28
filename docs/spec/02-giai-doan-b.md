@@ -28,20 +28,20 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 
 Chi tiết nạp rút và lưu ký nằm ở [03-giai-doan-c.md](03-giai-doan-c.md).
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Nạp, rút, ví nóng ấm lạnh, ngân hàng, `suspense`, `client_custody`, `withdrawal_broadcast` | C |
-| Ngưỡng người thụ hưởng và tỷ giá quy đổi 1.000 USD | C. Cột khai báo tài khoản chuyên dùng chỉ được thu thập, chưa đối soát sao kê |
-| Cổng vận hành trên web, đăng nhập nhân sự, hai người duyệt biểu phí và duyệt rút | D |
-| Gói báo cáo tháng, trang công bố website, niêm yết gửi đủ hồ sơ ba cơ quan | D |
-| Cho tài khoản `restricted` chỉ gửi lệnh đóng vị thế | D, cùng giám sát |
-| Hủy hàng loạt khi ngắt thị trường | D. Khách vẫn tự hủy được lệnh của mình |
-| Trạng thái `post_only` nhận lệnh limit không ăn thanh khoản | Cùng lúc làm loại lệnh `post_only`, sau A và trước E |
-| `ioc`, `fok`, `post_only`, lệnh dừng | Sau A, trước E. Không nằm trong cổng đóng của giai đoạn này |
-| Khóa API tách quyền đọc, giao dịch, rút | Sau khi phiên đã ổn. Chưa gắn quyền rút vào token phiên |
-| Khách hàng nội bộ tự doanh, `source = house_bot` | E |
-| Gọi hãng KYC, đối chiếu khuôn mặt tự động, danh sách cấm vận từ nhà cung cấp | Sau giai đoạn này. Giai đoạn này lưu kết quả sàng lọc do nhân sự ghi |
-| Mẫu tờ khai và cách quy phí base sang VND cho giá vốn | Pháp chế. Phần mềm lưu số đã khớp |
+| Việc                                                                                       | Giai đoạn nhận                                                                |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Nạp, rút, ví nóng ấm lạnh, ngân hàng, `suspense`, `client_custody`, `withdrawal_broadcast` | C                                                                             |
+| Ngưỡng người thụ hưởng và tỷ giá quy đổi 1.000 USD                                         | C. Cột khai báo tài khoản chuyên dùng chỉ được thu thập, chưa đối soát sao kê |
+| Cổng vận hành trên web, đăng nhập nhân sự, hai người duyệt biểu phí và duyệt rút           | D                                                                             |
+| Gói báo cáo tháng, trang công bố website, niêm yết gửi đủ hồ sơ ba cơ quan                 | D                                                                             |
+| Cho tài khoản `restricted` chỉ gửi lệnh đóng vị thế                                        | D, cùng giám sát                                                              |
+| Hủy hàng loạt khi ngắt thị trường                                                          | D. Khách vẫn tự hủy được lệnh của mình                                        |
+| Trạng thái `post_only` nhận lệnh limit không ăn thanh khoản                                | Cùng lúc làm loại lệnh `post_only`, sau A và trước E                          |
+| `ioc`, `fok`, `post_only`, lệnh dừng                                                       | Sau A, trước E. Không nằm trong cổng đóng của giai đoạn này                   |
+| Khóa API tách quyền đọc, giao dịch, rút                                                    | Sau khi phiên đã ổn. Chưa gắn quyền rút vào token phiên                       |
+| Khách hàng nội bộ tự doanh, `source = house_bot`                                           | E                                                                             |
+| Gọi hãng KYC, đối chiếu khuôn mặt tự động, danh sách cấm vận từ nhà cung cấp               | Sau giai đoạn này. Giai đoạn này lưu kết quả sàng lọc do nhân sự ghi          |
+| Mẫu tờ khai và cách quy phí base sang VND cho giá vốn                                      | Pháp chế. Phần mềm lưu số đã khớp                                             |
 
 Faucet của bản `test-tools` vẫn là cách cấp số dư trên sổ `vn` trong test và diễn tập. Bản sản xuất không có route đó. Không xây nạp VND để “có số mà bán”.
 
@@ -49,13 +49,13 @@ Faucet của bản `test-tools` vẫn là cách cấp số dư trên sổ `vn` t
 
 Giai đoạn A để lại các điểm sau. Chúng là đối tượng phải bị thay trên sổ `vn`.
 
-| Việc sau giai đoạn A | Hệ quả nếu để nguyên |
-| --- | --- |
-| `POST /api/session` tự tạo tài khoản và tài khoản đó được đặt lệnh | Một chữ ký ví là đủ tư cách giao dịch |
+| Việc sau giai đoạn A                                                    | Hệ quả nếu để nguyên                                                                   |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `POST /api/session` tự tạo tài khoản và tài khoản đó được đặt lệnh      | Một chữ ký ví là đủ tư cách giao dịch                                                  |
 | Phí đọc `markets.maker_fee_bps` và `markets.taker_fee_bps` tại lúc khớp | Đổi cột là đổi phí ngay, không có ngày công bố, giao dịch cũ không trỏ về biểu đã dùng |
-| Chưa có sổ `tax` | Lệnh bán không khấu trừ và không có dòng sao kê |
-| `investor_scope` chưa có trên `markets` | Engine không phân biệt được tài sản `foreign_only` |
-| Thị trường thử là cặp crypto/crypto trên venue `internal` | Đưa nguyên ràng buộc đó sang sổ Việt Nam thì vi phạm đồng thanh toán VND |
+| Chưa có sổ `tax`                                                        | Lệnh bán không khấu trừ và không có dòng sao kê                                        |
+| `investor_scope` chưa có trên `markets`                                 | Engine không phân biệt được tài sản `foreign_only`                                     |
+| Thị trường thử là cặp crypto/crypto trên venue `internal`               | Đưa nguyên ràng buộc đó sang sổ Việt Nam thì vi phạm đồng thanh toán VND               |
 
 Code đang chạy, trước cả giai đoạn A, còn hai chỗ giai đoạn B phải thay khi chạm vào ước tính và phí. `apps/frontend/src/components/trade-panel/hooks/useOrderEstimate.ts` nhân giá bằng `parseFloat` rồi tính phí trên tổng quote cho cả chiều mua. `apps/backend/src/engine/executor.rs` tính phí người mua trên khối lượng cơ sở và phí người bán trên `quote_amount`, làm tròn về không bằng số nguyên. Hai công thức không cùng một số. Ước tính khách nhìn thấy phải gọi hàm dùng chung với executor.
 
@@ -98,14 +98,14 @@ restricted | suspended ──► approved
 
 Khách chỉ đẩy được `draft → in_review` bằng cách nộp hồ sơ. Mọi cạnh còn lại do nhân sự đi qua `apply_account_status`.
 
-| Trạng thái | Đặt lệnh | Hủy lệnh của mình | Đọc số dư của mình | Nộp hồ sơ |
-| --- | --- | --- | --- | --- |
-| `draft` | Không | Không có lệnh để hủy | Có | Có |
-| `in_review` | Không | Không | Có | Không. Hồ sơ đang chờ |
-| `approved` | Có, đúng diện thị trường | Có | Có | Không |
-| `restricted` | Không | Có | Có | Không |
-| `suspended` | Không | Có | Có | Không |
-| `closed` | Không | Không | Có | Không |
+| Trạng thái   | Đặt lệnh                 | Hủy lệnh của mình    | Đọc số dư của mình | Nộp hồ sơ             |
+| ------------ | ------------------------ | -------------------- | ------------------ | --------------------- |
+| `draft`      | Không                    | Không có lệnh để hủy | Có                 | Có                    |
+| `in_review`  | Không                    | Không                | Có                 | Không. Hồ sơ đang chờ |
+| `approved`   | Có, đúng diện thị trường | Có                   | Có                 | Không                 |
+| `restricted` | Không                    | Có                   | Có                 | Không                 |
+| `suspended`  | Không                    | Có                   | Có                 | Không                 |
+| `closed`     | Không                    | Không                | Có                 | Không                 |
 
 Nạp và rút chưa có route. Khi giai đoạn C gắn route, cùng cột `status` này: chỉ `approved` được ghi có và được tạo lệnh rút.
 
@@ -115,12 +115,12 @@ Nạp và rút chưa có route. Khi giai đoạn C gắn route, cùng cột `sta
 
 ### 5.3 Loại chủ thể
 
-| `party_kind` | Diện nhà đầu tư | Thuế trên lệnh bán |
-| --- | --- | --- |
-| `vn_individual` | Trong nước | Khấu trừ |
-| `foreign_individual` | Nước ngoài | Khấu trừ |
-| `vn_organization` | Trong nước | Sổ giá vốn, không khấu trừ |
-| `foreign_organization` | Nước ngoài | Khấu trừ |
+| `party_kind`           | Diện nhà đầu tư | Thuế trên lệnh bán         |
+| ---------------------- | --------------- | -------------------------- |
+| `vn_individual`        | Trong nước      | Khấu trừ                   |
+| `foreign_individual`   | Nước ngoài      | Khấu trừ                   |
+| `vn_organization`      | Trong nước      | Sổ giá vốn, không khấu trừ |
+| `foreign_organization` | Nước ngoài      | Khấu trừ                   |
 
 `vn_individual` chỉ nhận `nationality = VN`. `foreign_individual` chỉ nhận quốc tịch khác `VN`. Quốc tịch là mã alpha-2.
 
@@ -132,20 +132,20 @@ Tổ chức cần ít nhất một chủ sở hữu hưởng lợi trước khi 
 
 Máy chủ kiểm tra khuôn dạng trước khi mã hóa. Sai khuôn dạng: HTTP 400, mã `KYC_INCOMPLETE`, không ghi party.
 
-| Loại | Trường | Khuôn dạng |
-| --- | --- | --- |
-| Cá nhân Việt Nam | `full_name`, `date_of_birth`, `nationality`, `address`, `national_id`, `phone` | Ngày `YYYY-MM-DD`, năm từ 1900 đến ngày nộp. Số định danh đúng 12 chữ số. Điện thoại 8 đến 15 chữ số |
+| Loại               | Trường                                                                                                              | Khuôn dạng                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Cá nhân Việt Nam   | `full_name`, `date_of_birth`, `nationality`, `address`, `national_id`, `phone`                                      | Ngày `YYYY-MM-DD`, năm từ 1900 đến ngày nộp. Số định danh đúng 12 chữ số. Điện thoại 8 đến 15 chữ số                                                         |
 | Cá nhân nước ngoài | `full_name`, `date_of_birth`, `nationality`, `address`, `passport_number`, `tax_residency`, `dedicated_account_ref` | Hộ chiếu 6 đến 12 ký tự `A-Z` và `0-9` sau khi chuẩn hóa. `dedicated_account_ref` không rỗng, tối đa 64 ký tự. Giai đoạn C mới đối soát số này với ngân hàng |
-| Tổ chức Việt Nam | `legal_name`, `registration_number`, `address`, `representative_name`, `representative_id` | Số đăng ký không rỗng sau khi bỏ khoảng trắng. Số định danh người đại diện đúng 12 chữ số |
-| Tổ chức nước ngoài | `legal_name`, `registration_number`, `address`, `tax_residency`, `representative_name`, `representative_id` | Như tổ chức Việt Nam, `representative_id` theo khuôn hộ chiếu |
+| Tổ chức Việt Nam   | `legal_name`, `registration_number`, `address`, `representative_name`, `representative_id`                          | Số đăng ký không rỗng sau khi bỏ khoảng trắng. Số định danh người đại diện đúng 12 chữ số                                                                    |
+| Tổ chức nước ngoài | `legal_name`, `registration_number`, `address`, `tax_residency`, `representative_name`, `representative_id`         | Như tổ chức Việt Nam, `representative_id` theo khuôn hộ chiếu                                                                                                |
 
 Ảnh, theo `kyc_documents.kind`:
 
-| Loại | Kind bắt buộc |
-| --- | --- |
-| Cá nhân Việt Nam | `id_front`, `id_back`, `face` |
-| Cá nhân nước ngoài | `passport` |
-| Tổ chức | `registration`, `resolution` |
+| Loại               | Kind bắt buộc                 |
+| ------------------ | ----------------------------- |
+| Cá nhân Việt Nam   | `id_front`, `id_back`, `face` |
+| Cá nhân nước ngoài | `passport`                    |
+| Tổ chức            | `registration`, `resolution`  |
 
 `face` là ảnh đối chiếu khuôn mặt, dữ liệu nhạy cảm. Giai đoạn này chỉ lưu ảnh đã mã hóa. Không gọi dịch vụ so khớp khuôn mặt.
 
@@ -233,12 +233,12 @@ Thiếu `KYC_STORE` trên sổ `vn` thì route trả 503 `KYC_DISABLED`. Test d�
 
 `markets` nhận `venue_id`, `investor_scope`, `status`, `listing_notice_id`.
 
-| Cột | Sổ `internal` sau migration | Sổ `vn` khi tạo mới |
-| --- | --- | --- |
-| `venue_id` | `internal` | `vn` |
-| `investor_scope` | `any_verified` | Bắt buộc, không mặc định ngầm trong API |
-| `status` | `trading` | `pending_notice` |
-| `listing_notice_id` | null | null cho đến khi có một dòng `listing_notices` |
+| Cột                 | Sổ `internal` sau migration | Sổ `vn` khi tạo mới                            |
+| ------------------- | --------------------------- | ---------------------------------------------- |
+| `venue_id`          | `internal`                  | `vn`                                           |
+| `investor_scope`    | `any_verified`              | Bắt buộc, không mặc định ngầm trong API        |
+| `status`            | `trading`                   | `pending_notice`                               |
+| `listing_notice_id` | null                        | null cho đến khi có một dòng `listing_notices` |
 
 Trigger `markets_vn_quote`:
 
@@ -264,10 +264,10 @@ Cổng vào từ chối trước khi ghi `received`. Engine kiểm tra lại lú
 
 Cổng vào, sau khi tài khoản đã `approved`:
 
-| `investor_scope` | Tài khoản được đặt |
-| --- | --- |
-| `any_verified` | Mọi tài khoản `approved` của đúng sổ |
-| `foreign_only` | `investor_class = foreign` |
+| `investor_scope` | Tài khoản được đặt                   |
+| ---------------- | ------------------------------------ |
+| `any_verified`   | Mọi tài khoản `approved` của đúng sổ |
+| `foreign_only`   | `investor_class = foreign`           |
 
 Tài khoản `internal` không có party có `investor_class` null và chỉ được đứng trên `any_verified`. `foreign_only` từ chối họ với `INVESTOR_SCOPE`.
 
@@ -360,13 +360,13 @@ Khi `tax > 0` hoặc `seller_vat > 0`, dòng quote trả cho người bán giả
 
 Token báo giá, phần giai đoạn A cộng với các dòng mới:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
-| `client_locked` người mua | `client_available` người mua | `release - pay` | `trade_quote_surplus` |
-| `client_locked` người mua | `client_available` người bán | `seller_net` | `trade_quote` |
-| `client_locked` người mua | `fee` | `seller_fee` | `trade_quote_fee` |
-| `client_locked` người mua | `fee` | `seller_vat`, chỉ khi khác 0 | `fee_vat` |
-| `client_locked` người mua | `tax` | `tax`, chỉ khi khác 0 | `tax_withholding` |
+| Nợ                        | Có                           | Số lượng                     | `business_code`       |
+| ------------------------- | ---------------------------- | ---------------------------- | --------------------- |
+| `client_locked` người mua | `client_available` người mua | `release - pay`              | `trade_quote_surplus` |
+| `client_locked` người mua | `client_available` người bán | `seller_net`                 | `trade_quote`         |
+| `client_locked` người mua | `fee`                        | `seller_fee`                 | `trade_quote_fee`     |
+| `client_locked` người mua | `fee`                        | `seller_vat`, chỉ khi khác 0 | `fee_vat`             |
+| `client_locked` người mua | `tax`                        | `tax`, chỉ khi khác 0        | `tax_withholding`     |
 
 Token cơ sở, khi `buyer_vat = 0`, giữ cách giai đoạn A: người mua nhận `fill_size - buyer_fee`, sổ `fee` nhận `buyer_fee`. Khi `buyer_vat` khác 0, người mua nhận `fill_size - buyer_fee - buyer_vat`, và có thêm một dòng từ `client_locked` của người bán sang `fee` với `business_code = fee_vat`, số lượng `buyer_vat`, đơn vị là token cơ sở. `buyer_vat` tính trên `buyer_fee`. Tổng ba dòng bằng `fill_size`.
 
@@ -385,11 +385,11 @@ Số fixture `MON-9`, `base_decimals = 0`, giá `10000`, khối lượng `100`, 
 
 Hai điểm làm tròn phải có trong test, cùng suất thuế 10 bps, phí người bán 10 bps, VAT 0:
 
-| `pay` | Phí người bán | Thuế | Người bán nhận |
-| --- | --- | --- | --- |
-| `1000000` | `1000` | `1000` | `998000` |
-| `1` | `0` | `1` | `0` |
-| `10001` | `10` | `11` | `9980` |
+| `pay`     | Phí người bán | Thuế   | Người bán nhận |
+| --------- | ------------- | ------ | -------------- |
+| `1000000` | `1000`        | `1000` | `998000`       |
+| `1`       | `0`           | `1`    | `0`            |
+| `10001`   | `10`          | `11`   | `9980`         |
 
 Với `pay = 1`, dòng phí người bán không ghi vì bằng 0. Dòng thuế vẫn ghi vì bằng 1.
 
@@ -676,14 +676,14 @@ Role `exchange_app` thêm:
 
 Giữ toàn bộ hợp đồng giai đoạn A. Thêm các route sau vào OpenAPI của bản mặc định. CLI nhân sự và route `test-tools` không đưa vào schema đó. `just types` sinh lại SDK.
 
-| Route | Xác thực | Việc |
-| --- | --- | --- |
-| `POST /api/kyc/documents` | Bearer của chủ | Tải một tệp. Trả `document_id`, `plaintext_sha256` |
-| `POST /api/kyc/applications` | Bearer của chủ | Nộp hồ sơ. Body là `party_kind`, các trường mục 6.1, `document_ids`, và mảng chủ sở hữu hưởng lợi nếu là tổ chức |
-| `GET /api/kyc/application` | Bearer của chủ | Trạng thái, loại chủ thể, trường đã giải mã của chính mình, danh sách tài liệu gồm id và hash. Không trả byte ảnh |
-| `GET /api/fees` | Không | Biểu hiện tại và biểu sắp hiệu lực |
-| `POST /api/preview` | Bearer hoặc chữ ký lệnh | Ước tính một lệnh. Không ghi `engine_events`, không bút toán |
-| `POST /api/user` biến thể `statement` | Chủ đã xác thực | Các `statement_lines` của chính chủ |
+| Route                                 | Xác thực                | Việc                                                                                                              |
+| ------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /api/kyc/documents`             | Bearer của chủ          | Tải một tệp. Trả `document_id`, `plaintext_sha256`                                                                |
+| `POST /api/kyc/applications`          | Bearer của chủ          | Nộp hồ sơ. Body là `party_kind`, các trường mục 6.1, `document_ids`, và mảng chủ sở hữu hưởng lợi nếu là tổ chức  |
+| `GET /api/kyc/application`            | Bearer của chủ          | Trạng thái, loại chủ thể, trường đã giải mã của chính mình, danh sách tài liệu gồm id và hash. Không trả byte ảnh |
+| `GET /api/fees`                       | Không                   | Biểu hiện tại và biểu sắp hiệu lực                                                                                |
+| `POST /api/preview`                   | Bearer hoặc chữ ký lệnh | Ước tính một lệnh. Không ghi `engine_events`, không bút toán                                                      |
+| `POST /api/user` biến thể `statement` | Chủ đã xác thực         | Các `statement_lines` của chính chủ                                                                               |
 
 `POST /api/preview` cần đăng nhập để biết `party_kind`, nên biết có khấu trừ hay không. Không cần `approved`, để người đang chờ duyệt vẫn xem được phí và thuế. Body giống lệnh đặt, không có `command_id`.
 
@@ -698,24 +698,24 @@ Trả về các số dạng chuỗi: `quote_amount`, `fee_amount`, `fee_token`, 
 
 Mã lỗi mới:
 
-| Mã | HTTP |
-| --- | --- |
-| `ACCOUNT_NOT_APPROVED` | 403 |
-| `INVESTOR_SCOPE` | 403 |
-| `SELF_APPROVAL` | 403 |
-| `MARKET_NOT_TRADING` | 400 |
-| `QUOTE_NOT_VND` | 400 |
-| `FEE_SCHEDULE_MISSING` | 400 |
-| `TAX_EXCEEDS_PROCEEDS` | 400 |
-| `CLIENT_IP_REQUIRED` | 400 |
-| `KYC_INCOMPLETE` | 400 |
-| `DOCUMENT_REJECTED` | 400 |
-| `DUPLICATE_IDENTITY` | 409 |
-| `APPLICATION_PENDING` | 409 |
-| `OPEN_ORDERS` | 409 |
-| `SCREENING_REQUIRED` | 409 |
-| `RELATED_PARTY` | 400 |
-| `KYC_DISABLED` | 503 |
+| Mã                     | HTTP |
+| ---------------------- | ---- |
+| `ACCOUNT_NOT_APPROVED` | 403  |
+| `INVESTOR_SCOPE`       | 403  |
+| `SELF_APPROVAL`        | 403  |
+| `MARKET_NOT_TRADING`   | 400  |
+| `QUOTE_NOT_VND`        | 400  |
+| `FEE_SCHEDULE_MISSING` | 400  |
+| `TAX_EXCEEDS_PROCEEDS` | 400  |
+| `CLIENT_IP_REQUIRED`   | 400  |
+| `KYC_INCOMPLETE`       | 400  |
+| `DOCUMENT_REJECTED`    | 400  |
+| `DUPLICATE_IDENTITY`   | 409  |
+| `APPLICATION_PENDING`  | 409  |
+| `OPEN_ORDERS`          | 409  |
+| `SCREENING_REQUIRED`   | 409  |
+| `RELATED_PARTY`        | 400  |
+| `KYC_DISABLED`         | 503  |
 
 `RELATED_PARTY` chỉ xuất hiện khi trigger bắt matcher khớp nhầm. Đường bình thường thì matcher bỏ qua và lệnh không nhận mã này.
 

@@ -63,7 +63,9 @@ export function BotList() {
   }, [isAuthenticated, load]);
 
   if (!isAuthenticated) {
-    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để xem bot.</p>;
+    return (
+      <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để xem bot.</p>
+    );
   }
 
   const quoteOf = (marketId: string) => {
@@ -97,11 +99,11 @@ export function BotList() {
 
   return (
     <div className="space-y-4">
-      {problem && (
-        <p className="text-sm text-down">{problem.sentence}</p>
-      )}
+      {problem && <p className="text-sm text-down">{problem.sentence}</p>}
       {rows === null ? (
-        problem ? null : <p className="text-sm text-text-dim">Đang đọc bot.</p>
+        problem ? null : (
+          <p className="text-sm text-text-dim">Đang đọc bot.</p>
+        )
       ) : rows.length === 0 ? (
         <div className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">
           Chưa có bot nào.{" "}

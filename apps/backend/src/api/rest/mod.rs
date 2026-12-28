@@ -14,6 +14,7 @@ pub mod apikeys;
 pub mod bots;
 pub mod candles;
 pub mod desk;
+pub mod devices;
 #[cfg(feature = "test-tools")]
 pub mod drip;
 pub mod fees;
@@ -53,6 +54,7 @@ pub mod user;
         risk::get_limits,
         risk::put_limits,
         stats::account_stats,
+        devices::list_devices,
         bots::create_bot,
         bots::list_bots,
         bots::get_bot,
@@ -71,6 +73,10 @@ pub mod user;
         kyc::upload_document,
         kyc::submit_application,
         kyc::get_application,
+        kyc::reopen_application,
+        kyc::cancel_reopen_application,
+        kyc::export_destinations,
+        kyc::export_consent,
         fees::fees,
         preview::preview,
         transfers::deposit_address,
@@ -106,6 +112,9 @@ pub mod user;
             risk::RiskLimitsResponse,
             stats::AccountStats,
             stats::MarketStat,
+            devices::DeviceView,
+            devices::DeviceList,
+            kyc::ExportDestinations,
             bots::CreateBotRequest,
             bots::ArmBotRequest,
             bots::BotView,
@@ -223,6 +232,7 @@ pub struct ApiDoc;
         risk::get_limits,
         risk::put_limits,
         stats::account_stats,
+        devices::list_devices,
         bots::create_bot,
         bots::list_bots,
         bots::get_bot,
@@ -243,6 +253,10 @@ pub struct ApiDoc;
         kyc::upload_document,
         kyc::submit_application,
         kyc::get_application,
+        kyc::reopen_application,
+        kyc::cancel_reopen_application,
+        kyc::export_destinations,
+        kyc::export_consent,
         fees::fees,
         preview::preview,
         transfers::deposit_address,
@@ -277,6 +291,9 @@ pub struct ApiDoc;
             risk::RiskLimitsResponse,
             stats::AccountStats,
             stats::MarketStat,
+            devices::DeviceView,
+            devices::DeviceList,
+            kyc::ExportDestinations,
             bots::CreateBotRequest,
             bots::ArmBotRequest,
             bots::BotView,
@@ -390,6 +407,7 @@ pub fn create_customer() -> Router<crate::AppState> {
             get(risk::get_limits).put(risk::put_limits),
         )
         .route("/api/stats", get(stats::account_stats))
+        .route("/api/devices", get(devices::list_devices))
         .route("/api/bots", post(bots::create_bot).get(bots::list_bots))
         .route("/api/bots/backtests", post(bots::create_backtest))
         .route("/api/bots/backtests/{id}", get(bots::get_backtest))
@@ -418,6 +436,15 @@ pub fn create_customer() -> Router<crate::AppState> {
         )
         .route("/api/kyc/applications", post(kyc::submit_application))
         .route("/api/kyc/application", get(kyc::get_application))
+        .route("/api/kyc/reopen", post(kyc::reopen_application))
+        .route(
+            "/api/kyc/reopen/cancel",
+            post(kyc::cancel_reopen_application),
+        )
+        .route(
+            "/api/kyc/export-destinations",
+            get(kyc::export_destinations),
+        )
         .route("/api/kyc/export-consent", post(kyc::export_consent))
         .route("/api/kyc/export", post(kyc::export_package))
         .route("/api/kyc/import", post(kyc::import_package))

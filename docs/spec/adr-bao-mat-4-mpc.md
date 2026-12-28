@@ -24,13 +24,13 @@ Process `signer` nói chuyện với coordinator qua `MPC_COORDINATOR_URL`. Proc
 
 URL chỉ nhận host loopback, một nhãn DNS không có dấu chấm, hoặc IPv4 private. Chuỗi host chứa Turnkey, Fireblocks, DFNS, BitGo, Cobo, Copper, và các endpoint cloud bị từ chối. Bind `0.0.0.0` chỉ khi `MPC_PRIVATE_NETWORK=1`. Compose profile `mpc` không publish cổng.
 
-| Vật liệu | Chỗ ở local | Ai được mount |
-| --- | --- | --- |
-| Mảnh 1, 2, 3 | Volume `mpc_share_han`, `mpc_share_hcm`, `mpc_share_sgn`, nhãn `region: vn` | `mpc-keygen` ghi. Mỗi participant chỉ mount volume của mình |
-| Điểm công khai | Volume `mpc_public` | Keygen, participant, coordinator, signer |
-| Token peer | Volume `mpc_peer` | Keygen, participant, coordinator |
-| Token client | Volume `mpc_client` | Keygen, coordinator, signer |
-| State và audit | Volume `mpc_state` | Coordinator |
+| Vật liệu       | Chỗ ở local                                                                 | Ai được mount                                               |
+| -------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Mảnh 1, 2, 3   | Volume `mpc_share_han`, `mpc_share_hcm`, `mpc_share_sgn`, nhãn `region: vn` | `mpc-keygen` ghi. Mỗi participant chỉ mount volume của mình |
+| Điểm công khai | Volume `mpc_public`                                                         | Keygen, participant, coordinator, signer                    |
+| Token peer     | Volume `mpc_peer`                                                           | Keygen, participant, coordinator                            |
+| Token client   | Volume `mpc_client`                                                         | Keygen, coordinator, signer                                 |
+| State và audit | Volume `mpc_state`                                                          | Coordinator                                                 |
 
 File chế độ `0600`. `data/mpc/` nằm trong `.gitignore`. Policy mẫu `deploy/mpc/policy.toml` đang `paused = true`, trần `1` atom, whitelist rỗng. Trần này không sửa `asset_policies.hot_per_tx`.
 

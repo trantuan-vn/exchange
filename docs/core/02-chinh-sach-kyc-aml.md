@@ -17,14 +17,14 @@ Không phải tư vấn pháp lý. Ngưỡng, mẫu báo cáo và danh sách áp
 
 ## 2. Trạng thái tài khoản
 
-| Trạng thái | Đặt lệnh | Nạp ghi có | Rút |
-| --- | --- | --- | --- |
-| `draft` | Không | Không ghi có; tiền đến nằm ở tra soát | Không |
-| `in_review` | Không | Không ghi có | Không |
-| `approved` | Có, đúng diện nhà đầu tư của thị trường | Có | Có, trong hạn mức và sau sàng lọc địa chỉ đích |
-| `restricted` | Không, trừ khi hồ sơ giám sát cho phép đóng vị thế theo quyết định tuân thủ | Không ghi có mới | Có thể bị chặn |
-| `suspended` | Không | Không ghi có | Không |
-| `closed` | Không | Không | Chỉ phần còn lại theo quyết định đóng tài khoản |
+| Trạng thái   | Đặt lệnh                                                                    | Nạp ghi có                            | Rút                                             |
+| ------------ | --------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------- |
+| `draft`      | Không                                                                       | Không ghi có; tiền đến nằm ở tra soát | Không                                           |
+| `in_review`  | Không                                                                       | Không ghi có                          | Không                                           |
+| `approved`   | Có, đúng diện nhà đầu tư của thị trường                                     | Có                                    | Có, trong hạn mức và sau sàng lọc địa chỉ đích  |
+| `restricted` | Không, trừ khi hồ sơ giám sát cho phép đóng vị thế theo quyết định tuân thủ | Không ghi có mới                      | Có thể bị chặn                                  |
+| `suspended`  | Không                                                                       | Không ghi có                          | Không                                           |
+| `closed`     | Không                                                                       | Không                                 | Chỉ phần còn lại theo quyết định đóng tài khoản |
 
 Giai đoạn A còn đường tự mở tài khoản nội bộ bằng chữ ký ví, chỉ để giữ số dư thử, `venue_id = internal`. Giai đoạn B đóng đường đó. Dữ liệu thử không mang sang sổ được cấp phép.
 
@@ -97,14 +97,14 @@ Quyền xem hồ sơ KYC là vai trò riêng trên cổng vận hành. Vai trò 
 
 ## 10. Việc hệ thống phải chặn được
 
-| Việc | Kết quả bắt buộc |
-| --- | --- |
-| Đặt lệnh khi trạng thái khác `approved` | Từ chối, không khóa số dư |
-| Khớp trên thị trường `foreign_only` với khách trong nước | Từ chối |
-| Rút khi thiếu dữ liệu thụ hưởng trên ngưỡng | Không vào hàng ký |
+| Việc                                                     | Kết quả bắt buộc                                         |
+| -------------------------------------------------------- | -------------------------------------------------------- |
+| Đặt lệnh khi trạng thái khác `approved`                  | Từ chối, không khóa số dư                                |
+| Khớp trên thị trường `foreign_only` với khách trong nước | Từ chối                                                  |
+| Rút khi thiếu dữ liệu thụ hưởng trên ngưỡng              | Không vào hàng ký                                        |
 | Hai tài khoản cùng chủ sở hữu hưởng lợi tự khớp với nhau | Không khớp, kể từ giai đoạn có bảng chủ sở hữu hưởng lợi |
-| Nhân sự một mình duyệt rút trên ngưỡng hoặc đổi biểu phí | Hệ thống không nhận |
-| Đọc hồ sơ của khách khác bằng phiên của mình | Từ chối, không trả dữ liệu |
+| Nhân sự một mình duyệt rút trên ngưỡng hoặc đổi biểu phí | Hệ thống không nhận                                      |
+| Đọc hồ sơ của khách khác bằng phiên của mình             | Từ chối, không trả dữ liệu                               |
 
 ## 11. Ngoài chính sách này
 

@@ -60,9 +60,7 @@ export default function ComplaintPage() {
       <p className="mt-4 font-mono text-xs text-text-dim">{String(row.code ?? "")}</p>
       <h1 className="mt-1 text-xl text-text">{String(row.subject ?? row.code ?? "")}</h1>
       <dl className="mt-4 space-y-1 text-sm text-text-dim">
-        <div>
-          {copy.states[state] ?? state}
-        </div>
+        <div>{copy.states[state] ?? state}</div>
         {due && (
           <div>
             {copy.due}: {due}

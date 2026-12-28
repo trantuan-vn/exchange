@@ -70,35 +70,35 @@ Ba ý cần nhớ trước khi vào chi tiết:
 
 ## 2. Từ điển ngắn
 
-| Từ | Nghĩa trên cụm này |
-| --- | --- |
-| OCI | Oracle Cloud. Nhà cung cấp máy, mạng, ổ đĩa, cụm Kubernetes. |
-| OKE | Oracle Kubernetes Engine. Cụm Kubernetes do OCI quản lý control plane. |
-| VCN | Virtual Cloud Network. Mạng riêng `10.20.0.0/16` của cụm prod. |
-| Subnet | Dải IP con trong VCN. Bastion, API, load balancer, worker mỗi thứ một subnet. |
-| Node / worker | Máy ảo chạy pod. 14 node, chia 4 nhóm `edge`, `trade`, `data`, `custody`. |
-| Bastion | Máy cửa. Có IP public. Máy vận hành SSH vào đây rồi mới tới API private. |
-| Namespace | Ngăn trong Kubernetes. Ứng dụng sàn ở `exchange-vn`. Ingress và Tunnel ở `ingress-nginx`. |
-| Pod | Một lần chạy container. Tên pod có hậu tố ngẫu nhiên, ví dụ `edge-api-59c46768b6-4cfbr`. |
-| Deployment | Khai báo "giữ N pod giống nhau". Kubernetes tạo ReplicaSet rồi tạo pod. |
-| StatefulSet | Như Deployment, nhưng pod có tên cố định `postgres-1`, `nats-0`, và gắn ổ đĩa riêng. |
-| Job | Chạy một lần rồi dừng. `init-exchange` là Job. |
-| Service | Tên DNS nội bộ ổn định, ví dụ `edge-api`. Pod chết rồi lên lại, tên Service vẫn vậy. |
-| ClusterIP | Service chỉ gọi được từ trong cụm. Hầu hết Service của sàn là loại này. |
-| LoadBalancer | Service có IP public OCI. Trên cụm này chỉ ingress-nginx có loại đó. |
-| Ingress | Luật "host này, path này, đưa tới Service kia". |
-| HPA | HorizontalPodAutoscaler. Tự tăng giảm replica theo tải, trong khoảng min–max. |
-| Taint / toleration | Taint là biển "cấm vào" trên node. Toleration là giấy phép pod mang theo để được vào. |
-| PVC | PersistentVolumeClaim. Yêu cầu ổ đĩa. Trên OCI, ổ đó là Block Volume. |
-| Overlay | Lớp Kustomize. `prod-oci` lấy overlay `prod` rồi vá storage, capacity, Vault, lịch đặt pod. |
-| Sổ `vn` | Sổ Việt Nam. `VENUE_ID=vn`. Thị trường BTC/VND và BP/VND. Tách khỏi sổ thử `internal`. |
-| Holder / standby | Hai pod sequencer. Holder nhận lệnh. Standby chờ. Chỉ một holder. |
-| Fence | Khóa trên Postgres để chắc chỉ một sequencer được ghi sổ. |
-| mTLS | TLS hai chiều. Client và server đều trình chứng chỉ. `edge-api` gọi sequencer bằng cách này. |
-| PgBouncer | Bộ gom kết nối Postgres. `edge-api` đi qua đây, tên Service `postgres-pool`. |
-| Vault | Kho bí mật. Mật khẩu DB, khóa PII, token. Pod không đọc file `.env` trên đĩa máy. |
-| OCIR | Oracle Cloud Infrastructure Registry. Kho ảnh container `ap-singapore-1.ocir.io/axjvsfsg1srv`. |
-| Cloudflare Tunnel | Kết nối đi ra từ trong cụm tới Cloudflare. Cụm không cần mở cổng 443 cho khách. |
+| Từ                 | Nghĩa trên cụm này                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| OCI                | Oracle Cloud. Nhà cung cấp máy, mạng, ổ đĩa, cụm Kubernetes.                                   |
+| OKE                | Oracle Kubernetes Engine. Cụm Kubernetes do OCI quản lý control plane.                         |
+| VCN                | Virtual Cloud Network. Mạng riêng `10.20.0.0/16` của cụm prod.                                 |
+| Subnet             | Dải IP con trong VCN. Bastion, API, load balancer, worker mỗi thứ một subnet.                  |
+| Node / worker      | Máy ảo chạy pod. 14 node, chia 4 nhóm `edge`, `trade`, `data`, `custody`.                      |
+| Bastion            | Máy cửa. Có IP public. Máy vận hành SSH vào đây rồi mới tới API private.                       |
+| Namespace          | Ngăn trong Kubernetes. Ứng dụng sàn ở `exchange-vn`. Ingress và Tunnel ở `ingress-nginx`.      |
+| Pod                | Một lần chạy container. Tên pod có hậu tố ngẫu nhiên, ví dụ `edge-api-59c46768b6-4cfbr`.       |
+| Deployment         | Khai báo "giữ N pod giống nhau". Kubernetes tạo ReplicaSet rồi tạo pod.                        |
+| StatefulSet        | Như Deployment, nhưng pod có tên cố định `postgres-1`, `nats-0`, và gắn ổ đĩa riêng.           |
+| Job                | Chạy một lần rồi dừng. `init-exchange` là Job.                                                 |
+| Service            | Tên DNS nội bộ ổn định, ví dụ `edge-api`. Pod chết rồi lên lại, tên Service vẫn vậy.           |
+| ClusterIP          | Service chỉ gọi được từ trong cụm. Hầu hết Service của sàn là loại này.                        |
+| LoadBalancer       | Service có IP public OCI. Trên cụm này chỉ ingress-nginx có loại đó.                           |
+| Ingress            | Luật "host này, path này, đưa tới Service kia".                                                |
+| HPA                | HorizontalPodAutoscaler. Tự tăng giảm replica theo tải, trong khoảng min–max.                  |
+| Taint / toleration | Taint là biển "cấm vào" trên node. Toleration là giấy phép pod mang theo để được vào.          |
+| PVC                | PersistentVolumeClaim. Yêu cầu ổ đĩa. Trên OCI, ổ đó là Block Volume.                          |
+| Overlay            | Lớp Kustomize. `prod-oci` lấy overlay `prod` rồi vá storage, capacity, Vault, lịch đặt pod.    |
+| Sổ `vn`            | Sổ Việt Nam. `VENUE_ID=vn`. Thị trường BTC/VND và BP/VND. Tách khỏi sổ thử `internal`.         |
+| Holder / standby   | Hai pod sequencer. Holder nhận lệnh. Standby chờ. Chỉ một holder.                              |
+| Fence              | Khóa trên Postgres để chắc chỉ một sequencer được ghi sổ.                                      |
+| mTLS               | TLS hai chiều. Client và server đều trình chứng chỉ. `edge-api` gọi sequencer bằng cách này.   |
+| PgBouncer          | Bộ gom kết nối Postgres. `edge-api` đi qua đây, tên Service `postgres-pool`.                   |
+| Vault              | Kho bí mật. Mật khẩu DB, khóa PII, token. Pod không đọc file `.env` trên đĩa máy.              |
+| OCIR               | Oracle Cloud Infrastructure Registry. Kho ảnh container `ap-singapore-1.ocir.io/axjvsfsg1srv`. |
+| Cloudflare Tunnel  | Kết nối đi ra từ trong cụm tới Cloudflare. Cụm không cần mở cổng 443 cho khách.                |
 
 ## 3. Hai đường vào
 
@@ -119,12 +119,12 @@ flowchart LR
 
 Người dùng gọi tên miền. HTTPS dừng ở Cloudflare. Trong cụm, hai pod `cloudflared` giữ Tunnel và gọi ingress bằng HTTP nội bộ `ingress-nginx-controller.ingress-nginx.svc:80`. Ingress-nginx chạy 3 replica. Ingress đọc host và path, rồi chuyển tới Service đúng.
 
-| Host | Vào | Việc |
-| --- | --- | --- |
-| `https://unitoken.trade` | `frontend:3000`, path `/api` vào `edge-api:8888` | Trang khách và REST cùng origin |
-| `https://api.unitoken.trade` | `edge-api:8888` | REST tách host, cùng process `edge-api` |
-| `https://ops.unitoken.trade` | `frontend-admin:3001`. Pod đó chuyển `/ops` tới `ops:8002` | Cổng nhân sự |
-| `wss://unitoken.trade/ws` | `edge-ws:8888` | Sổ lệnh, lệnh, số dư đẩy realtime |
+| Host                         | Vào                                                        | Việc                                    |
+| ---------------------------- | ---------------------------------------------------------- | --------------------------------------- |
+| `https://unitoken.trade`     | `frontend:3000`, path `/api` vào `edge-api:8888`           | Trang khách và REST cùng origin         |
+| `https://api.unitoken.trade` | `edge-api:8888`                                            | REST tách host, cùng process `edge-api` |
+| `https://ops.unitoken.trade` | `frontend-admin:3001`. Pod đó chuyển `/ops` tới `ops:8002` | Cổng nhân sự                            |
+| `wss://unitoken.trade/ws`    | `edge-ws:8888`                                             | Sổ lệnh, lệnh, số dư đẩy realtime       |
 
 Load balancer OCI `129.221.159.71` vẫn đứng trước ingress, cổng 80 và 443. Đó là cửa của Service `ingress-nginx-controller`. Đường khách đang dùng là Tunnel. Bản ghi DNS public của `unitoken.trade` trỏ CNAME tới Tunnel Cloudflare, không trỏ A vào IP load balancer.
 
@@ -168,18 +168,18 @@ fi
 kubectl -n exchange-vn get all
 ```
 
-| Dòng | Việc |
-| --- | --- |
-| `export KUBECONFIG=...` | Bảo `kubectl` dùng file của cụm prod. Thiếu dòng này thì lệnh sau hỏi cụm khác. |
-| `nc -z 127.0.0.1 6444` | Kiểm tra cổng local đã có ai listen chưa. Có rồi thì bỏ qua SSH. |
-| `BASTION_IP=...` | Đọc IP bastion từ file state. IP này đổi nếu bastion bị tạo lại. |
-| `SSH_KEY=...` | Ưu tiên khoá riêng của bastion prod. Không có file đó thì dùng `~/.ssh/id_ed25519`. |
-| `ssh -f -N` | `-f` chạy nền. `-N` không mở shell trên bastion. Chỉ giữ đường hầm. |
-| `-L 127.0.0.1:6444:10.20.1.4:6443` | Mọi kết nối tới cổng 6444 trên máy này được bastion chuyển tới API private. |
-| `-p 443` | SSH vào bastion bằng cổng 443. |
-| `ExitOnForwardFailure=yes` | Nếu không bind được 6444 thì SSH thoát, tránh tưởng tunnel đã lên. |
-| `ServerAliveInterval=30` | Gửi keepalive mỗi 30 giây, giảm khả năng tunnel bị cắt im lặng. |
-| `kubectl -n exchange-vn get all` | Liệt kê pod, Service, Deployment, ReplicaSet, StatefulSet, HPA, Job trong namespace sàn. |
+| Dòng                               | Việc                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `export KUBECONFIG=...`            | Bảo `kubectl` dùng file của cụm prod. Thiếu dòng này thì lệnh sau hỏi cụm khác.          |
+| `nc -z 127.0.0.1 6444`             | Kiểm tra cổng local đã có ai listen chưa. Có rồi thì bỏ qua SSH.                         |
+| `BASTION_IP=...`                   | Đọc IP bastion từ file state. IP này đổi nếu bastion bị tạo lại.                         |
+| `SSH_KEY=...`                      | Ưu tiên khoá riêng của bastion prod. Không có file đó thì dùng `~/.ssh/id_ed25519`.      |
+| `ssh -f -N`                        | `-f` chạy nền. `-N` không mở shell trên bastion. Chỉ giữ đường hầm.                      |
+| `-L 127.0.0.1:6444:10.20.1.4:6443` | Mọi kết nối tới cổng 6444 trên máy này được bastion chuyển tới API private.              |
+| `-p 443`                           | SSH vào bastion bằng cổng 443.                                                           |
+| `ExitOnForwardFailure=yes`         | Nếu không bind được 6444 thì SSH thoát, tránh tưởng tunnel đã lên.                       |
+| `ServerAliveInterval=30`           | Gửi keepalive mỗi 30 giây, giảm khả năng tunnel bị cắt im lặng.                          |
+| `kubectl -n exchange-vn get all`   | Liệt kê pod, Service, Deployment, ReplicaSet, StatefulSet, HPA, Job trong namespace sàn. |
 
 `oke-prod-up.sh` dùng khoá `~/.ssh/id_ed25519` trừ khi đặt `OCI_PROD_SSH_KEY`. Script đó còn giữ control socket `deploy/oci/state/oke-prod-ssh.sock`. Lệnh tay ở trên không cần socket đó: chỉ cần cổng 6444 đang listen.
 
@@ -196,12 +196,12 @@ File state `deploy/oci/state/` bị gitignore. Máy mới clone repo sẽ chưa 
 
 Một VCN `10.20.0.0/16`, tách khỏi VCN demo. Tách VCN nghĩa là cụm prod và cụm demo không chung mạng, không chung security list.
 
-| Subnet | Việc | Vì sao tách |
-| --- | --- | --- |
-| `10.20.0.0/24` | Bastion, có Internet Gateway | Cần IP public để máy vận hành SSH vào |
-| `10.20.1.0/28` | API Kubernetes private | API chỉ nói chuyện trong VCN. `/28` đủ cho endpoint control plane |
-| `10.20.2.0/24` | Load balancer ingress | Load balancer cần subnet riêng, có đường ra public |
-| `10.20.16.0/20` | Worker. Ra internet qua NAT | Node không có IP public. `/20` đủ chỗ cho 14 node và pod network |
+| Subnet          | Việc                         | Vì sao tách                                                       |
+| --------------- | ---------------------------- | ----------------------------------------------------------------- |
+| `10.20.0.0/24`  | Bastion, có Internet Gateway | Cần IP public để máy vận hành SSH vào                             |
+| `10.20.1.0/28`  | API Kubernetes private       | API chỉ nói chuyện trong VCN. `/28` đủ cho endpoint control plane |
+| `10.20.2.0/24`  | Load balancer ingress        | Load balancer cần subnet riêng, có đường ra public                |
+| `10.20.16.0/20` | Worker. Ra internet qua NAT  | Node không có IP public. `/20` đủ chỗ cho 14 node và pod network  |
 
 Worker không có IP public. Ảnh kéo từ OCIR `ap-singapore-1.ocir.io` và các registry công khai đi qua NAT. NAT cho phép node đi ra để kéo ảnh, chặn chiều internet đi vào node.
 
@@ -213,12 +213,12 @@ Security list / NSG cho phép bastion gọi API cổng 6443. Máy khác trong VC
 
 Shape `VM.Standard.E4.Flex`. Nhãn `pool` và `exchange.vn/region=vn`. Kubernetes đặt pod lên node khớp `nodeSelector`. Overlay `schedule.yaml` gắn selector đó.
 
-| Nhóm | Số node | Cỡ | Taint | Việc |
-| --- | --- | --- | --- | --- |
-| `edge` | 6 | 8 OCPU / 32 GB | không | Giao diện, API, WebSocket, ops, strategy |
-| `trade` | 2 | 8 OCPU / 16 GB | `pool=trade` | Chỉ sequencer |
-| `data` | 3 | 8 OCPU / 64 GB | không | Postgres, Redis, NATS, ClickHouse, MinIO, Vault, ingest, surveillance |
-| `custody` | 3 | 2 OCPU / 8 GB | `pool=custody` | Signer, MPC, custodyd, fiatd |
+| Nhóm      | Số node | Cỡ             | Taint          | Việc                                                                  |
+| --------- | ------- | -------------- | -------------- | --------------------------------------------------------------------- |
+| `edge`    | 6       | 8 OCPU / 32 GB | không          | Giao diện, API, WebSocket, ops, strategy                              |
+| `trade`   | 2       | 8 OCPU / 16 GB | `pool=trade`   | Chỉ sequencer                                                         |
+| `data`    | 3       | 8 OCPU / 64 GB | không          | Postgres, Redis, NATS, ClickHouse, MinIO, Vault, ingest, surveillance |
+| `custody` | 3       | 2 OCPU / 8 GB  | `pool=custody` | Signer, MPC, custodyd, fiatd                                          |
 
 Vì sao tách nhóm:
 
@@ -239,35 +239,35 @@ Một pod sequencer là holder và Ready. Pod còn lại là standby, probe `/re
 
 Cùng image `exchange-backend`, khác đối số. Đổi đối số là đổi vai.
 
-| Process | Vai | Việc trên cụm này |
-| --- | --- | --- |
-| `frontend` | Next.js khách | Trả trang `unitoken.trade` |
-| `frontend-admin` | Next.js nhân sự | Trả trang `ops.unitoken.trade`, chuyển `/ops` vào `ops:8002` |
-| `edge-api` | REST khách | Đăng nhập, đọc số dư, nhận đặt/hủy, chuyển lệnh sang sequencer |
-| `edge-ws` | WebSocket | Đẩy sổ lệnh và cập nhật. Chỉ đọc replica Postgres |
-| `ops` | Cổng nhân sự | KYC, duyệt rút, halt, đối soát. Trình duyệt không gọi thẳng cổng 8002 |
-| `strategy` | Bot lưới / DCA nội bộ | Đặt lệnh qua cửa `edge-api-door:9102` |
-| `sequencer` | Khớp lệnh | Nhận lệnh từ `edge-api`, ghi sổ, phát sự kiện |
-| `ingest` | Kéo lịch sử | Đọc primary, ghi nến sang ClickHouse |
-| `surveillance` | Giám sát | Đọc sổ ngoài vòng khớp |
-| `postgres-1` / `postgres-2` | CloudNativePG | Primary ghi. Replica đọc |
-| `postgres-pool` | PgBouncer | Gom kết nối cho `edge-api` và `strategy` |
-| `redis` | Cache / phiên | `redis-0` ghi, `redis-1` chờ |
-| `nats` | Bus sự kiện | Sequencer phát. Các process khác nghe |
-| `clickhouse` | Kho nến | Biểu đồ và thống kê |
-| `object-storage` | MinIO | Ảnh KYC và backup WAL |
-| `vault` | Kho bí mật | Mật khẩu, khóa, token |
-| `vault-token-renewer` | Gia hạn token | Login Vault, ghi Secret `backend-vault-token` |
-| `signer` | Điều phối ký | Nhờ cụm MPC ký giao dịch rút |
-| `mpc-coordinator` + `mpc-1..3` | MPC 2-of-3 | Mỗi participant giữ một mảnh. Cần 2 mảnh để ký |
-| `custodyd` | Theo dõi chain | Đọc khối, ghi có nạp, phát giao dịch đã ký |
-| `fiatd` | Cổng VND | Đọc sao kê, khớp mã tham chiếu |
-| `init-exchange` | Job một lần | Nạp token, thị trường, niêm sổ `vn` |
-| `nats-stream` | Job một lần | Tạo stream JetStream |
-| `object-buckets` | Job một lần | Tạo bucket MinIO |
-| `sequencer-promote` | Job đang Suspended | Đổi holder có kế hoạch. Apply không tự chạy job này |
-| `backend` | Vai `all` | Có Deployment, replica 0 |
-| `bots` | Bot khách | Có Deployment, replica 0 |
+| Process                        | Vai                   | Việc trên cụm này                                                     |
+| ------------------------------ | --------------------- | --------------------------------------------------------------------- |
+| `frontend`                     | Next.js khách         | Trả trang `unitoken.trade`                                            |
+| `frontend-admin`               | Next.js nhân sự       | Trả trang `ops.unitoken.trade`, chuyển `/ops` vào `ops:8002`          |
+| `edge-api`                     | REST khách            | Đăng nhập, đọc số dư, nhận đặt/hủy, chuyển lệnh sang sequencer        |
+| `edge-ws`                      | WebSocket             | Đẩy sổ lệnh và cập nhật. Chỉ đọc replica Postgres                     |
+| `ops`                          | Cổng nhân sự          | KYC, duyệt rút, halt, đối soát. Trình duyệt không gọi thẳng cổng 8002 |
+| `strategy`                     | Bot lưới / DCA nội bộ | Đặt lệnh qua cửa `edge-api-door:9102`                                 |
+| `sequencer`                    | Khớp lệnh             | Nhận lệnh từ `edge-api`, ghi sổ, phát sự kiện                         |
+| `ingest`                       | Kéo lịch sử           | Đọc primary, ghi nến sang ClickHouse                                  |
+| `surveillance`                 | Giám sát              | Đọc sổ ngoài vòng khớp                                                |
+| `postgres-1` / `postgres-2`    | CloudNativePG         | Primary ghi. Replica đọc                                              |
+| `postgres-pool`                | PgBouncer             | Gom kết nối cho `edge-api` và `strategy`                              |
+| `redis`                        | Cache / phiên         | `redis-0` ghi, `redis-1` chờ                                          |
+| `nats`                         | Bus sự kiện           | Sequencer phát. Các process khác nghe                                 |
+| `clickhouse`                   | Kho nến               | Biểu đồ và thống kê                                                   |
+| `object-storage`               | MinIO                 | Ảnh KYC và backup WAL                                                 |
+| `vault`                        | Kho bí mật            | Mật khẩu, khóa, token                                                 |
+| `vault-token-renewer`          | Gia hạn token         | Login Vault, ghi Secret `backend-vault-token`                         |
+| `signer`                       | Điều phối ký          | Nhờ cụm MPC ký giao dịch rút                                          |
+| `mpc-coordinator` + `mpc-1..3` | MPC 2-of-3            | Mỗi participant giữ một mảnh. Cần 2 mảnh để ký                        |
+| `custodyd`                     | Theo dõi chain        | Đọc khối, ghi có nạp, phát giao dịch đã ký                            |
+| `fiatd`                        | Cổng VND              | Đọc sao kê, khớp mã tham chiếu                                        |
+| `init-exchange`                | Job một lần           | Nạp token, thị trường, niêm sổ `vn`                                   |
+| `nats-stream`                  | Job một lần           | Tạo stream JetStream                                                  |
+| `object-buckets`               | Job một lần           | Tạo bucket MinIO                                                      |
+| `sequencer-promote`            | Job đang Suspended    | Đổi holder có kế hoạch. Apply không tự chạy job này                   |
+| `backend`                      | Vai `all`             | Có Deployment, replica 0                                              |
+| `bots`                         | Bot khách             | Có Deployment, replica 0                                              |
 
 Ba việc của một lần rút, để thấy vì sao custody tách nhóm:
 
@@ -298,25 +298,25 @@ Ops đi đường riêng: `https://ops.unitoken.trade` vào `frontend-admin`, r�
 
 Tất cả PVC dưới đây bind StorageClass `exchange-data`.
 
-| Thứ | Số | Dung lượng | Ghi chú |
-| --- | --- | --- | --- |
-| Postgres | 1 primary, 1 replica | 1 TiB mỗi instance | CloudNativePG 17. Database `exchange`. Archive 10 năm nằm cùng database |
-| PgBouncer | 2 | | Transaction pool. `edge-api` bắt buộc đi pool |
-| Redis | primary + standby | | `redis-0` ghi, `redis-1` chờ |
-| NATS | 3 | 50 GiB mỗi pod | JetStream, một pod một node `data` |
-| ClickHouse | 1 | 500 GiB | Nến và thống kê |
-| MinIO | 1 | 1 TiB | Bucket `kyc-vn` và `exchange-vn-backup` |
-| Vault | 1 | 50 GiB file + 50 GiB token AppRole | Một process, tự unseal từ file trên ổ của nó |
-| MPC coordinator | 1 | 50 GiB | |
+| Thứ             | Số                   | Dung lượng                         | Ghi chú                                                                 |
+| --------------- | -------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| Postgres        | 1 primary, 1 replica | 1 TiB mỗi instance                 | CloudNativePG 17. Database `exchange`. Archive 10 năm nằm cùng database |
+| PgBouncer       | 2                    |                                    | Transaction pool. `edge-api` bắt buộc đi pool                           |
+| Redis           | primary + standby    |                                    | `redis-0` ghi, `redis-1` chờ                                            |
+| NATS            | 3                    | 50 GiB mỗi pod                     | JetStream, một pod một node `data`                                      |
+| ClickHouse      | 1                    | 500 GiB                            | Nến và thống kê                                                         |
+| MinIO           | 1                    | 1 TiB                              | Bucket `kyc-vn` và `exchange-vn-backup`                                 |
+| Vault           | 1                    | 50 GiB file + 50 GiB token AppRole | Một process, tự unseal từ file trên ổ của nó                            |
+| MPC coordinator | 1                    | 50 GiB                             |                                                                         |
 
 Postgres có bốn Service, cùng cổng 5432, khác đích:
 
-| Service | Trỏ tới | Ai dùng |
-| --- | --- | --- |
-| `postgres-rw` | Primary | Sequencer, ops, ingest, surveillance. Process ghi sổ hoặc chạy migration |
-| `postgres-ro` | Replica | `edge-ws`. Đọc lịch sử, không ghi |
-| `postgres-r` | Mọi instance | CloudNativePG tạo sẵn. Ứng dụng sàn không lấy đây làm đường chính |
-| `postgres-pool` | PgBouncer trước primary | `edge-api`, `strategy`. Nhiều kết nối ngắn |
+| Service         | Trỏ tới                 | Ai dùng                                                                  |
+| --------------- | ----------------------- | ------------------------------------------------------------------------ |
+| `postgres-rw`   | Primary                 | Sequencer, ops, ingest, surveillance. Process ghi sổ hoặc chạy migration |
+| `postgres-ro`   | Replica                 | `edge-ws`. Đọc lịch sử, không ghi                                        |
+| `postgres-r`    | Mọi instance            | CloudNativePG tạo sẵn. Ứng dụng sàn không lấy đây làm đường chính        |
+| `postgres-pool` | PgBouncer trước primary | `edge-api`, `strategy`. Nhiều kết nối ngắn                               |
 
 `edge-api` đi `postgres-rw` sẽ bị process từ chối với `POOL_FORBIDDEN`. Sequencer đi pool cũng bị từ chối. Mỗi vai có đúng một cửa Postgres.
 
@@ -342,15 +342,15 @@ Job `init-exchange` là ngoại lệ. Nó ngồi cùng node với Vault, đọc 
 
 `kubectl get all` in nhiều khối. Mỗi khối một loại object.
 
-| Khối | Cột cần nhìn | Ý |
-| --- | --- | --- |
-| `pod/...` | `READY`, `STATUS` | `1/1 Running` là container sẵn sàng. `0/1 Running` là pod sống nhưng probe chưa qua. `Completed` là Job xong |
-| `service/...` | `TYPE`, `CLUSTER-IP`, `PORT(S)` | `ClusterIP` là nội bộ. `EXTERNAL-IP <none>` là đúng với Service sàn |
-| `deployment.apps/...` | `READY` dạng `a/b` | `a` pod sẵn sàng, `b` pod mong muốn |
-| `replicaset.apps/...` | `DESIRED` | `0` là bản cũ sau lần rollout. Giữ lại để rollback, không phải pod đang phục vụ |
-| `statefulset.apps/...` | `READY` | Postgres do operator CNPG quản lý, hiện dưới dạng pod `postgres-1`, `postgres-2` |
-| `horizontalpodautoscaler...` | `MINPODS`, `MAXPODS`, `REPLICAS` | Khoảng co giãn. `TARGETS <unknown>` nghĩa là HPA chưa đọc được metric, replica đứng ở min |
-| `job.batch/...` | `STATUS`, `COMPLETIONS` | `Complete 1/1` là xong. `Suspended` là Job bị treo, chưa chạy |
+| Khối                         | Cột cần nhìn                     | Ý                                                                                                            |
+| ---------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `pod/...`                    | `READY`, `STATUS`                | `1/1 Running` là container sẵn sàng. `0/1 Running` là pod sống nhưng probe chưa qua. `Completed` là Job xong |
+| `service/...`                | `TYPE`, `CLUSTER-IP`, `PORT(S)`  | `ClusterIP` là nội bộ. `EXTERNAL-IP <none>` là đúng với Service sàn                                          |
+| `deployment.apps/...`        | `READY` dạng `a/b`               | `a` pod sẵn sàng, `b` pod mong muốn                                                                          |
+| `replicaset.apps/...`        | `DESIRED`                        | `0` là bản cũ sau lần rollout. Giữ lại để rollback, không phải pod đang phục vụ                              |
+| `statefulset.apps/...`       | `READY`                          | Postgres do operator CNPG quản lý, hiện dưới dạng pod `postgres-1`, `postgres-2`                             |
+| `horizontalpodautoscaler...` | `MINPODS`, `MAXPODS`, `REPLICAS` | Khoảng co giãn. `TARGETS <unknown>` nghĩa là HPA chưa đọc được metric, replica đứng ở min                    |
+| `job.batch/...`              | `STATUS`, `COMPLETIONS`          | `Complete 1/1` là xong. `Suspended` là Job bị treo, chưa chạy                                                |
 
 Lệnh xem thêm khi cần lần một pod:
 
@@ -368,33 +368,33 @@ kubectl -n exchange-vn logs <tên-pod> --tail=100
 
 ### 9.3 Workload `exchange-vn`
 
-| Tên | Ready | Ghi chú |
-| --- | --- | --- |
-| `frontend` | 2/2 | HPA 2–16 |
-| `frontend-admin` | 2/2 | HPA 2–6 |
-| `edge-api` | 2/2 | HPA 2–16 |
-| `edge-ws` | 2/2 | HPA 2–20 |
-| `ops` | 1/1 | |
-| `strategy` | 1/1 | |
-| `edge-overprovisioning` | 1/1 | Giữ chỗ node edge |
-| `sequencer` | 1/2 | Holder Ready, standby trả 503 |
-| `ingest` | 1/1 | |
-| `surveillance` | 1/1 | |
-| `postgres-1` | 1/1 | Primary |
-| `postgres-2` | 1/1 | Replica |
-| `postgres-pool` | 2/2 | PgBouncer |
-| `redis` | 2/2 | StatefulSet |
-| `nats` | 3/3 | StatefulSet |
-| `clickhouse` | 1/1 | StatefulSet |
-| `object-storage` | 1/1 | MinIO |
-| `vault` | 1/1 | StatefulSet |
-| `vault-token-renewer` | 1/1 | |
-| `signer` | 1/1 | |
-| `mpc-coordinator`, `mpc-1`, `mpc-2`, `mpc-3` | 1/1 mỗi cái | |
-| `custodyd` | 1/1 | |
-| `fiatd` | 1/1 | |
-| `backend` | 0/0 | Vai `all` không chạy trên prod |
-| `bots` | 0/0 | |
+| Tên                                          | Ready       | Ghi chú                        |
+| -------------------------------------------- | ----------- | ------------------------------ |
+| `frontend`                                   | 2/2         | HPA 2–16                       |
+| `frontend-admin`                             | 2/2         | HPA 2–6                        |
+| `edge-api`                                   | 2/2         | HPA 2–16                       |
+| `edge-ws`                                    | 2/2         | HPA 2–20                       |
+| `ops`                                        | 1/1         |                                |
+| `strategy`                                   | 1/1         |                                |
+| `edge-overprovisioning`                      | 1/1         | Giữ chỗ node edge              |
+| `sequencer`                                  | 1/2         | Holder Ready, standby trả 503  |
+| `ingest`                                     | 1/1         |                                |
+| `surveillance`                               | 1/1         |                                |
+| `postgres-1`                                 | 1/1         | Primary                        |
+| `postgres-2`                                 | 1/1         | Replica                        |
+| `postgres-pool`                              | 2/2         | PgBouncer                      |
+| `redis`                                      | 2/2         | StatefulSet                    |
+| `nats`                                       | 3/3         | StatefulSet                    |
+| `clickhouse`                                 | 1/1         | StatefulSet                    |
+| `object-storage`                             | 1/1         | MinIO                          |
+| `vault`                                      | 1/1         | StatefulSet                    |
+| `vault-token-renewer`                        | 1/1         |                                |
+| `signer`                                     | 1/1         |                                |
+| `mpc-coordinator`, `mpc-1`, `mpc-2`, `mpc-3` | 1/1 mỗi cái |                                |
+| `custodyd`                                   | 1/1         |                                |
+| `fiatd`                                      | 1/1         |                                |
+| `backend`                                    | 0/0         | Vai `all` không chạy trên prod |
+| `bots`                                       | 0/0         |                                |
 
 Job `init-exchange`, `nats-stream`, `object-buckets` đã Complete. `sequencer-promote` vẫn Suspended.
 
@@ -402,23 +402,23 @@ Job `init-exchange`, `nats-stream`, `object-buckets` đã Complete. `sequencer-p
 
 Service trong `exchange-vn` đều là ClusterIP. Namespace này không có Service LoadBalancer. Pod gọi nhau bằng tên Service, không bằng IP pod.
 
-| Service | Cổng | Ai gọi |
-| --- | --- | --- |
-| `frontend` | 3000 | Ingress, host `unitoken.trade` |
-| `frontend-admin` | 3001 | Ingress, host `ops.unitoken.trade` |
-| `edge-api` | 8888 | Ingress, path `/api` và host `api.` |
-| `edge-ws` | 8888 | Ingress, path `/ws` |
-| `edge-api-door` | 9102 | `strategy`, `ops` |
-| `ops` | 8002 | Chỉ `frontend-admin` |
-| `sequencer` | 9101 | Chỉ `edge-api`, mTLS |
-| `postgres-rw`, `postgres-ro`, `postgres-r`, `postgres-pool` | 5432 | Các process sàn, theo bảng mục 8 |
-| `nats` | 4222 | Sequencer và các process nghe sự kiện |
-| `object-storage` | 9000 | KYC và backup |
-| `clickhouse` | 8123, 9000 | Ingest và đọc nến |
-| `vault` | 8200 | Renewer và các process lấy secret lúc khởi động |
-| `mpc-coordinator` | 8090 | Signer |
-| `mpc-1`, `mpc-2`, `mpc-3` | 8091 | Coordinator |
-| `backend` | 8888 | Có Service, không có pod vì replica 0 |
+| Service                                                     | Cổng       | Ai gọi                                          |
+| ----------------------------------------------------------- | ---------- | ----------------------------------------------- |
+| `frontend`                                                  | 3000       | Ingress, host `unitoken.trade`                  |
+| `frontend-admin`                                            | 3001       | Ingress, host `ops.unitoken.trade`              |
+| `edge-api`                                                  | 8888       | Ingress, path `/api` và host `api.`             |
+| `edge-ws`                                                   | 8888       | Ingress, path `/ws`                             |
+| `edge-api-door`                                             | 9102       | `strategy`, `ops`                               |
+| `ops`                                                       | 8002       | Chỉ `frontend-admin`                            |
+| `sequencer`                                                 | 9101       | Chỉ `edge-api`, mTLS                            |
+| `postgres-rw`, `postgres-ro`, `postgres-r`, `postgres-pool` | 5432       | Các process sàn, theo bảng mục 8                |
+| `nats`                                                      | 4222       | Sequencer và các process nghe sự kiện           |
+| `object-storage`                                            | 9000       | KYC và backup                                   |
+| `clickhouse`                                                | 8123, 9000 | Ingest và đọc nến                               |
+| `vault`                                                     | 8200       | Renewer và các process lấy secret lúc khởi động |
+| `mpc-coordinator`                                           | 8090       | Signer                                          |
+| `mpc-1`, `mpc-2`, `mpc-3`                                   | 8091       | Coordinator                                     |
+| `backend`                                                   | 8888       | Có Service, không có pod vì replica 0           |
 
 Namespace `ingress-nginx`: `ingress-nginx-controller` 3/3, Service LoadBalancer `129.221.159.71`, `cloudflared` 2/2.
 
@@ -426,17 +426,17 @@ Namespace `ingress-nginx`: `ingress-nginx-controller` 3/3, Service LoadBalancer 
 
 Người mới mở `get all` thường dừng ở các dòng sau. Trên cụm này chúng đang đúng thiết kế.
 
-| Thấy | Thực tế |
-| --- | --- |
-| `kubectl get pod` ra `No resources found` | Đang hỏi kubeconfig khác. Export `KUBECONFIG` của prod, mở tunnel 6444 |
-| `sequencer` Deployment `1/2` | Standby cố ý chưa Ready. Service lệnh chỉ chọn holder |
-| Pod sequencer `0/1 Running` | Cùng ý trên. Probe `/ready` trả 503 khi chưa giữ fence |
-| `backend` `0/0`, `bots` `0/0` | Prod tách vai. Process gộp và bot khách đang tắt |
-| ReplicaSet `DESIRED 0` | Bản cũ sau rollout. Pod đang chạy thuộc ReplicaSet `DESIRED` khác 0 |
-| HPA `TARGETS <unknown>` | Metric CPU chưa về. Replica đứng ở min, cụm vẫn phục vụ |
-| Job `sequencer-promote` `Suspended` | Đổi holder là việc có kế hoạch. Apply không tự promote |
+| Thấy                                         | Thực tế                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `kubectl get pod` ra `No resources found`    | Đang hỏi kubeconfig khác. Export `KUBECONFIG` của prod, mở tunnel 6444  |
+| `sequencer` Deployment `1/2`                 | Standby cố ý chưa Ready. Service lệnh chỉ chọn holder                   |
+| Pod sequencer `0/1 Running`                  | Cùng ý trên. Probe `/ready` trả 503 khi chưa giữ fence                  |
+| `backend` `0/0`, `bots` `0/0`                | Prod tách vai. Process gộp và bot khách đang tắt                        |
+| ReplicaSet `DESIRED 0`                       | Bản cũ sau rollout. Pod đang chạy thuộc ReplicaSet `DESIRED` khác 0     |
+| HPA `TARGETS <unknown>`                      | Metric CPU chưa về. Replica đứng ở min, cụm vẫn phục vụ                 |
+| Job `sequencer-promote` `Suspended`          | Đổi holder là việc có kế hoạch. Apply không tự promote                  |
 | `edge-ws`, `ingest`, `strategy` từng restart | Pod đã Ready lại. Xem `RESTARTS` và `AGE` trước khi kết luận đang crash |
-| Giá trên trang là `— VND` | Chưa có giao dịch. Sổ đã niêm, thị trường đã tạo |
+| Giá trên trang là `— VND`                    | Chưa có giao dịch. Sổ đã niêm, thị trường đã tạo                        |
 
 Khi một pod `CrashLoopBackOff` hoặc `Pending` lâu, đó mới là lỗi cần lần. `Pending` thường là thiếu node đúng nhóm, thiếu toleration, hoặc PVC chưa bind. `CrashLoop` thì đọc `logs` và `describe`.
 

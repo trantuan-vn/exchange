@@ -8,15 +8,15 @@ Bộ đọc theo vai trò nằm ở [12 tài liệu cốt lõi](../core/README.m
 
 Văn bản neo:
 
-| Văn bản | Việc spec bám vào |
-| --- | --- |
-| Luật Công nghiệp công nghệ số 71/2025/QH15, hiệu lực 01/01/2026 (văn bản hợp nhất 20/VBHN-VPQH 2026) | Tài sản mã hóa là tài sản; quản lý gồm phát hành, sở hữu, an ninh mạng, phòng chống rửa tiền, điều kiện kinh doanh |
-| Nghị quyết 05/2025/NQ-CP, hiệu lực 09/09/2025, thí điểm 5 năm, sau đó tiếp tục áp dụng đến khi có luật thay thế | Cấp phép, vốn, nhân sự, quy trình, VND, tách tài sản, lưu trữ, báo cáo |
-| Quyết định 96/QĐ-BTC ngày 20/01/2026 | Thủ tục nộp hồ sơ cấp phép |
-| Thông tư 32/2026/TT-BTC, hiệu lực 27/03/2026 | VAT, TNDN, TNCN trên chuyển nhượng và kinh doanh tài sản mã hóa |
-| Luật Phòng, chống rửa tiền 14/2022/QH15 | Sàn bị đối xử như tổ chức tài chính; ngưỡng nhận biết khách hàng giao dịch không thường xuyên tương đương 1.000 USD |
-| Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, hiệu lực 01/01/2026, và Nghị định 356/2025/NĐ-CP | KYC gồm dữ liệu cơ bản và dữ liệu nhạy cảm |
-| Luật An ninh mạng 116/2025/QH15, hiệu lực 01/07/2026, cùng pháp luật an toàn thông tin mạng | Hệ thống phải đạt cấp độ 4 trước khi vận hành (NQ 05, Điều 8 khoản 7) |
+| Văn bản                                                                                                         | Việc spec bám vào                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Luật Công nghiệp công nghệ số 71/2025/QH15, hiệu lực 01/01/2026 (văn bản hợp nhất 20/VBHN-VPQH 2026)            | Tài sản mã hóa là tài sản; quản lý gồm phát hành, sở hữu, an ninh mạng, phòng chống rửa tiền, điều kiện kinh doanh  |
+| Nghị quyết 05/2025/NQ-CP, hiệu lực 09/09/2025, thí điểm 5 năm, sau đó tiếp tục áp dụng đến khi có luật thay thế | Cấp phép, vốn, nhân sự, quy trình, VND, tách tài sản, lưu trữ, báo cáo                                              |
+| Quyết định 96/QĐ-BTC ngày 20/01/2026                                                                            | Thủ tục nộp hồ sơ cấp phép                                                                                          |
+| Thông tư 32/2026/TT-BTC, hiệu lực 27/03/2026                                                                    | VAT, TNDN, TNCN trên chuyển nhượng và kinh doanh tài sản mã hóa                                                     |
+| Luật Phòng, chống rửa tiền 14/2022/QH15                                                                         | Sàn bị đối xử như tổ chức tài chính; ngưỡng nhận biết khách hàng giao dịch không thường xuyên tương đương 1.000 USD |
+| Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15, hiệu lực 01/01/2026, và Nghị định 356/2025/NĐ-CP                      | KYC gồm dữ liệu cơ bản và dữ liệu nhạy cảm                                                                          |
+| Luật An ninh mạng 116/2025/QH15, hiệu lực 01/07/2026, cùng pháp luật an toàn thông tin mạng                     | Hệ thống phải đạt cấp độ 4 trước khi vận hành (NQ 05, Điều 8 khoản 7)                                               |
 
 ## 1. Sản phẩm đích
 
@@ -37,17 +37,17 @@ Phái sinh, đòn bẩy, cho vay ký quỹ và sản phẩm cấu trúc nằm ng
 
 Repo đã có lõi của một sàn giao ngay nội bộ:
 
-| Đã có | Chỗ trong repo | Giữ lại |
-| --- | --- | --- |
-| Sổ lệnh trong bộ nhớ, ưu tiên giá–thời gian, khớp liên tục, khớp một phần | `apps/backend/src/engine/` | Có. Đây là lõi |
-| Khóa số dư trước khi vào sổ (`amount` và `open_interest`) | PostgreSQL `balances`, `engine/mod.rs` | Có. Đổi thành bút toán sổ cái |
-| Lệnh limit, market; hủy một lệnh; hủy hết | `models/domain.rs`, `api/rest/trade.rs` | Có. Bổ sung loại lệnh |
-| Chống tự khớp: người mua và người bán phải khác nhau | ràng buộc `trades` | Có. Nâng thành luật tự doanh |
-| Thị trường, token, tick, lot, min size, phí maker/taker theo bps | migration `20251020040857_init.sql` | Có. Gắn thêm `venue` và diện nhà đầu tư |
-| Nến OHLCV trên ClickHouse | `db/ch/` | Có |
-| REST + WebSocket + SDK Rust/TypeScript | `api/`, `packages/sdk-*` | Có. Thêm lớp danh tính và phân quyền |
-| Giao diện giao dịch, TradingView, đăng nhập WebAuthn/passkey (không Turnkey) | `apps/frontend/` | Có, sau lớp KYC |
-| Bot phản chiếu sổ Hyperliquid và khung bot | `apps/bots/` | Có, chuyển sang sổ tự doanh |
+| Đã có                                                                        | Chỗ trong repo                          | Giữ lại                                 |
+| ---------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------- |
+| Sổ lệnh trong bộ nhớ, ưu tiên giá–thời gian, khớp liên tục, khớp một phần    | `apps/backend/src/engine/`              | Có. Đây là lõi                          |
+| Khóa số dư trước khi vào sổ (`amount` và `open_interest`)                    | PostgreSQL `balances`, `engine/mod.rs`  | Có. Đổi thành bút toán sổ cái           |
+| Lệnh limit, market; hủy một lệnh; hủy hết                                    | `models/domain.rs`, `api/rest/trade.rs` | Có. Bổ sung loại lệnh                   |
+| Chống tự khớp: người mua và người bán phải khác nhau                         | ràng buộc `trades`                      | Có. Nâng thành luật tự doanh            |
+| Thị trường, token, tick, lot, min size, phí maker/taker theo bps             | migration `20251020040857_init.sql`     | Có. Gắn thêm `venue` và diện nhà đầu tư |
+| Nến OHLCV trên ClickHouse                                                    | `db/ch/`                                | Có                                      |
+| REST + WebSocket + SDK Rust/TypeScript                                       | `api/`, `packages/sdk-*`                | Có. Thêm lớp danh tính và phân quyền    |
+| Giao diện giao dịch, TradingView, đăng nhập WebAuthn/passkey (không Turnkey) | `apps/frontend/`                        | Có, sau lớp KYC                         |
+| Bot phản chiếu sổ Hyperliquid và khung bot                                   | `apps/bots/`                            | Có, chuyển sang sổ tự doanh             |
 
 Khoảng trống chặn việc nhận tiền thật:
 
@@ -173,16 +173,16 @@ Mỗi bút toán có nợ, có có, tổng bằng không, gắn `venue_id` và m
 
 Các sổ:
 
-| Sổ | Nội dung |
-| --- | --- |
-| `client_available` | Khách được đặt lệnh hoặc rút |
-| `client_locked` | Đang khóa cho lệnh mở hoặc lệnh rút |
-| `client_custody` | Tài sản đã ghi có và đang nằm ở ví lưu ký |
-| `suspense` | Nạp đã thấy trên chain hoặc ngân hàng, chưa đủ xác nhận hoặc chưa khớp nội dung |
-| `house` | Tự doanh và vốn lưu ký vận hành của sàn |
-| `fee` | Phí đã thu, theo biểu giá |
-| `tax` | Thuế đã khấu trừ, chưa nộp |
-| `withdrawal_broadcast` | Đã ký và phát lên mạng, chờ xác nhận đủ |
+| Sổ                     | Nội dung                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| `client_available`     | Khách được đặt lệnh hoặc rút                                                    |
+| `client_locked`        | Đang khóa cho lệnh mở hoặc lệnh rút                                             |
+| `client_custody`       | Tài sản đã ghi có và đang nằm ở ví lưu ký                                       |
+| `suspense`             | Nạp đã thấy trên chain hoặc ngân hàng, chưa đủ xác nhận hoặc chưa khớp nội dung |
+| `house`                | Tự doanh và vốn lưu ký vận hành của sàn                                         |
+| `fee`                  | Phí đã thu, theo biểu giá                                                       |
+| `tax`                  | Thuế đã khấu trừ, chưa nộp                                                      |
+| `withdrawal_broadcast` | Đã ký và phát lên mạng, chờ xác nhận đủ                                         |
 
 `balances` hiện tại được thay bằng số dư suy ra từ sổ cái. `open_interest` hôm nay chính là `client_locked`. Giữ một bảng số dư vật hóa để engine đọc nhanh, cập nhật trong cùng giao dịch với bút toán.
 
@@ -207,10 +207,10 @@ Quy trình phát hành mới, khi làm: tổ chức phát hành là doanh nghi�
 
 Giữ `limit` và `market`. Thêm, theo thứ tự làm:
 
-| Loại | Hành vi |
-| --- | --- |
-| `ioc` | Khớp phần có thể, hủy phần còn |
-| `fok` | Khớp hết hoặc hủy hết, không để lại lệnh trên sổ |
+| Loại        | Hành vi                                                  |
+| ----------- | -------------------------------------------------------- |
+| `ioc`       | Khớp phần có thể, hủy phần còn                           |
+| `fok`       | Khớp hết hoặc hủy hết, không để lại lệnh trên sổ         |
 | `post_only` | Vào sổ như maker; nếu ăn được thanh khoản thì bị từ chối |
 
 Lệnh dừng và lệnh algo nằm sau, vì cần một thành phần theo dõi giá ngoài vòng khớp. Mỗi lệnh lưu `time_in_force`, `fee_schedule_id`, `account_id`, `source` (`ui`, `api`, `house_bot`), `device_id`, `ip`.
@@ -341,18 +341,18 @@ Phát hành tài sản mã hóa mới và các loại lệnh dừng chỉ đư�
 
 ## 10. Phi chức năng
 
-| Hạng mục | Mức khung |
-| --- | --- |
-| Đúng số dư | Bút toán cân; đối soát ví và ngân hàng tự động; lệch là ngắt rút |
-| Độ bền lệnh | WAL trước khi xác nhận đã vào sổ; khôi phục được lệnh mở sau khi tiến trình chết |
-| Độ trễ khớp | Đo từ lúc nhận lệnh đã hợp lệ đến lúc ghi nhận khớp. Mục tiêu nội bộ đặt ở giai đoạn làm cứng engine, không cam kết với khách khi chưa có số đo |
-| Cấp độ 4 | Phân vùng mạng, quản lý khóa, nhật ký tập trung, kiểm thử xâm nhập, quy trình thay đổi, phương án ứng phó sự cố, thẩm định của Bộ Công an trước khi khai thác |
-| Lưu trú | Mọi dữ liệu sổ Việt Nam, gồm sao lưu và hàng đợi, nằm trên máy chủ tại Việt Nam. Bản sao phục hồi cũng trong lãnh thổ |
-| Lưu giữ | 10 năm với các nhóm Điều 15 khoản 2 điểm l. Dữ liệu cá nhân khác chỉ giữ đúng mục đích, trừ khi luật buộc giữ lâu hơn |
-| Riêng tư | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với mọi bên thứ ba còn lại; không chuyển identity ví/khóa ký sổ VN sang SaaS ngoài lãnh thổ |
-| Tiếp tục kinh doanh | Sao lưu kiểm tra phục hồi định kỳ; tắt được từng tài sản; diễn tập mất ví nóng |
-| Quan sát | Chỉ số độ sâu sổ lệnh, độ trễ khớp, hàng rút, lệch đối soát, tỷ lệ cảnh báo, lỗi ngân hàng và chain. Cảnh báo có người trực |
-| Bí mật | Không đưa `.env`, khóa ví, sao kê và hồ sơ KYC vào git hoặc ảnh container |
+| Hạng mục            | Mức khung                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Đúng số dư          | Bút toán cân; đối soát ví và ngân hàng tự động; lệch là ngắt rút                                                                                                                                                      |
+| Độ bền lệnh         | WAL trước khi xác nhận đã vào sổ; khôi phục được lệnh mở sau khi tiến trình chết                                                                                                                                      |
+| Độ trễ khớp         | Đo từ lúc nhận lệnh đã hợp lệ đến lúc ghi nhận khớp. Mục tiêu nội bộ đặt ở giai đoạn làm cứng engine, không cam kết với khách khi chưa có số đo                                                                       |
+| Cấp độ 4            | Phân vùng mạng, quản lý khóa, nhật ký tập trung, kiểm thử xâm nhập, quy trình thay đổi, phương án ứng phó sự cố, thẩm định của Bộ Công an trước khi khai thác                                                         |
+| Lưu trú             | Mọi dữ liệu sổ Việt Nam, gồm sao lưu và hàng đợi, nằm trên máy chủ tại Việt Nam. Bản sao phục hồi cũng trong lãnh thổ                                                                                                 |
+| Lưu giữ             | 10 năm với các nhóm Điều 15 khoản 2 điểm l. Dữ liệu cá nhân khác chỉ giữ đúng mục đích, trừ khi luật buộc giữ lâu hơn                                                                                                 |
+| Riêng tư            | Mã hóa dữ liệu nhạy cảm, tách kho ảnh giấy tờ khỏi cơ sở giao dịch, quyền truy cập theo vai trò, thỏa thuận xử lý dữ liệu với mọi bên thứ ba còn lại; không chuyển identity ví/khóa ký sổ VN sang SaaS ngoài lãnh thổ |
+| Tiếp tục kinh doanh | Sao lưu kiểm tra phục hồi định kỳ; tắt được từng tài sản; diễn tập mất ví nóng                                                                                                                                        |
+| Quan sát            | Chỉ số độ sâu sổ lệnh, độ trễ khớp, hàng rút, lệch đối soát, tỷ lệ cảnh báo, lỗi ngân hàng và chain. Cảnh báo có người trực                                                                                           |
+| Bí mật              | Không đưa `.env`, khóa ví, sao kê và hồ sơ KYC vào git hoặc ảnh container                                                                                                                                             |
 
 Yêu cầu hiệu năng trong README (độ trễ, khớp nhiều thị trường, ưu tiên hủy) là việc của giai đoạn làm cứng, trước khi mở nạp tiền thật. Chúng không thay điều kiện đúng số dư và phục hồi.
 

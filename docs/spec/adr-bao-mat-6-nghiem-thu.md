@@ -23,14 +23,14 @@ File audit là một dòng JSON mỗi sự kiện, chế độ `0600`. Cảnh b�
 
 Quyết định trong code, khớp runbook:
 
-| Sự cố | Việc |
-| --- | --- |
-| Vault mất quorum | Dừng secret mới, giữ lease còn hạn, không hardcode, không Vault ngoài lãnh thổ |
-| KMS down | Dừng phép toán khóa, giữ ciphertext, không export KEK |
-| HSM lỗi | Fail đóng, không file khóa, không HSM ngoài lãnh thổ |
-| MPC dưới ngưỡng | Giữ `approved`, không signer ngoài lãnh thổ |
-| Audit đứt | Dừng thao tác nhạy cảm đang đi qua sink, không tắt sink |
-| Nghi xâm phạm custody | Pause ký, giữ audit, không signer ngoài lãnh thổ |
+| Sự cố                 | Việc                                                                           |
+| --------------------- | ------------------------------------------------------------------------------ |
+| Vault mất quorum      | Dừng secret mới, giữ lease còn hạn, không hardcode, không Vault ngoài lãnh thổ |
+| KMS down              | Dừng phép toán khóa, giữ ciphertext, không export KEK                          |
+| HSM lỗi               | Fail đóng, không file khóa, không HSM ngoài lãnh thổ                           |
+| MPC dưới ngưỡng       | Giữ `approved`, không signer ngoài lãnh thổ                                    |
+| Audit đứt             | Dừng thao tác nhạy cảm đang đi qua sink, không tắt sink                        |
+| Nghi xâm phạm custody | Pause ký, giữ audit, không signer ngoài lãnh thổ                               |
 
 ## 3. Diễn tập đã ghi
 
@@ -42,17 +42,17 @@ Test `onshore_drill_restores_config_without_turnkey` là bản ghi của buổi 
 
 ## 4. Checklist 15.1
 
-| Mục | Harness local | Production |
-| --- | --- | --- |
-| Mỗi workload một identity và một policy | Đạt. AppRole local | Chưa. Chưa cấp identity production |
-| Không có secret production trong source, image, CI | Đạt | Đạt trên cây git hiện tại |
-| Rotation được kiểm thử trong ngưỡng chấp nhận | Đạt ở test envelope. Chưa có ngưỡng số | Chưa |
-| Audit cho thao tác nhạy cảm; audit ký tại Việt Nam | Đạt trên bảng và file local | Chưa. Chưa có SIEM |
-| KMS/HSM backup và recovery đã kiểm thử, bản sao trong lãnh thổ | Chưa. Chưa có thiết bị | Chưa |
-| MPC có policy, duyệt, pause, quorum, runbook; không ký production qua Turnkey | Đạt trên cụm local 2-of-3 | Chưa. Chưa chọn engine TSS |
-| Frontend sổ Việt Nam không nhúng Turnkey | Đạt | Đạt |
-| Đã thử mất dịch vụ, mất participant, mất audit, không failover ra ngoài lãnh thổ | Đạt trong test process | Chưa diễn trên hạ tầng production |
-| Đánh giá bảo mật độc lập trước production | Chưa | Chưa |
+| Mục                                                                              | Harness local                          | Production                         |
+| -------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------------- |
+| Mỗi workload một identity và một policy                                          | Đạt. AppRole local                     | Chưa. Chưa cấp identity production |
+| Không có secret production trong source, image, CI                               | Đạt                                    | Đạt trên cây git hiện tại          |
+| Rotation được kiểm thử trong ngưỡng chấp nhận                                    | Đạt ở test envelope. Chưa có ngưỡng số | Chưa                               |
+| Audit cho thao tác nhạy cảm; audit ký tại Việt Nam                               | Đạt trên bảng và file local            | Chưa. Chưa có SIEM                 |
+| KMS/HSM backup và recovery đã kiểm thử, bản sao trong lãnh thổ                   | Chưa. Chưa có thiết bị                 | Chưa                               |
+| MPC có policy, duyệt, pause, quorum, runbook; không ký production qua Turnkey    | Đạt trên cụm local 2-of-3              | Chưa. Chưa chọn engine TSS         |
+| Frontend sổ Việt Nam không nhúng Turnkey                                         | Đạt                                    | Đạt                                |
+| Đã thử mất dịch vụ, mất participant, mất audit, không failover ra ngoài lãnh thổ | Đạt trong test process                 | Chưa diễn trên hạ tầng production  |
+| Đánh giá bảo mật độc lập trước production                                        | Chưa                                   | Chưa                               |
 
 Hai dòng “Chưa” trên harness là lý do không gọi Bảo mật 6 đã xong: backup/recovery HSM chưa kiểm thử, và chưa có đánh giá độc lập.
 

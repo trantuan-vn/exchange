@@ -446,8 +446,11 @@ pub async fn account_detail(
                 .await?;
         let screening: Option<String> = sqlx::query_scalar(
             "SELECT sr.outcome::text FROM screening_results sr
-             JOIN kyc_applications ka ON ka.id = sr.application_id
-             WHERE ka.account_id = $1 ORDER BY sr.at DESC LIMIT 1",
+             WHERE sr.application_id = (
+                 SELECT id FROM kyc_applications
+                 WHERE account_id = $1 ORDER BY submitted_at DESC LIMIT 1
+             )
+             ORDER BY sr.at DESC LIMIT 1",
         )
         .bind(id)
         .fetch_optional(&state.db.postgres)
@@ -574,7 +577,8 @@ pub async fn account_detail(
                 let token = row.get::<String, _>("token_ticker");
                 let cap = row.get::<String, _>("account_daily");
                 let spent = used_map.get(&token).cloned().unwrap_or_else(|| "0".into());
-                let remaining = cap.parse::<i128>().unwrap_or(0) - spent.parse::<i128>().unwrap_or(0);
+                let remaining =
+                    cap.parse::<i128>().unwrap_or(0) - spent.parse::<i128>().unwrap_or(0);
                 serde_json::json!({
                     "token": token,
                     "account_daily": cap,

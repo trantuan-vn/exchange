@@ -12,18 +12,18 @@ Spec này không thêm sản phẩm và không đổi tiêu chí “xong khi” 
 
 ## 1. Hàng đợi
 
-| # | Câu lệnh | Đọc | Vì sao đứng ở đây |
-| --- | --- | --- | --- |
-| 1 | `Làm bảo mật 0` | [09](09-lenh-bao-mat-vault-mpc.md) Bảo mật 0 | Kiểm kê secret, đánh dấu nợ Turnkey, chốt biên. Chưa dựng Vault hay MPC, chưa xóa Turnkey. |
-| 2 | `Làm bảo mật 1` | 09 Bảo mật 1 | Nền secret trong lãnh thổ, trước khi giai đoạn 3 thêm cổng vận hành và cấu hình. |
-| 3 | `Làm bảo mật 2` | 09 Bảo mật 2 | Envelope encryption cho PII đã có từ giai đoạn B. |
-| 4 | `Làm bảo mật 3` | 09 Bảo mật 3 | Trait HSM, fake trong test, runbook. Chưa có thiết bị thì dừng ở giao diện + fake + runbook. |
-| 5 | `Làm bảo mật 5` | 09 Bảo mật 5; [07 giao diện](07-giao-dien.md) | Passkey thay Turnkey trên `apps/frontend`. 09 cho phép làm ngay sau Bảo mật 0. Đặt trước giai đoạn 3 để trang khách và `apps/frontend_admin` không mọc thêm trên SDK ví. |
-| 6 | `Làm giai đoạn 3` | [08](08-lenh-lap-trinh.md) giai đoạn 3; [spec D](04-giai-doan-d.md) mục 21; 07 đợt 4 và đợt 5 | Giám sát, vận hành, trang công bố, cổng nhân sự, duyệt ấm/lạnh hai người. |
-| 7 | `Làm bảo mật 4` | 09 Bảo mật 4; [spec C](03-giai-doan-c.md) mục signer | Thay `SimSigner` bằng cụm MPC. Cửa duyệt của giai đoạn 3 đã có; signer chỉ ký yêu cầu đã `approved`. |
-| 8 | `Làm bảo mật 6` | 09 Bảo mật 6 | Audit, pause rút, diễn tập onshore, checklist nghiệm thu. |
-| 9 | `Làm giai đoạn 4` | 08 giai đoạn 4; [spec E](05-giai-doan-e.md) | Thí điểm. Chỉ mở khi giai đoạn 3 đã đóng và Bảo mật 4, 5, 6 đạt tiêu chí nghiệm thu của 09. |
-| 10 | `Làm giai đoạn 5` | 08 giai đoạn 5; [spec F](06-giai-doan-f.md) | Pháp nhân nước ngoài. Cụm MPC và database tách khỏi sổ Việt Nam. |
+| #   | Câu lệnh          | Đọc                                                                                           | Vì sao đứng ở đây                                                                                                                                                        |
+| --- | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `Làm bảo mật 0`   | [09](09-lenh-bao-mat-vault-mpc.md) Bảo mật 0                                                  | Kiểm kê secret, đánh dấu nợ Turnkey, chốt biên. Chưa dựng Vault hay MPC, chưa xóa Turnkey.                                                                               |
+| 2   | `Làm bảo mật 1`   | 09 Bảo mật 1                                                                                  | Nền secret trong lãnh thổ, trước khi giai đoạn 3 thêm cổng vận hành và cấu hình.                                                                                         |
+| 3   | `Làm bảo mật 2`   | 09 Bảo mật 2                                                                                  | Envelope encryption cho PII đã có từ giai đoạn B.                                                                                                                        |
+| 4   | `Làm bảo mật 3`   | 09 Bảo mật 3                                                                                  | Trait HSM, fake trong test, runbook. Chưa có thiết bị thì dừng ở giao diện + fake + runbook.                                                                             |
+| 5   | `Làm bảo mật 5`   | 09 Bảo mật 5; [07 giao diện](07-giao-dien.md)                                                 | Passkey thay Turnkey trên `apps/frontend`. 09 cho phép làm ngay sau Bảo mật 0. Đặt trước giai đoạn 3 để trang khách và `apps/frontend_admin` không mọc thêm trên SDK ví. |
+| 6   | `Làm giai đoạn 3` | [08](08-lenh-lap-trinh.md) giai đoạn 3; [spec D](04-giai-doan-d.md) mục 21; 07 đợt 4 và đợt 5 | Giám sát, vận hành, trang công bố, cổng nhân sự, duyệt ấm/lạnh hai người.                                                                                                |
+| 7   | `Làm bảo mật 4`   | 09 Bảo mật 4; [spec C](03-giai-doan-c.md) mục signer                                          | Thay `SimSigner` bằng cụm MPC. Cửa duyệt của giai đoạn 3 đã có; signer chỉ ký yêu cầu đã `approved`.                                                                     |
+| 8   | `Làm bảo mật 6`   | 09 Bảo mật 6                                                                                  | Audit, pause rút, diễn tập onshore, checklist nghiệm thu.                                                                                                                |
+| 9   | `Làm giai đoạn 4` | 08 giai đoạn 4; [spec E](05-giai-doan-e.md)                                                   | Thí điểm. Chỉ mở khi giai đoạn 3 đã đóng và Bảo mật 4, 5, 6 đạt tiêu chí nghiệm thu của 09.                                                                              |
+| 10  | `Làm giai đoạn 5` | 08 giai đoạn 5; [spec F](06-giai-doan-f.md)                                                   | Pháp nhân nước ngoài. Cụm MPC và database tách khỏi sổ Việt Nam.                                                                                                         |
 
 Lệnh tiếp theo tại thời điểm spec này được viết là `Làm bảo mật 0`.
 

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
+import { DossierViewer, type DossierView } from "@/components/DossierViewer";
+import { ScreeningForm } from "@/components/ScreeningForm";
 import { DualBlock, Toast } from "@/components/desk";
-import { Button, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
+import { Badge, Button, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
 import { formatWhen, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
@@ -34,8 +36,7 @@ type Account = {
   daily_remaining?: Array<{ token: string; remaining: string; account_daily: string; used: string }>;
 };
 
-type Dossier = {
-  documents: Array<{ id?: string; content_type?: string; bytes_base64?: string }>;
+type Dossier = DossierView & {
   screening?: Array<{ outcome: string }>;
 };
 
@@ -53,6 +54,8 @@ export default function AccountPage() {
   const [body, setBody] = useState<Account | null>(null);
   const [denied, setDenied] = useState(false);
   const [dossier, setDossier] = useState<Dossier | null>(null);
+  const [viewing, setViewing] = useState(false);
+  const [viewError, setViewError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [actorB, setActorB] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -64,8 +67,7 @@ export default function AccountPage() {
   const [apiRead, setApiRead] = useState("");
   const [apiTrade, setApiTrade] = useState("");
   const staff = typeof window === "undefined" ? null : loadStaff();
-  const from =
-    typeof window === "undefined" ? "/" : new URLSearchParams(window.location.search).get("from") || "/";
+  const from = typeof window === "undefined" ? "/" : new URLSearchParams(window.location.search).get("from") || "/";
   const back = from.startsWith("/") ? from : "/";
 
   const load = useCallback(async () => {
@@ -104,12 +106,23 @@ export default function AccountPage() {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!allowed || !hasRole(loadStaff(), "kyc") || from !== "/kyc") return;
+    void viewDocs();
+    // Open the dossier when the reviewer arrives from the KYC queue.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, from, params.id]);
+
   async function viewDocs() {
+    setViewing(true);
+    setViewError(null);
     const { ok, body: next } = await opsJson<Dossier>("/ops/kyc/view", {
       method: "POST",
       body: JSON.stringify({ account_id: params.id }),
     });
+    setViewing(false);
     if (ok) setDossier(next);
+    else setViewError(t("account.viewFailed"));
   }
 
   async function decide(status: string, second?: string) {
@@ -124,7 +137,15 @@ export default function AccountPage() {
         actor_b: second || null,
       }),
     });
-    setMessage(ok ? t("action.recorded") : next.code || t("kyc.forbidden"));
+    setMessage(
+      ok
+        ? t("action.recorded")
+        : next.code === "SCREENING_REQUIRED"
+          ? t("kyc.needScreen")
+          : next.code === "SCREENING_BLOCKED"
+            ? t("kyc.blocked")
+            : next.code || t("kyc.forbidden")
+    );
     if (ok) {
       setReason("");
       await load();
@@ -175,8 +196,6 @@ export default function AccountPage() {
     looser(band, limits?.price_band_bps) ||
     looser(apiRead, limits?.api_read_per_10s) ||
     looser(apiTrade, limits?.api_trade_per_10s);
-  const when = new Date().toLocaleString(locale === "en" ? "en-GB" : "vi-VN");
-
   if (!staffReady) {
     return (
       <Shell roles={["kyc", "compliance", "withdrawals"]}>
@@ -197,68 +216,53 @@ export default function AccountPage() {
         <p>{t("account.denied")}</p>
       ) : (
         <div className="space-y-4">
-          <Panel className="space-y-2 p-4 text-sm">
-            <p>
-              {t("kyc.status")} <StatusBadge code={body?.status} empty="kyc.party.unknown" />
-            </p>
+          <Panel className="space-y-4 p-4 text-sm">
+            <p className="text-xs uppercase tracking-wide text-text-dim">{t("account.summary")}</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-line bg-canvas px-3 py-3">
+                <p className="text-xs text-text-dim">{t("kyc.status")}</p>
+                <div className="mt-2">
+                  <StatusBadge code={body?.status} empty="kyc.party.unknown" hideCode />
+                </div>
+              </div>
+              {hasRole(staff, "kyc") && (
+                <div className="rounded-lg border border-line bg-canvas px-3 py-3">
+                  <p className="text-xs text-text-dim">{t("kyc.party")}</p>
+                  <div className="mt-2">
+                    <StatusBadge code={body?.party_kind} empty="kyc.party.unknown" hideCode />
+                  </div>
+                </div>
+              )}
+              {hasRole(staff, "kyc") && (
+                <div className="rounded-lg border border-line bg-canvas px-3 py-3">
+                  <p className="text-xs text-text-dim">{t("kyc.col.screen")}</p>
+                  <div className="mt-2">
+                    <StatusBadge code={body?.screening} empty="kyc.screen.none" hideCode />
+                  </div>
+                </div>
+              )}
+            </div>
             {hasRole(staff, "kyc") && (
               <>
-                {typeof body?.party_kind === "string" && (
-                  <p>
-                    {t("kyc.party")} <StatusBadge code={body.party_kind} empty="kyc.party.unknown" />
-                  </p>
-                )}
-                {typeof body?.screening === "string" && (
-                  <p>
-                    {t("kyc.col.screen")} <StatusBadge code={body.screening} empty="kyc.screen.none" />
-                  </p>
-                )}
-                {Array.isArray(body?.status_history) && (
-                  <div>
-                    <p className="text-text-dim">{t("account.history")}</p>
-                    <ul>
-                      {body.status_history.map((row) => (
-                        <li key={`${row.status}-${row.at}`}>
-                          <StatusBadge code={row.status} empty="kyc.party.unknown" /> {formatWhen(row.at, locale)}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                <Button type="button" onClick={() => void viewDocs()}>
-                  {t("account.view")}
-                </Button>
-                {dossier && (
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    {dossier.documents.map((document) => {
-                      if (!document.bytes_base64) return null;
-                      return (
-                        <div
-                          key={document.id}
-                          className="relative inline-block overflow-hidden rounded-md border border-line bg-canvas"
-                        >
-                          <img
-                            alt=""
-                            src={`data:${document.content_type};base64,${document.bytes_base64}`}
-                            className="max-h-64 w-full object-contain"
-                          />
-                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                            <span className="-rotate-12 text-center text-sm font-medium text-warn">
-                              {staff?.display_name}
-                              <br />
-                              {when}
-                            </span>
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="brand" disabled={viewing} onClick={() => void viewDocs()}>
+                    {viewing ? t("account.viewing") : t("account.view")}
+                  </Button>
+                  {viewError ? <p className="text-sm text-danger">{viewError}</p> : null}
+                </div>
                 {body?.status === "in_review" && (
-                  <div className="space-y-2 pt-2">
+                  <div className="space-y-2">
+                    <ScreeningForm
+                      accountId={params.id}
+                      onRecorded={async () => {
+                        setMessage(t("action.recorded"));
+                        await load();
+                      }}
+                    />
+                    {!body.screening && <p className="text-sm text-warn">{t("kyc.needScreen")}</p>}
                     <ReasonBox value={reason} onChange={setReason} />
                     <div className="flex flex-wrap gap-2">
-                      {body.screening !== "hit_sanctions" && (
+                      {body.screening === "clear" && (
                         <Button type="button" disabled={!staff?.may_approve} onClick={() => void decide("approved")}>
                           {t("kyc.approve")}
                         </Button>
@@ -267,7 +271,7 @@ export default function AccountPage() {
                         type="button"
                         variant="danger"
                         disabled={!staff?.may_approve}
-                        onClick={() => void decide("rejected")}
+                        onClick={() => void decide("draft")}
                       >
                         {t("kyc.reject")}
                       </Button>
@@ -286,103 +290,173 @@ export default function AccountPage() {
                     {body.screening === "hit_sanctions" && <p className="text-danger">{t("kyc.blocked")}</p>}
                   </div>
                 )}
-              </>
-            )}
-            {hasRole(staff, "compliance") && (
-              <>
-                {typeof body?.close_only === "boolean" && (
-                  <p>
-                    {t("alerts.closeOnly")} {body.close_only ? t("params.on") : t("params.off")}
-                  </p>
-                )}
-                {body?.status === "restricted" && (
-                  <div className="space-y-2">
-                    <p className="text-text-dim">{t("alerts.closeOnlyHint")}</p>
-                    <Button type="button" variant="danger" onClick={() => void closeOnly(!body.close_only)}>
-                      {t("alerts.closeOnly")}
-                    </Button>
-                  </div>
-                )}
-                {body?.status === "approved" && body.pattern_flagged && (
-                  <div className="space-y-2">
-                    <ReasonBox value={reason} onChange={setReason} />
-                    <Button type="button" variant="danger" onClick={() => void decide("restricted")}>
-                      {t("account.restrict")}
-                    </Button>
-                  </div>
-                )}
-                {Array.isArray(body?.alerts) && (
+                {Array.isArray(body?.status_history) && body.status_history.length > 0 && (
                   <div>
-                    <p className="text-text-dim">{t("account.alerts")}</p>
-                    <ul>
-                      {body.alerts.map((row) => (
-                        <li key={row.id}>
-                          {row.rule} {formatWhen(row.created_at, locale)}
+                    <p className="mb-2 text-xs text-text-dim">{t("account.history")}</p>
+                    <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                      {body.status_history.map((row) => (
+                        <li
+                          key={`${row.status}-${row.at}`}
+                          className="flex items-center justify-between gap-3 bg-canvas px-3 py-2"
+                        >
+                          <StatusBadge code={row.status} empty="kyc.party.unknown" hideCode />
+                          <span className="num text-xs text-text-dim">{formatWhen(row.at, locale)}</span>
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   </div>
-                )}
-              </>
-            )}
-            {hasRole(staff, "withdrawals") && (
-              <>
-                {Array.isArray(body?.daily_remaining) && (
-                  <div>
-                    <p className="text-text-dim">{t("account.daily")}</p>
-                    <ul>
-                      {body.daily_remaining.map((row) => (
-                        <li key={row.token} className="num">
-                          {row.token} {row.remaining} / {row.account_daily}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {Array.isArray(body?.withdrawals) && (
-                  <ul>
-                    {body.withdrawals.map((row) => (
-                      <li key={row.id}>
-                        {shortId(row.id)} {row.token} {row.amount}{" "}
-                        <StatusBadge code={row.status} empty="kyc.party.unknown" />
-                      </li>
-                    ))}
-                  </ul>
                 )}
               </>
             )}
           </Panel>
+          {dossier ? (
+            <Panel className="p-4">
+              <DossierViewer view={dossier} />
+            </Panel>
+          ) : null}
+          {hasRole(staff, "compliance") && (
+            <Panel className="space-y-3 p-4 text-sm">
+              {typeof body?.close_only === "boolean" && (
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-text-dim">{t("alerts.closeOnly")}</p>
+                  <Badge tone={body.close_only ? "warn" : "neutral"}>
+                    {body.close_only ? t("params.on") : t("params.off")}
+                  </Badge>
+                </div>
+              )}
+              {body?.status === "restricted" && (
+                <div className="space-y-2">
+                  <p className="text-text-dim">{t("alerts.closeOnlyHint")}</p>
+                  <Button type="button" variant="danger" onClick={() => void closeOnly(!body.close_only)}>
+                    {t("alerts.closeOnly")}
+                  </Button>
+                </div>
+              )}
+              {body?.status === "approved" && body.pattern_flagged && (
+                <div className="space-y-2">
+                  <ReasonBox value={reason} onChange={setReason} />
+                  <Button type="button" variant="danger" onClick={() => void decide("restricted")}>
+                    {t("account.restrict")}
+                  </Button>
+                </div>
+              )}
+              {Array.isArray(body?.alerts) && (
+                <div>
+                  <p className="mb-2 text-xs text-text-dim">{t("account.alerts")}</p>
+                  {body.alerts.length === 0 ? (
+                    <p className="text-text-dim">{t("account.noAlerts")}</p>
+                  ) : (
+                    <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                      {body.alerts.map((row) => (
+                        <li key={row.id} className="flex items-center justify-between gap-3 bg-canvas px-3 py-2">
+                          <span>{row.rule}</span>
+                          <span className="num text-xs text-text-dim">{formatWhen(row.created_at, locale)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </Panel>
+          )}
+          {hasRole(staff, "withdrawals") &&
+            (Array.isArray(body?.daily_remaining) || (body?.withdrawals?.length ?? 0) > 0) && (
+              <Panel className="space-y-3 p-4 text-sm">
+                {Array.isArray(body?.daily_remaining) && (
+                  <div>
+                    <p className="mb-2 text-xs text-text-dim">{t("account.daily")}</p>
+                    {body.daily_remaining.length === 0 ? (
+                      <p className="text-text-dim">{t("account.noDaily")}</p>
+                    ) : (
+                      <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                        {body.daily_remaining.map((row) => (
+                          <li
+                            key={row.token}
+                            className="num flex items-center justify-between gap-3 bg-canvas px-3 py-2"
+                          >
+                            <span>{row.token}</span>
+                            <span>
+                              {row.remaining} / {row.account_daily}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {Array.isArray(body?.withdrawals) && body.withdrawals.length > 0 && (
+                  <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                    {body.withdrawals.map((row) => (
+                      <li key={row.id} className="flex items-center justify-between gap-3 bg-canvas px-3 py-2">
+                        <span>
+                          {shortId(row.id)} {row.token} {row.amount}
+                        </span>
+                        <StatusBadge code={row.status} empty="kyc.party.unknown" hideCode />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            )}
           {(hasRole(staff, "compliance") || hasRole(staff, "market")) && (
             <Panel className="space-y-3 p-4">
               <h2 className="text-sm">{t("account.limits")}</h2>
               <div className="grid gap-2 sm:grid-cols-2">
                 <label className="text-xs text-text-dim">
                   {t("account.maxOrder")} · {t("risk.current")} {limits?.max_order_quote ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={maxOrder} onChange={(event) => setMaxOrder(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={maxOrder}
+                    onChange={(event) => setMaxOrder(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.maxOpen")} · {t("risk.current")} {limits?.max_open_orders ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={maxOpen} onChange={(event) => setMaxOpen(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={maxOpen}
+                    onChange={(event) => setMaxOpen(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.perMin")} · {t("risk.current")} {limits?.max_orders_per_minute ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={perMin} onChange={(event) => setPerMin(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={perMin}
+                    onChange={(event) => setPerMin(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.dailyLoss")} · {t("risk.current")} {limits?.max_daily_loss_quote ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={dailyLoss} onChange={(event) => setDailyLoss(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={dailyLoss}
+                    onChange={(event) => setDailyLoss(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.band")} · {t("risk.current")} {limits?.price_band_bps ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={band} onChange={(event) => setBand(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={band}
+                    onChange={(event) => setBand(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.apiRead")} · {t("risk.current")} {limits?.api_read_per_10s ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={apiRead} onChange={(event) => setApiRead(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={apiRead}
+                    onChange={(event) => setApiRead(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("account.apiTrade")} · {t("risk.current")} {limits?.api_trade_per_10s ?? "—"}
-                  <input className={`${fieldClass} mt-1`} value={apiTrade} onChange={(event) => setApiTrade(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={apiTrade}
+                    onChange={(event) => setApiTrade(event.target.value)}
+                  />
                 </label>
               </div>
               <ReasonBox value={reason} onChange={setReason} />

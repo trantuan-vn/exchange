@@ -100,7 +100,8 @@ const vi = {
   "transfer.dialogLead": "Nạp và rút {token}.",
   "transfer.issuing": "Đang cấp địa chỉ nạp.",
   "transfer.issueFailed": "Chưa cấp được địa chỉ nạp.",
-  "transfer.onlyNetwork": "Chỉ gửi {token} trên đúng mạng của tài sản này. Gửi sai mạng hoặc sai tài sản có thể mất tiền.",
+  "transfer.onlyNetwork":
+    "Chỉ gửi {token} trên đúng mạng của tài sản này. Gửi sai mạng hoặc sai tài sản có thể mất tiền.",
   "transfer.qr": "QR địa chỉ nạp",
   "transfer.address": "Địa chỉ nạp",
   "transfer.memoRequired": "Phải ghi đúng memo. Thiếu hoặc sai memo thì không ghi có.",
@@ -207,7 +208,8 @@ const vi = {
   "account.apiKeys": "API key",
   "account.limits": "Trần lệnh",
   "account.limits.login": "Đăng nhập để đặt trần cho tài khoản của bạn.",
-  "account.limits.lead": "Trần này chỉ áp cho tài khoản của bạn, và không được cao hơn trần sàn. Để trống là dùng trần sàn.",
+  "account.limits.lead":
+    "Trần này chỉ áp cho tài khoản của bạn, và không được cao hơn trần sàn. Để trống là dùng trần sàn.",
   "account.limits.order": "Giá trị tối đa một lệnh",
   "account.limits.open": "Số lệnh đang mở",
   "account.limits.perMinute": "Số lệnh mỗi phút",
@@ -258,7 +260,8 @@ const vi = {
   "trade.tick": "bước",
   "trade.lot": "lô",
   "trade.slip": "bps trần",
-  "stats.lead": "Khớp của tài khoản này. Khối lượng, phí, VAT và thuế là số nguyên ở đơn vị nhỏ nhất của đồng định giá.",
+  "stats.lead":
+    "Khớp của tài khoản này. Khối lượng, phí, VAT và thuế là số nguyên ở đơn vị nhỏ nhất của đồng định giá.",
   "stats.24h": "24 giờ",
   "stats.7d": "7 ngày",
   "stats.30d": "30 ngày",
@@ -473,7 +476,8 @@ const en: Partial<Record<Key, string>> = {
   "bots.lead": "Grid and DCA bots place limit orders on your own account, within your account limits.",
   "bots.new": "New bot",
   "bots.newTitle": "New bot",
-  "bots.newLead": "Create a draft to see how much the bot can lock. The bot runs only after you confirm that exact amount.",
+  "bots.newLead":
+    "Create a draft to see how much the bot can lock. The bot runs only after you confirm that exact amount.",
   "account.title": "Account",
   "account.profile": "Profile",
   "account.login": "Sign in to open the account.",
@@ -485,7 +489,8 @@ const en: Partial<Record<Key, string>> = {
   "account.apiKeys": "API keys",
   "account.limits": "Order limits",
   "account.limits.login": "Sign in to set limits for your account.",
-  "account.limits.lead": "These limits apply only to your account and cannot exceed the venue ceiling. Leave a field blank to use the venue ceiling.",
+  "account.limits.lead":
+    "These limits apply only to your account and cannot exceed the venue ceiling. Leave a field blank to use the venue ceiling.",
   "account.limits.order": "Maximum value of one order",
   "account.limits.open": "Open orders",
   "account.limits.perMinute": "Orders per minute",

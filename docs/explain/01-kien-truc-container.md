@@ -10,20 +10,20 @@ Chỉ `just compose-vn-up` truyền `--profile mpc`. Signer, `mpc-keygen`, ba pa
 
 ## 1. Nhóm trách nhiệm
 
-| Nhóm | Container | Việc |
-| --- | --- | --- |
-| Giao diện khách | `exchange-frontend` | Next.js giao dịch, gọi REST và WebSocket của backend |
-| Giao diện nhân sự | `exchange-frontend-admin` | Cổng vận hành, gọi API ops trên loopback host |
-| Nghiệp vụ | `exchange-backend` | Vai `all`: REST, WebSocket, matching engine, ops, khóa số dư rút, vòng nến |
-| Cổng ops | `exchange-ops-proxy` | `socat` đưa cổng ops của backend ra `127.0.0.1:8002` trên host |
-| Thanh khoản thử | `exchange-bots` | Bot nhà cái gọi API như một khách nội bộ |
-| Dữ liệu nghiệp vụ | `exchange-postgres` | Tài khoản, lệnh, sổ cái, KYC metadata |
-| Dữ liệu thị trường | `exchange-clickhouse` | Nến OHLCV và thống kê |
-| Bí mật | `exchange-vault` | Vault local: token workload, mật khẩu DB, transit |
-| Ký rút | `exchange-signer` | Chỉ gửi yêu cầu `approved` sang coordinator |
-| Điều phối ký | `exchange-mpc-coordinator` | Policy, whitelist, trần, ghép chữ ký ngưỡng |
-| Mảnh khóa | `exchange-mpc-han`, `exchange-mpc-hcm`, `exchange-mpc-sgn` | Mỗi process giữ một mảnh, ngưỡng 2-of-3 |
-| Tạo khóa một lần | `exchange-mpc-keygen` | Chỉ profile `mpc`. Job chạy xong rồi thoát `0`, không còn trong `docker ps` |
+| Nhóm               | Container                                                  | Việc                                                                        |
+| ------------------ | ---------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Giao diện khách    | `exchange-frontend`                                        | Next.js giao dịch, gọi REST và WebSocket của backend                        |
+| Giao diện nhân sự  | `exchange-frontend-admin`                                  | Cổng vận hành, gọi API ops trên loopback host                               |
+| Nghiệp vụ          | `exchange-backend`                                         | Vai `all`: REST, WebSocket, matching engine, ops, khóa số dư rút, vòng nến  |
+| Cổng ops           | `exchange-ops-proxy`                                       | `socat` đưa cổng ops của backend ra `127.0.0.1:8002` trên host              |
+| Thanh khoản thử    | `exchange-bots`                                            | Bot nhà cái gọi API như một khách nội bộ                                    |
+| Dữ liệu nghiệp vụ  | `exchange-postgres`                                        | Tài khoản, lệnh, sổ cái, KYC metadata                                       |
+| Dữ liệu thị trường | `exchange-clickhouse`                                      | Nến OHLCV và thống kê                                                       |
+| Bí mật             | `exchange-vault`                                           | Vault local: token workload, mật khẩu DB, transit                           |
+| Ký rút             | `exchange-signer`                                          | Chỉ gửi yêu cầu `approved` sang coordinator                                 |
+| Điều phối ký       | `exchange-mpc-coordinator`                                 | Policy, whitelist, trần, ghép chữ ký ngưỡng                                 |
+| Mảnh khóa          | `exchange-mpc-han`, `exchange-mpc-hcm`, `exchange-mpc-sgn` | Mỗi process giữ một mảnh, ngưỡng 2-of-3                                     |
+| Tạo khóa một lần   | `exchange-mpc-keygen`                                      | Chỉ profile `mpc`. Job chạy xong rồi thoát `0`, không còn trong `docker ps` |
 
 ## 2. Sơ đồ kiến trúc tổng thể
 
@@ -88,19 +88,19 @@ Giải thích sơ đồ:
 
 ## 3. Cổng host và cổng nội bộ
 
-| Container | Cổng host | Cổng trong container | Ai được gọi |
-| --- | --- | --- | --- |
-| `exchange-frontend` | `0.0.0.0:3000` | `3000` | Trình duyệt khách |
-| `exchange-frontend-admin` | `127.0.0.1:3001` | `3001` | Trình duyệt nhân sự trên máy này |
-| `exchange-backend` | `0.0.0.0:8888` | `8888` | Frontend, bot, curl, SDK |
-| `exchange-backend` + `exchange-ops-proxy` | `127.0.0.1:8002` | backend `8002`, proxy `18002` | Cổng ops |
-| `exchange-postgres` | `0.0.0.0:5433` | `5432` | Backend, signer, máy phát triển |
-| `exchange-clickhouse` | `0.0.0.0:8123`, `0.0.0.0:9000` | `8123` HTTP, `9000` native | Backend, máy phát triển |
-| `exchange-vault` | `127.0.0.1:8200` | `8200` | Máy phát triển; workload gọi `http://vault:8200` |
-| `exchange-bots` | không publish | — | Chỉ ra ngoài qua backend |
-| `exchange-backend` | không publish | `127.0.0.1:9090` | Metric của process. Compose không map cổng này |
-| `exchange-signer` | không publish | — | Postgres, Vault, coordinator |
-| `exchange-mpc-*` | không publish | coordinator `8090`, participant `8091` | Chỉ trong `exchange-network` |
+| Container                                 | Cổng host                      | Cổng trong container                   | Ai được gọi                                      |
+| ----------------------------------------- | ------------------------------ | -------------------------------------- | ------------------------------------------------ |
+| `exchange-frontend`                       | `0.0.0.0:3000`                 | `3000`                                 | Trình duyệt khách                                |
+| `exchange-frontend-admin`                 | `127.0.0.1:3001`               | `3001`                                 | Trình duyệt nhân sự trên máy này                 |
+| `exchange-backend`                        | `0.0.0.0:8888`                 | `8888`                                 | Frontend, bot, curl, SDK                         |
+| `exchange-backend` + `exchange-ops-proxy` | `127.0.0.1:8002`               | backend `8002`, proxy `18002`          | Cổng ops                                         |
+| `exchange-postgres`                       | `0.0.0.0:5433`                 | `5432`                                 | Backend, signer, máy phát triển                  |
+| `exchange-clickhouse`                     | `0.0.0.0:8123`, `0.0.0.0:9000` | `8123` HTTP, `9000` native             | Backend, máy phát triển                          |
+| `exchange-vault`                          | `127.0.0.1:8200`               | `8200`                                 | Máy phát triển; workload gọi `http://vault:8200` |
+| `exchange-bots`                           | không publish                  | —                                      | Chỉ ra ngoài qua backend                         |
+| `exchange-backend`                        | không publish                  | `127.0.0.1:9090`                       | Metric của process. Compose không map cổng này   |
+| `exchange-signer`                         | không publish                  | —                                      | Postgres, Vault, coordinator                     |
+| `exchange-mpc-*`                          | không publish                  | coordinator `8090`, participant `8091` | Chỉ trong `exchange-network`                     |
 
 `9009/tcp` trên ClickHouse là cổng nội bộ của image; compose không map cổng đó ra host.
 
@@ -217,19 +217,19 @@ Giải thích:
 
 ## 6. Biên trách nhiệm
 
-| Container | Được làm | Việc ngoài biên |
-| --- | --- | --- |
-| `exchange-frontend` | UI khách, gọi API/WS công khai | Gọi ops, gọi MPC, giữ khóa ký rút |
-| `exchange-frontend-admin` | UI nhân sự, gọi `/ops/*` trên loopback | Dùng phiên khách, gọi coordinator |
-| `exchange-backend` | Nhận lệnh, khớp, khóa số dư rút, phục vụ ops | Ký giao dịch chain, giữ mảnh MPC |
-| `exchange-ops-proxy` | Chuyển TCP ops | Hiểu nghiệp vụ |
-| `exchange-bots` | Đặt/hủy lệnh qua API | Đi tắt vào bộ nhớ sổ lệnh |
-| `exchange-postgres` | Nguồn sự thật số dư và lệnh | Nến |
-| `exchange-clickhouse` | Nến và thống kê | Số dư, phục hồi lệnh |
-| `exchange-vault` | Cấp secret cho workload | Logic sàn |
-| `exchange-signer` | Lấy yêu cầu `approved`, nhờ coordinator ký | Giữ mảnh, gọi participant, phát chain |
+| Container                  | Được làm                                       | Việc ngoài biên                                  |
+| -------------------------- | ---------------------------------------------- | ------------------------------------------------ |
+| `exchange-frontend`        | UI khách, gọi API/WS công khai                 | Gọi ops, gọi MPC, giữ khóa ký rút                |
+| `exchange-frontend-admin`  | UI nhân sự, gọi `/ops/*` trên loopback         | Dùng phiên khách, gọi coordinator                |
+| `exchange-backend`         | Nhận lệnh, khớp, khóa số dư rút, phục vụ ops   | Ký giao dịch chain, giữ mảnh MPC                 |
+| `exchange-ops-proxy`       | Chuyển TCP ops                                 | Hiểu nghiệp vụ                                   |
+| `exchange-bots`            | Đặt/hủy lệnh qua API                           | Đi tắt vào bộ nhớ sổ lệnh                        |
+| `exchange-postgres`        | Nguồn sự thật số dư và lệnh                    | Nến                                              |
+| `exchange-clickhouse`      | Nến và thống kê                                | Số dư, phục hồi lệnh                             |
+| `exchange-vault`           | Cấp secret cho workload                        | Logic sàn                                        |
+| `exchange-signer`          | Lấy yêu cầu `approved`, nhờ coordinator ký     | Giữ mảnh, gọi participant, phát chain            |
 | `exchange-mpc-coordinator` | Kiểm policy, điều phối 2-of-3, ghi state/audit | Dựng lại secret, tin lời signer mà bỏ qua policy |
-| Participant | Giữ một mảnh, trả phần chữ ký | Nắm đủ khóa, publish cổng ra host |
+| Participant                | Giữ một mảnh, trả phần chữ ký                  | Nắm đủ khóa, publish cổng ra host                |
 
 Matching engine nằm trong process `exchange-backend`. Engine không gọi cụm MPC.
 

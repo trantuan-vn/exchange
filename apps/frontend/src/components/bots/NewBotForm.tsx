@@ -112,12 +112,14 @@ export function NewBotForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.id, market?.id, quoteDecimals]);
 
-  const edit = <T,>(setter: (value: T) => void) => (value: T) => {
-    setter(value);
-    setDraft(null);
-    setAck(false);
-    setProblem(null);
-  };
+  const edit =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value);
+      setDraft(null);
+      setAck(false);
+      setProblem(null);
+    };
 
   const config = (): GridConfigBody | DcaConfigBody | null => {
     if (kind === "grid") {
@@ -151,7 +153,9 @@ export function NewBotForm() {
   };
 
   if (!isAuthenticated) {
-    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để tạo bot.</p>;
+    return (
+      <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">Đăng nhập để tạo bot.</p>
+    );
   }
 
   const createDraft = async () => {
@@ -265,7 +269,12 @@ export function NewBotForm() {
           ) : (
             <div className="grid gap-4 sm:grid-cols-2">
               <NumberField label={`Mỗi lát (${quoteTicker})`} value={perSlice} onChange={edit(setPerSlice)} />
-              <NumberField label="Mỗi lát cách nhau (giờ, tối thiểu 1)" value={intervalHours} onChange={edit(setIntervalHours)} integer />
+              <NumberField
+                label="Mỗi lát cách nhau (giờ, tối thiểu 1)"
+                value={intervalHours}
+                onChange={edit(setIntervalHours)}
+                integer
+              />
               <NumberField label={`Tổng tối đa (${quoteTicker})`} value={total} onChange={edit(setTotal)} />
               <NumberField
                 label={`Giá mua tối đa (${quoteTicker}, để trống nếu không đặt)`}
@@ -273,7 +282,8 @@ export function NewBotForm() {
                 onChange={edit(setCeiling)}
               />
               <p className="text-xs text-text-dim sm:col-span-2">
-                Tổng tối đa phải là bội của mỗi lát. Mỗi lát là lệnh limit; sau 60 giây chưa khớp hết thì phần còn lại bị hủy.
+                Tổng tối đa phải là bội của mỗi lát. Mỗi lát là lệnh limit; sau 60 giây chưa khớp hết thì phần còn lại
+                bị hủy.
               </p>
             </div>
           )}
@@ -453,8 +463,8 @@ function BacktestPanel({
       <div>
         <h2 className="text-sm text-text-dim">Backtest</h2>
         <p className="mt-1 text-xs text-text-dim">
-          Chạy thử cấu hình bên trái trên nến đã lưu ({kind === "grid" ? "nến 1 phút" : "nến 1 giờ"}). Không tạo bot, không đặt
-          lệnh.
+          Chạy thử cấu hình bên trái trên nến đã lưu ({kind === "grid" ? "nến 1 phút" : "nến 1 giờ"}). Không tạo bot,
+          không đặt lệnh.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -464,7 +474,12 @@ function BacktestPanel({
         </label>
         <label className="block text-xs text-text-dim">
           Mốc ngoài mẫu
-          <input type="date" className={inputClass} value={oosFrom} onChange={(event) => setOosFrom(event.target.value)} />
+          <input
+            type="date"
+            className={inputClass}
+            value={oosFrom}
+            onChange={(event) => setOosFrom(event.target.value)}
+          />
         </label>
         <label className="block text-xs text-text-dim">
           Kết thúc
@@ -494,7 +509,12 @@ function BacktestPanel({
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <WindowColumn title="Trong mẫu" window={result.in_sample} decimals={quoteDecimals} ticker={quoteTicker} />
-            <WindowColumn title="Ngoài mẫu" window={result.out_of_sample} decimals={quoteDecimals} ticker={quoteTicker} />
+            <WindowColumn
+              title="Ngoài mẫu"
+              window={result.out_of_sample}
+              decimals={quoteDecimals}
+              ticker={quoteTicker}
+            />
           </div>
           <p className="rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-text">{result.disclaimer}</p>
         </div>

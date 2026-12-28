@@ -103,7 +103,10 @@ const INVALID_REASONS: Record<string, Copy> = {
     vi: "Khoảng cách mức phải là đều theo giá hoặc đều theo tỷ lệ.",
     en: "Level spacing must be even by price or even by ratio.",
   },
-  "levels must be from 2 to 100": { vi: "Số mức phải từ 2 đến 100.", en: "The number of levels must be from 2 to 100." },
+  "levels must be from 2 to 100": {
+    vi: "Số mức phải từ 2 đến 100.",
+    en: "The number of levels must be from 2 to 100.",
+  },
   "quote_budget must be positive": { vi: "Ngân sách phải lớn hơn 0.", en: "The budget must be greater than 0." },
   "market tick and lot must be positive": {
     vi: "Thị trường chưa có bước giá hoặc lô hợp lệ.",
@@ -141,7 +144,10 @@ const INVALID_REASONS: Record<string, Copy> = {
     vi: "Khoảng giá không chia hết cho số khoảng mức theo bước giá. Chỉnh giá dưới, giá trên hoặc số mức.",
     en: "The price range does not divide evenly across the levels on the tick. Adjust the lower price, upper price, or level count.",
   },
-  "grid price overflow": { vi: "Giá mức lưới vượt quá giới hạn tính toán.", en: "A grid level price is too large to calculate." },
+  "grid price overflow": {
+    vi: "Giá mức lưới vượt quá giới hạn tính toán.",
+    en: "A grid level price is too large to calculate.",
+  },
   "grid prices collapsed": {
     vi: "Các mức lưới trùng nhau sau khi khớp bước giá. Nới khoảng giá hoặc giảm số mức.",
     en: "Grid levels collapse onto the same tick. Widen the price range or use fewer levels.",
@@ -159,14 +165,23 @@ const INVALID_REASONS: Record<string, Copy> = {
     vi: "Số thập phân của tài sản cơ sở không dùng được cho lưới này.",
     en: "The base asset decimals cannot be used for this grid.",
   },
-  "size overflow": { vi: "Khối lượng lệnh vượt quá giới hạn tính toán.", en: "The order size is too large to calculate." },
+  "size overflow": {
+    vi: "Khối lượng lệnh vượt quá giới hạn tính toán.",
+    en: "The order size is too large to calculate.",
+  },
   "tick is zero": { vi: "Bước giá của thị trường không hợp lệ.", en: "The market tick is not valid." },
-  "tick round overflow": { vi: "Không làm tròn được giá về bước giá.", en: "A price could not be rounded to the tick." },
+  "tick round overflow": {
+    vi: "Không làm tròn được giá về bước giá.",
+    en: "A price could not be rounded to the tick.",
+  },
   "geometric step is zero": {
     vi: "Bước giá theo tỷ lệ bằng 0. Nới khoảng giá.",
     en: "The geometric step is zero. Widen the price range.",
   },
-  "quote_per_slice must be positive": { vi: "Mỗi lát phải lớn hơn 0.", en: "The amount per slice must be greater than 0." },
+  "quote_per_slice must be positive": {
+    vi: "Mỗi lát phải lớn hơn 0.",
+    en: "The amount per slice must be greater than 0.",
+  },
   "interval_seconds must be at least 3600": {
     vi: "Mỗi lát phải cách nhau ít nhất 1 giờ.",
     en: "Slices must be at least 1 hour apart.",
@@ -196,13 +211,19 @@ const INVALID_REASONS: Record<string, Copy> = {
     vi: "Thị trường chưa có giá khớp gần nhất, chưa tạo được bot.",
     en: "The market has no last trade price, so a bot cannot be created yet.",
   },
-  "kind must be grid or dca": { vi: "Loại bot phải là lưới hoặc mua định kỳ.", en: "The bot kind must be grid or DCA." },
+  "kind must be grid or dca": {
+    vi: "Loại bot phải là lưới hoặc mua định kỳ.",
+    en: "The bot kind must be grid or DCA.",
+  },
   "bot is not a draft": { vi: "Bot này không còn là bản nháp.", en: "This bot is no longer a draft." },
   "bot kind is invalid": { vi: "Loại bot không hợp lệ.", en: "The bot kind is not valid." },
   "bot is not running": { vi: "Bot này không đang chạy.", en: "This bot is not running." },
   "bot is not paused": { vi: "Bot này không đang tạm dừng.", en: "This bot is not paused." },
   "bot is stopped": { vi: "Bot này đã dừng.", en: "This bot is already stopped." },
-  "bot cannot be stopped": { vi: "Bot này không dừng được ở trạng thái hiện tại.", en: "This bot cannot be stopped in its current state." },
+  "bot cannot be stopped": {
+    vi: "Bot này không dừng được ở trạng thái hiện tại.",
+    en: "This bot cannot be stopped in its current state.",
+  },
   "open buy has no command": { vi: "Lệnh mua đang mở thiếu mã lệnh.", en: "An open buy is missing its command." },
   "open sell has no command": { vi: "Lệnh bán đang mở thiếu mã lệnh.", en: "An open sell is missing its command." },
   "armed size": { vi: "Khối lượng đã khóa không đọc được.", en: "The armed size could not be read." },
@@ -212,7 +233,10 @@ const INVALID_REASONS: Record<string, Copy> = {
   "paused size": { vi: "Khối lượng lệnh khi tạm dừng không đọc được.", en: "A paused order size could not be read." },
   "order id": { vi: "Mã lệnh của bot không hợp lệ.", en: "A bot order id is not valid." },
   "backtest result": { vi: "Không ghi được kết quả backtest.", en: "The backtest result could not be stored." },
-  "stored backtest result": { vi: "Kết quả backtest đã lưu không đọc được.", en: "The stored backtest result could not be read." },
+  "stored backtest result": {
+    vi: "Kết quả backtest đã lưu không đọc được.",
+    en: "The stored backtest result could not be read.",
+  },
   "no candle before from": {
     vi: "Cần ít nhất một nến trước ngày bắt đầu.",
     en: "At least one candle is required before the start date.",
@@ -221,14 +245,23 @@ const INVALID_REASONS: Record<string, Copy> = {
   "fee overflow": { vi: "Phí vượt quá giới hạn tính toán.", en: "The fee is too large to calculate." },
   "slippage overflow": { vi: "Trượt giá vượt quá giới hạn tính toán.", en: "Slippage is too large to calculate." },
   "quote underflow": { vi: "Số quote trong backtest không đủ.", en: "The backtest ran out of quote." },
-  "base overflow": { vi: "Số tài sản cơ sở vượt quá giới hạn tính toán.", en: "The base amount is too large to calculate." },
+  "base overflow": {
+    vi: "Số tài sản cơ sở vượt quá giới hạn tính toán.",
+    en: "The base amount is too large to calculate.",
+  },
   "quote overflow": { vi: "Số quote vượt quá giới hạn tính toán.", en: "The quote amount is too large to calculate." },
   "sold more base than the bot bought": {
     vi: "Backtest bán nhiều hơn số tài sản cơ sở bot đã mua.",
     en: "The backtest sold more base than the bot bought.",
   },
-  "equity overflow": { vi: "Giá trị tài khoản trong backtest vượt quá giới hạn tính toán.", en: "Backtest equity is too large to calculate." },
-  "amount exceeds i128": { vi: "Một số trong backtest vượt quá giới hạn tính toán.", en: "A backtest amount is too large to calculate." },
+  "equity overflow": {
+    vi: "Giá trị tài khoản trong backtest vượt quá giới hạn tính toán.",
+    en: "Backtest equity is too large to calculate.",
+  },
+  "amount exceeds i128": {
+    vi: "Một số trong backtest vượt quá giới hạn tính toán.",
+    en: "A backtest amount is too large to calculate.",
+  },
   "no candle before oos_from": {
     vi: "Cần ít nhất một nến trước mốc ngoài mẫu.",
     en: "At least one candle is required before the out-of-sample date.",
@@ -249,11 +282,17 @@ const INVALID_REASONS: Record<string, Copy> = {
     en: "Dates must be in order: start, out-of-sample, end.",
   },
   "range is invalid": { vi: "Khoảng ngày không hợp lệ.", en: "The date range is not valid." },
-  "range is longer than 366 days": { vi: "Khoảng backtest tối đa 366 ngày.", en: "The backtest range is at most 366 days." },
+  "range is longer than 366 days": {
+    vi: "Khoảng backtest tối đa 366 ngày.",
+    en: "The backtest range is at most 366 days.",
+  },
   "slippage_bps is invalid": { vi: "Trượt giá không hợp lệ.", en: "Slippage is not valid." },
   "slippage_bps is at most 100": { vi: "Trượt giá tối đa 100 bps.", en: "Slippage is at most 100 bps." },
   "time is out of range": { vi: "Ngày nằm ngoài khoảng dùng được.", en: "A date is out of range." },
-  "backtest body is not JSON": { vi: "Yêu cầu backtest không đúng dạng.", en: "The backtest request is not valid JSON." },
+  "backtest body is not JSON": {
+    vi: "Yêu cầu backtest không đúng dạng.",
+    en: "The backtest request is not valid JSON.",
+  },
 };
 
 function fieldLabel(field: string, locale: Locale): string {
@@ -279,19 +318,25 @@ function localizeInvalidReason(reason: string, locale: Locale): string | undefin
   const integer = reason.match(/^(.+) must be an integer string$/)?.[1];
   if (integer) {
     const label = fieldLabel(integer, locale);
-    return locale === "vi" ? `${sentenceCase(label)} phải là số nguyên.` : `${sentenceCase(label)} must be a whole number.`;
+    return locale === "vi"
+      ? `${sentenceCase(label)} phải là số nguyên.`
+      : `${sentenceCase(label)} must be a whole number.`;
   }
 
   const range = reason.match(/^(.+) is out of range$/)?.[1];
   if (range) {
     const label = fieldLabel(range, locale);
-    return locale === "vi" ? `${sentenceCase(label)} nằm ngoài khoảng dùng được.` : `${sentenceCase(label)} is out of range.`;
+    return locale === "vi"
+      ? `${sentenceCase(label)} nằm ngoài khoảng dùng được.`
+      : `${sentenceCase(label)} is out of range.`;
   }
 
   const unix = reason.match(/^(.+) must be a unix second$/)?.[1];
   if (unix) {
     const label = fieldLabel(unix, locale);
-    return locale === "vi" ? `${sentenceCase(label)} phải là thời điểm hợp lệ.` : `${sentenceCase(label)} must be a valid time.`;
+    return locale === "vi"
+      ? `${sentenceCase(label)} phải là thời điểm hợp lệ.`
+      : `${sentenceCase(label)} must be a valid time.`;
   }
 
   return undefined;

@@ -6,12 +6,12 @@ Mỗi service Railway trỏ một file `.railway.toml` trong thư mục này. Ro
 
 ## Service
 
-| Service | File | Dockerfile |
-| --- | --- | --- |
-| backend | `backend.railway.toml` | `apps/backend/Dockerfile` |
-| frontend | `frontend.railway.toml` | `apps/frontend/Dockerfile` |
+| Service        | File                          | Dockerfile                       |
+| -------------- | ----------------------------- | -------------------------------- |
+| backend        | `backend.railway.toml`        | `apps/backend/Dockerfile`        |
+| frontend       | `frontend.railway.toml`       | `apps/frontend/Dockerfile`       |
 | frontend-admin | `frontend-admin.railway.toml` | `apps/frontend_admin/Dockerfile` |
-| bots | `bots.railway.toml` | `apps/bots/Dockerfile` |
+| bots           | `bots.railway.toml`           | `apps/bots/Dockerfile`           |
 
 Postgres và ClickHouse dùng plugin Railway hoặc instance riêng. Backend đọc `PG_HOST` / `CH_HOST`, không đọc `DATABASE_URL`.
 

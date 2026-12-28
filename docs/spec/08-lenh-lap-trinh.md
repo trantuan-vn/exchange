@@ -6,13 +6,13 @@ Một tin nhắn một giai đoạn. Giai đoạn trước chưa xong thì khôn
 
 Đường bảo mật Vault / KMS / HSM / MPC và gỡ Turnkey là lệnh riêng: [09 lệnh bảo mật](09-lenh-bao-mat-vault-mpc.md), câu `Làm bảo mật 0` … `Làm bảo mật 6`. Không trộn một tin nhắn với `Làm giai đoạn N`. Sau khi giai đoạn 2 đóng, thứ tự trộn hai đường nằm ở [10 thứ tự lệnh](10-thu-tu-lenh.md).
 
-| Lệnh | Làm | Đọc |
-| --- | --- | --- |
-| Giai đoạn 1 | Vỏ kênh khách, rồi hồ sơ, phí và thuế trên giao diện | [Spec giao diện](07-giao-dien.md) đợt 1 và đợt 2 |
-| Giai đoạn 2 | Nạp, rút, lưu ký, rồi trang ví thật | [Spec giai đoạn C](03-giai-doan-c.md), sau đó spec giao diện đợt 3 |
-| Giai đoạn 3 | Giám sát, vận hành, trang công bố, cổng nhân sự | [Spec giai đoạn D](04-giai-doan-d.md), rồi spec giao diện đợt 4 và đợt 5 |
-| Giai đoạn 4 | Vận hành thí điểm | [Spec giai đoạn E](05-giai-doan-e.md) |
-| Giai đoạn 5 | Pháp nhân nước ngoài | [Spec giai đoạn F](06-giai-doan-f.md) |
+| Lệnh        | Làm                                                  | Đọc                                                                      |
+| ----------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| Giai đoạn 1 | Vỏ kênh khách, rồi hồ sơ, phí và thuế trên giao diện | [Spec giao diện](07-giao-dien.md) đợt 1 và đợt 2                         |
+| Giai đoạn 2 | Nạp, rút, lưu ký, rồi trang ví thật                  | [Spec giai đoạn C](03-giai-doan-c.md), sau đó spec giao diện đợt 3       |
+| Giai đoạn 3 | Giám sát, vận hành, trang công bố, cổng nhân sự      | [Spec giai đoạn D](04-giai-doan-d.md), rồi spec giao diện đợt 4 và đợt 5 |
+| Giai đoạn 4 | Vận hành thí điểm                                    | [Spec giai đoạn E](05-giai-doan-e.md)                                    |
+| Giai đoạn 5 | Pháp nhân nước ngoài                                 | [Spec giai đoạn F](06-giai-doan-f.md)                                    |
 
 Giai đoạn 1 được làm ngay. Chưa tạo `apps/frontend_admin`, chưa có form nạp rút.
 

@@ -58,7 +58,7 @@ function pythonRest(base: string): string {
     "",
     "def request(path, body):",
     "    raw = body.encode()",
-    '    timestamp = str(int(time.time() * 1000))',
+    "    timestamp = str(int(time.time() * 1000))",
     '    window = "5000"',
     '    message = "\\n".join([',
     '        "exchange.api.v1",',
@@ -85,10 +85,7 @@ function pythonRest(base: string): string {
     "    with urllib.request.urlopen(call) as response:",
     "        return response.read().decode()",
     "",
-    ...calls(
-      `# ${TRADE_NOTE}`,
-      (path, body) => `print(request(${lit(path)}, ${sq(body)}))`
-    ),
+    ...calls(`# ${TRADE_NOTE}`, (path, body) => `print(request(${lit(path)}, ${sq(body)}))`),
   ]);
 }
 
@@ -158,10 +155,7 @@ function nodeRest(base: string): string {
     "  return response.json();",
     "}",
     "",
-    ...calls(
-      `// ${TRADE_NOTE}`,
-      (path, body) => `console.log(await request(${lit(path)}, ${sq(body)}));`
-    ),
+    ...calls(`// ${TRADE_NOTE}`, (path, body) => `console.log(await request(${lit(path)}, ${sq(body)}));`),
   ]);
 }
 
@@ -179,7 +173,7 @@ function nodeWs(ws: string): string {
     "// Node.js 22+ has a global WebSocket. can_read is required. Window is 5000 ms.",
     "const socket = new WebSocket(wsUrl);",
     'socket.addEventListener("open", () => {',
-    "  socket.send(JSON.stringify({ type: \"auth_api\", key_id: keyId, timestamp, signature }));",
+    '  socket.send(JSON.stringify({ type: "auth_api", key_id: keyId, timestamp, signature }));',
     '  socket.send(JSON.stringify({ type: "subscribe", channel: "user_balances" }));',
     "});",
     'socket.addEventListener("message", (event) => console.log(event.data));',
@@ -198,7 +192,7 @@ function curlRest(base: string): string {
     "  ts=$(($(date +%s) * 1000))",
     "  window=5000",
     "  hash=$(printf '%s' \"$body\" | openssl dgst -sha256 | awk '{print $NF}')",
-    "  msg=$(printf 'exchange.api.v1\\n%s\\n%s\\n%s\\nPOST\\n%s\\n%s' \"$KEY_ID\" \"$ts\" \"$window\" \"$api_path\" \"$hash\")",
+    '  msg=$(printf \'exchange.api.v1\\n%s\\n%s\\n%s\\nPOST\\n%s\\n%s\' "$KEY_ID" "$ts" "$window" "$api_path" "$hash")',
     "  sign=$(printf '%s' \"$msg\" | openssl dgst -sha256 -mac HMAC -macopt hexkey:\"$SECRET_HEX\" | awk '{print $NF}')",
     '  curl -s "$BASE$api_path" \\',
     "    -H 'content-type: application/json' \\",
@@ -209,10 +203,7 @@ function curlRest(base: string): string {
     '    -d "$body"',
     "}",
     "",
-    ...calls(
-      `# ${TRADE_NOTE}`,
-      (path, body) => `signed_post ${path} ${sq(body)}`
-    ),
+    ...calls(`# ${TRADE_NOTE}`, (path, body) => `signed_post ${path} ${sq(body)}`),
   ]);
 }
 
@@ -222,7 +213,7 @@ function curlWs(ws: string): string {
     "SECRET_HEX=...",
     `WS=${lit(ws)}`,
     "TS=$(($(date +%s) * 1000))",
-    "MSG=$(printf 'exchange.ws.v1\\n%s\\n%s' \"$KEY_ID\" \"$TS\")",
+    'MSG=$(printf \'exchange.ws.v1\\n%s\\n%s\' "$KEY_ID" "$TS")',
     "SIGN=$(printf '%s' \"$MSG\" | openssl dgst -sha256 -mac HMAC -macopt hexkey:\"$SECRET_HEX\" | awk '{print $NF}')",
     'FRAME="{\\"type\\":\\"auth_api\\",\\"key_id\\":\\"$KEY_ID\\",\\"timestamp\\":$TS,\\"signature\\":\\"$SIGN\\"}"',
     "",
@@ -256,7 +247,7 @@ function goRest(base: string): string {
     "func request(path, body string) (string, error) {",
     "    secret, err := hex.DecodeString(secretHex)",
     "    if err != nil {",
-    "        return \"\", err",
+    '        return "", err',
     "    }",
     "    raw := []byte(body)",
     "    ts := strconv.FormatInt(time.Now().UnixMilli(), 10)",
@@ -300,11 +291,7 @@ function goRest(base: string): string {
     "}",
     "",
     "func main() {",
-    ...calls(
-      `// ${TRADE_NOTE}`,
-      (path, body) => `    must(${lit(path)}, ${goRaw(body)})`,
-      "    "
-    ),
+    ...calls(`// ${TRADE_NOTE}`, (path, body) => `    must(${lit(path)}, ${goRaw(body)})`, "    "),
     "}",
   ]);
 }
@@ -379,10 +366,7 @@ function phpRest(base: string): string {
     "    return (string) $out;",
     "}",
     "",
-    ...calls(
-      `// ${TRADE_NOTE}`,
-      (path, body) => `echo request(${lit(path)}, ${sq(body)}), PHP_EOL;`
-    ),
+    ...calls(`// ${TRADE_NOTE}`, (path, body) => `echo request(${lit(path)}, ${sq(body)}), PHP_EOL;`),
   ]);
 }
 
@@ -477,14 +461,14 @@ function javaWs(ws: string): string {
     '        Mac mac = Mac.getInstance("HmacSHA256");',
     '        mac.init(new SecretKeySpec(HexFormat.of().parseHex(SECRET_HEX), "HmacSHA256"));',
     "        String sign = HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));",
-    "        String frame = \"{\"",
+    '        String frame = "{"',
     '            + "\\"type\\":\\"auth_api\\","',
     '            + "\\"key_id\\":\\"" + KEY_ID + "\\","',
     '            + "\\"timestamp\\":" + timestamp + ","',
     '            + "\\"signature\\":\\"" + sign + "\\"}\";',
     "        System.out.println(WS);",
     "        System.out.println(frame);",
-    "        // First text frame. Then {\"type\":\"subscribe\",\"channel\":\"user_balances\"}",
+    '        // First text frame. Then {"type":"subscribe","channel":"user_balances"}',
     "    }",
     "}",
   ]);
@@ -521,10 +505,7 @@ function csharpRest(base: string): string {
     "    return await response.Content.ReadAsStringAsync();",
     "}",
     "",
-    ...calls(
-      `// ${TRADE_NOTE}`,
-      (path, body) => `Console.WriteLine(await Request(${lit(path)}, ${csharpRaw(body)}));`
-    ),
+    ...calls(`// ${TRADE_NOTE}`, (path, body) => `Console.WriteLine(await Request(${lit(path)}, ${csharpRaw(body)}));`),
   ]);
 }
 
@@ -535,18 +516,18 @@ function csharpWs(ws: string): string {
     "",
     `const string WsUrl = ${lit(ws)};`,
     'const string KeyId = "exk_...";',
-    "var secret = Convert.FromHexString(\"...\");",
+    'var secret = Convert.FromHexString("...");',
     "var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();",
-    'var message = string.Join(\'\\n\', "exchange.ws.v1", KeyId, timestamp.ToString());',
+    "var message = string.Join('\\n', \"exchange.ws.v1\", KeyId, timestamp.ToString());",
     "var sign = Convert.ToHexString(HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes(message))).ToLowerInvariant();",
-    "var frame = \"{\"",
+    'var frame = "{"',
     '    + "\\"type\\":\\"auth_api\\","',
     '    + "\\"key_id\\":\\"" + KeyId + "\\","',
     '    + "\\"timestamp\\":" + timestamp + ","',
     '    + "\\"signature\\":\\"" + sign + "\\"}\";',
     "Console.WriteLine(WsUrl);",
     "Console.WriteLine(frame);",
-    "// First text frame. Then {\"type\":\"subscribe\",\"channel\":\"user_balances\"}",
+    '// First text frame. Then {"type":"subscribe","channel":"user_balances"}',
   ]);
 }
 
@@ -568,7 +549,7 @@ function rubyRest(base: string): string {
     '  sign = OpenSSL::HMAC.hexdigest("SHA256", SECRET, message)',
     "  uri = URI(BASE + path)",
     "  http = Net::HTTP.new(uri.host, uri.port)",
-    "  http.use_ssl = uri.scheme == \"https\"",
+    '  http.use_ssl = uri.scheme == "https"',
     "  req = Net::HTTP::Post.new(uri)",
     '  req["Content-Type"] = "application/json"',
     '  req["X-API-KEY"] = KEY_ID',
@@ -579,10 +560,7 @@ function rubyRest(base: string): string {
     "  http.request(req).body",
     "end",
     "",
-    ...calls(
-      `# ${TRADE_NOTE}`,
-      (path, body) => `puts request(${lit(path)}, ${sq(body)})`
-    ),
+    ...calls(`# ${TRADE_NOTE}`, (path, body) => `puts request(${lit(path)}, ${sq(body)})`),
   ]);
 }
 
@@ -630,7 +608,7 @@ function rustRest(base: string): string {
     "    let mut mac = HmacSha256::new_from_slice(&secret)?;",
     "    mac.update(message.as_bytes());",
     "    let sign = hex::encode(mac.finalize().into_bytes());",
-    "    let response = ureq::post(&format!(\"{base}{path}\"))",
+    '    let response = ureq::post(&format!("{base}{path}"))',
     '        .set("content-type", "application/json")',
     '        .set("X-API-KEY", key_id)',
     '        .set("X-API-TIMESTAMP", &timestamp)',
@@ -673,9 +651,9 @@ function rustWs(ws: string): string {
     "    let frame = format!(",
     '        r#"{{"type":"auth_api","key_id":"{key_id}","timestamp":{timestamp},"signature":"{sign}"}}"#',
     "    );",
-    "    println!(\"{ws_url}\");",
-    "    println!(\"{frame}\");",
-    "    // First text frame. Then {\"type\":\"subscribe\",\"channel\":\"user_balances\"}",
+    '    println!("{ws_url}");',
+    '    println!("{frame}");',
+    '    // First text frame. Then {"type":"subscribe","channel":"user_balances"}',
     "    Ok(())",
     "}",
   ]);

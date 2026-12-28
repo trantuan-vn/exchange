@@ -50,13 +50,21 @@ export function Badge({
   );
 }
 
-export function StatusBadge({ code, empty }: { code: string | null | undefined; empty: Key }) {
+export function StatusBadge({
+  code,
+  empty,
+  hideCode = false,
+}: {
+  code: string | null | undefined;
+  empty: Key;
+  hideCode?: boolean;
+}) {
   const { t } = useI18n();
   const key = statusKey(code);
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <Badge tone={statusTone(code)}>{key ? t(key) : code || t(empty)}</Badge>
-      {key && code && <span className="num text-[11px] text-text-dim">{code}</span>}
+      {!hideCode && key && code && <span className="num text-[11px] text-text-dim">{code}</span>}
     </span>
   );
 }
@@ -71,7 +79,9 @@ export function PageHeader({ title, hint }: { title: string; hint?: string }) {
 }
 
 export function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <section className={cn("overflow-x-auto rounded-lg border border-line bg-surface", className)}>{children}</section>;
+  return (
+    <section className={cn("overflow-x-auto rounded-lg border border-line bg-surface", className)}>{children}</section>
+  );
 }
 
 export function EmptyRow({ colSpan, children }: { colSpan: number; children: React.ReactNode }) {

@@ -22,11 +22,11 @@ JSON thô nằm ở `target/scale-s1.json`, trong thư mục build.
 
 ## Số
 
-| Trục | Thành công | Lỗi | Thời gian | Thông lượng | p99 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Đọc | 12.629 | 0 | 5,02 s | 2.515,8 yêu cầu/giây | 29,2 ms |
-| Đặt và hủy | 138 | 0 | 5,26 s | 26,2 lệnh/giây | 379 ms |
-| WebSocket | 2.000 đang mở | 0 lỗi nối | — | dừng tại bước 2.000 | — |
+| Trục       |    Thành công |       Lỗi | Thời gian |          Thông lượng |     p99 |
+| ---------- | ------------: | --------: | --------: | -------------------: | ------: |
+| Đọc        |        12.629 |         0 |    5,02 s | 2.515,8 yêu cầu/giây | 29,2 ms |
+| Đặt và hủy |           138 |         0 |    5,26 s |       26,2 lệnh/giây |  379 ms |
+| WebSocket  | 2.000 đang mở | 0 lỗi nối |         — |  dừng tại bước 2.000 |       — |
 
 Socket: `failed_at` rỗng, `held_without_failure` đúng, `stopped_at` là 2.000. Harness dừng tại 2.000 kết nối và chưa gặp lỗi nối, nên điểm gãy chưa được đo. Cổng 50.000 socket là bài trên cụm trong vùng.
 

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
+import { DossierViewer, type DossierView } from "@/components/DossierViewer";
+import { ScreeningForm } from "@/components/ScreeningForm";
 import { Drawer, DualBlock, FilterBar, FilterField, MoreButton, Toast } from "@/components/desk";
 import { Button, EmptyRow, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, queryString, reasonError } from "@/lib/ops";
@@ -10,12 +12,11 @@ import { formatWhen, shortId, statusKey } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
 type Row = { account_id: string; party_kind: string | null; submitted_at: string | null; screening: string | null };
-type View = {
+type View = DossierView & {
   account_id: string;
   status: string;
   party_kind: string | null;
   screening: Array<{ outcome: string; list_name?: string }>;
-  documents: Array<{ id?: string; content_type?: string; bytes_base64?: string }>;
 };
 
 const PAGE = 50;
@@ -99,9 +100,11 @@ export default function KycPage() {
           ? t("kyc.self")
           : body.code === "SCREENING_BLOCKED"
             ? t("kyc.blocked")
-            : body.code === "ROLE_FORBIDDEN"
-              ? t("kyc.forbidden")
-              : t("kyc.forbidden")
+            : body.code === "SCREENING_REQUIRED"
+              ? t("kyc.needScreen")
+              : body.code === "ROLE_FORBIDDEN"
+                ? t("kyc.forbidden")
+                : t("kyc.forbidden")
       );
       return;
     }
@@ -110,7 +113,8 @@ export default function KycPage() {
     await load();
   }
 
-  const outcome = view?.screening?.[0]?.outcome ?? rows.find((row) => row.account_id === view?.account_id)?.screening ?? null;
+  const outcome =
+    view?.screening?.at(-1)?.outcome ?? rows.find((row) => row.account_id === view?.account_id)?.screening ?? null;
   const sanctions = outcome === "hit_sanctions";
   const dual = outcome === "hit_pep" || outcome === "inconclusive" || needSecond;
 
@@ -157,7 +161,11 @@ export default function KycPage() {
                   </Link>
                 </td>
                 <td className={td}>
-                  {statusKey(row.party_kind) ? <StatusBadge code={row.party_kind} empty="kyc.party.unknown" /> : t("kyc.party.unknown")}
+                  {statusKey(row.party_kind) ? (
+                    <StatusBadge code={row.party_kind} empty="kyc.party.unknown" />
+                  ) : (
+                    t("kyc.party.unknown")
+                  )}
                 </td>
                 <td className={td}>
                   <StatusBadge code={row.screening} empty="kyc.screen.none" />
@@ -174,18 +182,41 @@ export default function KycPage() {
         <Drawer title={shortId(view.account_id)} onClose={closeDrawer}>
           <Dossier view={view} />
           <div className="mt-4 space-y-3">
+            {view.status === "in_review" && (
+              <ScreeningForm
+                accountId={view.account_id}
+                onRecorded={async () => {
+                  setMessage(t("action.recorded"));
+                  await open(view.account_id);
+                  await load();
+                }}
+              />
+            )}
+            {!outcome && <p className="text-sm text-warn">{t("kyc.needScreen")}</p>}
             {sanctions && <p className="text-sm text-danger">{t("kyc.blocked")}</p>}
             {!sanctions && !dual && (
               <>
                 <ReasonBox value={reason} onChange={setReason} />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" disabled={!staff?.may_approve} onClick={() => void decide("approved")}>
-                    {t("kyc.approve")}
-                  </Button>
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                  {outcome === "clear" && (
+                    <Button type="button" disabled={!staff?.may_approve} onClick={() => void decide("approved")}>
+                      {t("kyc.approve")}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("draft")}
+                  >
                     {t("kyc.reject")}
                   </Button>
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("restricted")}
+                  >
                     {t("kyc.restrict")}
                   </Button>
                 </div>
@@ -204,10 +235,20 @@ export default function KycPage() {
                 />
                 <ReasonBox value={reason} onChange={setReason} />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("draft")}
+                  >
                     {t("kyc.reject")}
                   </Button>
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("restricted")}
+                  >
                     {t("kyc.restrict")}
                   </Button>
                 </div>
@@ -217,10 +258,20 @@ export default function KycPage() {
               <>
                 <ReasonBox value={reason} onChange={setReason} />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("rejected")}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("draft")}
+                  >
                     {t("kyc.reject")}
                   </Button>
-                  <Button type="button" variant="danger" disabled={!staff?.may_approve} onClick={() => void decide("restricted")}>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={!staff?.may_approve}
+                    onClick={() => void decide("restricted")}
+                  >
                     {t("kyc.restrict")}
                   </Button>
                 </div>
@@ -234,9 +285,7 @@ export default function KycPage() {
 }
 
 function Dossier({ view }: { view: View }) {
-  const { t, locale } = useI18n();
-  const staff = loadStaff();
-  const when = new Date().toLocaleString(locale === "en" ? "en-GB" : "vi-VN");
+  const { t } = useI18n();
   return (
     <div>
       <p className="text-sm">
@@ -244,27 +293,17 @@ function Dossier({ view }: { view: View }) {
       </p>
       <p className="mt-2 text-sm">
         {t("kyc.party")}{" "}
-        {statusKey(view.party_kind) ? <StatusBadge code={view.party_kind} empty="kyc.party.unknown" /> : t("kyc.party.unknown")}
+        {statusKey(view.party_kind) ? (
+          <StatusBadge code={view.party_kind} empty="kyc.party.unknown" />
+        ) : (
+          t("kyc.party.unknown")
+        )}
       </p>
       <p className="mt-2 text-sm">
-        {t("kyc.col.screen")} <StatusBadge code={view.screening?.[0]?.outcome} empty="kyc.screen.none" />
+        {t("kyc.col.screen")} <StatusBadge code={view.screening?.at(-1)?.outcome} empty="kyc.screen.none" />
       </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        {view.documents.map((document) => {
-          if (!document.bytes_base64) return null;
-          return (
-            <div key={document.id} className="relative inline-block overflow-hidden rounded-md border border-line bg-canvas">
-              <img alt="" src={`data:${document.content_type};base64,${document.bytes_base64}`} className="max-h-64 w-full object-contain" />
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <span className="-rotate-12 text-center text-sm font-medium text-warn">
-                  {staff?.display_name}
-                  <br />
-                  {when}
-                </span>
-              </span>
-            </div>
-          );
-        })}
+      <div className="mt-3">
+        <DossierViewer view={view} />
       </div>
     </div>
   );

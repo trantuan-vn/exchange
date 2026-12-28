@@ -18,17 +18,17 @@ Làm tròn của phép chia là làm tròn về không, tức phép chia nguyên
 
 ## 3. Các sổ
 
-| Mã | Chủ | Khi nào có |
-| --- | --- | --- |
-| `client_available` | Một tài khoản | A. Tiền được đặt lệnh hoặc rút |
-| `client_locked` | Một tài khoản | A. Đang giữ cho lệnh mở hoặc, từ giai đoạn C, cho lệnh rút |
-| `fee` | Không chủ, theo sổ | A. Phí đã thu |
-| `opening` | Không chủ, theo sổ | A. Đối ứng số dư đầu và faucet của bản thử. Không có API cho khách |
-| `suspense` | Theo khoản chưa khớp | C. Nạp đã thấy nhưng chưa đủ xác nhận hoặc chưa khớp chủ |
-| `client_custody` | Theo tài sản đang nằm ở ví lưu ký | C |
-| `house` | Sổ tự doanh | E. Vốn nhà cái, tách khỏi khách. Bút toán, hạn mức và đối soát hai quỹ nằm ở [spec giai đoạn E](../spec/05-giai-doan-e.md) |
-| `tax` | Không chủ, theo sổ | B. Thuế đã khấu trừ, chưa nộp |
-| `withdrawal_broadcast` | Theo lệnh rút đã phát | C. Đã lên mạng, chờ đủ xác nhận |
+| Mã                     | Chủ                               | Khi nào có                                                                                                                 |
+| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `client_available`     | Một tài khoản                     | A. Tiền được đặt lệnh hoặc rút                                                                                             |
+| `client_locked`        | Một tài khoản                     | A. Đang giữ cho lệnh mở hoặc, từ giai đoạn C, cho lệnh rút                                                                 |
+| `fee`                  | Không chủ, theo sổ                | A. Phí đã thu                                                                                                              |
+| `opening`              | Không chủ, theo sổ                | A. Đối ứng số dư đầu và faucet của bản thử. Không có API cho khách                                                         |
+| `suspense`             | Theo khoản chưa khớp              | C. Nạp đã thấy nhưng chưa đủ xác nhận hoặc chưa khớp chủ                                                                   |
+| `client_custody`       | Theo tài sản đang nằm ở ví lưu ký | C                                                                                                                          |
+| `house`                | Sổ tự doanh                       | E. Vốn nhà cái, tách khỏi khách. Bút toán, hạn mức và đối soát hai quỹ nằm ở [spec giai đoạn E](../spec/05-giai-doan-e.md) |
+| `tax`                  | Không chủ, theo sổ                | B. Thuế đã khấu trừ, chưa nộp                                                                                              |
+| `withdrawal_broadcast` | Theo lệnh rút đã phát             | C. Đã lên mạng, chờ đủ xác nhận                                                                                            |
 
 Một mã chỉ được ghi sau khi migration của giai đoạn đó thêm giá trị. Không ghi tạm vào `opening` để thay cho sổ chưa có.
 
@@ -42,8 +42,8 @@ Dòng có số lượng bằng không thì không ghi.
 
 ### 4.1 Nhận lệnh vào sổ
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                           | Có                        | Số lượng       |
+| ---------------------------- | ------------------------- | -------------- |
 | `client_available` của khách | `client_locked` của khách | Phần phải khóa |
 
 Mua khóa đồng báo giá. Bán khóa đồng cơ sở.
@@ -54,31 +54,31 @@ Gọi `pay` là giá trị lát khớp theo công thức ở spec engine. `relea
 
 Token cơ sở, từ người bán sang người mua, phí người mua tách sang sổ phí:
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                            | Có                               | Số lượng                          |
+| ----------------------------- | -------------------------------- | --------------------------------- |
 | `client_locked` của người bán | `client_available` của người mua | Khối lượng khớp trừ phí người mua |
-| `client_locked` của người bán | `fee` | Phí người mua |
+| `client_locked` của người bán | `fee`                            | Phí người mua                     |
 
 Token báo giá:
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
-| `client_locked` của người mua | `client_available` của người mua | `release - pay` |
+| Nợ                            | Có                               | Số lượng                |
+| ----------------------------- | -------------------------------- | ----------------------- |
+| `client_locked` của người mua | `client_available` của người mua | `release - pay`         |
 | `client_locked` của người mua | `client_available` của người bán | `pay` trừ phí người bán |
-| `client_locked` của người mua | `fee` | Phí người bán |
+| `client_locked` của người mua | `fee`                            | Phí người bán           |
 
 ### 4.3 Hủy hoặc phần market không khớp
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
+| Nợ                        | Có                           | Số lượng                   |
+| ------------------------- | ---------------------------- | -------------------------- |
 | `client_locked` của khách | `client_available` của khách | Phần khóa còn lại của lệnh |
 
 ### 4.4 Mở sổ và faucet thử
 
-| Nợ | Có | Số lượng |
-| --- | --- | --- |
-| `opening` | `client_available` | Phần khả dụng |
-| `opening` | `client_locked` | Phần đang khóa cho lệnh mở còn sống |
+| Nợ        | Có                 | Số lượng                            |
+| --------- | ------------------ | ----------------------------------- |
+| `opening` | `client_available` | Phần khả dụng                       |
+| `opening` | `client_locked`    | Phần đang khóa cho lệnh mở còn sống |
 
 Faucet chỉ tồn tại trong bản `test-tools`. Bản vận hành không có bút toán này từ một route.
 
@@ -135,15 +135,15 @@ Lệch nhóm on-chain hoặc ngân hàng thì ngắt rút của riêng tài sả
 
 ## 8. Đối soát
 
-| Việc | Tần suất khi đã vận hành | Khóa khi lệch |
-| --- | --- | --- |
-| Nợ bằng có theo từng giao dịch và từng token | Mỗi commit, bằng trigger | Rollback giao dịch đó |
-| Projection bằng sổ cái | Mỗi commit và mỗi lần khởi động engine | Engine không nhận lệnh |
-| Khóa bằng phần còn của lệnh mở | Mỗi commit và mỗi lần khởi động | Engine không nhận lệnh |
-| Sổ khách bằng ví | Ít nhất mỗi giờ, và trước khi ký một lô rút | Ngắt rút tài sản |
-| Sổ VND bằng ngân hàng | Theo từng lần nhận sao kê, và ít nhất mỗi ngày | Ngắt rút VND |
-| Phí đã thu bằng tổng phí trên giao dịch | Mỗi ngày | Không ngắt giao dịch; mở hồ sơ cho đến khi giải thích được |
-| Thuế đã khấu trừ bằng tổng trên lệnh bán thuộc diện khấu trừ | Mỗi ngày | Cùng cách với phí |
+| Việc                                                         | Tần suất khi đã vận hành                       | Khóa khi lệch                                              |
+| ------------------------------------------------------------ | ---------------------------------------------- | ---------------------------------------------------------- |
+| Nợ bằng có theo từng giao dịch và từng token                 | Mỗi commit, bằng trigger                       | Rollback giao dịch đó                                      |
+| Projection bằng sổ cái                                       | Mỗi commit và mỗi lần khởi động engine         | Engine không nhận lệnh                                     |
+| Khóa bằng phần còn của lệnh mở                               | Mỗi commit và mỗi lần khởi động                | Engine không nhận lệnh                                     |
+| Sổ khách bằng ví                                             | Ít nhất mỗi giờ, và trước khi ký một lô rút    | Ngắt rút tài sản                                           |
+| Sổ VND bằng ngân hàng                                        | Theo từng lần nhận sao kê, và ít nhất mỗi ngày | Ngắt rút VND                                               |
+| Phí đã thu bằng tổng phí trên giao dịch                      | Mỗi ngày                                       | Không ngắt giao dịch; mở hồ sơ cho đến khi giải thích được |
+| Thuế đã khấu trừ bằng tổng trên lệnh bán thuộc diện khấu trừ | Mỗi ngày                                       | Cùng cách với phí                                          |
 
 Đối soát ghi kết quả. Kết quả bằng không vẫn ghi, để chứng minh đã chạy.
 

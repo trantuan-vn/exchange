@@ -86,7 +86,9 @@ export default function StatisticsPage() {
         { label: "stats.vat", value: amount(stats.vat, locale) },
         { label: "stats.tax", value: amount(stats.tax, locale) },
         { label: "stats.openOrders", value: amount(stats.open_orders, locale) },
-        ...(stats.alerts_open == null ? [] : [{ label: "stats.alerts" as Key, value: amount(stats.alerts_open, locale) }]),
+        ...(stats.alerts_open == null
+          ? []
+          : [{ label: "stats.alerts" as Key, value: amount(stats.alerts_open, locale) }]),
         ...(stats.complaints_open == null
           ? []
           : [{ label: "stats.complaints" as Key, value: amount(stats.complaints_open, locale) }]),

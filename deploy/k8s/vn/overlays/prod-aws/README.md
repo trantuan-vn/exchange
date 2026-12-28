@@ -6,27 +6,27 @@ Cụm mặc định `ap-southeast-1` (Singapore). AWS không có region Việt N
 
 Một primary PostgreSQL. Sequencer hai pod, một holder, không HPA.
 
-| | Mốc thiết kế |
-| --- | --- |
-| Tài khoản | 10.000.000 |
-| Phiên và WebSocket đồng thời | 300.000 |
-| Đọc REST | 20.000 yêu cầu/giây |
-| Lệnh trên thị trường nóng | 2.000/giây bền |
-| `edge-ws` | 2 tới 20 pod, 20.000 kết nối mỗi pod |
-| `edge-api` | 2 tới 16 pod |
-| `frontend` / `frontend-admin` | 2 tới 16 / 2 tới 6 |
-| `sequencer` | 2, mỗi pod 4 CPU, QoS Guaranteed |
+|                               | Mốc thiết kế                         |
+| ----------------------------- | ------------------------------------ |
+| Tài khoản                     | 10.000.000                           |
+| Phiên và WebSocket đồng thời  | 300.000                              |
+| Đọc REST                      | 20.000 yêu cầu/giây                  |
+| Lệnh trên thị trường nóng     | 2.000/giây bền                       |
+| `edge-ws`                     | 2 tới 20 pod, 20.000 kết nối mỗi pod |
+| `edge-api`                    | 2 tới 16 pod                         |
+| `frontend` / `frontend-admin` | 2 tới 16 / 2 tới 6                   |
+| `sequencer`                   | 2, mỗi pod 4 CPU, QoS Guaranteed     |
 
 ## Node
 
 Script lấy ba AZ đầu tiên của region rồi trải node group.
 
-| Nhóm | Số node | Máy | Taint |
-| --- | --- | --- | --- |
-| `edge` | 6 | `m6i.2xlarge` (8 vCPU, 32 GB) | không |
-| `trade` | 2 | `m6i.2xlarge` | `pool=trade:NoSchedule` |
-| `data` | 3 | `m6i.4xlarge` (16 vCPU, 64 GB) | không |
-| `custody` | 3 | `m6i.large` (2 vCPU, 8 GB) | `pool=custody:NoSchedule` |
+| Nhóm      | Số node | Máy                            | Taint                     |
+| --------- | ------- | ------------------------------ | ------------------------- |
+| `edge`    | 6       | `m6i.2xlarge` (8 vCPU, 32 GB)  | không                     |
+| `trade`   | 2       | `m6i.2xlarge`                  | `pool=trade:NoSchedule`   |
+| `data`    | 3       | `m6i.4xlarge` (16 vCPU, 64 GB) | không                     |
+| `custody` | 3       | `m6i.large` (2 vCPU, 8 GB)     | `pool=custody:NoSchedule` |
 
 API Kubernetes public. `aws eks update-kubeconfig` dùng IAM của tài khoản đang đăng nhập. Ingress-nginx tạo load balancer của AWS.
 
@@ -36,14 +36,14 @@ API Kubernetes public. `aws eks update-kubeconfig` dùng IAM của tài khoản 
 
 Secret ngoài git, trong `deploy/aws/state/secrets/`. Mỗi file là một Secret, `namespace: exchange-vn`, không còn `CHANGE_ME` hay hai khoá PII mẫu của lab:
 
-| File | `metadata.name` |
-| --- | --- |
-| `exchange-vn.yaml` | `exchange-vn` |
-| `postgres-roles.yaml` | `postgres-roles` |
+| File                      | `metadata.name`      |
+| ------------------------- | -------------------- |
+| `exchange-vn.yaml`        | `exchange-vn`        |
+| `postgres-roles.yaml`     | `postgres-roles`     |
 | `exchange-vn-object.yaml` | `exchange-vn-object` |
-| `mpc-material.yaml` | `mpc-material` |
-| `sequencer-tls.yaml` | `sequencer-tls` |
-| `edge-api-tls.yaml` | `edge-api-tls` |
+| `mpc-material.yaml`       | `mpc-material`       |
+| `sequencer-tls.yaml`      | `sequencer-tls`      |
+| `edge-api-tls.yaml`       | `edge-api-tls`       |
 
 ```bash
 aws sts get-caller-identity

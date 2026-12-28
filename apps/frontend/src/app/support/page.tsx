@@ -91,7 +91,10 @@ export default function SupportPage() {
               className="mt-1.5 min-h-40 w-full rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-text outline-none"
             />
           </label>
-          <button type="submit" className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm font-medium text-primary-foreground">
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center rounded-md bg-brand px-4 text-sm font-medium text-primary-foreground"
+          >
             {copy.submit}
           </button>
           {code && (
@@ -116,10 +119,15 @@ export default function SupportPage() {
               <ul className="mt-3 divide-y divide-line">
                 {rows.map((row) => (
                   <li key={row.id}>
-                    <Link href={`/support/${row.id}`} className="block py-3 transition-colors duration-150 hover:text-brand">
+                    <Link
+                      href={`/support/${row.id}`}
+                      className="block py-3 transition-colors duration-150 hover:text-brand"
+                    >
                       <span className="font-mono text-xs text-text-dim">{row.code}</span>
                       <span className="mt-1 block text-sm text-text">{row.subject}</span>
-                      {row.state && <span className="mt-1 block text-xs text-text-dim">{copy.states[row.state] ?? row.state}</span>}
+                      {row.state && (
+                        <span className="mt-1 block text-xs text-text-dim">{copy.states[row.state] ?? row.state}</span>
+                      )}
                     </Link>
                   </li>
                 ))}

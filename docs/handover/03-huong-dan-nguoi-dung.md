@@ -1,11 +1,11 @@
 # 03. Hướng dẫn người dùng — khách
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-UG-KHACH |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Ứng dụng | `apps/frontend` |
+| Trường        | Giá trị               |
+| ------------- | --------------------- |
+| Mã            | HO-EX-UG-KHACH        |
+| Phiên bản     | 1.0                   |
+| Ngày          | 28/12/2026            |
+| Ứng dụng      | `apps/frontend`       |
 | Địa chỉ local | http://localhost:3000 |
 
 Hướng dẫn này dành cho khách dùng web và cho nhân sự hỗ trợ. Hợp đồng lập trình nằm ở trang `/developers` và [API](08-api-va-tich-hop.md).
@@ -33,13 +33,13 @@ Thoát: menu tài khoản → **Thoát**.
 
 ## 3. Trạng thái tài khoản
 
-| Trạng thái trên giao diện | Việc khách làm được |
-| --- | --- |
+| Trạng thái trên giao diện        | Việc khách làm được                |
+| -------------------------------- | ---------------------------------- |
 | Đã duyệt / vào được sàn (sổ thử) | Đặt lệnh, nạp, rút theo chính sách |
-| Hồ sơ / đang xét duyệt | Nộp hoặc chờ. Không đặt lệnh mới |
-| Bị hạn chế | Có thể chỉ được bán, tùy cờ đóng |
-| Bị tạm ngưng | Không giao dịch |
-| Đã đóng | Không giao dịch |
+| Hồ sơ / đang xét duyệt           | Nộp hoặc chờ. Không đặt lệnh mới   |
+| Bị hạn chế                       | Có thể chỉ được bán, tùy cờ đóng   |
+| Bị tạm ngưng                     | Không giao dịch                    |
+| Đã đóng                          | Không giao dịch                    |
 
 Trên sổ `vn`, vào **Tài khoản** để nộp hồ sơ định danh: loại giấy tờ, ảnh, thông tin bên liên quan nếu là tổ chức. Chờ nhân sự duyệt. Không gửi ảnh giấy tờ qua kênh khác.
 
@@ -150,15 +150,15 @@ Không gửi seed phrase, mật khẩu, hay ảnh giấy tờ qua khiếu nại 
 
 ## 13. Lỗi thường gặp
 
-| Hiện tượng | Việc cần làm |
-| --- | --- |
-| Không tạo được passkey | Mở đúng `localhost:3000`, bật khóa thiết bị |
-| Đặt lệnh báo chưa duyệt | Hoàn tất KYC trên sổ `vn`, chờ duyệt |
-| Đặt lệnh báo thị trường chưa giao dịch | Chờ nhân sự mở thị trường |
-| Không đủ số dư | Kiểm tra available, lệnh mở, yêu cầu rút đang khóa |
-| Sai tick hoặc lot | Làm tròn theo thông số cặp trên trang Thị trường |
-| Nạp chưa thấy số dư | Chờ xác nhận mạng hoặc đối soát ngân hàng; trên local có thể process nạp chưa chạy |
-| Rút đứng ở chờ duyệt | Rút ấm cần hai nhân sự; local MPC có thể đang tạm dừng ký |
+| Hiện tượng                             | Việc cần làm                                                                       |
+| -------------------------------------- | ---------------------------------------------------------------------------------- |
+| Không tạo được passkey                 | Mở đúng `localhost:3000`, bật khóa thiết bị                                        |
+| Đặt lệnh báo chưa duyệt                | Hoàn tất KYC trên sổ `vn`, chờ duyệt                                               |
+| Đặt lệnh báo thị trường chưa giao dịch | Chờ nhân sự mở thị trường                                                          |
+| Không đủ số dư                         | Kiểm tra available, lệnh mở, yêu cầu rút đang khóa                                 |
+| Sai tick hoặc lot                      | Làm tròn theo thông số cặp trên trang Thị trường                                   |
+| Nạp chưa thấy số dư                    | Chờ xác nhận mạng hoặc đối soát ngân hàng; trên local có thể process nạp chưa chạy |
+| Rút đứng ở chờ duyệt                   | Rút ấm cần hai nhân sự; local MPC có thể đang tạm dừng ký                          |
 
 ## 14. An toàn phía khách
 

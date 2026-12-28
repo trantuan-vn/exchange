@@ -28,6 +28,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/ops/kyc/queue", get(kyc_queue))
         .route("/ops/kyc/view", post(kyc_view))
+        .route("/ops/kyc/screen", post(kyc_screen))
         .route("/ops/kyc/decide", post(kyc_decide))
         .route("/ops/withdrawals", get(list_withdrawals))
         .route("/ops/withdrawals/approve", post(approve_withdrawal))
@@ -338,13 +339,23 @@ pub async fn kyc_view(
     } else {
         Vec::new()
     };
+    let dossier = if let Some(keys) = keys.as_ref() {
+        kyc::applications::load_view(&state.db, keys, &account)
+            .await
+            .ok()
+    } else {
+        None
+    };
     sqlx::query(
         "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'kyc_view', $2)",
     )
     .bind(session.staff_id)
     .bind(serde_json::json!({
         "account_id": account.id,
-        "documents": documents_out.iter().map(|item| item["plaintext_sha256"].clone()).collect::<Vec<_>>(),
+        "documents": documents_out.iter().map(|item| serde_json::json!({
+            "id": item["id"],
+            "kind": item["kind"],
+        })).collect::<Vec<_>>(),
     }))
     .execute(&state.db.postgres)
     .await
@@ -357,7 +368,97 @@ pub async fn kyc_view(
             "outcome": row.outcome,
             "list_name": row.list_name,
         })).collect::<Vec<_>>(),
+        "submitted_at": dossier.as_ref().and_then(|view| view.submitted_at),
+        "fields": dossier.as_ref().map(|view| &view.fields),
+        "beneficial_owners": dossier.as_ref().map(|view| &view.beneficial_owners),
         "documents": documents_out,
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ScreenRequest {
+    pub account_id: Uuid,
+    pub outcome: String,
+    pub list_name: Option<String>,
+    pub list_version: Option<String>,
+    pub notes: Option<String>,
+}
+
+#[utoipa::path(post, path = "/ops/kyc/screen", request_body = ScreenRequest, responses((status = 200, description = "Screening recorded")), tag = "ops")]
+pub async fn kyc_screen(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ScreenRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "kyc").await?;
+    let account = state.db.get_account(request.account_id).await?;
+    if account.venue_id != crate::venue::id() {
+        return Err(ExchangeError::NotFound);
+    }
+    let outcome = request.outcome.trim();
+    if !matches!(
+        outcome,
+        "clear" | "hit_sanctions" | "hit_pep" | "inconclusive"
+    ) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "outcome must be clear, hit_sanctions, hit_pep, or inconclusive".to_string(),
+        });
+    }
+    let list_name = request
+        .list_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("manual");
+    let default_version = Utc::now().format("%Y-%m-%d").to_string();
+    let list_version = request
+        .list_version
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(default_version.as_str());
+    let notes = request
+        .notes
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(notes) = notes {
+        if let Err(message) = kyc::validate_reason(notes) {
+            return Err(ExchangeError::InvalidParameter { message });
+        }
+    }
+    let application = state
+        .db
+        .latest_kyc_application(account.id)
+        .await?
+        .ok_or(ExchangeError::KycIncomplete)?;
+    let id = state
+        .db
+        .insert_screening_result(&crate::db::kyc::NewScreeningResult {
+            application_id: application.id,
+            list_name,
+            list_version,
+            outcome,
+            decided_by: session.staff_id,
+            notes,
+        })
+        .await?;
+    sqlx::query(
+        "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'kyc_screen', $2)",
+    )
+    .bind(session.staff_id)
+    .bind(serde_json::json!({
+        "account_id": account.id,
+        "application_id": application.id,
+        "outcome": outcome,
+    }))
+    .execute(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({
+        "id": id,
+        "application_id": application.id,
+        "outcome": outcome,
     })))
 }
 
@@ -394,10 +495,17 @@ pub async fn kyc_decide(
     } else if !kyc {
         return Err(ExchangeError::RoleForbidden);
     }
+    // KYC reject returns the account to draft so the customer can resubmit.
+    // The application row stores decision = rejected; account_status has no rejected value.
+    let status = if request.status == "rejected" {
+        "draft"
+    } else {
+        request.status.as_str()
+    };
     if let Some(actor_b) = request.actor_b {
         sqlx::query("SELECT apply_account_status_pair($1, $2::account_status, $3, $4, $5)")
             .bind(request.account_id)
-            .bind(&request.status)
+            .bind(status)
             .bind(session.staff_id)
             .bind(actor_b)
             .bind(&request.reason)
@@ -407,7 +515,7 @@ pub async fn kyc_decide(
     } else {
         sqlx::query("SELECT apply_account_status($1, $2::account_status, $3, $4)")
             .bind(request.account_id)
-            .bind(&request.status)
+            .bind(status)
             .bind(session.staff_id)
             .bind(&request.reason)
             .execute(&state.db.postgres)
@@ -1487,7 +1595,10 @@ pub async fn today(
     }
     if session.roles.iter().any(|role| role == "legal") {
         let status = ops::pilot_status(&state.db).await?;
-        let n = status["missing"].as_array().map(|rows| rows.len()).unwrap_or(0);
+        let n = status["missing"]
+            .as_array()
+            .map(|rows| rows.len())
+            .unwrap_or(0);
         body.insert("pilot".into(), serde_json::json!(n as i64));
     }
     Ok(Json(serde_json::Value::Object(body)))
@@ -1991,7 +2102,7 @@ pub async fn book_stats(
 #[openapi(
     info(title = "Exchange operations", version = "0.1.0", description = "Staff portal"),
     paths(
-        open_session, close_session, session_profile, kyc_queue, kyc_view, kyc_decide,
+        open_session, close_session, session_profile, kyc_queue, kyc_view, kyc_screen, kyc_decide,
         list_withdrawals, approve_withdrawal, list_markets, market_status, cancel_open,
         book_halt, book_resume, halt_clear, list_fees, fee_propose, fee_approve, sweep,
         list_sweeps, list_alerts, dispose_alert, close_only, list_complaints, assign_complaint,
@@ -2017,7 +2128,7 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk
     ),
     components(schemas(
-        SessionRequest, AccountRequest, DecideRequest, IdRequest, MarketStatusRequest,
+        SessionRequest, AccountRequest, ScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
         CancelRequest, BookHaltRequest, BookResumeRequest, HaltClearRequest, FeeProposeRequest,
         SweepRequest, DispositionRequest, CloseOnlyRequest, ResolveRequest, ProcedureRequest,
         DisclosureRequest, IncidentRequest, IncidentNoteRequest, MonthlyRequest, RetentionRequest,

@@ -166,11 +166,19 @@ export default function HousePage() {
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("risk.house.ops")}
-                  <input className={`${fieldClass} mt-1`} value={ops} onChange={(event) => setOps(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={ops}
+                    onChange={(event) => setOps(event.target.value)}
+                  />
                 </label>
                 <label className="text-xs text-text-dim">
                   {t("risk.house.max")}
-                  <input className={`${fieldClass} mt-1`} value={max} onChange={(event) => setMax(event.target.value)} />
+                  <input
+                    className={`${fieldClass} mt-1`}
+                    value={max}
+                    onChange={(event) => setMax(event.target.value)}
+                  />
                 </label>
               </div>
               <label className="block text-xs text-text-dim">

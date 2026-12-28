@@ -60,10 +60,7 @@ export default function StatsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const next = await sessionJson<AccountStats>(
-      `/api/stats?window=${windowId}`,
-      client.rest.getSessionToken()
-    );
+    const next = await sessionJson<AccountStats>(`/api/stats?window=${windowId}`, client.rest.getSessionToken());
     setStats(next.body);
     setError(null);
   }, [client, windowId]);
@@ -158,12 +155,24 @@ export default function StatsPage() {
                 {stats?.markets.map((row) => (
                   <tr key={row.market_id} className="border-b border-line last:border-0">
                     <td className="px-4 py-2 font-mono text-xs">{row.market_id}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">{formatAmount(row.fills, locale)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-up">{formatAmount(row.buys, locale)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-down">{formatAmount(row.sells, locale)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">{formatAmount(row.quote_volume, locale)}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">{formatAmount(row.fees, locale)}</td>
-                    <td className="px-4 py-2 text-right font-mono text-xs tabular-nums">{formatAmount(row.tax, locale)}</td>
+                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                      {formatAmount(row.fills, locale)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-up">
+                      {formatAmount(row.buys, locale)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-down">
+                      {formatAmount(row.sells, locale)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                      {formatAmount(row.quote_volume, locale)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono text-xs tabular-nums">
+                      {formatAmount(row.fees, locale)}
+                    </td>
+                    <td className="px-4 py-2 text-right font-mono text-xs tabular-nums">
+                      {formatAmount(row.tax, locale)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { BookOpen, CandlestickChart, ChevronDown, Keyboard, MoreHorizontal, RotateCcw, ShoppingCart } from "lucide-react";
+import {
+  BookOpen,
+  CandlestickChart,
+  ChevronDown,
+  Keyboard,
+  MoreHorizontal,
+  RotateCcw,
+  ShoppingCart,
+} from "lucide-react";
 import { useExchangeClient } from "@/lib/hooks/useExchangeClient";
 import { useExchangeStore } from "@/lib/store";
 import { useUiStore } from "@/lib/ui-store";
@@ -64,7 +72,9 @@ export function TradeScreen({ marketId }: { marketId: string }) {
           setFeeLine(null);
           return;
         }
-        setFeeLine(`Từ ngày ${formatWhen(next.effective_at)}: maker ${next.maker_fee_bps} bps, taker ${next.taker_fee_bps} bps`);
+        setFeeLine(
+          `Từ ngày ${formatWhen(next.effective_at)}: maker ${next.maker_fee_bps} bps, taker ${next.taker_fee_bps} bps`
+        );
       })
       .catch(() => {
         if (!cancelled) setFeeLine(null);
@@ -79,7 +89,10 @@ export function TradeScreen({ marketId }: { marketId: string }) {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(
         target &&
-          (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable)
       );
       if (event.key === "Escape") {
         if (pairSearchOpen) closePairSearch();
@@ -123,9 +136,13 @@ export function TradeScreen({ marketId }: { marketId: string }) {
           <ChevronDown className="h-3.5 w-3.5 text-text-dim" />
         </button>
         {market.investor_scope === "foreign_only" && (
-          <span className="hidden rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim sm:inline">{t("pair.foreign")}</span>
+          <span className="hidden rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim sm:inline">
+            {t("pair.foreign")}
+          </span>
         )}
-        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim">{marketStatusLabel(market.status)}</span>
+        <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-text-dim">
+          {marketStatusLabel(market.status)}
+        </span>
         <span
           className={cn(
             "num rounded px-1 text-xl font-semibold text-text",
@@ -215,7 +232,9 @@ export function TradeScreen({ marketId }: { marketId: string }) {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div className={`min-h-0 min-w-0 flex-1 flex-col xl:flex-row ${mobileTab === "order" ? "max-lg:hidden" : "flex"} lg:flex`}>
+        <div
+          className={`min-h-0 min-w-0 flex-1 flex-col xl:flex-row ${mobileTab === "order" ? "max-lg:hidden" : "flex"} lg:flex`}
+        >
           <div className="hidden h-9 shrink-0 items-center border-b border-line px-2 lg:flex xl:hidden">
             <PaneButton
               label={t("trade.chart")}
@@ -252,7 +271,9 @@ export function TradeScreen({ marketId }: { marketId: string }) {
             </div>
           </div>
         </div>
-        <div className={`min-h-0 w-full flex-1 border-line lg:w-[360px] lg:flex-none lg:border-l ${mobileTab === "order" ? "" : "max-lg:hidden"}`}>
+        <div
+          className={`min-h-0 w-full flex-1 border-line lg:w-[360px] lg:flex-none lg:border-l ${mobileTab === "order" ? "" : "max-lg:hidden"}`}
+        >
           <TradePanel />
         </div>
       </div>
@@ -271,7 +292,11 @@ export function TradeScreen({ marketId }: { marketId: string }) {
           onPointerDown={(event) => drag(event, "y", bottomHeight, setBottomHeight)}
         />
         {ordersOpen && (
-          <button type="button" className="h-8 px-3 text-sm text-text-dim lg:hidden" onClick={() => setOrdersOpen(false)}>
+          <button
+            type="button"
+            className="h-8 px-3 text-sm text-text-dim lg:hidden"
+            onClick={() => setOrdersOpen(false)}
+          >
             {t("trade.close")}
           </button>
         )}

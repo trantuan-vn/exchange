@@ -124,8 +124,18 @@ export default function StaffPage() {
       </FilterBar>
       <Panel className="mb-4 max-w-lg space-y-3 p-4">
         <p className="text-sm font-medium">{t("staff.create")}</p>
-        <input className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} placeholder={t("staff.col.name")} />
-        <input className={fieldClass} value={address} onChange={(event) => setAddress(event.target.value)} placeholder={t("staff.address")} />
+        <input
+          className={fieldClass}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t("staff.col.name")}
+        />
+        <input
+          className={fieldClass}
+          value={address}
+          onChange={(event) => setAddress(event.target.value)}
+          placeholder={t("staff.address")}
+        />
         <Button type="button" disabled={!staff?.may_approve} onClick={() => void create()}>
           {t("staff.create")}
         </Button>
@@ -142,7 +152,11 @@ export default function StaffPage() {
           <tbody>
             {visible.length === 0 && <EmptyRow colSpan={3}>{t("staff.empty")}</EmptyRow>}
             {visible.map((row) => (
-              <tr key={row.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => void open(row)}>
+              <tr
+                key={row.id}
+                className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2"
+                onClick={() => void open(row)}
+              >
                 <td className={td}>{row.display_name}</td>
                 <td className={td}>
                   {row.roles.length === 0 ? (
@@ -200,7 +214,12 @@ export default function StaffPage() {
                 confirmLabel={action === "grant" ? t("staff.grant") : t("staff.revoke")}
               />
               <ReasonBox value={reason} onChange={setReason} />
-              <input className={fieldClass} value={account} onChange={(event) => setAccount(event.target.value)} placeholder={t("staff.account")} />
+              <input
+                className={fieldClass}
+                value={account}
+                onChange={(event) => setAccount(event.target.value)}
+                placeholder={t("staff.account")}
+              />
               <Button type="button" disabled={!staff?.may_approve || !actorB} onClick={() => void subject()}>
                 {t("staff.subject")}
               </Button>

@@ -858,6 +858,46 @@
         }
       }
     },
+    "/api/devices": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "operationId": "list_devices",
+        "responses": {
+          "200": {
+            "description": "Devices recorded for this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "API key cannot list devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/disclosures": {
       "get": {
         "tags": [
@@ -1567,6 +1607,155 @@
           },
           "503": {
             "description": "KYC disabled on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/export-consent": {
+      "post": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "export_consent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Consent recorded"
+          }
+        }
+      }
+    },
+    "/api/kyc/export-destinations": {
+      "get": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "export_destinations",
+        "responses": {
+          "200": {
+            "description": "Books that may receive an identity package",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportDestinations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "KYC disabled on this venue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/reopen": {
+      "post": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "reopen_application",
+        "responses": {
+          "200": {
+            "description": "Approved profile returned to draft for editing"
+          },
+          "400": {
+            "description": "Account is not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Application is already in review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kyc/reopen/cancel": {
+      "post": {
+        "tags": [
+          "kyc"
+        ],
+        "operationId": "cancel_reopen_application",
+        "responses": {
+          "200": {
+            "description": "Customer edit cancelled; approved profile restored"
+          },
+          "400": {
+            "description": "Account is not in a cancellable edit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Application is already in review",
             "content": {
               "application/json": {
                 "schema": {
@@ -3814,6 +4003,62 @@
           }
         }
       },
+      "DeviceList": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceView"
+            }
+          }
+        }
+      },
+      "DeviceView": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_agent",
+          "first_seen_at",
+          "last_seen_at",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean"
+          },
+          "first_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user_agent": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "required": [
@@ -3826,6 +4071,35 @@
           },
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "ExportConsentRequest": {
+        "type": "object",
+        "required": [
+          "destination_venue",
+          "statement_sha256"
+        ],
+        "properties": {
+          "destination_venue": {
+            "type": "string"
+          },
+          "statement_sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "ExportDestinations": {
+        "type": "object",
+        "required": [
+          "destinations"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

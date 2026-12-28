@@ -8,14 +8,36 @@ import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
-const CODES = ["risk", "issuance", "custody", "trading", "house", "aml", "disclosure", "control", "surveillance", "complaints"];
+const CODES = [
+  "risk",
+  "issuance",
+  "custody",
+  "trading",
+  "house",
+  "aml",
+  "disclosure",
+  "control",
+  "surveillance",
+  "complaints",
+];
 const PUBLIC = new Set(["issuance", "custody", "trading", "disclosure", "complaints"]);
 
 export default function PublicationsPage() {
   const { t, locale } = useI18n();
   const [procedures, setProcedures] = useState<Array<{ code: string; status: string }>>([]);
-  const [disclosures, setDisclosures] = useState<Array<{ id: string; kind: string; title: string | null; published_at: string | null }>>([]);
-  const [incidents, setIncidents] = useState<Array<{ id: string; level: string; customer_impact: boolean; opened_at: string; reason: string; market_id: string | null }>>([]);
+  const [disclosures, setDisclosures] = useState<
+    Array<{ id: string; kind: string; title: string | null; published_at: string | null }>
+  >([]);
+  const [incidents, setIncidents] = useState<
+    Array<{
+      id: string;
+      level: string;
+      customer_impact: boolean;
+      opened_at: string;
+      reason: string;
+      market_id: string | null;
+    }>
+  >([]);
   const [code, setCode] = useState("risk");
   const [status, setStatus] = useState("in_dossier");
   const [actorB, setActorB] = useState("");
@@ -34,9 +56,20 @@ export default function PublicationsPage() {
   async function load() {
     const proc = await opsJson<{ procedures?: Array<{ code: string; status: string }> }>("/ops/procedures");
     setProcedures(proc.ok ? (proc.body.procedures ?? []) : []);
-    const disc = await opsJson<{ disclosures?: Array<{ id: string; kind: string; title: string | null; published_at: string | null }> }>("/ops/disclosures");
+    const disc = await opsJson<{
+      disclosures?: Array<{ id: string; kind: string; title: string | null; published_at: string | null }>;
+    }>("/ops/disclosures");
     setDisclosures(disc.ok ? (disc.body.disclosures ?? []) : []);
-    const inc = await opsJson<{ incidents?: Array<{ id: string; level: string; customer_impact: boolean; opened_at: string; reason: string; market_id: string | null }> }>("/ops/incidents");
+    const inc = await opsJson<{
+      incidents?: Array<{
+        id: string;
+        level: string;
+        customer_impact: boolean;
+        opened_at: string;
+        reason: string;
+        market_id: string | null;
+      }>;
+    }>("/ops/incidents");
     setIncidents(inc.ok ? (inc.body.incidents ?? []) : []);
   }
 
@@ -130,7 +163,14 @@ export default function PublicationsPage() {
               <option value="in_dossier">{t("status.in_dossier")}</option>
               <option value="issued">{t("status.issued")}</option>
             </select>
-            <DualBlock role="legal" actorB={actorB} onActorB={setActorB} disabled={!staff?.may_approve} onConfirm={() => void insertProcedure()} confirmLabel={t("pub.insert")} />
+            <DualBlock
+              role="legal"
+              actorB={actorB}
+              onActorB={setActorB}
+              disabled={!staff?.may_approve}
+              onConfirm={() => void insertProcedure()}
+              confirmLabel={t("pub.insert")}
+            />
           </div>
           <h2 className="mb-2 mt-6 text-lg font-medium">{t("pub.disclosures")}</h2>
           <Panel>
@@ -162,8 +202,17 @@ export default function PublicationsPage() {
               <option value="incident">incident</option>
               <option value="abnormal">abnormal</option>
             </select>
-            <input className={fieldClass} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t("pub.title")} />
-            <textarea className="h-24 w-full rounded-md border border-line bg-surface-2 p-2 text-sm" value={body} onChange={(event) => setBody(event.target.value)} />
+            <input
+              className={fieldClass}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={t("pub.title")}
+            />
+            <textarea
+              className="h-24 w-full rounded-md border border-line bg-surface-2 p-2 text-sm"
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+            />
             {needsSecond ? (
               <DualBlock
                 role={kind === "listing" ? "market" : "market"}
@@ -220,8 +269,18 @@ export default function PublicationsPage() {
           <Button type="button" onClick={() => void openIncident()}>
             {t("pub.openIncident")}
           </Button>
-          <input className={fieldClass} value={noteId} onChange={(event) => setNoteId(event.target.value)} placeholder="id" />
-          <input className={fieldClass} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("pub.note")} />
+          <input
+            className={fieldClass}
+            value={noteId}
+            onChange={(event) => setNoteId(event.target.value)}
+            placeholder="id"
+          />
+          <input
+            className={fieldClass}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder={t("pub.note")}
+          />
           <Button type="button" onClick={() => void addNote()}>
             {t("pub.note")}
           </Button>

@@ -1,13 +1,13 @@
 # 04. Hướng dẫn nhân sự — cổng vận hành
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-UG-NS |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Ứng dụng | `apps/frontend_admin` |
-| Địa chỉ local | http://127.0.0.1:3001 |
-| API | http://127.0.0.1:8002/ops/… |
+| Trường        | Giá trị                     |
+| ------------- | --------------------------- |
+| Mã            | HO-EX-UG-NS                 |
+| Phiên bản     | 1.0                         |
+| Ngày          | 28/12/2026                  |
+| Ứng dụng      | `apps/frontend_admin`       |
+| Địa chỉ local | http://127.0.0.1:3001       |
+| API           | http://127.0.0.1:8002/ops/… |
 
 Cổng này chỉ dành cho nhân sự. Không dùng phiên khách. Không gọi `/api/trade`. Quy trình bằng chữ nằm ở [docs/ops](../ops/cap-do-4.md). Tài liệu này mô tả cách dùng phần mềm.
 
@@ -50,16 +50,16 @@ Phiên hết hạn thì trang đưa về đăng nhập. Màn Hôm nay làm mới
 
 ## 3. Vai trò
 
-| Vai | Việc trên cổng |
-| --- | --- |
-| `kyc` | Hàng chờ hồ sơ, xem, duyệt, từ chối |
-| `withdrawals` | Hàng chờ rút, duyệt |
-| `market` | Thị trường, tài sản, biểu phí, nhà cái |
-| `reconciliation` | Đối soát, tài sản, nhà cái, rủi ro |
-| `compliance` | Giám sát, thống kê, rủi ro |
-| `support` | Khiếu nại, thống kê, rủi ro |
-| `legal` | Công bố, nhân sự, báo cáo, thị trường, thí điểm |
-| `engineering` | Màn kỹ thuật. Không vào trang tài khoản khách |
+| Vai              | Việc trên cổng                                  |
+| ---------------- | ----------------------------------------------- |
+| `kyc`            | Hàng chờ hồ sơ, xem, duyệt, từ chối             |
+| `withdrawals`    | Hàng chờ rút, duyệt                             |
+| `market`         | Thị trường, tài sản, biểu phí, nhà cái          |
+| `reconciliation` | Đối soát, tài sản, nhà cái, rủi ro              |
+| `compliance`     | Giám sát, thống kê, rủi ro                      |
+| `support`        | Khiếu nại, thống kê, rủi ro                     |
+| `legal`          | Công bố, nhân sự, báo cáo, thị trường, thí điểm |
+| `engineering`    | Màn kỹ thuật. Không vào trang tài khoản khách   |
 
 Một người có thể giữ nhiều vai. Việc hai người không được cùng một người làm cả hai phía.
 
@@ -87,14 +87,14 @@ Tài khoản mở từ KYC, cảnh báo hoặc rút tại `/accounts/[id]`.
 
 **Thị trường**: tạo cặp, xem chi tiết, đổi trạng thái.
 
-| Trạng thái | Ý nghĩa với khách |
-| --- | --- |
+| Trạng thái       | Ý nghĩa với khách                                 |
+| ---------------- | ------------------------------------------------- |
 | `pending_notice` | Chưa nhận lệnh mới. Mặc định lúc tạo trên sổ `vn` |
-| `trading` | Đặt và khớp bình thường |
-| `post_only` | Chỉ nhận lệnh làm maker |
-| `halt` | Ngắt. Không khớp mới |
-| `withdraw_only` | Chỉ rút, không giao dịch mới |
-| `delisted` | Đã hủy niêm yết. Không xóa số dư |
+| `trading`        | Đặt và khớp bình thường                           |
+| `post_only`      | Chỉ nhận lệnh làm maker                           |
+| `halt`           | Ngắt. Không khớp mới                              |
+| `withdraw_only`  | Chỉ rút, không giao dịch mới                      |
+| `delisted`       | Đã hủy niêm yết. Không xóa số dư                  |
 
 Niêm yết hoặc hủy niêm yết đi cùng công bố. Hủy niêm yết đi qua chỉ rút trước.
 
@@ -150,12 +150,12 @@ Niêm phong sổ là việc hai người. Sổ đã niêm từ chối database t
 
 ## 13. Lỗi thường gặp
 
-| Hiện tượng | Việc cần làm |
-| --- | --- |
-| Không vào được `:3001` | Compose chưa chạy, hoặc chỉ chạy `just frontend` |
-| Ký xong vẫn bị từ chối | Địa chỉ chưa bootstrap, sai sổ, hoặc nhân sự đã bị vô hiệu |
-| Không thấy màn KYC | Tài khoản staff thiếu vai `kyc` |
-| Duyệt rút xong không có tx hash | Bình thường trên local: MPC paused, `custodyd` không chạy |
-| engineering không mở được tài khoản | Đúng thiết kế |
+| Hiện tượng                          | Việc cần làm                                               |
+| ----------------------------------- | ---------------------------------------------------------- |
+| Không vào được `:3001`              | Compose chưa chạy, hoặc chỉ chạy `just frontend`           |
+| Ký xong vẫn bị từ chối              | Địa chỉ chưa bootstrap, sai sổ, hoặc nhân sự đã bị vô hiệu |
+| Không thấy màn KYC                  | Tài khoản staff thiếu vai `kyc`                            |
+| Duyệt rút xong không có tx hash     | Bình thường trên local: MPC paused, `custodyd` không chạy  |
+| engineering không mở được tài khoản | Đúng thiết kế                                              |
 
 Khi sự cố tiền hoặc khóa, làm theo [vận hành và sự cố](12-van-hanh-va-su-co.md), không tự “sửa số” trên database.

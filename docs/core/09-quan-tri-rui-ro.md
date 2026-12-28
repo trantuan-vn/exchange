@@ -14,14 +14,14 @@ Trên sổ giao ngay, rủi ro chính là mất tài sản lưu ký, sai số d�
 
 Ngắt là quyền của người trực theo ma trận dưới đây. Ngắt không xóa lệnh mở và không xóa sổ cái.
 
-| Mức | Ai được bật | Hiệu lực | Tắt bằng cách nào |
-| --- | --- | --- | --- |
-| Ngắt đặt lệnh mới của một thị trường | Vận hành thị trường | Trạng thái `halt`. Lệnh mở giữ nguyên | Người thứ hai cùng vai trò, sau khi ghi lý do |
-| Chỉ rút một tài sản | Vận hành thị trường | `withdraw_only` | Cùng cách trên |
-| Ngắt chiều rút một tài sản hoặc ngắt rút VND | Đối soát hoặc vận hành | Hàng ký không nhận lệnh mới. Lệnh chưa ký nằm chờ | Chỉ tắt sau khi đối soát của tài sản đó sạch |
-| Ngắt ký nóng | Kỹ thuật trực hoặc đối soát | Mọi rút đi qua hàng ấm | Người giữ quyền ấm xác nhận nguyên nhân |
-| Ngắt cả sổ | Hai người, trong đó một người là vận hành | Mọi thị trường về `halt`, mọi rút dừng | Biên bản sự cố và đối soát sạch |
-| Hủy hàng loạt lệnh mở | Hai người khi sổ đang ngắt | Từng lệnh hủy trả khóa bằng bút toán | Không cần “bật lại” lệnh đã hủy |
+| Mức                                          | Ai được bật                               | Hiệu lực                                          | Tắt bằng cách nào                             |
+| -------------------------------------------- | ----------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
+| Ngắt đặt lệnh mới của một thị trường         | Vận hành thị trường                       | Trạng thái `halt`. Lệnh mở giữ nguyên             | Người thứ hai cùng vai trò, sau khi ghi lý do |
+| Chỉ rút một tài sản                          | Vận hành thị trường                       | `withdraw_only`                                   | Cùng cách trên                                |
+| Ngắt chiều rút một tài sản hoặc ngắt rút VND | Đối soát hoặc vận hành                    | Hàng ký không nhận lệnh mới. Lệnh chưa ký nằm chờ | Chỉ tắt sau khi đối soát của tài sản đó sạch  |
+| Ngắt ký nóng                                 | Kỹ thuật trực hoặc đối soát               | Mọi rút đi qua hàng ấm                            | Người giữ quyền ấm xác nhận nguyên nhân       |
+| Ngắt cả sổ                                   | Hai người, trong đó một người là vận hành | Mọi thị trường về `halt`, mọi rút dừng            | Biên bản sự cố và đối soát sạch               |
+| Hủy hàng loạt lệnh mở                        | Hai người khi sổ đang ngắt                | Từng lệnh hủy trả khóa bằng bút toán              | Không cần “bật lại” lệnh đã hủy               |
 
 Lệch đối soát là điều kiện tự động của ngắt rút, không chờ họp. Các mức còn lại là quyết định người, trừ trần giá ở mục 3.
 
@@ -61,14 +61,14 @@ Hệ thống tạo cảnh báo. Tuân thủ đóng cảnh báo. Cảnh báo khô
 
 Mẫu tối thiểu giai đoạn D:
 
-| Mẫu | Tín hiệu |
-| --- | --- |
-| Tự khớp gián tiếp | Nhiều tài khoản cùng chủ sở hữu hưởng lợi, hoặc cùng thiết bị, khớp qua lại trong cửa sổ ngắn |
-| Đặt và hủy dày một phía | Tỷ lệ hủy trên một phía của một tài khoản vượt ngưỡng trong cửa sổ ngắn, trong lúc giá đi theo hướng đó |
-| Đẩy giá bằng lệnh nhỏ | Chuỗi khớp nhỏ liên tiếp làm giá vượt biên độ mà độ sâu phía đối diện mỏng |
-| Rút ngay sau nạp rủi ro | Ghi có từ nguồn đang nằm trong hồ sơ sàng lọc rồi rút trong cửa sổ ngắn |
-| Nhiều tài khoản một thiết bị | Nhiều tài khoản dùng chung thiết bị hoặc cùng cụm IP mà không thuộc cùng một tổ chức đã khai |
-| Vòng nạp rút | Nạp và rút lặp với ít hoặc không có giao dịch, gần ngưỡng thu thập người thụ hưởng |
+| Mẫu                          | Tín hiệu                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Tự khớp gián tiếp            | Nhiều tài khoản cùng chủ sở hữu hưởng lợi, hoặc cùng thiết bị, khớp qua lại trong cửa sổ ngắn           |
+| Đặt và hủy dày một phía      | Tỷ lệ hủy trên một phía của một tài khoản vượt ngưỡng trong cửa sổ ngắn, trong lúc giá đi theo hướng đó |
+| Đẩy giá bằng lệnh nhỏ        | Chuỗi khớp nhỏ liên tiếp làm giá vượt biên độ mà độ sâu phía đối diện mỏng                              |
+| Rút ngay sau nạp rủi ro      | Ghi có từ nguồn đang nằm trong hồ sơ sàng lọc rồi rút trong cửa sổ ngắn                                 |
+| Nhiều tài khoản một thiết bị | Nhiều tài khoản dùng chung thiết bị hoặc cùng cụm IP mà không thuộc cùng một tổ chức đã khai            |
+| Vòng nạp rút                 | Nạp và rút lặp với ít hoặc không có giao dịch, gần ngưỡng thu thập người thụ hưởng                      |
 
 Ngưỡng của từng mẫu là tham số tuân thủ. Đổi ngưỡng ghi nhật ký. Cảnh báo lưu cả khi kết luận là không đáng ngờ.
 

@@ -39,14 +39,14 @@ exchange/
 
 Hai stack dùng chung cổng host nên mỗi lúc chỉ chạy một stack. Volume và thư mục dữ liệu của stack kia vẫn còn trên đĩa.
 
-| | `internal` | `vn` |
-| --- | --- | --- |
-| Lệnh | `just compose-internal-up` | `just compose-vn-up` |
-| Dữ liệu | `data/internal/` | `data/vn/` |
-| Backend | biên dịch kèm `test-tools`, có faucet | không `test-tools` |
+|            | `internal`                                        | `vn`                                                    |
+| ---------- | ------------------------------------------------- | ------------------------------------------------------- |
+| Lệnh       | `just compose-internal-up`                        | `just compose-vn-up`                                    |
+| Dữ liệu    | `data/internal/`                                  | `data/vn/`                                              |
+| Backend    | biên dịch kèm `test-tools`, có faucet             | không `test-tools`                                      |
 | Thị trường | các cặp `*/USDC` trong `apps/backend/config.toml` | `BTC/VND`, `BP/VND` trong `apps/backend/config.vn.toml` |
-| KYC | tắt | bật |
-| MPC | không bật | profile `mpc`: signer và cụm 2-of-3 |
+| KYC        | tắt                                               | bật                                                     |
+| MPC        | không bật                                         | profile `mpc`: signer và cụm 2-of-3                     |
 
 `just compose` không tham số thì vào sổ `vn`. `just backend` trên máy host biên dịch `test-tools` và dùng database của sổ `internal`.
 
@@ -85,16 +85,16 @@ just bots       # bot tạo thanh khoản
 
 ### Cổng trên máy host
 
-| Dịch vụ | Địa chỉ |
-| --- | --- |
-| Giao diện khách | http://localhost:3000 |
-| Giao diện nhân sự | http://127.0.0.1:3001 |
-| REST và WebSocket | http://localhost:8888 |
-| Swagger | http://localhost:8888/api/docs |
-| Cổng vận hành | http://127.0.0.1:8002 |
-| PostgreSQL | `postgresql://localhost:5433` |
-| ClickHouse | http://localhost:8123 |
-| Vault | http://127.0.0.1:8200 |
+| Dịch vụ           | Địa chỉ                        |
+| ----------------- | ------------------------------ |
+| Giao diện khách   | http://localhost:3000          |
+| Giao diện nhân sự | http://127.0.0.1:3001          |
+| REST và WebSocket | http://localhost:8888          |
+| Swagger           | http://localhost:8888/api/docs |
+| Cổng vận hành     | http://127.0.0.1:8002          |
+| PostgreSQL        | `postgresql://localhost:5433`  |
+| ClickHouse        | http://localhost:8123          |
+| Vault             | http://127.0.0.1:8200          |
 
 Trình duyệt khách tải UI từ cổng `3000` rồi tự gọi `localhost:8888`. Frontend không proxy API. Cổng nhân sự chỉ gọi `/ops` trên loopback.
 
@@ -142,12 +142,12 @@ Cả hai chỉ đưa sổ `vn`: không `test-tools`, không faucet. Biến, Vaul
 
 Mỗi service trỏ một file trong `deploy/railway/vn/`. Root directory của repo giữ nguyên. Dockerfile vẫn nằm trong `apps/`.
 
-| Service | File |
-| --- | --- |
-| backend | `backend.railway.toml` |
-| frontend | `frontend.railway.toml` |
+| Service        | File                          |
+| -------------- | ----------------------------- |
+| backend        | `backend.railway.toml`        |
+| frontend       | `frontend.railway.toml`       |
 | frontend-admin | `frontend-admin.railway.toml` |
-| bots | `bots.railway.toml` |
+| bots           | `bots.railway.toml`           |
 
 Postgres và ClickHouse là plugin Railway hoặc instance riêng. Backend đọc `PG_HOST` và `CH_HOST`. Vault phải có trước backend. Token workload mount vào `VAULT_TOKEN_DIR`.
 
@@ -179,16 +179,16 @@ Postgres, ClickHouse và Vault trong bộ manifest là bản tối thiểu. Cụ
 
 Đọc [tài liệu chuyển giao](docs/handover/README.md) trước nếu bạn mới nhận dự án. Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
 
-| Bộ | Dùng khi |
-| --- | --- |
-| [docs/handover](docs/handover/README.md) | Đội mới: URD, SRS, hướng dẫn người dùng, kiến trúc, API, triển khai, checklist bàn giao |
-| [docs/explain](docs/explain/README.md) | Bản đồ thư mục, hai sổ, tiến trình, cổng, luồng đang chạy |
-| [docs/core](docs/core/README.md) | Đọc theo vai trò: pháp lý, KYC, kiến trúc, engine, sổ cái, API |
-| [docs/spec](docs/spec/00-khung-san-pham.md) | Khung sản phẩm và spec từng giai đoạn |
-| [docs/spec/12-scale-k8s.md](docs/spec/12-scale-k8s.md) | Tách process để một sổ chịu hàng triệu tài khoản trên Kubernetes |
-| [deploy/local](deploy/local/README.md) | Hai stack Docker trên máy dev |
-| [deploy/railway/vn](deploy/railway/vn/README.md) | Đưa sổ `vn` lên Railway |
-| [deploy/k8s/vn](deploy/k8s/vn/README.md) | Đưa sổ `vn` lên Kubernetes |
+| Bộ                                                     | Dùng khi                                                                                |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [docs/handover](docs/handover/README.md)               | Đội mới: URD, SRS, hướng dẫn người dùng, kiến trúc, API, triển khai, checklist bàn giao |
+| [docs/explain](docs/explain/README.md)                 | Bản đồ thư mục, hai sổ, tiến trình, cổng, luồng đang chạy                               |
+| [docs/core](docs/core/README.md)                       | Đọc theo vai trò: pháp lý, KYC, kiến trúc, engine, sổ cái, API                          |
+| [docs/spec](docs/spec/00-khung-san-pham.md)            | Khung sản phẩm và spec từng giai đoạn                                                   |
+| [docs/spec/12-scale-k8s.md](docs/spec/12-scale-k8s.md) | Tách process để một sổ chịu hàng triệu tài khoản trên Kubernetes                        |
+| [deploy/local](deploy/local/README.md)                 | Hai stack Docker trên máy dev                                                           |
+| [deploy/railway/vn](deploy/railway/vn/README.md)       | Đưa sổ `vn` lên Railway                                                                 |
+| [deploy/k8s/vn](deploy/k8s/vn/README.md)               | Đưa sổ `vn` lên Kubernetes                                                              |
 
 ## Lệnh thường dùng
 

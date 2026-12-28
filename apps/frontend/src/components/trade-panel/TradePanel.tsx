@@ -33,7 +33,11 @@ export function TradePanel() {
   const kycGate = useExchangeStore((state) => state.kycGate);
   const closeOnly = useExchangeStore((state) => state.closeOnly);
 
-  const { watch, setValue, handleSubmit: rhfHandleSubmit } = useForm<TradeFormData>({
+  const {
+    watch,
+    setValue,
+    handleSubmit: rhfHandleSubmit,
+  } = useForm<TradeFormData>({
     defaultValues: { side: "buy", orderType: "limit", price: "", size: "" },
   });
   const formData = watch();
@@ -89,7 +93,9 @@ export function TradePanel() {
   }, [setValue]);
 
   const currentPrice =
-    formData.orderType === "limit" ? parseFloat(formData.price) || null : (formData.side === "buy" ? bestAsk : bestBid) || lastTradePrice;
+    formData.orderType === "limit"
+      ? parseFloat(formData.price) || null
+      : (formData.side === "buy" ? bestAsk : bestBid) || lastTradePrice;
 
   if (!selectedMarketId || !selectedMarket || !baseToken || !quoteToken) {
     return (

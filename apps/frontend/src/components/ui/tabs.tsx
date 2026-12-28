@@ -13,10 +13,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn(
-        "bg-surface text-text-dim inline-flex h-9 w-fit items-center justify-center",
-        className
-      )}
+      className={cn("bg-surface text-text-dim inline-flex h-9 w-fit items-center justify-center", className)}
       {...props}
     />
   );

@@ -6,13 +6,13 @@ Lập trình từ đợt 1 trở đi. Một đợt xong là một sản phẩm d
 
 ## 1. Thứ tự
 
-| Đợt | Bắt đầu khi | Làm | Chưa được làm |
-| --- | --- | --- | --- |
-| 1 | Ngay, trên API đang chạy | Vỏ kênh khách, trang chủ, màn giao dịch, lệnh, số dư | Thuế trên phiếu, trang phí, nạp rút, công bố, admin |
-| 2 | Giai đoạn B đã có `GET /api/kyc/application`, `GET /api/fees`, `POST /api/preview` | Trạng thái tài khoản, phí, thuế, nhãn cặp và tài khoản | Nạp rút, công bố, admin |
-| 3 | Giai đoạn C đã có nạp, rút, liên kết ngân hàng | Thay câu giữ chỗ ở `/wallet` bằng form thật | Công bố, admin |
-| 4 | Giai đoạn D đã có route công khai ở mục 18.1 của spec giai đoạn D, trừ phí | Công bố, quy trình, kiến thức, khiếu nại, footer | Admin |
-| 5 | Giai đoạn C đã đóng và `POST /ops/session` nhận chữ ký nhân sự | `apps/frontend_admin`, từng màn sau khi route `/ops` của màn đó đã có | — |
+| Đợt | Bắt đầu khi                                                                        | Làm                                                                   | Chưa được làm                                       |
+| --- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------- |
+| 1   | Ngay, trên API đang chạy                                                           | Vỏ kênh khách, trang chủ, màn giao dịch, lệnh, số dư                  | Thuế trên phiếu, trang phí, nạp rút, công bố, admin |
+| 2   | Giai đoạn B đã có `GET /api/kyc/application`, `GET /api/fees`, `POST /api/preview` | Trạng thái tài khoản, phí, thuế, nhãn cặp và tài khoản                | Nạp rút, công bố, admin                             |
+| 3   | Giai đoạn C đã có nạp, rút, liên kết ngân hàng                                     | Thay câu giữ chỗ ở `/wallet` bằng form thật                           | Công bố, admin                                      |
+| 4   | Giai đoạn D đã có route công khai ở mục 18.1 của spec giai đoạn D, trừ phí         | Công bố, quy trình, kiến thức, khiếu nại, footer                      | Admin                                               |
+| 5   | Giai đoạn C đã đóng và `POST /ops/session` nhận chữ ký nhân sự                     | `apps/frontend_admin`, từng màn sau khi route `/ops` của màn đó đã có | —                                                   |
 
 Đợt 2 là giai đoạn B, không phải C hay D. Đợt 4 và đợt 5 mới đụng giai đoạn D. Đợt 5 không thay cho đợt 1: cổng nhân sự chưa có thì kênh khách vẫn làm trước.
 
@@ -35,20 +35,20 @@ Việc spec này không nhận: đổi API, ứng dụng iOS và Android, tên t
 
 Bản tối là bản giao. Khai báo token trong `apps/frontend` ở đợt 1. Đợt 5 khai báo lại trong `apps/frontend_admin`, không import CSS của kênh khách.
 
-| Token | Khách | Admin | Dùng cho |
-| --- | --- | --- | --- |
-| `canvas` | `#101412` | `#0E1110` | Nền trang |
-| `surface` | `#171C19` | `#151917` | Thẻ, cột |
-| `surface-2` | `#1E2521` | `#1C221F` | Hàng hover, input |
-| `line` | `rgb(255 255 255 / 8%)` | cùng | Viền 1px |
-| `text` | `#E8EEE9` | cùng | Chữ chính |
-| `text-dim` | `#8E9992` | cùng | Nhãn. Không dùng cho giá |
-| `brand` | `#D6B25E` | cùng | Wordmark, focus, liên kết. Không tô nút Mua |
-| `up` | `#3DDC97` | khi có giá | Giá tăng, chiều mua |
-| `down` | `#E36A62` | khi có giá | Giá giảm, chiều bán |
-| `warn` | `#E0B15A` | cùng | Chờ duyệt, hạn sắp tới |
-| `danger` | `#E36A62` | cùng | Ngắt, từ chối, lệch |
-| `ok` | `#3DDC97` | cùng | Đã duyệt, đã khớp, đối soát sạch |
+| Token       | Khách                   | Admin      | Dùng cho                                    |
+| ----------- | ----------------------- | ---------- | ------------------------------------------- |
+| `canvas`    | `#101412`               | `#0E1110`  | Nền trang                                   |
+| `surface`   | `#171C19`               | `#151917`  | Thẻ, cột                                    |
+| `surface-2` | `#1E2521`               | `#1C221F`  | Hàng hover, input                           |
+| `line`      | `rgb(255 255 255 / 8%)` | cùng       | Viền 1px                                    |
+| `text`      | `#E8EEE9`               | cùng       | Chữ chính                                   |
+| `text-dim`  | `#8E9992`               | cùng       | Nhãn. Không dùng cho giá                    |
+| `brand`     | `#D6B25E`               | cùng       | Wordmark, focus, liên kết. Không tô nút Mua |
+| `up`        | `#3DDC97`               | khi có giá | Giá tăng, chiều mua                         |
+| `down`      | `#E36A62`               | khi có giá | Giá giảm, chiều bán                         |
+| `warn`      | `#E0B15A`               | cùng       | Chờ duyệt, hạn sắp tới                      |
+| `danger`    | `#E36A62`               | cùng       | Ngắt, từ chối, lệch                         |
+| `ok`        | `#3DDC97`               | cùng       | Đã duyệt, đã khớp, đối soát sạch            |
 
 Nút Mua nền `up` chữ `#06281A`. Nút Bán nền `down` chữ `#2A0C0A`. Nút trung tính nền `surface-2`. Nút phá hủy của admin, từ đợt 5, viền `danger` và chỉ đặc màu sau khi đã nhập xác nhận.
 
@@ -62,14 +62,14 @@ Khách: thang 4px, phiếu padding 16px, hàng sổ lệnh cao 22px, bo góc th�
 
 Kênh khách đang là một route, `apps/frontend/src/app/page.tsx`.
 
-| Chỗ | Việc ở đợt 1 |
-| --- | --- |
-| `globals.css`: dither, scanline, viền `!important` | Xóa `body::before`, `body::after`, `dither-strong`, quy tắc `*[class*="border"]` |
-| Nền đen, tím, `--primary` tím | Đổi sang token mục 2.1. `--primary` chỉ còn cho focus và liên kết, trỏ `brand`. Mua và bán dùng `up` và `down` |
-| `layout.tsx`: `lang="en"`, font thiếu `latin-ext`, title `*` | `lang="vi"`, title “Sàn giao dịch” |
-| `MarketHeader`: logo mở GitHub, `*` pulse, faucet cạnh đăng nhập | Thay bằng thanh mục 4.1 |
-| Lưới cao cố định 500px và 600px | Thay bằng khung mục 4.4 |
-| `KycForm` và `FaucetDialog` trong `TradePanel` | Form sang `/account`. Faucet theo luật mục 2 |
+| Chỗ                                                              | Việc ở đợt 1                                                                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `globals.css`: dither, scanline, viền `!important`               | Xóa `body::before`, `body::after`, `dither-strong`, quy tắc `*[class*="border"]`                               |
+| Nền đen, tím, `--primary` tím                                    | Đổi sang token mục 2.1. `--primary` chỉ còn cho focus và liên kết, trỏ `brand`. Mua và bán dùng `up` và `down` |
+| `layout.tsx`: `lang="en"`, font thiếu `latin-ext`, title `*`     | `lang="vi"`, title “Sàn giao dịch”                                                                             |
+| `MarketHeader`: logo mở GitHub, `*` pulse, faucet cạnh đăng nhập | Thay bằng thanh mục 4.1                                                                                        |
+| Lưới cao cố định 500px và 600px                                  | Thay bằng khung mục 4.4                                                                                        |
+| `KycForm` và `FaucetDialog` trong `TradePanel`                   | Form sang `/account`. Faucet theo luật mục 2                                                                   |
 
 ## 4. Đợt 1. Vỏ kênh khách
 
@@ -93,14 +93,14 @@ Dưới 768px, thanh trên còn wordmark, tìm kiếm và chip. Đáy màn hình
 
 ### 4.3 Route được tạo
 
-| Đường | Việc trong đợt này |
-| --- | --- |
-| `/` | Trang chủ mục 4.4 |
-| `/markets` | Cùng bảng, thêm ô lọc |
-| `/trade/[market]` | Màn giao dịch mục 4.5 |
-| `/orders` | Cùng dữ liệu panel dưới, thành một trang |
-| `/wallet` | Số dư khả dụng, đang khóa, tổng. Câu “Nạp và rút sẽ mở khi cổng tiền được bật.” Không input, không QR, không số tài khoản giả |
-| `/account` | Chuyển `KycForm.tsx` vào đây. Phiếu lệnh không còn import form này |
+| Đường             | Việc trong đợt này                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `/`               | Trang chủ mục 4.4                                                                                                             |
+| `/markets`        | Cùng bảng, thêm ô lọc                                                                                                         |
+| `/trade/[market]` | Màn giao dịch mục 4.5                                                                                                         |
+| `/orders`         | Cùng dữ liệu panel dưới, thành một trang                                                                                      |
+| `/wallet`         | Số dư khả dụng, đang khóa, tổng. Câu “Nạp và rút sẽ mở khi cổng tiền được bật.” Không input, không QR, không số tài khoản giả |
+| `/account`        | Chuyển `KycForm.tsx` vào đây. Phiếu lệnh không còn import form này                                                            |
 
 `/fees`, `/disclosures`, `/procedures`, `/learn`, `/support` chưa tạo. `not-found` viết lại bằng tiếng Việt và một đường về `/`.
 
@@ -148,15 +148,15 @@ Phím, khi không đứng trong ô nhập: `B` / `S` chọn chiều, `L` / `M` c
 
 Xem trên trình duyệt ở 1280px và 390px.
 
-| Mã | Việc phải thấy |
-| --- | --- |
-| UI-1 | Không còn dither, scanline, `*` nhấp nháy |
-| UI-2 | 390px: ba tab, nút gửi không bị thanh đáy che |
-| UI-3 | 1280px: đồ thị, sổ và phiếu cùng một khung, không cuộn cả trang để tới nút Mua |
-| UI-4 | Bấm một mức giá trên sổ điền vào ô giá limit |
-| UI-7 | Build không `NEXT_PUBLIC_TEST_TOOLS`: không chữ faucet, không gọi `/api/drip` |
+| Mã    | Việc phải thấy                                                                                 |
+| ----- | ---------------------------------------------------------------------------------------------- |
+| UI-1  | Không còn dither, scanline, `*` nhấp nháy                                                      |
+| UI-2  | 390px: ba tab, nút gửi không bị thanh đáy che                                                  |
+| UI-3  | 1280px: đồ thị, sổ và phiếu cùng một khung, không cuộn cả trang để tới nút Mua                 |
+| UI-4  | Bấm một mức giá trên sổ điền vào ô giá limit                                                   |
+| UI-7  | Build không `NEXT_PUBLIC_TEST_TOOLS`: không chữ faucet, không gọi `/api/drip`                  |
 | UI-13 | `/wallet` không có form nạp hay rút. `/account` chứa form hồ sơ. Phiếu lệnh không chứa form đó |
-| UI-14 | Không có route `/fees`, `/disclosures`, `/support`, và không có thư mục `apps/frontend_admin` |
+| UI-14 | Không có route `/fees`, `/disclosures`, `/support`, và không có thư mục `apps/frontend_admin`  |
 
 ## 5. Đợt 2. Hồ sơ, phí, thuế
 
@@ -166,26 +166,26 @@ Chỉ bắt đầu khi giai đoạn B phục vụ ba route: `GET /api/kyc/applic
 
 Chip tài khoản đổi theo trạng thái hồ sơ:
 
-| Trạng thái | Chip | Bấm vào |
-| --- | --- | --- |
-| Chưa phiên | “Đăng nhập” | WebAuthn / passkey |
-| `draft` | “Mở hồ sơ” | `/account` |
-| `in_review` | “Đang xét duyệt” | `/account` |
-| `approved` | Tên rút gọn | Menu: Ví, Hồ sơ, Thoát |
-| `restricted` | “Bị hạn chế” màu `warn` | `/account` |
-| `suspended`, `closed` | Câu tương ứng | `/account` |
+| Trạng thái            | Chip                    | Bấm vào                |
+| --------------------- | ----------------------- | ---------------------- |
+| Chưa phiên            | “Đăng nhập”             | WebAuthn / passkey     |
+| `draft`               | “Mở hồ sơ”              | `/account`             |
+| `in_review`           | “Đang xét duyệt”        | `/account`             |
+| `approved`            | Tên rút gọn             | Menu: Ví, Hồ sơ, Thoát |
+| `restricted`          | “Bị hạn chế” màu `warn` | `/account`             |
+| `suspended`, `closed` | Câu tương ứng           | `/account`             |
 
 Phiếu vẫn hiện để đọc giá. Nút gửi đổi như sau. Đây là lúc UI-5 bắt đầu có hiệu lực.
 
-| Trạng thái | Nút | Câu dưới nút |
-| --- | --- | --- |
-| Chưa đăng nhập | “Đăng nhập để đặt lệnh” | — |
-| `draft` | “Mở hồ sơ để giao dịch” | Dẫn `/account` |
-| `in_review` | Tắt, “Đang xét duyệt” | “Bạn sẽ đặt được lệnh khi hồ sơ được duyệt.” |
-| `restricted` không cờ đóng vị thế | Tắt | “Tài khoản đang bị hạn chế.” |
-| `restricted` có cờ đóng vị thế | Bán bật, Mua tắt | “Chỉ bán để đóng phần đang có.” |
-| Thị trường không `trading` | Tắt | Câu theo trạng thái, ví dụ “Thị trường đang ngắt, chưa nhận lệnh mới.” |
-| `foreign_only` và khách trong nước | Tắt | “Cặp này chỉ dành cho nhà đầu tư nước ngoài.” |
+| Trạng thái                         | Nút                     | Câu dưới nút                                                           |
+| ---------------------------------- | ----------------------- | ---------------------------------------------------------------------- |
+| Chưa đăng nhập                     | “Đăng nhập để đặt lệnh” | —                                                                      |
+| `draft`                            | “Mở hồ sơ để giao dịch” | Dẫn `/account`                                                         |
+| `in_review`                        | Tắt, “Đang xét duyệt”   | “Bạn sẽ đặt được lệnh khi hồ sơ được duyệt.”                           |
+| `restricted` không cờ đóng vị thế  | Tắt                     | “Tài khoản đang bị hạn chế.”                                           |
+| `restricted` có cờ đóng vị thế     | Bán bật, Mua tắt        | “Chỉ bán để đóng phần đang có.”                                        |
+| Thị trường không `trading`         | Tắt                     | Câu theo trạng thái, ví dụ “Thị trường đang ngắt, chưa nhận lệnh mới.” |
+| `foreign_only` và khách trong nước | Tắt                     | “Cặp này chỉ dành cho nhà đầu tư nước ngoài.”                          |
 
 Cờ đóng vị thế chỉ hiện khi API đã trả cờ đó. Chưa có thì hàng `restricted` dùng câu hạn chế chung.
 
@@ -209,10 +209,10 @@ Chưa có thẻ ngân hàng, chưa có khóa API. Khóa API làm khi route PRD-U
 
 ### 5.3 Xong đợt 2
 
-| Mã | Việc phải thấy |
-| --- | --- |
-| UI-5 | Chưa `approved`: phiếu không có form giấy tờ, nút dẫn `/account` hoặc tắt đúng bảng mục 5.1 |
-| UI-6 | Lệnh bán hiện thuế khi preview trả về. Preview chưa về thì nút gửi tắt, không hiện số tự tính |
+| Mã    | Việc phải thấy                                                                                       |
+| ----- | ---------------------------------------------------------------------------------------------------- |
+| UI-5  | Chưa `approved`: phiếu không có form giấy tờ, nút dẫn `/account` hoặc tắt đúng bảng mục 5.1          |
+| UI-6  | Lệnh bán hiện thuế khi preview trả về. Preview chưa về thì nút gửi tắt, không hiện số tự tính        |
 | UI-15 | `/fees` khớp `GET /api/fees`, gồm biểu `upcoming`. Tắt preview trên trình duyệt thì không còn số phí |
 
 ## 6. Đợt 3. Nạp và rút
@@ -233,31 +233,31 @@ Nạp và rút là hai tab của một tài sản đã chọn.
 
 ### 6.1 Xong đợt 3
 
-| Mã | Việc phải thấy |
-| --- | --- |
+| Mã    | Việc phải thấy                                                                     |
+| ----- | ---------------------------------------------------------------------------------- |
 | UI-16 | Nạp VND hiện đúng tài khoản và nội dung tham chiếu API trả, không có nút tự ghi có |
-| UI-17 | Rút khi API báo ngắt thì nút tắt và có câu. Khách không thấy tên người duyệt |
-| UI-18 | Khách nước ngoài không thêm được tài khoản ngân hàng thứ hai |
+| UI-17 | Rút khi API báo ngắt thì nút tắt và có câu. Khách không thấy tên người duyệt       |
+| UI-18 | Khách nước ngoài không thêm được tài khoản ngân hàng thứ hai                       |
 
 ## 7. Đợt 4. Trang công khai của giai đoạn D
 
 Chỉ bắt đầu khi các route khách ở mục 18.1 spec giai đoạn D đã phục vụ, trừ `GET /api/fees` vì trang phí đã có từ đợt 2. Đọc đúng những route đó. Không lấy số phí từ một bài viết.
 
-| Đường | Việc |
-| --- | --- |
+| Đường                               | Việc                                                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------- |
 | `/disclosures`, `/disclosures/[id]` | Danh sách ngày, loại, tiêu đề. Trang chi tiết là bản đã xuất bản. Sự cố có mốc thời gian |
-| `/procedures/[code]` | Chỉ năm mã được đăng. Mã route trả 404 thì không có liên kết |
-| `/learn` | Bài `kind = knowledge`, không trộn với sự cố |
-| `/support` | Mở khiếu nại: chủ đề và nội dung, không trường số giấy tờ. Sau khi gửi, hiện mã vụ |
-| `/support/[id]` | Trạng thái, hạn, kết quả. Vụ không phải của mình là 404, câu “Không tìm thấy vụ này” |
+| `/procedures/[code]`                | Chỉ năm mã được đăng. Mã route trả 404 thì không có liên kết                             |
+| `/learn`                            | Bài `kind = knowledge`, không trộn với sự cố                                             |
+| `/support`                          | Mở khiếu nại: chủ đề và nội dung, không trường số giấy tờ. Sau khi gửi, hiện mã vụ       |
+| `/support/[id]`                     | Trạng thái, hạn, kết quả. Vụ không phải của mình là 404, câu “Không tìm thấy vụ này”     |
 
 Menu Thêm thêm Công bố và Hỗ trợ. Footer mọi trang khách, 12px `text-dim`: Phí, Công bố, Quy trình, Kiến thức, Hỗ trợ, và một câu sàn không cam kết lợi nhuận. Footer không có faucet, không có liên kết GitHub của repo.
 
 ### 7.1 Xong đợt 4
 
-| Mã | Việc phải thấy |
-| --- | --- |
-| UI-19 | Footer không có liên kết tới mã quy trình mà `GET /api/procedures/{code}` trả 404 |
+| Mã    | Việc phải thấy                                                                                  |
+| ----- | ----------------------------------------------------------------------------------------------- |
+| UI-19 | Footer không có liên kết tới mã quy trình mà `GET /api/procedures/{code}` trả 404               |
 | UI-20 | Gửi khiếu nại xong thấy mã vụ. Mở mã của người khác thì câu không tìm thấy, không thấy nội dung |
 
 ## 8. Đợt 5. Cổng nhân sự
@@ -278,19 +278,19 @@ Nhân sự còn trong `staff_cool_off_seconds` vào được cổng. Mọi nút 
 
 Thanh trái 232px. Mục không thuộc vai trò thì không vẽ. Gõ URL thì trang “Bạn không có vai trò này”, không gọi API chi tiết.
 
-| Mục | Vai trò | Route app | Làm ở mục |
-| --- | --- | --- | --- |
-| Việc hôm nay | Mọi vai trò đã vào | `/` | 8.1, số liệu thêm dần khi màn tương ứng có |
-| Hồ sơ khách | `kyc` | `/kyc` | 8.2 |
-| Thị trường | `market` | `/markets` | 8.3 |
-| Hàng rút | `withdrawals` | `/withdrawals` | 8.4 |
-| Đối soát | `reconciliation` | `/reconciliation` | 8.4 |
-| Cảnh báo | `compliance` | `/surveillance` | 8.5 |
-| Khiếu nại | `support` | `/complaints` | 8.6 |
-| Quy trình và công bố | `legal` | `/publications` | 8.6 |
-| Nhân sự | `legal` | `/staff` | 8.7 |
-| Báo cáo | `legal` | `/reports` | 8.7 |
-| Kỹ thuật | `engineering` | `/engineering` | 8.7 |
+| Mục                  | Vai trò            | Route app         | Làm ở mục                                  |
+| -------------------- | ------------------ | ----------------- | ------------------------------------------ |
+| Việc hôm nay         | Mọi vai trò đã vào | `/`               | 8.1, số liệu thêm dần khi màn tương ứng có |
+| Hồ sơ khách          | `kyc`              | `/kyc`            | 8.2                                        |
+| Thị trường           | `market`           | `/markets`        | 8.3                                        |
+| Hàng rút             | `withdrawals`      | `/withdrawals`    | 8.4                                        |
+| Đối soát             | `reconciliation`   | `/reconciliation` | 8.4                                        |
+| Cảnh báo             | `compliance`       | `/surveillance`   | 8.5                                        |
+| Khiếu nại            | `support`          | `/complaints`     | 8.6                                        |
+| Quy trình và công bố | `legal`            | `/publications`   | 8.6                                        |
+| Nhân sự              | `legal`            | `/staff`          | 8.7                                        |
+| Báo cáo              | `legal`            | `/reports`        | 8.7                                        |
+| Kỹ thuật             | `engineering`      | `/engineering`    | 8.7                                        |
 
 `/` liệt kê số việc người đó làm được. `engineering` không thấy số hồ sơ và không thấy số cảnh báo. Mỗi số dẫn tới đúng hàng.
 
@@ -367,13 +367,13 @@ Báo cáo tháng và xuất mười nhóm là hai nút. Câu trên nút nói đ�
 
 ### 8.8 Xong đợt 5
 
-| Mã | Việc phải thấy |
-| --- | --- |
-| UI-8 | Admin ở origin khác, không có menu của kênh khách |
-| UI-9 | `support` không thấy mục Hồ sơ. Vào `/kyc` bằng URL thì trang từ chối, không có ảnh |
-| UI-10 | Người đã đứng chỗ 1 không bấm được chỗ 2 trên cùng một đề xuất phí |
-| UI-11 | Lý do 9 chữ số liên tiếp không gửi, lời Việt hiện tại ô |
-| UI-12 | Hết hạn phiên đưa về đăng nhập và không còn số liệu hàng chờ |
+| Mã    | Việc phải thấy                                                                      |
+| ----- | ----------------------------------------------------------------------------------- |
+| UI-8  | Admin ở origin khác, không có menu của kênh khách                                   |
+| UI-9  | `support` không thấy mục Hồ sơ. Vào `/kyc` bằng URL thì trang từ chối, không có ảnh |
+| UI-10 | Người đã đứng chỗ 1 không bấm được chỗ 2 trên cùng một đề xuất phí                  |
+| UI-11 | Lý do 9 chữ số liên tiếp không gửi, lời Việt hiện tại ô                             |
+| UI-12 | Hết hạn phiên đưa về đăng nhập và không còn số liệu hàng chờ                        |
 
 Các mã này không thay test `ISO-D`, `DUAL-1` hay `DAY-1`.
 

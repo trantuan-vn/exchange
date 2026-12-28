@@ -1,11 +1,11 @@
 # 06. Kiến trúc hệ thống
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-ARC |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Đọc thêm | [container local](../explain/01-kien-truc-container.md), [tiến trình](../explain/06-tien-trinh.md), [Kubernetes](../explain/07-kien-truc-k8s.md) |
+| Trường    | Giá trị                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Mã        | HO-EX-ARC                                                                                                                                        |
+| Phiên bản | 1.0                                                                                                                                              |
+| Ngày      | 28/12/2026                                                                                                                                       |
+| Đọc thêm  | [container local](../explain/01-kien-truc-container.md), [tiến trình](../explain/06-tien-trinh.md), [Kubernetes](../explain/07-kien-truc-k8s.md) |
 
 Tài liệu này mô tả kiến trúc **đang lắp**. Mục “hiện trạng” cũ trong [docs/core/04](../core/04-kien-truc-he-thong.md) còn nói `user_address` không xác thực; mã hiện tại đã có phiên, sổ cái và cửa engine.
 
@@ -52,50 +52,50 @@ Bot nhà cái nằm trên mặt khách vì lệnh đi `:8888`.
 
 Cùng mã nguồn. Khác `VENUE_ID`, database, khóa, thư mục dữ liệu.
 
-| | `internal` | `vn` |
-| --- | --- | --- |
-| Mục đích | Phát triển, thử | Sổ Việt Nam |
-| Cặp local | `BTC/USDC`, `ETH/USDC` | `BTC/VND`, `BP/VND` |
-| KYC | Tắt | Bật |
-| Faucet | Có, sau `test-tools` | Không |
-| MPC | Không | Profile `mpc` |
-| Bot mirror | Chạy trên USDC | Thoát `MIRROR_FORBIDDEN` |
-| Thị trường lúc tạo | `trading` | `pending_notice` |
+|                    | `internal`             | `vn`                     |
+| ------------------ | ---------------------- | ------------------------ |
+| Mục đích           | Phát triển, thử        | Sổ Việt Nam              |
+| Cặp local          | `BTC/USDC`, `ETH/USDC` | `BTC/VND`, `BP/VND`      |
+| KYC                | Tắt                    | Bật                      |
+| Faucet             | Có, sau `test-tools`   | Không                    |
+| MPC                | Không                  | Profile `mpc`            |
+| Bot mirror         | Chạy trên USDC         | Thoát `MIRROR_FORBIDDEN` |
+| Thị trường lúc tạo | `trading`              | `pending_notice`         |
 
 Không có API chuyển số dư giữa hai sổ. Muốn chuyển tài sản, khách rút sổ nguồn và nạp sổ đích.
 
 ## 3. Thành phần
 
-| Thành phần | Trách nhiệm | Không làm |
-| --- | --- | --- |
-| Frontend khách | UI, passkey trình duyệt, gọi API | Giữ secret server, gọi `/ops` |
-| Frontend admin | UI nhân sự | Gọi API khách |
-| Backend vai `all` | REST, WS, engine, ops, ingest, bot khách | Ký chain, nhìn block |
-| Matching engine | Khớp giá–thời gian trên sổ nhớ | KYC, ngân hàng, chain |
-| Sổ cái | Bút toán kép, hình chiếu số dư | Khớp lệnh |
-| `custodyd` | Đọc chain, ghi có nạp, phát tx đã ký, đối soát ví | Ký, khớp |
-| `fiatd` | Sao kê VND, khớp mã tham chiếu | Ký chain |
-| Signer | Lấy yêu cầu `approved`, nhờ MPC ký | Phát sóng, giữ mảnh |
-| MPC | Ký ngưỡng 2-of-3 | Giữ số dư |
-| Vault | Secret workload | Nghiệp vụ lệnh |
-| ClickHouse | Nến OHLCV | Số dư |
-| `apps/bots` | Thanh khoản nhà cái trên sổ được phép | Đọc hàng rút |
+| Thành phần        | Trách nhiệm                                       | Không làm                     |
+| ----------------- | ------------------------------------------------- | ----------------------------- |
+| Frontend khách    | UI, passkey trình duyệt, gọi API                  | Giữ secret server, gọi `/ops` |
+| Frontend admin    | UI nhân sự                                        | Gọi API khách                 |
+| Backend vai `all` | REST, WS, engine, ops, ingest, bot khách          | Ký chain, nhìn block          |
+| Matching engine   | Khớp giá–thời gian trên sổ nhớ                    | KYC, ngân hàng, chain         |
+| Sổ cái            | Bút toán kép, hình chiếu số dư                    | Khớp lệnh                     |
+| `custodyd`        | Đọc chain, ghi có nạp, phát tx đã ký, đối soát ví | Ký, khớp                      |
+| `fiatd`           | Sao kê VND, khớp mã tham chiếu                    | Ký chain                      |
+| Signer            | Lấy yêu cầu `approved`, nhờ MPC ký                | Phát sóng, giữ mảnh           |
+| MPC               | Ký ngưỡng 2-of-3                                  | Giữ số dư                     |
+| Vault             | Secret workload                                   | Nghiệp vụ lệnh                |
+| ClickHouse        | Nến OHLCV                                         | Số dư                         |
+| `apps/bots`       | Thanh khoản nhà cái trên sổ được phép             | Đọc hàng rút                  |
 
 ## 4. Vai process backend
 
 Compose local chạy vai `all`. Overlay prod tách vai.
 
-| Vai | Việc |
-| --- | --- |
-| `all` | Khách `:8888` gồm REST và `/ws`. Ops loopback. Engine, ingest |
-| `edge-api` | REST khách. Chuyển đặt/hủy tới sequencer |
-| `edge-ws` | Chỉ `/ws` và health. Pool đọc |
-| `sequencer` | Khớp và commit. Cổng lệnh TLS |
-| `ops` | Router ops |
-| `strategy` | Bot lưới và DCA của khách |
-| `surveillance` | Giám sát ngoài vòng khớp |
-| `ingest` | Kéo giao dịch sang ClickHouse |
-| `promote` | Tăng epoch sequencer, chạy một lần |
+| Vai            | Việc                                                          |
+| -------------- | ------------------------------------------------------------- |
+| `all`          | Khách `:8888` gồm REST và `/ws`. Ops loopback. Engine, ingest |
+| `edge-api`     | REST khách. Chuyển đặt/hủy tới sequencer                      |
+| `edge-ws`      | Chỉ `/ws` và health. Pool đọc                                 |
+| `sequencer`    | Khớp và commit. Cổng lệnh TLS                                 |
+| `ops`          | Router ops                                                    |
+| `strategy`     | Bot lưới và DCA của khách                                     |
+| `surveillance` | Giám sát ngoài vòng khớp                                      |
+| `ingest`       | Kéo giao dịch sang ClickHouse                                 |
+| `promote`      | Tăng epoch sequencer, chạy một lần                            |
 
 Chi tiết cổng: [tiến trình](../explain/06-tien-trinh.md). Scale: [docs/spec/12-scale-k8s.md](../spec/12-scale-k8s.md).
 
@@ -137,12 +137,12 @@ Trên Compose local, mũi tên cuối chưa có process. Policy MPC local đang 
 
 ## 8. Công nghệ
 
-| Lớp | Công nghệ |
-| --- | --- |
-| API | Rust, Axum, Tokio |
-| Web | Next.js, TypeScript, Bun |
-| Sổ lệnh / tiền | PostgreSQL, SQLx |
-| Nến | ClickHouse |
-| Bí mật | HashiCorp Vault |
-| Hợp đồng | utoipa OpenAPI, schemars JSON Schema |
-| Đóng gói | Docker, Compose, Kubernetes, Railway |
+| Lớp            | Công nghệ                            |
+| -------------- | ------------------------------------ |
+| API            | Rust, Axum, Tokio                    |
+| Web            | Next.js, TypeScript, Bun             |
+| Sổ lệnh / tiền | PostgreSQL, SQLx                     |
+| Nến            | ClickHouse                           |
+| Bí mật         | HashiCorp Vault                      |
+| Hợp đồng       | utoipa OpenAPI, schemars JSON Schema |
+| Đóng gói       | Docker, Compose, Kubernetes, Railway |

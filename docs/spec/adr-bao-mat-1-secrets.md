@@ -16,12 +16,12 @@ KMS, model HSM, engine MPC vẫn mở theo mục 16.2.
 
 Mount được tạo lúc bootstrap, không ghi giá trị vào git:
 
-| Mount | Việc |
-| --- | --- |
-| `kv/` (v2) | Secret tĩnh |
-| `database/` | Role động sau này. Chưa cấu hình plugin |
-| `pki/` | Mount trống. Chưa có CA |
-| `transit/` | KEK envelope. Bảo mật 2 tạo `pii-field-encryption` và `totp-seed-encryption`, `exportable=false` |
+| Mount       | Việc                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `kv/` (v2)  | Secret tĩnh                                                                                      |
+| `database/` | Role động sau này. Chưa cấu hình plugin                                                          |
+| `pki/`      | Mount trống. Chưa có CA                                                                          |
+| `transit/`  | KEK envelope. Bảo mật 2 tạo `pii-field-encryption` và `totp-seed-encryption`, `exportable=false` |
 
 Giá trị database và PII, khi có, nằm ở logical path:
 
@@ -41,15 +41,15 @@ Host và port không phải secret và khác nhau giữa mạng compose và máy
 
 Mỗi workload một AppRole, một policy, token chu kỳ 1 giờ. Process gia hạn token. Hết hạn hoặc Vault từ chối thì lần đọc sau đóng.
 
-| Workload | Được đọc |
-| --- | --- |
-| `backend` | Postgres, ClickHouse, PII, `database/creds/backend` |
-| `signer` | Postgres, `database/creds/signer` |
-| `custodyd` | Postgres, `database/creds/custodyd` |
-| `fiatd` | Postgres, PII, `database/creds/fiatd` |
-| `init` | Postgres, ClickHouse |
-| `migrate` | Postgres, ClickHouse |
-| `staff` | Postgres, PII. Các CLI một lần dùng chung policy này vì cùng `connect_as_staff` |
+| Workload   | Được đọc                                                                        |
+| ---------- | ------------------------------------------------------------------------------- |
+| `backend`  | Postgres, ClickHouse, PII, `database/creds/backend`                             |
+| `signer`   | Postgres, `database/creds/signer`                                               |
+| `custodyd` | Postgres, `database/creds/custodyd`                                             |
+| `fiatd`    | Postgres, PII, `database/creds/fiatd`                                           |
+| `init`     | Postgres, ClickHouse                                                            |
+| `migrate`  | Postgres, ClickHouse                                                            |
+| `staff`    | Postgres, PII. Các CLI một lần dùng chung policy này vì cùng `connect_as_staff` |
 
 `signer` và `custodyd` không có path PII. File `HOT_KEY_FILE` vẫn nằm ngoài git; Bảo mật 4 thay lớp ký.
 

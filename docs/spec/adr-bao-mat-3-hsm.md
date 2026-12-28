@@ -14,11 +14,11 @@ Chưa chọn model HSM và chưa gắn thiết bị. Bước này không ghi nh�
 
 Ứng dụng vẫn gọi crypto service. Crypto service kiểm tra `key_id` rồi mới gọi HSM. Hai key id giữ nguyên từ Bảo mật 2: `pii-field-encryption` và `totp-seed-encryption`. Sổ cái không dùng hai key này.
 
-| Môi trường | Adapter | Việc của adapter |
-| --- | --- | --- |
-| `HSM_ENV=dev`, `test`, `staging` và `HSM_PROVIDER=fake` | Harness trong process | Giữ KEK trong bộ nhớ, zero khi drop. Không đọc và không ghi file khóa |
-| `HSM_ENV=production` và `HSM_PROVIDER=pkcs11` | PKCS#11 | Không load module, không mở session. Mọi wrap, unwrap, sign trả lỗi đóng |
-| `production` với `fake` | Từ chối lúc khởi động | Fake không phải thiết bị production |
+| Môi trường                                              | Adapter               | Việc của adapter                                                         |
+| ------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------ |
+| `HSM_ENV=dev`, `test`, `staging` và `HSM_PROVIDER=fake` | Harness trong process | Giữ KEK trong bộ nhớ, zero khi drop. Không đọc và không ghi file khóa    |
+| `HSM_ENV=production` và `HSM_PROVIDER=pkcs11`           | PKCS#11               | Không load module, không mở session. Mọi wrap, unwrap, sign trả lỗi đóng |
+| `production` với `fake`                                 | Từ chối lúc khởi động | Fake không phải thiết bị production                                      |
 
 Trên sổ `vn`, process cần PII gắn `HsmBoundKms` phía trước Vault Transit. HSM từ chối thì Transit không được gọi, và process không ghi DEK ra đĩa. Bản `0x02` vẫn là ciphertext Transit, nên bản đã ghi từ Bảo mật 2 vẫn mở được khi harness đang sống.
 

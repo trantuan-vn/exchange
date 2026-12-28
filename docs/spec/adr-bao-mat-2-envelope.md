@@ -12,10 +12,10 @@ KEK không export. Policy của `backend`, `fiatd`, `staff` chỉ có `transit/e
 
 Hai KEK, không dùng chung:
 
-| Key id | Việc |
-| --- | --- |
+| Key id                 | Việc                                                                       |
+| ---------------------- | -------------------------------------------------------------------------- |
 | `pii-field-encryption` | Bọc DEK của trường hồ sơ, byte ảnh giấy tờ, số tài khoản, snapshot bên rút |
-| `totp-seed-encryption` | Bọc DEK của TOTP seed. Chưa có cột. Không được dùng KEK hồ sơ |
+| `totp-seed-encryption` | Bọc DEK của TOTP seed. Chưa có cột. Không được dùng KEK hồ sơ              |
 
 `KMS_PROVIDER` chỉ nhận `vault-transit` (và các tên tương đương `vault`, `onprem`). `KMS_REGION` trên sổ `vn` chỉ nhận `vn`, `vn-han`, `vn-hcm`, `vn-sgn`, `onprem`. Thiếu hoặc lệch thì process đóng. Sổ `internal` không gắn KMS.
 
@@ -23,13 +23,13 @@ Hai KEK, không dùng chung:
 
 Bọc bằng `pii-field-encryption`. Không gồm số dư sổ cái.
 
-| Object | Nội dung |
-| --- | --- |
-| `party_attributes.ciphertext` | Trường hồ sơ giai đoạn B |
-| `beneficial_owners.name_ciphertext`, `id_ciphertext` | Chủ sở hữu hưởng lợi |
-| Byte trong `KYC_STORE` | Ảnh giấy tờ (`id_front`, `id_back`, `face`, `passport`, `registration`, `resolution`). Postgres chỉ giữ id và hash |
-| `transfer_parties.ciphertext` | Snapshot người khởi tạo / thụ hưởng lúc rút |
-| `venue_bank_accounts.account_ciphertext`, `client_bank_accounts.account_ciphertext` | Số tài khoản |
+| Object                                                                              | Nội dung                                                                                                           |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `party_attributes.ciphertext`                                                       | Trường hồ sơ giai đoạn B                                                                                           |
+| `beneficial_owners.name_ciphertext`, `id_ciphertext`                                | Chủ sở hữu hưởng lợi                                                                                               |
+| Byte trong `KYC_STORE`                                                              | Ảnh giấy tờ (`id_front`, `id_back`, `face`, `passport`, `registration`, `resolution`). Postgres chỉ giữ id và hash |
+| `transfer_parties.ciphertext`                                                       | Snapshot người khởi tạo / thụ hưởng lúc rút                                                                        |
+| `venue_bank_accounts.account_ciphertext`, `client_bank_accounts.account_ciphertext` | Số tài khoản                                                                                                       |
 
 Không mã hóa bằng khóa này: `ledger_entries` (debit/credit), các cột HMAC (`parties.id_hmac`, `account_hmac`, `name_hmac`). HMAC định danh vẫn là `hmac_key` trong `kv/cex/iam/pii`. Đó là khóa MAC, không phải DEK, không phải KEK.
 

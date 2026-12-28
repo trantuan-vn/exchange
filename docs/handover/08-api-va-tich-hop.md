@@ -1,12 +1,12 @@
 # 08. API và tích hợp
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-API |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Hợp đồng | `packages/shared/openapi.json`, `ops.openapi.json`, `websocket.json` |
-| Swagger local | http://localhost:8888/api/docs |
+| Trường        | Giá trị                                                              |
+| ------------- | -------------------------------------------------------------------- |
+| Mã            | HO-EX-API                                                            |
+| Phiên bản     | 1.0                                                                  |
+| Ngày          | 28/12/2026                                                           |
+| Hợp đồng      | `packages/shared/openapi.json`, `ops.openapi.json`, `websocket.json` |
+| Swagger local | http://localhost:8888/api/docs                                       |
 
 Hợp đồng sinh từ Rust. `just types` ghi lại `packages/shared`. Sửa tay file JSON sẽ bị lần sinh sau ghi đè.
 
@@ -23,14 +23,14 @@ Mục “hợp đồng hiện tại” trong [docs/core/10-api.md](../core/10-ap
 
 ## 2. Xác thực khách
 
-| Bước | Đường |
-| --- | --- |
-| Tùy chọn đăng ký passkey | `POST /api/passkey/register/options` |
-| Đăng ký | `POST /api/passkey/register` |
-| Tùy chọn đăng nhập | `POST /api/passkey/login/options` |
-| Đăng nhập | `POST /api/passkey/login` |
-| Mở phiên kiểu cũ / bổ sung | `POST /api/session` |
-| Đóng phiên | `DELETE /api/session` |
+| Bước                       | Đường                                |
+| -------------------------- | ------------------------------------ |
+| Tùy chọn đăng ký passkey   | `POST /api/passkey/register/options` |
+| Đăng ký                    | `POST /api/passkey/register`         |
+| Tùy chọn đăng nhập         | `POST /api/passkey/login/options`    |
+| Đăng nhập                  | `POST /api/passkey/login`            |
+| Mở phiên kiểu cũ / bổ sung | `POST /api/session`                  |
+| Đóng phiên                 | `DELETE /api/session`                |
 
 Passkey origin local: `http://localhost:3000`, RP ID `localhost`.
 
@@ -38,41 +38,41 @@ Khóa API: `POST /api/keys`, `GET /api/keys`, `POST /api/keys/{id}/revoke` hoặ
 
 ## 3. REST khách đang có
 
-| Phương thức | Đường | Việc |
-| --- | --- | --- |
-| GET | `/api/health` | Sống |
-| POST | `/api/info` | Token và thị trường |
-| POST | `/api/user` | Lệnh, số dư, giao dịch, sao kê của chủ phiên |
-| POST | `/api/trade` | Đặt, hủy một, hủy hết |
-| POST | `/api/candles` | OHLCV |
-| POST | `/api/preview` | Phí và thuế ước tính |
-| GET | `/api/fees` | Biểu phí đã công bố |
-| GET | `/api/venue` | Thông tin sổ |
-| POST | `/api/kyc/documents` | Tải giấy tờ |
-| POST | `/api/kyc/applications` | Nộp đơn |
-| GET | `/api/kyc/application` | Đọc đơn hiện tại |
-| POST | `/api/kyc/export-consent`, `/api/kyc/export`, `/api/kyc/import` | Đồng ý, xuất, nhập gói định danh |
-| POST | `/api/deposits/address` | Địa chỉ nạp |
-| GET | `/api/deposits` | Lịch sử nạp |
-| POST | `/api/withdrawals/preview` | Xem trước rút |
-| POST | `/api/withdrawals` | Tạo yêu cầu rút |
-| GET | `/api/withdrawals` | Lịch sử rút |
-| POST | `/api/withdrawals/{id}/cancel` | Hủy rút |
-| GET | `/api/fiat/reference` | Mã tham chiếu VND |
-| GET/POST | `/api/fiat/bank-accounts` | Liên kết ngân hàng |
-| GET | `/api/transfers/policy` | Chính sách nạp rút |
-| GET/PUT | `/api/risk-limits` | Hạn mức khách |
-| GET | `/api/stats` | Thống kê tài khoản |
-| | `/api/bots…` | Bot lưới/DCA, arm, pause, resume, stop, backtest |
-| GET | `/api/disclosures`, `/api/procedures` | Công bố công khai |
-| GET/POST | `/api/complaints` | Khiếu nại |
+| Phương thức | Đường                                                           | Việc                                             |
+| ----------- | --------------------------------------------------------------- | ------------------------------------------------ |
+| GET         | `/api/health`                                                   | Sống                                             |
+| POST        | `/api/info`                                                     | Token và thị trường                              |
+| POST        | `/api/user`                                                     | Lệnh, số dư, giao dịch, sao kê của chủ phiên     |
+| POST        | `/api/trade`                                                    | Đặt, hủy một, hủy hết                            |
+| POST        | `/api/candles`                                                  | OHLCV                                            |
+| POST        | `/api/preview`                                                  | Phí và thuế ước tính                             |
+| GET         | `/api/fees`                                                     | Biểu phí đã công bố                              |
+| GET         | `/api/venue`                                                    | Thông tin sổ                                     |
+| POST        | `/api/kyc/documents`                                            | Tải giấy tờ                                      |
+| POST        | `/api/kyc/applications`                                         | Nộp đơn                                          |
+| GET         | `/api/kyc/application`                                          | Đọc đơn hiện tại                                 |
+| POST        | `/api/kyc/export-consent`, `/api/kyc/export`, `/api/kyc/import` | Đồng ý, xuất, nhập gói định danh                 |
+| POST        | `/api/deposits/address`                                         | Địa chỉ nạp                                      |
+| GET         | `/api/deposits`                                                 | Lịch sử nạp                                      |
+| POST        | `/api/withdrawals/preview`                                      | Xem trước rút                                    |
+| POST        | `/api/withdrawals`                                              | Tạo yêu cầu rút                                  |
+| GET         | `/api/withdrawals`                                              | Lịch sử rút                                      |
+| POST        | `/api/withdrawals/{id}/cancel`                                  | Hủy rút                                          |
+| GET         | `/api/fiat/reference`                                           | Mã tham chiếu VND                                |
+| GET/POST    | `/api/fiat/bank-accounts`                                       | Liên kết ngân hàng                               |
+| GET         | `/api/transfers/policy`                                         | Chính sách nạp rút                               |
+| GET/PUT     | `/api/risk-limits`                                              | Hạn mức khách                                    |
+| GET         | `/api/stats`                                                    | Thống kê tài khoản                               |
+|             | `/api/bots…`                                                    | Bot lưới/DCA, arm, pause, resume, stop, backtest |
+| GET         | `/api/disclosures`, `/api/procedures`                           | Công bố công khai                                |
+| GET/POST    | `/api/complaints`                                               | Khiếu nại                                        |
 
 Chỉ bản `test-tools`:
 
-| Phương thức | Đường | Việc |
-| --- | --- | --- |
-| POST | `/api/drip` | Cấp số thử |
-| POST | `/api/admin` | Việc admin thử |
+| Phương thức | Đường        | Việc           |
+| ----------- | ------------ | -------------- |
+| POST        | `/api/drip`  | Cấp số thử     |
+| POST        | `/api/admin` | Việc admin thử |
 
 Bản `vn` không đăng ký hai đường này.
 
@@ -110,62 +110,62 @@ Base local: `http://127.0.0.1:8002`. Phiên: `POST /ops/session`, thoát `DELETE
 
 Nhóm đường:
 
-| Nhóm | Ví dụ |
-| --- | --- |
-| Hôm nay / rủi ro | `/ops/today`, `/ops/risk/today`, `/ops/parameters` |
-| KYC | `/ops/kyc/queue`, `/ops/kyc/view`, `/ops/kyc/decide` |
-| Rút | `/ops/withdrawals`, `/ops/withdrawals/approve` |
-| Thị trường / tài sản / phí | `/ops/markets`, `/ops/assets`, `/ops/fees/propose`, `/ops/fees/approve` |
-| Đối soát | `/ops/reconciliation`, `/ops/sweeps` |
-| Giám sát | `/ops/surveillance` |
-| Khiếu nại / công bố | `/ops/complaints`, `/ops/disclosures`, `/ops/procedures` |
-| Nhân sự | `/ops/staff`, `/ops/staff/roles` |
-| Báo cáo / xuất | `/ops/reports/monthly`, `/ops/exports/retention`, `/ops/exports/licensing` |
-| Ngắt | `/ops/book/halt`, `/ops/book/resume`, `/ops/halts/clear` |
-| Thí điểm / niêm | `/ops/pilot`, `/ops/venue/seal`, `/ops/foreign/arm` |
+| Nhóm                       | Ví dụ                                                                      |
+| -------------------------- | -------------------------------------------------------------------------- |
+| Hôm nay / rủi ro           | `/ops/today`, `/ops/risk/today`, `/ops/parameters`                         |
+| KYC                        | `/ops/kyc/queue`, `/ops/kyc/view`, `/ops/kyc/decide`                       |
+| Rút                        | `/ops/withdrawals`, `/ops/withdrawals/approve`                             |
+| Thị trường / tài sản / phí | `/ops/markets`, `/ops/assets`, `/ops/fees/propose`, `/ops/fees/approve`    |
+| Đối soát                   | `/ops/reconciliation`, `/ops/sweeps`                                       |
+| Giám sát                   | `/ops/surveillance`                                                        |
+| Khiếu nại / công bố        | `/ops/complaints`, `/ops/disclosures`, `/ops/procedures`                   |
+| Nhân sự                    | `/ops/staff`, `/ops/staff/roles`                                           |
+| Báo cáo / xuất             | `/ops/reports/monthly`, `/ops/exports/retention`, `/ops/exports/licensing` |
+| Ngắt                       | `/ops/book/halt`, `/ops/book/resume`, `/ops/halts/clear`                   |
+| Thí điểm / niêm            | `/ops/pilot`, `/ops/venue/seal`, `/ops/foreign/arm`                        |
 
 Danh sách đủ nằm ở `packages/shared/ops.openapi.json`.
 
 ## 7. SDK
 
-| Gói | Đường |
-| --- | --- |
+| Gói        | Đường                     |
+| ---------- | ------------------------- |
 | TypeScript | `packages/sdk-typescript` |
-| Rust | `packages/sdk-rust` |
-| Python | `packages/sdk-python` |
+| Rust       | `packages/sdk-rust`       |
+| Python     | `packages/sdk-python`     |
 
 Sinh lại: `just types`. Frontend khách có trang `/developers` với mẫu ký request.
 
 ## 8. Mã lỗi thường gặp
 
-| Mã / lỗi | Khi nào |
-| --- | --- |
-| `UNAUTHENTICATED` | Thiếu hoặc hết phiên |
-| `FORBIDDEN` | Sai chủ, sai quyền khóa API |
-| `AccountNotApproved` | Tài khoản chưa được đặt lệnh mới |
-| `MarketNotTrading` | Thị trường không ở trạng thái nhận lệnh đó |
-| `InvalidTickSize` / `InvalidLotSize` / `SizeBelowMinimum` | Sai thông số cặp |
-| `InsufficientBalance` | Không đủ available |
-| `MarketProtection` | Lệnh market ngoài trần lệch |
-| `KycDisabled` | Gọi KYC trên sổ `internal` |
-| `VenueMismatch` | `venue_id` lệch process |
-| `ProductOutOfScope` | Gửi đòn bẩy, ký quỹ, stop |
-| `OutcomeUnknown` | Chưa có kết cục sau hạn chờ |
-| `CommandConflict` | Cùng `command_id`, khác nội dung |
+| Mã / lỗi                                                  | Khi nào                                    |
+| --------------------------------------------------------- | ------------------------------------------ |
+| `UNAUTHENTICATED`                                         | Thiếu hoặc hết phiên                       |
+| `FORBIDDEN`                                               | Sai chủ, sai quyền khóa API                |
+| `AccountNotApproved`                                      | Tài khoản chưa được đặt lệnh mới           |
+| `MarketNotTrading`                                        | Thị trường không ở trạng thái nhận lệnh đó |
+| `InvalidTickSize` / `InvalidLotSize` / `SizeBelowMinimum` | Sai thông số cặp                           |
+| `InsufficientBalance`                                     | Không đủ available                         |
+| `MarketProtection`                                        | Lệnh market ngoài trần lệch                |
+| `KycDisabled`                                             | Gọi KYC trên sổ `internal`                 |
+| `VenueMismatch`                                           | `venue_id` lệch process                    |
+| `ProductOutOfScope`                                       | Gửi đòn bẩy, ký quỹ, stop                  |
+| `OutcomeUnknown`                                          | Chưa có kết cục sau hạn chờ                |
+| `CommandConflict`                                         | Cùng `command_id`, khác nội dung           |
 
 Danh sách đủ: `apps/backend/src/errors.rs`.
 
 ## 9. Tích hợp bên ngoài
 
-| Hệ | Trạng thái trong repo |
-| --- | --- |
-| Passkey / WebAuthn | Đang dùng. Không Turnkey |
-| Vault | Bắt buộc lúc process lên |
-| MPC 2-of-3 | Sổ `vn`. Local paused |
-| Chain | `custodyd`. Compose không chạy. `CUSTODY_CHAIN=sim` chỉ với `test-tools` |
-| Ngân hàng VND | `fiatd`, feed `Scripted` trong mã hiện tại |
-| Hyperliquid | Chỉ bot sổ `internal` |
-| NATS | Tùy chọn khi có `NATS_URL`. Không có thì broadcast trong process |
+| Hệ                 | Trạng thái trong repo                                                    |
+| ------------------ | ------------------------------------------------------------------------ |
+| Passkey / WebAuthn | Đang dùng. Không Turnkey                                                 |
+| Vault              | Bắt buộc lúc process lên                                                 |
+| MPC 2-of-3         | Sổ `vn`. Local paused                                                    |
+| Chain              | `custodyd`. Compose không chạy. `CUSTODY_CHAIN=sim` chỉ với `test-tools` |
+| Ngân hàng VND      | `fiatd`, feed `Scripted` trong mã hiện tại                               |
+| Hyperliquid        | Chỉ bot sổ `internal`                                                    |
+| NATS               | Tùy chọn khi có `NATS_URL`. Không có thì broadcast trong process         |
 
 ## 10. Việc người tích hợp không làm
 

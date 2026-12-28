@@ -122,7 +122,10 @@ export default function ComplaintsPage() {
               >
                 <td className={`${td} num`}>{row.code}</td>
                 <td className={td}>
-                  <StatusBadge code={row.state === "resolved" ? "resolved" : row.state === "assigned" ? "assigned" : "open"} empty="kyc.party.unknown" />
+                  <StatusBadge
+                    code={row.state === "resolved" ? "resolved" : row.state === "assigned" ? "assigned" : "open"}
+                    empty="kyc.party.unknown"
+                  />
                 </td>
                 <td className={td}>{row.subject}</td>
               </tr>
@@ -139,7 +142,8 @@ export default function ComplaintsPage() {
             {t("complaints.due")} {formatWhen(detail.due_at, locale)}
           </p>
           <p className="mt-1 text-sm text-text-dim">
-            {t("complaints.assignee")} {detail.events.find((event) => event.kind === "assigned")?.actor_staff_id.slice(0, 8) ?? "—"}
+            {t("complaints.assignee")}{" "}
+            {detail.events.find((event) => event.kind === "assigned")?.actor_staff_id.slice(0, 8) ?? "—"}
           </p>
           {named(detail) && <p className="mt-3 text-sm text-warn">{t("complaints.named")}</p>}
           {!closed && !named(detail) && last?.kind !== "assigned" && (

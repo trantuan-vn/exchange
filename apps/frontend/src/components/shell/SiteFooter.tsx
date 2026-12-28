@@ -43,7 +43,12 @@ export function SiteFooter({ tradeHref }: { tradeHref: string }) {
 
   return (
     <footer className="mt-auto border-t border-line bg-surface">
-      <div className={cn(pageFrameClass, "flex flex-col gap-6 py-5 lg:flex-row lg:items-start lg:justify-between lg:gap-16 lg:py-6")}>
+      <div
+        className={cn(
+          pageFrameClass,
+          "flex flex-col gap-6 py-5 lg:flex-row lg:items-start lg:justify-between lg:gap-16 lg:py-6"
+        )}
+      >
         <div className="max-w-xs shrink-0">
           <BrandMark wordmark={t("brand.name")} />
           <p className="mt-2 text-xs leading-5 text-text-dim">{t("home.tagline")}</p>
@@ -55,7 +60,10 @@ export function SiteFooter({ tradeHref }: { tradeHref: string }) {
               <ul className="mt-2 space-y-1.5">
                 {column.links.map((link) => (
                   <li key={link.label}>
-                    <Link href={link.href} className="text-sm text-text transition-colors duration-150 hover:text-brand">
+                    <Link
+                      href={link.href}
+                      className="text-sm text-text transition-colors duration-150 hover:text-brand"
+                    >
                       {link.label}
                     </Link>
                   </li>

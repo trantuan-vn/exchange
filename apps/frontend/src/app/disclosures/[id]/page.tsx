@@ -47,7 +47,9 @@ export default function DisclosurePage() {
       <Back href="/disclosures" label={copy.back} />
       <p className="mt-4 text-xs text-text-dim">{kindLabel(locale, kind)}</p>
       <h1 className="mt-1 text-xl text-text">{String(body.title ?? kindLabel(locale, kind))}</h1>
-      <article className="mt-6 max-w-2xl whitespace-pre-wrap text-sm leading-7 text-text">{String(body.body ?? "")}</article>
+      <article className="mt-6 max-w-2xl whitespace-pre-wrap text-sm leading-7 text-text">
+        {String(body.body ?? "")}
+      </article>
       {timeline.length > 0 && (
         <ol className="mt-8 space-y-2 border-t border-line pt-4 text-sm text-text-dim">
           {timeline.map((event, index) => {

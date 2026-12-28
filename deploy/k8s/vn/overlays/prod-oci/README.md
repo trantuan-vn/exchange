@@ -6,25 +6,25 @@ Cụm chạy ở region của tenancy. Mặc định là home region Singapore. 
 
 Một primary PostgreSQL. Sequencer hai pod, một holder, không HPA. Edge, API và WebSocket tự tăng trong trần dưới đây.
 
-| | Mốc thiết kế |
-| --- | --- |
-| Tài khoản | 10.000.000 |
-| Phiên và WebSocket đồng thời | 300.000 |
-| Đọc REST | 20.000 yêu cầu/giây |
-| Lệnh trên thị trường nóng | 2.000/giây bền |
-| `edge-ws` | 2 tới 20 pod, 20.000 kết nối mỗi pod |
-| `edge-api` | 2 tới 16 pod |
-| `frontend` / `frontend-admin` | 2 tới 16 / 2 tới 6 |
-| `sequencer` | 2, mỗi pod 4 CPU, QoS Guaranteed |
+|                               | Mốc thiết kế                         |
+| ----------------------------- | ------------------------------------ |
+| Tài khoản                     | 10.000.000                           |
+| Phiên và WebSocket đồng thời  | 300.000                              |
+| Đọc REST                      | 20.000 yêu cầu/giây                  |
+| Lệnh trên thị trường nóng     | 2.000/giây bền                       |
+| `edge-ws`                     | 2 tới 20 pod, 20.000 kết nối mỗi pod |
+| `edge-api`                    | 2 tới 16 pod                         |
+| `frontend` / `frontend-admin` | 2 tới 16 / 2 tới 6                   |
+| `sequencer`                   | 2, mỗi pod 4 CPU, QoS Guaranteed     |
 
 ## Node
 
-| Nhóm | Mặc định | Shape | Taint |
-| --- | --- | --- | --- |
-| `edge` | 6 | 8 OCPU / 32 GB | không |
-| `trade` | 2 | 8 OCPU / 16 GB | `pool=trade:NoSchedule` |
-| `data` | 3 | 8 OCPU / 64 GB | không |
-| `custody` | 3 | 2 OCPU / 8 GB | `pool=custody:NoSchedule` |
+| Nhóm      | Mặc định | Shape          | Taint                     |
+| --------- | -------- | -------------- | ------------------------- |
+| `edge`    | 6        | 8 OCPU / 32 GB | không                     |
+| `trade`   | 2        | 8 OCPU / 16 GB | `pool=trade:NoSchedule`   |
+| `data`    | 3        | 8 OCPU / 64 GB | không                     |
+| `custody` | 3        | 2 OCPU / 8 GB  | `pool=custody:NoSchedule` |
 
 Thêm một bastion 1 OCPU, NAT gateway cho worker private, và load balancer flexible 400–8000 Mbps trước ingress-nginx (3 replica). API Kubernetes private, tunnel SSH qua bastion, cổng local `6444`.
 
@@ -36,9 +36,9 @@ Thêm một bastion 1 OCPU, NAT gateway cho worker private, và load balancer fl
 
 Secret nằm ngoài git, trong `deploy/oci/state/secrets/` (thư mục `state/` đã bị ignore). Mỗi file là một Secret, `namespace: exchange-vn`, không còn chữ `CHANGE_ME` hay hai khoá PII mẫu của lab:
 
-| File | `metadata.name` |
-| --- | --- |
-| `exchange-vn.yaml` | `exchange-vn` |
+| File                  | `metadata.name`  |
+| --------------------- | ---------------- |
+| `exchange-vn.yaml`    | `exchange-vn`    |
 | `postgres-roles.yaml` | `postgres-roles` |
 
 `oke-prod-up.sh` tạo thêm bốn Secret `kubernetes.io/basic-auth` từ `postgres-roles` (`postgres-role-edge`, `postgres-role-sequencer`, `postgres-role-report`, `postgres-role-replica-reader`) vì CloudNativePG đọc mật khẩu role theo dạng đó.

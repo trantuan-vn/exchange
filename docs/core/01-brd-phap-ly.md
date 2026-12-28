@@ -14,12 +14,12 @@ Một mã nguồn, nhiều sổ sách. Sổ Việt Nam và sổ nước ngoài k
 
 Phạm vi giấy phép Việt Nam theo Nghị quyết 05/2025/NQ-CP, Điều 3 khoản 3, gồm bốn việc. Thứ tự làm:
 
-| Việc | Sổ Việt Nam | Quyết định sản phẩm |
-| --- | --- | --- |
-| Tổ chức thị trường giao dịch | Bắt buộc cho bản vận hành | Sổ lệnh trung tâm, giao ngay, đồng thanh toán VND |
-| Lưu ký tài sản mã hóa | Bắt buộc, vì sàn giữ tài sản khách | Ví nóng, ấm, lạnh; đối soát với sổ cái |
-| Tự doanh | Có, sổ riêng | Tạo thanh khoản bằng vốn nhà cái, cùng luật khớp với khách, có hạn mức và kiểm soát xung đột lợi ích |
-| Nền tảng phát hành tài sản mã hóa | Giai đoạn sau | Chỉ chào bán và chỉ khớp giữa nhà đầu tư nước ngoài |
+| Việc                              | Sổ Việt Nam                        | Quyết định sản phẩm                                                                                  |
+| --------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Tổ chức thị trường giao dịch      | Bắt buộc cho bản vận hành          | Sổ lệnh trung tâm, giao ngay, đồng thanh toán VND                                                    |
+| Lưu ký tài sản mã hóa             | Bắt buộc, vì sàn giữ tài sản khách | Ví nóng, ấm, lạnh; đối soát với sổ cái                                                               |
+| Tự doanh                          | Có, sổ riêng                       | Tạo thanh khoản bằng vốn nhà cái, cùng luật khớp với khách, có hạn mức và kiểm soát xung đột lợi ích |
+| Nền tảng phát hành tài sản mã hóa | Giai đoạn sau                      | Chỉ chào bán và chỉ khớp giữa nhà đầu tư nước ngoài                                                  |
 
 Sản phẩm khách nhìn thấy trên sổ Việt Nam: mở một tài khoản, nộp hồ sơ, nạp và rút VND, nạp và rút tài sản mã hóa đã được niêm yết, đặt và hủy lệnh, xem sổ lệnh và đồ thị, nhận sao kê phí và thuế, gửi khiếu nại.
 
@@ -55,15 +55,15 @@ Bot trong `apps/bots` chỉ được gắn vào khách hàng nội bộ của đ
 
 Câu trả lời phụ thuộc vào việc và vào sổ. Chưa có giấy phép thì chưa nhận tiền thật, kể cả khi phần mềm đã chạy.
 
-| Câu hỏi | Kết luận để lập kế hoạch |
-| --- | --- |
-| Giao ngay tài sản mã hóa bằng VND tại pháp nhân Việt Nam được cấp phép | Nằm trong bốn việc của thí điểm, nếu đáp ứng Điều 8 và các điều kiện vận hành của NQ 05 |
-| Người Việt Nam mua bán tài sản mã hóa họ đang nắm | Điều 7 cho phép lưu ký, mua, bán. Không suy ra quyền phát hành mới cho nhà đầu tư trong nước |
-| Phát hành tài sản mới trên nền tảng của sàn | Chỉ chào bán cho nhà đầu tư nước ngoài, chỉ khớp giữa nhà đầu tư nước ngoài |
-| Nhà đầu tư nước ngoài | Mua bán bằng một tài khoản chuyên dùng VND tại một ngân hàng được phép. Mọi lệnh chuyển tiền ghi mục đích |
-| Nhận khách trước khi có giấy phép, tài khoản ngân hàng tách biệt và thẩm định cấp độ 4 | Không đưa vào vận hành |
-| Giữ tiền khách chung với vốn sàn hoặc vốn tự doanh | Không. Tách tài sản là điều kiện vận hành |
-| Thu một khoản không có trong biểu phí đã công bố | Không. Đổi biểu phí báo khách ít nhất 30 ngày |
+| Câu hỏi                                                                                | Kết luận để lập kế hoạch                                                                                  |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Giao ngay tài sản mã hóa bằng VND tại pháp nhân Việt Nam được cấp phép                 | Nằm trong bốn việc của thí điểm, nếu đáp ứng Điều 8 và các điều kiện vận hành của NQ 05                   |
+| Người Việt Nam mua bán tài sản mã hóa họ đang nắm                                      | Điều 7 cho phép lưu ký, mua, bán. Không suy ra quyền phát hành mới cho nhà đầu tư trong nước              |
+| Phát hành tài sản mới trên nền tảng của sàn                                            | Chỉ chào bán cho nhà đầu tư nước ngoài, chỉ khớp giữa nhà đầu tư nước ngoài                               |
+| Nhà đầu tư nước ngoài                                                                  | Mua bán bằng một tài khoản chuyên dùng VND tại một ngân hàng được phép. Mọi lệnh chuyển tiền ghi mục đích |
+| Nhận khách trước khi có giấy phép, tài khoản ngân hàng tách biệt và thẩm định cấp độ 4 | Không đưa vào vận hành                                                                                    |
+| Giữ tiền khách chung với vốn sàn hoặc vốn tự doanh                                     | Không. Tách tài sản là điều kiện vận hành                                                                 |
+| Thu một khoản không có trong biểu phí đã công bố                                       | Không. Đổi biểu phí báo khách ít nhất 30 ngày                                                             |
 
 ## 6. Cổng cấp phép, không phải tính năng phần mềm
 
@@ -103,16 +103,16 @@ Vi phạm một điều dưới đây thì bản đó không được đưa vào
 
 ## 8. Người dùng và bên liên quan
 
-| Bên | Việc của họ với sản phẩm |
-| --- | --- |
-| Khách cá nhân Việt Nam | Một tài khoản, thanh toán bằng tài khoản đứng tên chính mình |
-| Khách nước ngoài | Một tài khoản, tiền qua đúng một tài khoản chuyên dùng |
-| Tổ chức | Hồ sơ pháp nhân, người đại diện, chủ sở hữu hưởng lợi, nghị quyết ủy quyền |
-| Sổ tự doanh | Khách nội bộ, hạn mức riêng, không xem hàng chờ rút hay danh tính khách |
-| Vận hành | Duyệt KYC, duyệt rút, niêm yết, ngắt thị trường, đối soát, khiếu nại |
-| Pháp chế và tuân thủ | Sàng lọc, báo cáo đáng ngờ, công bố, chốt tham số thuế và ngưỡng |
-| Cơ quan quản lý | Cấp phép, báo cáo tháng, thẩm định cấp độ 4, báo cáo tài khoản chuyên dùng từ phía ngân hàng |
-| Ngân hàng được phép | Tài khoản tách biệt cho tiền khách, tài khoản phí, thuế, vốn nhà cái là các tài khoản khác nhau |
+| Bên                    | Việc của họ với sản phẩm                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| Khách cá nhân Việt Nam | Một tài khoản, thanh toán bằng tài khoản đứng tên chính mình                                    |
+| Khách nước ngoài       | Một tài khoản, tiền qua đúng một tài khoản chuyên dùng                                          |
+| Tổ chức                | Hồ sơ pháp nhân, người đại diện, chủ sở hữu hưởng lợi, nghị quyết ủy quyền                      |
+| Sổ tự doanh            | Khách nội bộ, hạn mức riêng, không xem hàng chờ rút hay danh tính khách                         |
+| Vận hành               | Duyệt KYC, duyệt rút, niêm yết, ngắt thị trường, đối soát, khiếu nại                            |
+| Pháp chế và tuân thủ   | Sàng lọc, báo cáo đáng ngờ, công bố, chốt tham số thuế và ngưỡng                                |
+| Cơ quan quản lý        | Cấp phép, báo cáo tháng, thẩm định cấp độ 4, báo cáo tài khoản chuyên dùng từ phía ngân hàng    |
+| Ngân hàng được phép    | Tài khoản tách biệt cho tiền khách, tài khoản phí, thuế, vốn nhà cái là các tài khoản khác nhau |
 
 ## 9. Hiện trạng so với bài toán
 

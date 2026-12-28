@@ -99,7 +99,11 @@ const vi: InfoCopy = {
       { kind: "incident", title: "Sự cố", body: "Sự cố mức cao có tác động tới khách được công bố trong 24 giờ." },
       { kind: "financial", title: "Tài chính", body: "Báo cáo theo kỳ đã phát hành." },
       { kind: "abnormal", title: "Bất thường", body: "Diễn biến giao dịch bất thường đã được công bố." },
-      { kind: "knowledge", title: "Kiến thức", body: "Bài giải thích đã phát hành. Trang Kiến thức giữ phần đọc ngắn." },
+      {
+        kind: "knowledge",
+        title: "Kiến thức",
+        body: "Bài giải thích đã phát hành. Trang Kiến thức giữ phần đọc ngắn.",
+      },
     ],
     published: "Đã phát hành",
     drill: "Diễn tập",
@@ -222,7 +226,11 @@ const en: InfoCopy = {
     kindsTitle: "What gets published",
     kinds: [
       { kind: "listing", title: "Listing", body: "Notice when a pair is added." },
-      { kind: "incident", title: "Incident", body: "A high-severity incident that affects customers is published within 24 hours." },
+      {
+        kind: "incident",
+        title: "Incident",
+        body: "A high-severity incident that affects customers is published within 24 hours.",
+      },
       { kind: "financial", title: "Financial", body: "An issued report for a period." },
       { kind: "abnormal", title: "Abnormal", body: "Abnormal trading the venue has published." },
       { kind: "knowledge", title: "Learn", body: "An issued explainer. The Learn page keeps the short reading." },

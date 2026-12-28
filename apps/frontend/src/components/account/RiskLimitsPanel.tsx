@@ -39,9 +39,7 @@ const FIELDS: { key: Field; label: I18nKey; quote: boolean }[] = [
 type Draft = Record<Field, string>;
 
 function toDraft(values: RiskLimitValues): Draft {
-  return Object.fromEntries(
-    FIELDS.map(({ key }) => [key, values[key] == null ? "" : String(values[key])])
-  ) as Draft;
+  return Object.fromEntries(FIELDS.map(({ key }) => [key, values[key] == null ? "" : String(values[key])])) as Draft;
 }
 
 function formatAmount(value: string | number | null | undefined, locale: string): string {
@@ -88,7 +86,11 @@ export function RiskLimitsPanel() {
   }, [isAuthenticated, load]);
 
   if (!isAuthenticated) {
-    return <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">{t("account.limits.login")}</p>;
+    return (
+      <p className="rounded-lg border border-line bg-surface px-5 py-8 text-sm text-text">
+        {t("account.limits.login")}
+      </p>
+    );
   }
 
   const save = async () => {

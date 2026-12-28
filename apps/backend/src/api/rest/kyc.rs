@@ -125,6 +125,48 @@ pub async fn submit_application(
 }
 
 #[utoipa::path(
+    post,
+    path = "/api/kyc/reopen",
+    responses(
+        (status = 200, description = "Approved profile returned to draft for editing"),
+        (status = 400, description = "Account is not approved", body = ErrorResponse),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 409, description = "Application is already in review", body = ErrorResponse)
+    ),
+    tag = "kyc"
+)]
+pub async fn reopen_application(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>> {
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    state.db.reopen_kyc_for_edit(account.id).await?;
+    Ok(Json(serde_json::json!({ "status": "draft" })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/kyc/reopen/cancel",
+    responses(
+        (status = 200, description = "Customer edit cancelled; approved profile restored"),
+        (status = 400, description = "Account is not in a cancellable edit", body = ErrorResponse),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 409, description = "Application is already in review", body = ErrorResponse)
+    ),
+    tag = "kyc"
+)]
+pub async fn cancel_reopen_application(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Value>> {
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    state.db.cancel_kyc_customer_edit(account.id).await?;
+    Ok(Json(serde_json::json!({ "status": "approved" })))
+}
+
+#[utoipa::path(
     get,
     path = "/api/kyc/application",
     responses(
@@ -151,6 +193,33 @@ pub async fn get_application(
 pub struct ExportConsentRequest {
     pub destination_venue: String,
     pub statement_sha256: String,
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct ExportDestinations {
+    pub destinations: Vec<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/kyc/export-destinations",
+    responses(
+        (status = 200, description = "Books that may receive an identity package", body = ExportDestinations),
+        (status = 401, description = "Unauthenticated", body = ErrorResponse),
+        (status = 503, description = "KYC disabled on this venue", body = ErrorResponse)
+    ),
+    tag = "kyc"
+)]
+pub async fn export_destinations(
+    State(state): State<crate::AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ExportDestinations>> {
+    let _keys = kyc::keys()?;
+    let account = auth::account_from_bearer(&state.db, &headers).await?;
+    kyc::ensure_own_venue(&account)?;
+    Ok(Json(ExportDestinations {
+        destinations: kyc::transfer::export_destinations(),
+    }))
 }
 
 #[utoipa::path(post, path = "/api/kyc/export-consent", request_body = ExportConsentRequest, responses((status = 200, description = "Consent recorded")), tag = "kyc")]

@@ -74,49 +74,51 @@ export default function WalletPage() {
                 <p className="mt-3 text-sm text-text">{t("wallet.empty")}</p>
               ) : (
                 <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[36rem] text-sm">
-                  <thead className="text-xs text-text-dim">
-                    <tr>
-                      <th className="py-2 text-left font-normal">{t("wallet.asset")}</th>
-                      <th className="py-2 text-right font-normal">{t("wallet.available")}</th>
-                      <th className="py-2 text-right font-normal">{t("wallet.locked")}</th>
-                      <th className="py-2 text-right font-normal">{t("wallet.withdrawing")}</th>
-                      <th className="py-2 text-right font-normal">{t("wallet.total")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {totals.map(({ balance, total, vnd }) => {
-                      const decimals = tokens[balance.token_ticker]?.decimals ?? 0;
-                      return (
-                        <tr
-                          key={balance.token_ticker}
-                          className={cn(
-                            "cursor-pointer border-t border-line transition-colors duration-150 hover:bg-surface-2",
-                            selected === balance.token_ticker && "bg-surface-2"
-                          )}
-                          onClick={() => setPicked(balance.token_ticker)}
-                        >
-                          <td className="py-2.5 font-medium">{balance.token_ticker}</td>
-                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
-                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
-                          <td className="num py-2.5 text-[13px]">{formatAtoms(balance.withdrawing ?? "0", decimals)}</td>
-                          <td className="num py-2.5 text-[13px]">
-                            {formatAtoms(total, decimals)}
-                            {vnd !== null && balance.token_ticker !== VND && (
-                              <div className="text-xs text-text-dim">≈ {formatAtoms(vnd, vndDecimals)} VND</div>
+                  <table className="w-full min-w-[36rem] text-sm">
+                    <thead className="text-xs text-text-dim">
+                      <tr>
+                        <th className="py-2 text-left font-normal">{t("wallet.asset")}</th>
+                        <th className="py-2 text-right font-normal">{t("wallet.available")}</th>
+                        <th className="py-2 text-right font-normal">{t("wallet.locked")}</th>
+                        <th className="py-2 text-right font-normal">{t("wallet.withdrawing")}</th>
+                        <th className="py-2 text-right font-normal">{t("wallet.total")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {totals.map(({ balance, total, vnd }) => {
+                        const decimals = tokens[balance.token_ticker]?.decimals ?? 0;
+                        return (
+                          <tr
+                            key={balance.token_ticker}
+                            className={cn(
+                              "cursor-pointer border-t border-line transition-colors duration-150 hover:bg-surface-2",
+                              selected === balance.token_ticker && "bg-surface-2"
                             )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                            onClick={() => setPicked(balance.token_ticker)}
+                          >
+                            <td className="py-2.5 font-medium">{balance.token_ticker}</td>
+                            <td className="num py-2.5 text-[13px]">{formatAtoms(balance.available, decimals)}</td>
+                            <td className="num py-2.5 text-[13px]">{formatAtoms(balance.locked, decimals)}</td>
+                            <td className="num py-2.5 text-[13px]">
+                              {formatAtoms(balance.withdrawing ?? "0", decimals)}
+                            </td>
+                            <td className="num py-2.5 text-[13px]">
+                              {formatAtoms(total, decimals)}
+                              {vnd !== null && balance.token_ticker !== VND && (
+                                <div className="text-xs text-text-dim">≈ {formatAtoms(vnd, vndDecimals)} VND</div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
               {grandVnd !== null && (
                 <p className="mt-3 text-right text-sm text-text-dim">
-                  {t("wallet.converted")}{" "}
-                  <span className="num text-text">{formatAtoms(grandVnd, vndDecimals)}</span> VND
+                  {t("wallet.converted")} <span className="num text-text">{formatAtoms(grandVnd, vndDecimals)}</span>{" "}
+                  VND
                 </p>
               )}
             </section>
@@ -167,7 +169,10 @@ export default function WalletPage() {
                 {history.map((item) => {
                   const decimals = tokens[item.row.token_ticker]?.decimals ?? 0;
                   return (
-                    <li key={`${item.kind}:${item.row.id}`} className="grid items-start gap-x-6 md:grid-cols-[4.5rem_minmax(0,1fr)]">
+                    <li
+                      key={`${item.kind}:${item.row.id}`}
+                      className="grid items-start gap-x-6 md:grid-cols-[4.5rem_minmax(0,1fr)]"
+                    >
                       <span className="pt-2 text-xs font-medium text-text-dim">
                         {item.kind === "deposit" ? t("wallet.deposit") : t("wallet.withdraw")}
                       </span>

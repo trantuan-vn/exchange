@@ -1,10 +1,10 @@
 # 05. Hướng dẫn lập trình viên
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-DEV |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
+| Trường    | Giá trị    |
+| --------- | ---------- |
+| Mã        | HO-EX-DEV  |
+| Phiên bản | 1.0        |
+| Ngày      | 28/12/2026 |
 
 Đọc tài liệu này trước khi sửa mã. Bản đồ thư mục đầy đủ: [docs/explain/03-ban-do-repo.md](../explain/03-ban-do-repo.md).
 
@@ -52,16 +52,16 @@ just db-reset-vn
 
 ## 3. Cổng local
 
-| Dịch vụ | Địa chỉ |
-| --- | --- |
-| Giao diện khách | http://localhost:3000 |
-| Giao diện nhân sự | http://127.0.0.1:3001 |
-| REST và WebSocket | http://localhost:8888 |
-| Swagger | http://localhost:8888/api/docs |
-| Cổng vận hành | http://127.0.0.1:8002 |
-| PostgreSQL | `postgresql://localhost:5433` |
-| ClickHouse | http://localhost:8123 |
-| Vault | http://127.0.0.1:8200 |
+| Dịch vụ           | Địa chỉ                        |
+| ----------------- | ------------------------------ |
+| Giao diện khách   | http://localhost:3000          |
+| Giao diện nhân sự | http://127.0.0.1:3001          |
+| REST và WebSocket | http://localhost:8888          |
+| Swagger           | http://localhost:8888/api/docs |
+| Cổng vận hành     | http://127.0.0.1:8002          |
+| PostgreSQL        | `postgresql://localhost:5433`  |
+| ClickHouse        | http://localhost:8123          |
+| Vault             | http://127.0.0.1:8200          |
 
 Frontend không proxy API. Trình duyệt khách tải UI từ `:3000` rồi gọi `localhost:8888`.
 
@@ -164,12 +164,12 @@ Khi đổi UI, kiểm trên trình duyệt: đăng nhập, đặt lệnh, trang 
 
 ## 13. Những chỗ dễ làm hỏng
 
-| Chỗ | Hậu quả |
-| --- | --- |
-| Sửa `balances` hoặc projection ngoài transaction sổ cái | Lệch tiền |
-| Đọc số dư từ ClickHouse | Sai nguồn |
-| Bật `test-tools` trên image `vn` | Process từ chối chạy, hoặc tệ hơn nếu cửa bị gỡ |
-| Gọi Hyperliquid từ bot trên `vn` | Vi phạm cửa `MIRROR_FORBIDDEN` |
-| Đưa `OPS_ADDR` ra `0.0.0.0` trên sổ `vn` lab | Lộ cổng nhân sự |
-| Commit `.env` hoặc `data/` | Lộ secret và hồ sơ KYC |
-| Sửa tay `packages/shared/*.json` | Lần `just types` sau ghi đè |
+| Chỗ                                                     | Hậu quả                                         |
+| ------------------------------------------------------- | ----------------------------------------------- |
+| Sửa `balances` hoặc projection ngoài transaction sổ cái | Lệch tiền                                       |
+| Đọc số dư từ ClickHouse                                 | Sai nguồn                                       |
+| Bật `test-tools` trên image `vn`                        | Process từ chối chạy, hoặc tệ hơn nếu cửa bị gỡ |
+| Gọi Hyperliquid từ bot trên `vn`                        | Vi phạm cửa `MIRROR_FORBIDDEN`                  |
+| Đưa `OPS_ADDR` ra `0.0.0.0` trên sổ `vn` lab            | Lộ cổng nhân sự                                 |
+| Commit `.env` hoặc `data/`                              | Lộ secret và hồ sơ KYC                          |
+| Sửa tay `packages/shared/*.json`                        | Lần `just types` sau ghi đè                     |

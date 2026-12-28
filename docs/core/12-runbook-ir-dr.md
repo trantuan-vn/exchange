@@ -4,25 +4,25 @@ Tài liệu này là việc người trực làm khi hệ thống lệch hoặc 
 
 ## 1. Vai trò khi có sự cố
 
-| Vai trò | Việc |
-| --- | --- |
-| Trực kỹ thuật | Xác định mức, ngắt phần cần ngắt, giữ hiện trường log và dump |
-| Trực vận hành | Trạng thái thị trường, thông báo nội bộ, hàng rút |
-| Đối soát | Chạy bất biến sổ cái, ví, ngân hàng. Là người được phép nói “sổ sạch” |
-| Tuân thủ | Quyết định hạn chế tài khoản, không sửa số dư |
-| Pháp chế | Bản công bố và thông báo cơ quan nếu sự cố ảnh hưởng giao dịch của khách |
-| Người giữ mảnh khóa | Chỉ vào khi sự cố đụng khóa. Không vào cuộc chỉ vì API chậm |
+| Vai trò             | Việc                                                                     |
+| ------------------- | ------------------------------------------------------------------------ |
+| Trực kỹ thuật       | Xác định mức, ngắt phần cần ngắt, giữ hiện trường log và dump            |
+| Trực vận hành       | Trạng thái thị trường, thông báo nội bộ, hàng rút                        |
+| Đối soát            | Chạy bất biến sổ cái, ví, ngân hàng. Là người được phép nói “sổ sạch”    |
+| Tuân thủ            | Quyết định hạn chế tài khoản, không sửa số dư                            |
+| Pháp chế            | Bản công bố và thông báo cơ quan nếu sự cố ảnh hưởng giao dịch của khách |
+| Người giữ mảnh khóa | Chỉ vào khi sự cố đụng khóa. Không vào cuộc chỉ vì API chậm              |
 
 Một người không vừa là người duy nhất kết luận sổ sạch, vừa là người tắt ngắt rút.
 
 ## 2. Mức sự cố
 
-| Mức | Ví dụ | Việc ngay |
-| --- | --- | --- |
-| S1 | Lệch sổ cái với lệnh mở, nghi mất khóa, rút khi đối soát đã lệch | Ngắt cả sổ hoặc ngắt rút toàn bộ. Gọi người thứ hai |
-| S2 | Một tài sản lệch ví hoặc reorg sâu, một thị trường giá vỡ biên | Ngắt đúng tài sản hoặc đúng thị trường |
-| S3 | Nến chậm, một node lệch nhưng chưa ghi có, metric mất | Giữ giao dịch nếu đối soát còn sạch. Mở hồ sơ |
-| S4 | Lỗi giao diện không đụng đặt lệnh và không đụng số dư | Sửa theo quy trình thay đổi thường |
+| Mức | Ví dụ                                                            | Việc ngay                                           |
+| --- | ---------------------------------------------------------------- | --------------------------------------------------- |
+| S1  | Lệch sổ cái với lệnh mở, nghi mất khóa, rút khi đối soát đã lệch | Ngắt cả sổ hoặc ngắt rút toàn bộ. Gọi người thứ hai |
+| S2  | Một tài sản lệch ví hoặc reorg sâu, một thị trường giá vỡ biên   | Ngắt đúng tài sản hoặc đúng thị trường              |
+| S3  | Nến chậm, một node lệch nhưng chưa ghi có, metric mất            | Giữ giao dịch nếu đối soát còn sạch. Mở hồ sơ       |
+| S4  | Lỗi giao diện không đụng đặt lệnh và không đụng số dư            | Sửa theo quy trình thay đổi thường                  |
 
 S1 và S2 ảnh hưởng giao dịch của khách thì đồng hồ 24 giờ để công bố bắt đầu từ lúc người trực xác nhận khách đang bị ảnh hưởng, không bắt đầu từ lúc sửa xong.
 
@@ -107,12 +107,12 @@ Khi wrap, unwrap hoặc sign trả lỗi vì HSM không có mặt:
 
 Dual control, chưa có UI, làm bằng quy trình của hai người giữ mảnh:
 
-| Việc | Số người | Điều kiện |
-| --- | --- | --- |
-| Backup vật liệu khóa HSM | 2 | Media ở lại Việt Nam. File backup không vào git |
-| Restore | 2 | Chỉ lên thiết bị onshore đã kiểm soát. Không restore vào đĩa của `backend`, `signer`, hay `custodyd` |
-| Tạo partition, import, xóa khóa, đổi policy | 2 | Đủ quorum 2 người được chỉ định. Thiếu một người thì dừng |
-| Wrap và unwrap hàng ngày | 0 người trực tiếp trên HSM | Process gọi qua KMS bằng workload identity. Tài khoản quản trị không nằm trong process |
+| Việc                                        | Số người                   | Điều kiện                                                                                            |
+| ------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Backup vật liệu khóa HSM                    | 2                          | Media ở lại Việt Nam. File backup không vào git                                                      |
+| Restore                                     | 2                          | Chỉ lên thiết bị onshore đã kiểm soát. Không restore vào đĩa của `backend`, `signer`, hay `custodyd` |
+| Tạo partition, import, xóa khóa, đổi policy | 2                          | Đủ quorum 2 người được chỉ định. Thiếu một người thì dừng                                            |
+| Wrap và unwrap hàng ngày                    | 0 người trực tiếp trên HSM | Process gọi qua KMS bằng workload identity. Tài khoản quản trị không nằm trong process               |
 
 Mất quorum thì phép toán khóa giữ fail đóng cho đến khi đủ hai người trên đúng thiết bị trong lãnh thổ. Không dựng thiết bị vùng khác để thay.
 
@@ -185,14 +185,14 @@ Sau sự cố, trong 5 ngày làm việc: viết việc gì đã chặn được
 
 ## 6. Diễn tập
 
-| Việc | Tần suất trước khi nhận tiền thật | Tần suất khi đã vận hành |
-| --- | --- | --- |
-| `pg_dump` và phục hồi vào database trống, truy vấn bất biến rỗng | Mỗi lần đóng giai đoạn A và trước mỗi lần nâng bản vận hành | Ít nhất mỗi tháng |
-| `just drill-onshore`: file policy Vault và policy MPC, xác nhận đăng nhập passkey và ký không cần Turnkey | Trước giai đoạn E, cùng Bảo mật 6 | Mỗi lần đổi đường secret hoặc cụm |
-| Giết tiến trình sau `received` và sau commit trên môi trường diễn tập | Cổng giai đoạn A | Mỗi lần đổi đường ghi sổ cái |
-| Mất ví nóng, chuyển sang cụm khóa mới | Trước giai đoạn E | Ít nhất mỗi sáu tháng |
-| Một tài sản reorg trên mạng thử | Trước khi tài sản đó `trading` | Mỗi lần đổi số xác nhận |
-| Viết một bản công bố sự cố giả trong 24 giờ | Trước giai đoạn E | Mỗi năm |
+| Việc                                                                                                      | Tần suất trước khi nhận tiền thật                           | Tần suất khi đã vận hành          |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------- |
+| `pg_dump` và phục hồi vào database trống, truy vấn bất biến rỗng                                          | Mỗi lần đóng giai đoạn A và trước mỗi lần nâng bản vận hành | Ít nhất mỗi tháng                 |
+| `just drill-onshore`: file policy Vault và policy MPC, xác nhận đăng nhập passkey và ký không cần Turnkey | Trước giai đoạn E, cùng Bảo mật 6                           | Mỗi lần đổi đường secret hoặc cụm |
+| Giết tiến trình sau `received` và sau commit trên môi trường diễn tập                                     | Cổng giai đoạn A                                            | Mỗi lần đổi đường ghi sổ cái      |
+| Mất ví nóng, chuyển sang cụm khóa mới                                                                     | Trước giai đoạn E                                           | Ít nhất mỗi sáu tháng             |
+| Một tài sản reorg trên mạng thử                                                                           | Trước khi tài sản đó `trading`                              | Mỗi lần đổi số xác nhận           |
+| Viết một bản công bố sự cố giả trong 24 giờ                                                               | Trước giai đoạn E                                           | Mỗi năm                           |
 
 `scripts/postgres/backup.sh` và `scripts/postgres/restore_drill.sh` là đường diễn tập database của giai đoạn A, gọi bằng `just drill-restore`. `scripts/assurance/drill_onshore.sh` là đường cấu hình Vault và MPC, gọi bằng `just drill-onshore`. Script không ghi bí mật vào git và không copy `data/vault` hay `data/mpc`. Lưu giữ mười năm và lưu trú tại Việt Nam áp dụng cho bản sao của sổ vận hành, không áp cho database máy cá nhân.
 

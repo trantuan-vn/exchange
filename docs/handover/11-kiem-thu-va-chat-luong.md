@@ -1,11 +1,11 @@
 # 11. Kiểm thử và chất lượng
 
-| Trường | Giá trị |
-| --- | --- |
-| Mã | HO-EX-QA |
-| Phiên bản | 1.0 |
-| Ngày | 28/12/2026 |
-| Đọc thêm | [kế hoạch kiểm thử](../core/11-ke-hoach-kiem-thu.md) |
+| Trường    | Giá trị                                              |
+| --------- | ---------------------------------------------------- |
+| Mã        | HO-EX-QA                                             |
+| Phiên bản | 1.0                                                  |
+| Ngày      | 28/12/2026                                           |
+| Đọc thêm  | [kế hoạch kiểm thử](../core/11-ke-hoach-kiem-thu.md) |
 
 Mục tiêu kiểm thử: tiền không lệch vì làm tròn, sổ lệnh sống sau khi process chết, một khách không đọc được dữ liệu khách khác, hai sổ không lẫn.
 
@@ -31,23 +31,23 @@ Bản không `test-tools` phải không đăng ký `/api/drip` và `/api/admin`.
 
 ## 2. Bộ test đang có
 
-| Chỗ | Việc bảo vệ |
-| --- | --- |
-| `engine_integration_tests.rs` | Khớp, sổ lệnh |
-| `balance_edge_cases_tests.rs`, `balance_events_tests.rs` | Số dư |
-| `rest_integration_tests.rs` | REST |
-| `ws_integration_tests.rs` | WebSocket |
-| `db_integration_tests.rs` | Database |
-| `candles_integration_tests.rs`, `clickhouse_schema_tests.rs` | Nến |
-| `passkey_tests.rs` | Passkey |
-| `phase_a_tests.rs` … `phase_f_tests.rs` | Sổ cái, KYC, lưu ký, vận hành, nhà cái, niêm |
-| `ops_wave*_tests.rs` | Cổng vận hành |
-| `user_bot_tests.rs` | Bot khách |
-| `scale_s*_tests.rs` | Tách vai, fence, mặt đọc |
-| `security_audit_tests.rs` | Nhật ký bảo mật |
-| `packages/sdk-rust/tests/` | Client Rust |
-| `apps/bots/tests/` | Bot nhà cái |
-| `apps/backend/benches/` | Khớp, độ trễ, số dư |
+| Chỗ                                                          | Việc bảo vệ                                  |
+| ------------------------------------------------------------ | -------------------------------------------- |
+| `engine_integration_tests.rs`                                | Khớp, sổ lệnh                                |
+| `balance_edge_cases_tests.rs`, `balance_events_tests.rs`     | Số dư                                        |
+| `rest_integration_tests.rs`                                  | REST                                         |
+| `ws_integration_tests.rs`                                    | WebSocket                                    |
+| `db_integration_tests.rs`                                    | Database                                     |
+| `candles_integration_tests.rs`, `clickhouse_schema_tests.rs` | Nến                                          |
+| `passkey_tests.rs`                                           | Passkey                                      |
+| `phase_a_tests.rs` … `phase_f_tests.rs`                      | Sổ cái, KYC, lưu ký, vận hành, nhà cái, niêm |
+| `ops_wave*_tests.rs`                                         | Cổng vận hành                                |
+| `user_bot_tests.rs`                                          | Bot khách                                    |
+| `scale_s*_tests.rs`                                          | Tách vai, fence, mặt đọc                     |
+| `security_audit_tests.rs`                                    | Nhật ký bảo mật                              |
+| `packages/sdk-rust/tests/`                                   | Client Rust                                  |
+| `apps/bots/tests/`                                           | Bot nhà cái                                  |
+| `apps/backend/benches/`                                      | Khớp, độ trễ, số dư                          |
 
 Kế hoạch cốt lõi còn ghi “sửa test theo API mới, không giữ `user_address`”. Khi thêm test, bám API phiên hiện tại.
 
@@ -55,14 +55,14 @@ Kế hoạch cốt lõi còn ghi “sửa test theo API mới, không giữ `use
 
 Mọi kỳ vọng là số nguyên.
 
-| Mã | Kỳ vọng |
-| --- | --- |
+| Mã    | Kỳ vọng                                                                           |
+| ----- | --------------------------------------------------------------------------------- |
 | MON-1 | `quote_amount = floor(price * size / 10^base_decimals)`. Tràn thì từ chối cả lệnh |
-| MON-2 | Phí = `floor(amount * bps / 10000)` |
-| MON-3 | Số dư không âm |
-| MON-4 | Mỗi `tx_id` cân theo từng token |
-| MON-5 | ClickHouse không đổi số dư |
-| MON-6 | Faucet không có trên bản không `test-tools` |
+| MON-2 | Phí = `floor(amount * bps / 10000)`                                               |
+| MON-3 | Số dư không âm                                                                    |
+| MON-4 | Mỗi `tx_id` cân theo từng token                                                   |
+| MON-5 | ClickHouse không đổi số dư                                                        |
+| MON-6 | Faucet không có trên bản không `test-tools`                                       |
 
 ## 4. Bất biến danh tính và sổ
 

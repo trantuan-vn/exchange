@@ -79,7 +79,8 @@ export default function FeesPage() {
 }
 
 function pushUnique(target: Schedule[], row: Schedule, seen: Set<string>) {
-  const key = row.id ?? `${row.market_id ?? "venue"}:${row.effective_at ?? ""}:${row.maker_fee_bps}:${row.taker_fee_bps}`;
+  const key =
+    row.id ?? `${row.market_id ?? "venue"}:${row.effective_at ?? ""}:${row.maker_fee_bps}:${row.taker_fee_bps}`;
   if (seen.has(key)) return;
   seen.add(key);
   target.push(row);
@@ -115,7 +116,10 @@ function FeeTable({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={`${row.id ?? row.market_id}-${row.effective_at}`} className="border-b border-line last:border-b-0">
+                <tr
+                  key={`${row.id ?? row.market_id}-${row.effective_at}`}
+                  className="border-b border-line last:border-b-0"
+                >
                   <td className="px-4 py-2.5">{row.market_id ?? copy.allMarkets}</td>
                   <td className="num px-4 py-2.5 text-[13px]">
                     {row.maker_fee_bps} <span className="text-text-dim">bps</span>

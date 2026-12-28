@@ -4,15 +4,15 @@ Compose local chạy hầu hết việc khách và nhân sự trong một proces
 
 ## 1. Cái Compose đang chạy
 
-| Process | Image | Khi nào có |
-| --- | --- | --- |
-| `backend` | `apps/backend/Dockerfile` | Cả hai stack. Lệnh là `backend` không đối số, vai `all` |
-| `ops-proxy` | `alpine/socat` | Cả hai. Chung network namespace với backend |
-| `frontend`, `frontend-admin` | Dockerfile từng app | Cả hai |
-| `bots` | `apps/bots/Dockerfile` | Cả hai. Trên `vn` thoát `MIRROR_FORBIDDEN` |
-| `postgres`, `clickhouse`, `vault` | Image upstream | Cả hai |
-| `mpc-keygen` | `apps/backend/Dockerfile.mpc` | Chỉ `just compose-vn-up`. Chạy một lần, `restart: "no"`, thoát `0` |
-| `mpc-han`, `mpc-hcm`, `mpc-sgn`, `mpc-coordinator`, `signer` | Cùng image MPC, feature `hot-signer` | Chỉ stack `vn` |
+| Process                                                      | Image                                | Khi nào có                                                         |
+| ------------------------------------------------------------ | ------------------------------------ | ------------------------------------------------------------------ |
+| `backend`                                                    | `apps/backend/Dockerfile`            | Cả hai stack. Lệnh là `backend` không đối số, vai `all`            |
+| `ops-proxy`                                                  | `alpine/socat`                       | Cả hai. Chung network namespace với backend                        |
+| `frontend`, `frontend-admin`                                 | Dockerfile từng app                  | Cả hai                                                             |
+| `bots`                                                       | `apps/bots/Dockerfile`               | Cả hai. Trên `vn` thoát `MIRROR_FORBIDDEN`                         |
+| `postgres`, `clickhouse`, `vault`                            | Image upstream                       | Cả hai                                                             |
+| `mpc-keygen`                                                 | `apps/backend/Dockerfile.mpc`        | Chỉ `just compose-vn-up`. Chạy một lần, `restart: "no"`, thoát `0` |
+| `mpc-han`, `mpc-hcm`, `mpc-sgn`, `mpc-coordinator`, `signer` | Cùng image MPC, feature `hot-signer` | Chỉ stack `vn`                                                     |
 
 Image API chứa `backend`, `init_exchange`, `vault_token_renewer`, `custodyd`, `fiatd`. Image đó không bật `hot-signer`. Image MPC không phải process nhận lệnh. Thứ tự phụ thuộc và cổng nằm ở [kiến trúc container](01-kien-truc-container.md).
 
@@ -24,26 +24,26 @@ Mọi vai của `backend`, kể cả `all`, mở metric ở `METRICS_ADDR`, mặ
 
 `process::run` đọc đối số đầu. Lab `deploy/k8s/vn` và `deploy/k8s/internal` cũng không truyền đối số. Overlay prod đặt `SCALE_OVERLAY=prod` và truyền vai.
 
-| Vai | Lắng nghe | Việc |
-| --- | --- | --- |
-| `all` | Khách `8888` gồm REST và `/ws`. Ops `127.0.0.1:8002` | Engine, bot khách, giám sát trên sổ đã niêm, vòng ingest |
-| `edge-api` | Khách `8888` chỉ REST. Cửa strategy `0.0.0.0:9102` | Xác thực, đọc, chuyển đặt và hủy tới `SEQUENCER_URL`. Hết 2 giây chưa có kết cục đã lưu thì `OUTCOME_UNKNOWN` |
-| `edge-ws` | Khách `8888` chỉ `/ws` và `/api/health`. `POST /internal/drain` trên loopback | Chỉ pool đọc `replica_reader`. Không chạy migration, không nối ClickHouse |
-| `sequencer` | Sẵn sàng `0.0.0.0:9100`. Cổng lệnh TLS `0.0.0.0:9101` | Khớp và commit. Thiếu chứng chỉ TLS thì thoát trước khi nhận lệnh. Chỉ nhận `spiffe://<sổ>/sa/edge-api` |
-| `ops` | `OPS_ADDR` | Router ops. Trên overlay prod, địa chỉ này không phải loopback và khác cổng khách |
-| `strategy` | không | Bot lưới và DCA. Lệnh đi `EDGE_DOOR_URL`, mặc định `http://edge-api:9102/internal/strategy/commands` |
-| `surveillance` | không | Đọc bus và sổ công khai, ngoài vòng khớp |
-| `ingest` | không | Một vòng kéo nến. Khóa advisory để chỉ một process giữ con trỏ |
-| `promote` | không | Một lần. Cần `PROMOTE_HOLDER` và `PROMOTE_SEEN`, tăng epoch rồi thoát |
+| Vai            | Lắng nghe                                                                     | Việc                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `all`          | Khách `8888` gồm REST và `/ws`. Ops `127.0.0.1:8002`                          | Engine, bot khách, giám sát trên sổ đã niêm, vòng ingest                                                      |
+| `edge-api`     | Khách `8888` chỉ REST. Cửa strategy `0.0.0.0:9102`                            | Xác thực, đọc, chuyển đặt và hủy tới `SEQUENCER_URL`. Hết 2 giây chưa có kết cục đã lưu thì `OUTCOME_UNKNOWN` |
+| `edge-ws`      | Khách `8888` chỉ `/ws` và `/api/health`. `POST /internal/drain` trên loopback | Chỉ pool đọc `replica_reader`. Không chạy migration, không nối ClickHouse                                     |
+| `sequencer`    | Sẵn sàng `0.0.0.0:9100`. Cổng lệnh TLS `0.0.0.0:9101`                         | Khớp và commit. Thiếu chứng chỉ TLS thì thoát trước khi nhận lệnh. Chỉ nhận `spiffe://<sổ>/sa/edge-api`       |
+| `ops`          | `OPS_ADDR`                                                                    | Router ops. Trên overlay prod, địa chỉ này không phải loopback và khác cổng khách                             |
+| `strategy`     | không                                                                         | Bot lưới và DCA. Lệnh đi `EDGE_DOOR_URL`, mặc định `http://edge-api:9102/internal/strategy/commands`          |
+| `surveillance` | không                                                                         | Đọc bus và sổ công khai, ngoài vòng khớp                                                                      |
+| `ingest`       | không                                                                         | Một vòng kéo nến. Khóa advisory để chỉ một process giữ con trỏ                                                |
+| `promote`      | không                                                                         | Một lần. Cần `PROMOTE_HOLDER` và `PROMOTE_SEEN`, tăng epoch rồi thoát                                         |
 
 Không có `NATS_URL` thì sự kiện chỉ đi broadcast trong process. Có biến đó thì process gửi `PUB` và `SUB` NATS thô. Phát bus lỗi không hoàn tác commit.
 
 ## 3. Daemon có trong image, không có service Compose
 
-| Binary | Việc | Không làm |
-| --- | --- | --- |
-| `custodyd` | Đọc khối, ghi có nạp, phát thân giao dịch đã ký, đối soát ví | Ký, khớp lệnh |
-| `fiatd` | Đọc sao kê, khớp mã tham chiếu VND, đối soát tiền đồng | Ký chain. Thoát nếu không phải sổ `vn` |
+| Binary                | Việc                                                                             | Không làm                                      |
+| --------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `custodyd`            | Đọc khối, ghi có nạp, phát thân giao dịch đã ký, đối soát ví                     | Ký, khớp lệnh                                  |
+| `fiatd`               | Đọc sao kê, khớp mã tham chiếu VND, đối soát tiền đồng                           | Ký chain. Thoát nếu không phải sổ `vn`         |
 | `vault_token_renewer` | Trên Kubernetes, đăng nhập Vault bằng ServiceAccount và gia hạn token dùng chung | Giữ unseal. Compose local không gọi binary này |
 
 `custodyd` nhận `CUSTODY_CHAIN=sim` chỉ khi build có `test-tools`. Build không feature mà không có adapter chain thì dùng nguồn `Unconfigured`. `fiatd` trong mã đang đọc feed `Scripted`.
@@ -68,12 +68,12 @@ API không ký. Signer không phát sóng. `custodyd` không giữ mảnh. Trên
 
 Các file trong `apps/backend/src/bin/` còn lại là công cụ, không phải service:
 
-| Nhóm | Binary |
-| --- | --- |
-| Sinh schema | `generate_openapi`, `generate_websocket_schema` |
+| Nhóm                                   | Binary                                                                                                                                                                                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sinh schema                            | `generate_openapi`, `generate_websocket_schema`                                                                                                                                                                                   |
 | Việc vận hành cũng có trên HTTP `/ops` | `kyc_decide`, `kyc_view`, `withdrawal_approve`, `withdrawal_rebroadcast`, `halt_clear`, `fiat_release`, `fee_schedule_insert`, `asset_policy_insert`, `price_mark_insert`, `fx_rate_insert`, `address_screen`, `screening_record` |
-| Gói xuất | `procedures_check`, `regulatory_report_build`, `retention_export`, `licensing_pack` |
-| Chỉ test | `fault_child`, cần feature `test-tools` |
+| Gói xuất                               | `procedures_check`, `regulatory_report_build`, `retention_export`, `licensing_pack`                                                                                                                                               |
+| Chỉ test                               | `fault_child`, cần feature `test-tools`                                                                                                                                                                                           |
 
 Cổng nhân sự gọi router ops trong process backend. Binary cùng tên là đường tay cho script và kiểm thử, không phải process thứ hai đang listen trong Compose.
 

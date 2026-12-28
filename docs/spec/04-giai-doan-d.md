@@ -37,35 +37,35 @@ Thêm các cổng ra vì khung đã ghi vào việc của giai đoạn này:
 
 ## 2. Ngoài giai đoạn này
 
-| Việc | Giai đoạn nhận |
-| --- | --- |
-| Nhận khách thật, mở từng tài sản trên sổ vận hành | E, sau giấy phép, tài khoản ngân hàng tách biệt, thẩm định cấp độ 4 và diễn tập phục hồi |
-| Gửi báo cáo tháng cho Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an | E. Giai đoạn này chỉ xuất gói |
-| Diễn tập mất ví nóng, bản công bố sự cố là cổng vận hành thật | E. Giai đoạn này có hồ sơ sự cố và bản công bố trong ngày giả lập |
-| Khách hàng nội bộ tự doanh, bot `house_bot`, vốn sổ `house` | E |
-| Nối RPC, nối ngân hàng, HSM, kiểm thử xâm nhập, nhật ký tập trung đang chạy ở nhà cung cấp | Trước E. Gói cấp độ 4 để trống các mục đó |
-| Ý kiến Bộ Tài chính đối với quy trình | Pháp chế. Hệ thống chỉ nhận một mã tham chiếu đã có |
-| Phát hành tài sản mã hóa mới | Dự án riêng sau E. Điểm b của bộ quy trình ghi rằng dịch vụ này chưa cung cấp |
-| `ioc`, `fok`, `post_only` theo nghĩa loại lệnh, lệnh dừng | Sau A, trước E |
-| Khóa API tách quyền đọc, giao dịch, rút | Sau khi phiên khách đã ổn. Cổng nhân sự không dùng chung token với khách |
-| Gọi hãng KYC, danh sách cấm vận tự động | Sau giai đoạn này. Sàng lọc vẫn là dòng nhân sự chèn |
-| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng | Ngoài phần mềm, đúng mục 11 của khung |
+| Việc                                                                                       | Giai đoạn nhận                                                                           |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Nhận khách thật, mở từng tài sản trên sổ vận hành                                          | E, sau giấy phép, tài khoản ngân hàng tách biệt, thẩm định cấp độ 4 và diễn tập phục hồi |
+| Gửi báo cáo tháng cho Bộ Tài chính, Ngân hàng Nhà nước, Bộ Công an                         | E. Giai đoạn này chỉ xuất gói                                                            |
+| Diễn tập mất ví nóng, bản công bố sự cố là cổng vận hành thật                              | E. Giai đoạn này có hồ sơ sự cố và bản công bố trong ngày giả lập                        |
+| Khách hàng nội bộ tự doanh, bot `house_bot`, vốn sổ `house`                                | E                                                                                        |
+| Nối RPC, nối ngân hàng, HSM, kiểm thử xâm nhập, nhật ký tập trung đang chạy ở nhà cung cấp | Trước E. Gói cấp độ 4 để trống các mục đó                                                |
+| Ý kiến Bộ Tài chính đối với quy trình                                                      | Pháp chế. Hệ thống chỉ nhận một mã tham chiếu đã có                                      |
+| Phát hành tài sản mã hóa mới                                                               | Dự án riêng sau E. Điểm b của bộ quy trình ghi rằng dịch vụ này chưa cung cấp            |
+| `ioc`, `fok`, `post_only` theo nghĩa loại lệnh, lệnh dừng                                  | Sau A, trước E                                                                           |
+| Khóa API tách quyền đọc, giao dịch, rút                                                    | Sau khi phiên khách đã ổn. Cổng nhân sự không dùng chung token với khách                 |
+| Gọi hãng KYC, danh sách cấm vận tự động                                                    | Sau giai đoạn này. Sàng lọc vẫn là dòng nhân sự chèn                                     |
+| Mẫu tờ khai thuế và vốn 10.000 tỷ đồng                                                     | Ngoài phần mềm, đúng mục 11 của khung                                                    |
 
 Faucet của bản `test-tools` vẫn là cách các test giai đoạn A, B và C cấp số dư. `DAY-1` không gọi faucet. Tiền của ngày giả lập chỉ vào bằng `sim_observe` và sao kê giả.
 
 ## 3. Chỗ giai đoạn này phải bịt
 
-| Việc sau giai đoạn C | Hệ quả nếu để nguyên |
-| --- | --- |
-| Duyệt hồ sơ, đổi biểu phí, gỡ ngắt rút và niêm yết nằm ở CLI một người | Một phiên máy chủ là đủ tư cách ban hành |
-| `hit_pep` không duyệt được | Người có ảnh hưởng chính trị không có đường hai người, đúng chỗ giai đoạn B đã để lại |
-| `restricted` không đặt được lệnh nào | Hồ sơ giám sát không cho đóng vị thế |
-| Ngắt thị trường không có người thứ hai mới mở lại, và không có hủy hàng loạt | Runbook không thực hiện được trên hệ thống |
-| Chưa có bảng cảnh báo | Sáu mẫu trong chính sách rủi ro chỉ là văn bản |
-| `listing_notices` chỉ có một mã tham chiếu | Chưa có dấu đã gửi đủ Bộ Tài chính, Bộ Công an, Ngân hàng Nhà nước |
-| Phí và thuế VND nằm trên sổ cái trong khi tiền vẫn ở ngân hàng `client` | Ba tài khoản ngân hàng tách trên danh nghĩa, chưa tách trên sao kê |
-| Báo cáo tháng và trang công bố chưa có route | Không có gì để đưa vào hồ sơ kỹ thuật |
-| `main` với `test-tools` vẫn mở được nếu người chạy đặt `VENUE_ID=vn` | Sổ Việt Nam có đường mint vì cấu hình |
+| Việc sau giai đoạn C                                                         | Hệ quả nếu để nguyên                                                                  |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Duyệt hồ sơ, đổi biểu phí, gỡ ngắt rút và niêm yết nằm ở CLI một người       | Một phiên máy chủ là đủ tư cách ban hành                                              |
+| `hit_pep` không duyệt được                                                   | Người có ảnh hưởng chính trị không có đường hai người, đúng chỗ giai đoạn B đã để lại |
+| `restricted` không đặt được lệnh nào                                         | Hồ sơ giám sát không cho đóng vị thế                                                  |
+| Ngắt thị trường không có người thứ hai mới mở lại, và không có hủy hàng loạt | Runbook không thực hiện được trên hệ thống                                            |
+| Chưa có bảng cảnh báo                                                        | Sáu mẫu trong chính sách rủi ro chỉ là văn bản                                        |
+| `listing_notices` chỉ có một mã tham chiếu                                   | Chưa có dấu đã gửi đủ Bộ Tài chính, Bộ Công an, Ngân hàng Nhà nước                    |
+| Phí và thuế VND nằm trên sổ cái trong khi tiền vẫn ở ngân hàng `client`      | Ba tài khoản ngân hàng tách trên danh nghĩa, chưa tách trên sao kê                    |
+| Báo cáo tháng và trang công bố chưa có route                                 | Không có gì để đưa vào hồ sơ kỹ thuật                                                 |
+| `main` với `test-tools` vẫn mở được nếu người chạy đặt `VENUE_ID=vn`         | Sổ Việt Nam có đường mint vì cấu hình                                                 |
 
 `apps/backend/src/engine/` không đọc bảng cảnh báo, không đọc hồ sơ khiếu nại, không ký công bố. Engine chỉ gọi hàm ngắt thị trường khi bộ ngắt giá đã được gắn cho thị trường đó. Matcher không biết nhân sự.
 
@@ -103,16 +103,16 @@ Sau bootstrap, tạo thêm nhân sự là một người có vai trò `legal`. N
 
 Một người có nhiều vai trò. Vai trò hiệu lực là các dòng `staff_role_events` chưa bị một dòng `revoke` sau đó. Không có `UPDATE` vai trò tại chỗ.
 
-| Vai trò | Được | Không được |
-| --- | --- | --- |
-| `kyc` | Xem hồ sơ đã giải mã, duyệt trong ma trận mục 6 | Duyệt rút, gỡ ngắt, xem hàng chờ rút của cả sổ |
-| `withdrawals` | Duyệt rút theo hàm giai đoạn C | Xem ảnh giấy tờ, đổi trạng thái thị trường |
-| `market` | Đổi trạng thái thị trường, hủy hàng loạt khi đang ngắt, một phía của đổi biểu phí | Sửa số dư, xem hồ sơ |
-| `reconciliation` | Đọc đối soát, một phía của gỡ ngắt, một phía của quét phí | Ghi bút toán ngoài hàm quét, kết luận một mình là sổ sạch rồi tự gỡ |
-| `compliance` | Đọc và đóng cảnh báo, bật cờ đóng vị thế, chuyển `restricted` | Xóa cảnh báo, xem ảnh giấy tờ |
-| `engineering` | Đọc nhật ký kỹ thuật và chỉ số | Xem hồ sơ, xem cảnh báo, giữ khóa, duyệt rút |
-| `legal` | Ban hành quy trình và công bố, tạo nhân sự | Duyệt hồ sơ của khách, duyệt rút |
-| `support` | Đọc và xử lý khiếu nại của khách | Xem ảnh giấy tờ, xem cảnh báo, đổi số dư |
+| Vai trò          | Được                                                                              | Không được                                                          |
+| ---------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `kyc`            | Xem hồ sơ đã giải mã, duyệt trong ma trận mục 6                                   | Duyệt rút, gỡ ngắt, xem hàng chờ rút của cả sổ                      |
+| `withdrawals`    | Duyệt rút theo hàm giai đoạn C                                                    | Xem ảnh giấy tờ, đổi trạng thái thị trường                          |
+| `market`         | Đổi trạng thái thị trường, hủy hàng loạt khi đang ngắt, một phía của đổi biểu phí | Sửa số dư, xem hồ sơ                                                |
+| `reconciliation` | Đọc đối soát, một phía của gỡ ngắt, một phía của quét phí                         | Ghi bút toán ngoài hàm quét, kết luận một mình là sổ sạch rồi tự gỡ |
+| `compliance`     | Đọc và đóng cảnh báo, bật cờ đóng vị thế, chuyển `restricted`                     | Xóa cảnh báo, xem ảnh giấy tờ                                       |
+| `engineering`    | Đọc nhật ký kỹ thuật và chỉ số                                                    | Xem hồ sơ, xem cảnh báo, giữ khóa, duyệt rút                        |
+| `legal`          | Ban hành quy trình và công bố, tạo nhân sự                                        | Duyệt hồ sơ của khách, duyệt rút                                    |
+| `support`        | Đọc và xử lý khiếu nại của khách                                                  | Xem ảnh giấy tờ, xem cảnh báo, đổi số dư                            |
 
 `kyc_view` trên cổng vận hành yêu cầu vai trò `kyc`. Mỗi lần trả hồ sơ đã giải mã ghi `audit_log` action `kyc_view` với `actor_staff_id`. `detail` có `account_id` và danh sách hash tài liệu. Không có số giấy tờ, không có byte ảnh. Vai trò khác nhận `KYC_FORBIDDEN` và không có dòng xem.
 
@@ -170,13 +170,13 @@ Các cạnh khác nằm ở mục 7.
 
 ### 7.1 Trạng thái thị trường
 
-| Cạnh | Ai | Điều kiện thêm |
-| --- | --- | --- |
-| `trading` sang `halt` | Một `market` | Ghi lý do. Lệnh mở giữ nguyên |
-| `halt` sang `trading` | Một `market` khác người đã đưa vào `halt` | Cờ ngắt cả sổ đang tắt. Cùng người nhận `SELF_APPROVAL` |
-| `trading` hoặc `halt` sang `withdraw_only` | Hai `market` | Dùng khi rút niêm yết |
-| `withdraw_only` sang `delisted` | Hai `market` | Không còn lệnh `pending` hoặc `partially_filled` |
-| `pending_notice` sang `trading` | Hai `market` | Đủ hồ sơ mục 6.4 |
+| Cạnh                                       | Ai                                        | Điều kiện thêm                                          |
+| ------------------------------------------ | ----------------------------------------- | ------------------------------------------------------- |
+| `trading` sang `halt`                      | Một `market`                              | Ghi lý do. Lệnh mở giữ nguyên                           |
+| `halt` sang `trading`                      | Một `market` khác người đã đưa vào `halt` | Cờ ngắt cả sổ đang tắt. Cùng người nhận `SELF_APPROVAL` |
+| `trading` hoặc `halt` sang `withdraw_only` | Hai `market`                              | Dùng khi rút niêm yết                                   |
+| `withdraw_only` sang `delisted`            | Hai `market`                              | Không còn lệnh `pending` hoặc `partially_filled`        |
+| `pending_notice` sang `trading`            | Hai `market`                              | Đủ hồ sơ mục 6.4                                        |
 
 `delisted` không quay lại `trading` trong giai đoạn này. `post_only` vẫn từ chối lệnh mới như giai đoạn B. Đặt `post_only` là một người `market`, từ `trading`.
 
@@ -218,12 +218,12 @@ Hàm trả số lệnh đã hủy và số lệnh đã thấy ở trạng thái 
 
 Cổng vào lệnh, trước khi ghi `received`:
 
-| Trạng thái | `close_only` | Lệnh đặt |
-| --- | --- | --- |
-| `approved` | false | Như giai đoạn B và C |
-| `restricted` | false | `ACCOUNT_NOT_APPROVED`, không bút toán |
+| Trạng thái   | `close_only`    | Lệnh đặt                                           |
+| ------------ | --------------- | -------------------------------------------------- |
+| `approved`   | false           | Như giai đoạn B và C                               |
+| `restricted` | false           | `ACCOUNT_NOT_APPROVED`, không bút toán             |
 | `restricted` | true, chiều bán | Được vào các bước tick, lô, số dư, diện nhà đầu tư |
-| `restricted` | true, chiều mua | `ORDER_NOT_CLOSING`, không bút toán |
+| `restricted` | true, chiều mua | `ORDER_NOT_CLOSING`, không bút toán                |
 
 Hủy lệnh của chính mình vẫn được khi `restricted`, dù cờ tắt. Nạp ghi có và rút của `restricted` vẫn bị từ chối như giai đoạn C. `WAL-4` vì vậy không đổi.
 
@@ -245,22 +245,22 @@ Mỗi cảnh báo có `rule`, `subject_key`, `window_start`, `detail`. `subject_
 
 `surveillance_parameters` chỉ chèn. Đổi ngưỡng là dòng mới, hai người `compliance`. Dòng hiệu lực là dòng có `effective_at` lớn nhất không vượt thời điểm quét. Migration ghi một dòng cho `vn` với các số dưới đây, và một dòng tắt cho `internal`.
 
-| Tham số | Mặc định | Dùng cho |
-| --- | --- | --- |
-| `wash_window_seconds` | 300 | Tự khớp gián tiếp |
-| `cancel_window_seconds` | 120 | Đặt và hủy |
-| `cancel_min_count` | 5 | Đặt và hủy |
-| `cancel_ratio_bps` | 8000 | Đặt và hủy |
-| `cancel_move_bps` | 50 | Đặt và hủy |
-| `push_window_seconds` | 300 | Đẩy giá |
-| `push_min_prints` | 5 | Đẩy giá |
-| `push_max_print_quote` | 1000000 | Đẩy giá, đơn vị VND |
-| `push_band_bps` | 100 | Đẩy giá |
-| `risky_window_seconds` | 3600 | Rút sau nạp rủi ro |
-| `shared_window_seconds` | 86400 | Nhiều tài khoản một thiết bị |
-| `shared_min_accounts` | 3 | Nhiều tài khoản một thiết bị |
-| `pass_window_seconds` | 86400 | Vòng nạp rút |
-| `pass_near_bps` | 8000 | Vòng nạp rút |
+| Tham số                 | Mặc định | Dùng cho                     |
+| ----------------------- | -------- | ---------------------------- |
+| `wash_window_seconds`   | 300      | Tự khớp gián tiếp            |
+| `cancel_window_seconds` | 120      | Đặt và hủy                   |
+| `cancel_min_count`      | 5        | Đặt và hủy                   |
+| `cancel_ratio_bps`      | 8000     | Đặt và hủy                   |
+| `cancel_move_bps`       | 50       | Đặt và hủy                   |
+| `push_window_seconds`   | 300      | Đẩy giá                      |
+| `push_min_prints`       | 5        | Đẩy giá                      |
+| `push_max_print_quote`  | 1000000  | Đẩy giá, đơn vị VND          |
+| `push_band_bps`         | 100      | Đẩy giá                      |
+| `risky_window_seconds`  | 3600     | Rút sau nạp rủi ro           |
+| `shared_window_seconds` | 86400    | Nhiều tài khoản một thiết bị |
+| `shared_min_accounts`   | 3        | Nhiều tài khoản một thiết bị |
+| `pass_window_seconds`   | 86400    | Vòng nạp rút                 |
+| `pass_near_bps`         | 8000     | Vòng nạp rút                 |
 
 ### 8.3 Sáu mẫu
 
@@ -294,18 +294,18 @@ Quy trình điểm k mô tả đúng các trạng thái này. Bản website và 
 
 Mười điểm khoản 6 Điều 8 Nghị quyết 05/2025/NQ-CP, mỗi điểm một tệp và một mã:
 
-| Mã | Điểm | Tệp | Đăng website khi đã `issued` |
-| --- | --- | --- | --- |
-| `risk` | a | `docs/ops/quy-trinh/rui-ro-bao-mat.md` | Không |
-| `issuance` | b | `docs/ops/quy-trinh/phat-hanh.md` | Có |
-| `custody` | c | `docs/ops/quy-trinh/luu-ky.md` | Có |
-| `trading` | d | `docs/ops/quy-trinh/giao-dich-thanh-toan.md` | Có |
-| `house` | đ | `docs/ops/quy-trinh/tu-doanh.md` | Không |
-| `aml` | e | `docs/ops/quy-trinh/phong-chong-rua-tien.md` | Không |
-| `disclosure` | g | `docs/ops/quy-trinh/cong-bo.md` | Có |
-| `control` | h | `docs/ops/quy-trinh/kiem-soat-noi-bo.md` | Không |
-| `surveillance` | i | `docs/ops/quy-trinh/giam-sat.md` | Không |
-| `complaints` | k | `docs/ops/quy-trinh/khieu-nai.md` | Có |
+| Mã             | Điểm | Tệp                                          | Đăng website khi đã `issued` |
+| -------------- | ---- | -------------------------------------------- | ---------------------------- |
+| `risk`         | a    | `docs/ops/quy-trinh/rui-ro-bao-mat.md`       | Không                        |
+| `issuance`     | b    | `docs/ops/quy-trinh/phat-hanh.md`            | Có                           |
+| `custody`      | c    | `docs/ops/quy-trinh/luu-ky.md`               | Có                           |
+| `trading`      | d    | `docs/ops/quy-trinh/giao-dich-thanh-toan.md` | Có                           |
+| `house`        | đ    | `docs/ops/quy-trinh/tu-doanh.md`             | Không                        |
+| `aml`          | e    | `docs/ops/quy-trinh/phong-chong-rua-tien.md` | Không                        |
+| `disclosure`   | g    | `docs/ops/quy-trinh/cong-bo.md`              | Có                           |
+| `control`      | h    | `docs/ops/quy-trinh/kiem-soat-noi-bo.md`     | Không                        |
+| `surveillance` | i    | `docs/ops/quy-trinh/giam-sat.md`             | Không                        |
+| `complaints`   | k    | `docs/ops/quy-trinh/khieu-nai.md`            | Có                           |
 
 Nội dung tệp phải khớp trạng thái hệ thống, không mô tả một công tắc không tồn tại:
 
@@ -330,15 +330,15 @@ Hash tệp trên đĩa lệch khỏi dòng `issued` mới nhất thì `just proc
 
 `disclosures` chỉ chèn. Bản nháp không có route công khai. `published_at` khác null thì khách đọc được.
 
-| `kind` | Ai xuất bản | Nội dung |
-| --- | --- | --- |
-| `fee` | Không ai gõ số phí | Route công khai trả thẳng `GET /api/fees`. Không có hàng `disclosures` để ghi một mức phí khác biểu |
-| `procedure` | Hệ thống, từ bản `issued` | Không nhập tay song song |
-| `listing` | Hai `market` | Gắn `listing_notice_id`. Niêm yết ở mục 6.4 cần hàng này đã `published` |
-| `incident` | Một `legal` và một `market` | Gắn `incident_id` |
-| `knowledge` | Một `legal` | Trang kiến thức. Không chứa một mức phí dạng số. Hàm từ chối nếu thân có dãy số đứng cạnh chữ `bps` hoặc `phí` |
-| `financial` | Một `legal` | Hash tệp báo cáo đã kiểm toán hoặc soát xét, kỳ báo cáo, `signed_at` của tổ chức kiểm toán. Tệp nằm ở kho ngoài database, cùng kiểu tách file của `KYC_STORE`, thư mục `DISCLOSURE_STORE` |
-| `abnormal` | Một `legal` và một `market` | Các việc bất thường còn lại ở Điều 15 khoản 3 điểm b. Giai đoạn này lưu hồ sơ, chưa nối báo in |
+| `kind`      | Ai xuất bản                 | Nội dung                                                                                                                                                                                  |
+| ----------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fee`       | Không ai gõ số phí          | Route công khai trả thẳng `GET /api/fees`. Không có hàng `disclosures` để ghi một mức phí khác biểu                                                                                       |
+| `procedure` | Hệ thống, từ bản `issued`   | Không nhập tay song song                                                                                                                                                                  |
+| `listing`   | Hai `market`                | Gắn `listing_notice_id`. Niêm yết ở mục 6.4 cần hàng này đã `published`                                                                                                                   |
+| `incident`  | Một `legal` và một `market` | Gắn `incident_id`                                                                                                                                                                         |
+| `knowledge` | Một `legal`                 | Trang kiến thức. Không chứa một mức phí dạng số. Hàm từ chối nếu thân có dãy số đứng cạnh chữ `bps` hoặc `phí`                                                                            |
+| `financial` | Một `legal`                 | Hash tệp báo cáo đã kiểm toán hoặc soát xét, kỳ báo cáo, `signed_at` của tổ chức kiểm toán. Tệp nằm ở kho ngoài database, cùng kiểu tách file của `KYC_STORE`, thư mục `DISCLOSURE_STORE` |
+| `abnormal`  | Một `legal` và một `market` | Các việc bất thường còn lại ở Điều 15 khoản 3 điểm b. Giai đoạn này lưu hồ sơ, chưa nối báo in                                                                                            |
 
 `GET /api/disclosures` không cần đăng nhập. Trả các hàng đã `published`, mới nhất trước. Không trả bản nháp.
 
@@ -380,18 +380,18 @@ Route vận hành `POST /ops/reports/monthly` gọi đúng lệnh này. Không c
 
 Điểm l khoản 2 Điều 15 liệt kê các nhóm phải giữ tại Việt Nam ít nhất mười năm. Khung gọi đầu ra của giai đoạn này là nhật ký mười nhóm dữ liệu phải lưu. Mười tệp dưới đây là danh sách kiểm của gói đó. Tám tệp đầu phủ điểm l. Hai tệp cuối là sổ cái và nhật ký hành động, vì hồ sơ kỹ thuật không cắt được số dư và người đã bấm.
 
-| # | Tệp | Nguồn | Ghi ra file |
-| --- | --- | --- | --- |
-| 1 | `giao-dich.jsonl` | `orders`, `trades` | id, giá, khối lượng, hai `account_id`, thời điểm |
-| 2 | `nguoi-khoi-tao.jsonl` | `transfer_parties` vai `originator` | ciphertext, không giải mã ra đĩa |
-| 3 | `nguoi-thu-huong.jsonl` | `transfer_parties` vai `beneficiary` | ciphertext |
-| 4 | `thiet-bi.jsonl` | `devices` | `account_id`, `ua_hash`, thời điểm thấy |
-| 5 | `dia-chi-ip.jsonl` | `sessions`, `orders`, `withdrawal_requests` | ip đã lưu, `account_id`, thời điểm |
-| 6 | `thong-tin-thiet-bi.jsonl` | `devices.user_agent` | chuỗi thiết bị, `account_id` |
-| 7 | `ho-so-mo-tai-khoan.jsonl` | `kyc_applications`, `kyc_documents` | id, hash, đường dẫn kho. Không có byte ảnh, không có số giấy tờ dạng chữ |
-| 8 | `tai-khoan-ngan-hang.jsonl` | `client_bank_accounts` | ciphertext và `kind` |
-| 9 | `so-cai.jsonl` | `ledger_entries` | toàn bộ cột sổ, gồm `business_code` |
-| 10 | `nhat-ky.jsonl` | `audit_log` | actor, action, ip, detail đã qua luật cấm số giấy tờ |
+| #   | Tệp                         | Nguồn                                       | Ghi ra file                                                              |
+| --- | --------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
+| 1   | `giao-dich.jsonl`           | `orders`, `trades`                          | id, giá, khối lượng, hai `account_id`, thời điểm                         |
+| 2   | `nguoi-khoi-tao.jsonl`      | `transfer_parties` vai `originator`         | ciphertext, không giải mã ra đĩa                                         |
+| 3   | `nguoi-thu-huong.jsonl`     | `transfer_parties` vai `beneficiary`        | ciphertext                                                               |
+| 4   | `thiet-bi.jsonl`            | `devices`                                   | `account_id`, `ua_hash`, thời điểm thấy                                  |
+| 5   | `dia-chi-ip.jsonl`          | `sessions`, `orders`, `withdrawal_requests` | ip đã lưu, `account_id`, thời điểm                                       |
+| 6   | `thong-tin-thiet-bi.jsonl`  | `devices.user_agent`                        | chuỗi thiết bị, `account_id`                                             |
+| 7   | `ho-so-mo-tai-khoan.jsonl`  | `kyc_applications`, `kyc_documents`         | id, hash, đường dẫn kho. Không có byte ảnh, không có số giấy tờ dạng chữ |
+| 8   | `tai-khoan-ngan-hang.jsonl` | `client_bank_accounts`                      | ciphertext và `kind`                                                     |
+| 9   | `so-cai.jsonl`              | `ledger_entries`                            | toàn bộ cột sổ, gồm `business_code`                                      |
+| 10  | `nhat-ky.jsonl`             | `audit_log`                                 | actor, action, ip, detail đã qua luật cấm số giấy tờ                     |
 
 `retention_export --from --to --out` viết mười tệp và `manifest.json` gồm số dòng và SHA-256 từng tệp. Destin nằm trong worktree thì thoát khác 0 và không tạo file. `DAY-1` trỏ `--out` vào thư mục tạm. Mỗi tệp có ít nhất một dòng phát sinh trong ngày. Test giải mã trong bộ nhớ, bằng khóa test, để khẳng định tệp 2 và tệp 3 chứa họ tên đã nộp. Bản trên đĩa của hai tệp đó không chứa họ tên dạng UTF-8.
 
@@ -414,8 +414,8 @@ unswept_tax = net_credit(tax, VND) - net_debit(bank_fee_tax, business_code tax_s
 
 `fiatd` ghi sổ khi đã có hai dòng sao kê cùng `reference` của yêu cầu: dòng âm đúng `amount` trên tài khoản `purpose = client`, dòng dương đúng `amount` trên tài khoản `purpose = fee_tax`. Khi đó:
 
-| Nợ | Có | Số lượng | `business_code` |
-| --- | --- | --- | --- |
+| Nợ             | Có            | Số lượng | `business_code`              |
+| -------------- | ------------- | -------- | ---------------------------- |
 | `bank_fee_tax` | `bank_client` | `amount` | `fee_sweep` hoặc `tax_sweep` |
 
 `client_available` không có trong bút toán. Yêu cầu sang `posted` và lưu `tx_id`. Gọi lại khi đã `posted` trả cùng `tx_id`, không có bút toán thứ hai.
@@ -752,15 +752,15 @@ Role `exchange_ops` được `INSERT` vào các bảng chỉ chèn của mục n
 
 Thêm vào OpenAPI bản mặc định. `just types` sinh lại SDK khách. SDK khách không có phương thức `/ops`.
 
-| Route | Xác thực | Việc |
-| --- | --- | --- |
-| `GET /api/disclosures` | Không | Bản đã `published` |
-| `GET /api/disclosures/{id}` | Không | Một bản đã `published`, khác thì 404 |
-| `GET /api/procedures` | Không | Năm mã công khai, chỉ bản `issued` |
-| `GET /api/procedures/{code}` | Không | Thân markdown của bản `issued`. Mã nội bộ hoặc chưa ban hành: 404 |
-| `POST /api/complaints` | Bearer khách | Mở khiếu nại |
-| `GET /api/complaints` | Bearer khách | Danh sách của chính mình |
-| `GET /api/fees` | Không | Giữ giai đoạn B. Đây là biểu phí công bố, không đọc từ một bài viết |
+| Route                        | Xác thực     | Việc                                                                |
+| ---------------------------- | ------------ | ------------------------------------------------------------------- |
+| `GET /api/disclosures`       | Không        | Bản đã `published`                                                  |
+| `GET /api/disclosures/{id}`  | Không        | Một bản đã `published`, khác thì 404                                |
+| `GET /api/procedures`        | Không        | Năm mã công khai, chỉ bản `issued`                                  |
+| `GET /api/procedures/{code}` | Không        | Thân markdown của bản `issued`. Mã nội bộ hoặc chưa ban hành: 404   |
+| `POST /api/complaints`       | Bearer khách | Mở khiếu nại                                                        |
+| `GET /api/complaints`        | Bearer khách | Danh sách của chính mình                                            |
+| `GET /api/fees`              | Không        | Giữ giai đoạn B. Đây là biểu phí công bố, không đọc từ một bài viết |
 
 ### 18.2 Cổng vận hành
 
@@ -768,33 +768,33 @@ Schema riêng `packages/shared/ops.openapi.json`, sinh bởi `just types`, từ 
 
 Các route đều cần Bearer nhân sự, trừ `POST /ops/session`.
 
-| Route | Vai trò | Việc |
-| --- | --- | --- |
-| `POST /ops/session` | Chữ ký nhân sự | Mở phiên |
-| `DELETE /ops/session` | Phiên đang gửi | Thu hồi |
-| `GET /ops/kyc/queue` | `kyc` | Hàng `in_review` |
-| `POST /ops/kyc/view` | `kyc` | Giải mã một hồ sơ, ghi `kyc_view` |
-| `POST /ops/kyc/decide` | `kyc` | Gọi hàm một actor hoặc hàm hai actor |
-| `POST /ops/withdrawals/approve` | `withdrawals` | Gọi `approve_withdrawal` |
-| `POST /ops/markets/status` | `market` | `apply_market_status` |
-| `POST /ops/markets/cancel-open` | `market` | Hủy hàng loạt |
-| `POST /ops/book/halt` | `market` | Ngắt cả sổ |
-| `POST /ops/book/resume` | `market` và `reconciliation` | Mở cờ sổ, không mở từng thị trường |
-| `POST /ops/halts/clear` | `reconciliation` | `halt_clear` hai người |
-| `POST /ops/fees/propose` | `market` | Đề xuất biểu |
-| `POST /ops/fees/approve` | `market` | Duyệt biểu |
-| `POST /ops/sweeps` | `reconciliation` | Yêu cầu quét |
-| `GET /ops/surveillance` | `compliance` | Danh sách cảnh báo |
-| `POST /ops/surveillance/disposition` | `compliance` | Đóng bằng dòng mới |
-| `POST /ops/accounts/close-only` | `compliance` | Cờ đóng vị thế |
-| `POST /ops/complaints/assign` | `support` | Nhận khiếu nại |
-| `POST /ops/complaints/resolve` | `support` | Đóng khiếu nại |
-| `POST /ops/procedures` | `legal` | Chèn một phiên bản |
-| `POST /ops/disclosures` | `legal`, thêm `market` khi kind đòi hai người | Xuất bản |
-| `POST /ops/incidents` | `market` | Mở sự cố |
-| `POST /ops/reports/monthly` | `legal` | Xuất báo cáo tháng |
-| `POST /ops/exports/retention` | `legal` | Xuất mười nhóm |
-| `POST /ops/exports/licensing` | `legal` | Xuất gói hồ sơ |
+| Route                                | Vai trò                                       | Việc                                 |
+| ------------------------------------ | --------------------------------------------- | ------------------------------------ |
+| `POST /ops/session`                  | Chữ ký nhân sự                                | Mở phiên                             |
+| `DELETE /ops/session`                | Phiên đang gửi                                | Thu hồi                              |
+| `GET /ops/kyc/queue`                 | `kyc`                                         | Hàng `in_review`                     |
+| `POST /ops/kyc/view`                 | `kyc`                                         | Giải mã một hồ sơ, ghi `kyc_view`    |
+| `POST /ops/kyc/decide`               | `kyc`                                         | Gọi hàm một actor hoặc hàm hai actor |
+| `POST /ops/withdrawals/approve`      | `withdrawals`                                 | Gọi `approve_withdrawal`             |
+| `POST /ops/markets/status`           | `market`                                      | `apply_market_status`                |
+| `POST /ops/markets/cancel-open`      | `market`                                      | Hủy hàng loạt                        |
+| `POST /ops/book/halt`                | `market`                                      | Ngắt cả sổ                           |
+| `POST /ops/book/resume`              | `market` và `reconciliation`                  | Mở cờ sổ, không mở từng thị trường   |
+| `POST /ops/halts/clear`              | `reconciliation`                              | `halt_clear` hai người               |
+| `POST /ops/fees/propose`             | `market`                                      | Đề xuất biểu                         |
+| `POST /ops/fees/approve`             | `market`                                      | Duyệt biểu                           |
+| `POST /ops/sweeps`                   | `reconciliation`                              | Yêu cầu quét                         |
+| `GET /ops/surveillance`              | `compliance`                                  | Danh sách cảnh báo                   |
+| `POST /ops/surveillance/disposition` | `compliance`                                  | Đóng bằng dòng mới                   |
+| `POST /ops/accounts/close-only`      | `compliance`                                  | Cờ đóng vị thế                       |
+| `POST /ops/complaints/assign`        | `support`                                     | Nhận khiếu nại                       |
+| `POST /ops/complaints/resolve`       | `support`                                     | Đóng khiếu nại                       |
+| `POST /ops/procedures`               | `legal`                                       | Chèn một phiên bản                   |
+| `POST /ops/disclosures`              | `legal`, thêm `market` khi kind đòi hai người | Xuất bản                             |
+| `POST /ops/incidents`                | `market`                                      | Mở sự cố                             |
+| `POST /ops/reports/monthly`          | `legal`                                       | Xuất báo cáo tháng                   |
+| `POST /ops/exports/retention`        | `legal`                                       | Xuất mười nhóm                       |
+| `POST /ops/exports/licensing`        | `legal`                                       | Xuất gói hồ sơ                       |
 
 Thiếu vai trò: HTTP 403, mã `ROLE_FORBIDDEN`, không ghi nghiệp vụ. Đủ vai trò nhưng sai người thứ hai: `SELF_APPROVAL`.
 
