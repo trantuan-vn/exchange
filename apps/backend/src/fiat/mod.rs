@@ -108,17 +108,29 @@ pub struct ClientBankAccount {
     pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
-fn bank_row(keys: &PiiKeys, row: &sqlx::postgres::PgRow) -> Result<ClientBankAccount> {
-    let ciphertext: Vec<u8> = row.try_get("account_ciphertext")?;
-    let number = keys.open_string(&ciphertext)?;
-    let last4 = number
+fn last4_of(number: &str) -> String {
+    number
         .chars()
         .rev()
         .take(4)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
-        .collect();
+        .collect()
+}
+
+fn bank_row(keys: &PiiKeys, row: &sqlx::postgres::PgRow) -> Result<ClientBankAccount> {
+    let ciphertext: Vec<u8> = row.try_get("account_ciphertext")?;
+    // A lost Transit key must not hide the rest of the account page. The HMAC
+    // still identifies the row. `last4` stays empty until the owner re-links
+    // and the insert reseals the number with the current key.
+    let last4 = match keys.open_string(&ciphertext) {
+        Ok(number) => last4_of(&number),
+        Err(error) => {
+            log::error!("bank account decrypt failed: {error}");
+            String::new()
+        }
+    };
     Ok(ClientBankAccount {
         id: row.try_get("id")?,
         account_id: row.try_get("account_id")?,
@@ -183,7 +195,11 @@ pub async fn link_bank_account(
         r#"
         INSERT INTO client_bank_accounts (venue_id, account_id, kind, account_ciphertext, account_hmac, name_hmac, bank_code)
         VALUES ($1, $2, 'linked', $3, $4, $5, $6)
-        ON CONFLICT (venue_id, account_hmac) DO NOTHING
+        ON CONFLICT (venue_id, account_hmac) DO UPDATE
+        SET account_ciphertext = EXCLUDED.account_ciphertext,
+            name_hmac = EXCLUDED.name_hmac,
+            bank_code = EXCLUDED.bank_code
+        WHERE client_bank_accounts.account_id = EXCLUDED.account_id
         RETURNING id, account_id, kind, account_ciphertext, account_hmac, name_hmac, bank_code, created_at
         "#,
     )
@@ -288,6 +304,11 @@ pub async fn insert_venue_bank_account(
     account_number: &str,
 ) -> Result<Uuid> {
     let number = digits(account_number);
+    if !valid_account_number(&number) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "account number must have 6 to 20 digits".to_string(),
+        });
+    }
     Ok(sqlx::query_scalar(
         "INSERT INTO venue_bank_accounts (venue_id, purpose, account_ciphertext, account_hmac)
          VALUES ($1, $2::bank_purpose, $3, $4) RETURNING id",
@@ -298,6 +319,73 @@ pub async fn insert_venue_bank_account(
     .bind(account_hmac(keys, &number))
     .fetch_one(&db.postgres)
     .await?)
+}
+
+pub const VENUE_BANK_PURPOSES: [&str; 3] = ["client", "fee_tax", "house"];
+
+pub fn is_venue_bank_purpose(purpose: &str) -> bool {
+    VENUE_BANK_PURPOSES.contains(&purpose)
+}
+
+/// Last four digits of each declared venue account. Missing purposes are omitted.
+pub async fn venue_bank_last4(db: &Db, keys: &PiiKeys) -> Result<Vec<(String, String)>> {
+    let rows = sqlx::query(
+        "SELECT purpose::TEXT AS purpose, account_ciphertext
+         FROM venue_bank_accounts WHERE venue_id = $1",
+    )
+    .bind(crate::venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        let purpose: String = row.get("purpose");
+        let ciphertext: Vec<u8> = row.get("account_ciphertext");
+        let number = keys.open_string(&ciphertext)?;
+        let last4 = number
+            .chars()
+            .rev()
+            .take(4)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        out.push((purpose, last4));
+    }
+    Ok(out)
+}
+
+/// Seal the number, then record it through the two-legal ops function.
+pub async fn insert_venue_bank_account_ops(
+    db: &Db,
+    keys: &PiiKeys,
+    purpose: &str,
+    account_number: &str,
+    actor_a: Uuid,
+    actor_b: Uuid,
+    reason: &str,
+) -> Result<Uuid> {
+    if !is_venue_bank_purpose(purpose) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "purpose must be client, fee_tax, or house".to_string(),
+        });
+    }
+    let number = digits(account_number);
+    if !valid_account_number(&number) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "account number must have 6 to 20 digits".to_string(),
+        });
+    }
+    sqlx::query_scalar("SELECT venue_bank_insert_ops($1, $2::bank_purpose, $3, $4, $5, $6, $7)")
+        .bind(crate::venue::id())
+        .bind(purpose)
+        .bind(keys.seal(number.as_bytes())?)
+        .bind(account_hmac(keys, &number))
+        .bind(actor_a)
+        .bind(actor_b)
+        .bind(reason)
+        .fetch_one(&db.postgres)
+        .await
+        .map_err(ExchangeError::from_raised)
 }
 
 /// Digits of the venue bank account with `purpose = client`, for deposit instructions.

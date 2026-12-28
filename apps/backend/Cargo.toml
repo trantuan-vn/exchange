@@ -104,6 +104,14 @@ name = "fiat_release"
 path = "src/bin/fiat_release.rs"
 
 [[bin]]
+name = "venue_bank_insert"
+path = "src/bin/venue_bank_insert.rs"
+
+[[bin]]
+name = "fiat_enable"
+path = "src/bin/fiat_enable.rs"
+
+[[bin]]
 name = "procedures_check"
 path = "src/bin/procedures_check.rs"
 

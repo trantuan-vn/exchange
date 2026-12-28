@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Shell } from "@/components/Shell";
+import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
-import { EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
+import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
@@ -31,6 +31,28 @@ type Policy = {
   effective_at: string;
   opening: boolean;
 };
+type VenueBank = {
+  purpose: "client" | "fee_tax" | "house";
+  last4: string | null;
+  declared: boolean;
+};
+type VenueBanks = {
+  accounts: VenueBank[];
+  credits_enabled: boolean | null;
+  withdrawals_enabled: boolean | null;
+};
+
+const BANK_PURPOSES = ["client", "fee_tax", "house"] as const;
+
+function purposeKey(purpose: string) {
+  if (purpose === "client") return "banks.client" as const;
+  if (purpose === "fee_tax") return "banks.feeTax" as const;
+  return "banks.house" as const;
+}
+
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, "");
+}
 
 const emptyPolicy = {
   confirmations_credit: "3",
@@ -66,10 +88,29 @@ export default function AssetsPage() {
   const [policyB, setPolicyB] = useState("");
   const [policyReason, setPolicyReason] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const [banks, setBanks] = useState<VenueBanks | null>(null);
+  const [bankPurpose, setBankPurpose] = useState<(typeof BANK_PURPOSES)[number]>("client");
+  const [bankNumber, setBankNumber] = useState("");
+  const [bankB, setBankB] = useState("");
+  const [bankReason, setBankReason] = useState("");
+  const [fiatReason, setFiatReason] = useState("");
+  const vn = staff?.venue_id === "vn";
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<{ assets?: Asset[] }>("/ops/assets");
     setRows(ok ? (body.assets ?? []) : []);
+    if (loadStaff()?.venue_id === "vn") {
+      const next = await opsJson<VenueBanks>("/ops/venue/banks");
+      setBanks(
+        next.ok
+          ? next.body
+          : {
+              accounts: BANK_PURPOSES.map((purpose) => ({ purpose, last4: null, declared: false })),
+              credits_enabled: null,
+              withdrawals_enabled: null,
+            }
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -127,9 +168,129 @@ export default function AssetsPage() {
     }
   }
 
+  async function declareBank() {
+    const problem = reasonError(bankReason);
+    if (problem) return setNote(t(problem));
+    const digits = digitsOnly(bankNumber);
+    if (digits.length < 6 || digits.length > 20) return setNote(t("banks.digits"));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/banks", {
+      method: "POST",
+      body: JSON.stringify({
+        purpose: bankPurpose,
+        account_number: digits,
+        actor_b: bankB,
+        reason: bankReason,
+      }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setBankNumber("");
+      setBankReason("");
+      await load();
+    }
+  }
+
+  async function enableFiat() {
+    const problem = reasonError(fiatReason);
+    if (problem) return setNote(t(problem));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/fiat", {
+      method: "POST",
+      body: JSON.stringify({ reason: fiatReason }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setFiatReason("");
+      await load();
+    }
+  }
+
+  const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
+  const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
+
   return (
     <Shell roles={["market", "reconciliation", "legal"]}>
       <PageHeader title={t("nav.assets")} />
+      {vn && banks && (
+        <Panel className="mb-4 space-y-3 p-4">
+          <p className="text-sm font-medium">{t("banks.title")}</p>
+          <p className="text-sm text-text-dim">{t("banks.lead")}</p>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line">
+                <th className={th}>{t("banks.purpose")}</th>
+                <th className={th}>{t("banks.last4")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {BANK_PURPOSES.map((purpose) => {
+                const row = banks.accounts.find((item) => item.purpose === purpose);
+                return (
+                  <tr key={purpose} className="border-b border-line last:border-0">
+                    <td className={td}>{t(purposeKey(purpose))}</td>
+                    <td className={`${td} num`}>{row?.declared ? `••••${row.last4 ?? ""}` : t("banks.missing")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {canLegal && missingBanks.length > 0 && (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-text-dim">
+                  {t("banks.purpose")}
+                  <select
+                    className={cn(fieldClass, "mt-1")}
+                    value={
+                      missingBanks.some((row) => row.purpose === bankPurpose) ? bankPurpose : missingBanks[0]?.purpose
+                    }
+                    onChange={(event) => setBankPurpose(event.target.value as (typeof BANK_PURPOSES)[number])}
+                  >
+                    {missingBanks.map((row) => (
+                      <option key={row.purpose} value={row.purpose}>
+                        {t(purposeKey(row.purpose))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-text-dim">
+                  {t("banks.number")}
+                  <input
+                    className={cn(fieldClass, "mt-1")}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={bankNumber}
+                    onChange={(event) => setBankNumber(event.target.value)}
+                  />
+                </label>
+              </div>
+              <DualBlock
+                role="legal"
+                peerRole="legal"
+                actorB={bankB}
+                onActorB={setBankB}
+                reason={bankReason}
+                onReason={setBankReason}
+                needReason
+                confirmLabel={t("banks.declare")}
+                disabled={!staff?.may_approve || digitsOnly(bankNumber).length < 6}
+                onConfirm={() => void declareBank()}
+              />
+            </>
+          )}
+          {fiatOpen ? (
+            <p className="text-sm text-ok">{t("banks.enabled")}</p>
+          ) : missingBanks.length > 0 ? (
+            <p className="text-sm text-text-dim">{t("banks.needThree")}</p>
+          ) : hasRole(staff, "reconciliation") ? (
+            <div className="space-y-3">
+              <ReasonBox value={fiatReason} onChange={setFiatReason} />
+              <Button type="button" disabled={!staff?.may_approve} onClick={() => void enableFiat()}>
+                {t("banks.enable")}
+              </Button>
+            </div>
+          ) : null}
+        </Panel>
+      )}
       {canLegal && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("assets.create")}</p>

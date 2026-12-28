@@ -1756,6 +1756,57 @@
         }
       }
     },
+    "/ops/venue/banks": {
+      "get": {
+        "tags": ["ops"],
+        "operationId": "list_venue_banks",
+        "responses": {
+          "200": {
+            "description": "Venue bank accounts"
+          }
+        }
+      },
+      "post": {
+        "tags": ["ops"],
+        "operationId": "insert_venue_bank",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VenueBankRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Venue bank account declared"
+          }
+        }
+      }
+    },
+    "/ops/venue/fiat": {
+      "post": {
+        "tags": ["ops"],
+        "operationId": "enable_venue_fiat",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VenueFiatEnableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "VND gateway enabled"
+          }
+        }
+      }
+    },
     "/ops/venue/seal": {
       "post": {
         "tags": ["ops"],
@@ -3148,6 +3199,34 @@
           "enabled": {
             "type": "boolean"
           },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "VenueBankRequest": {
+        "type": "object",
+        "required": ["purpose", "account_number", "actor_b", "reason"],
+        "properties": {
+          "account_number": {
+            "type": "string"
+          },
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "VenueFiatEnableRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
           "reason": {
             "type": "string"
           }

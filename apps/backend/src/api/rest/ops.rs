@@ -114,6 +114,11 @@ pub fn router() -> Router<AppState> {
         .route("/ops/daily-close", post(daily_close))
         .route("/ops/filings", post(file_report))
         .route("/ops/pool", get(pool_status).post(pool_sweep))
+        .route(
+            "/ops/venue/banks",
+            get(super::ops_crud::list_venue_banks).post(super::ops_crud::insert_venue_bank),
+        )
+        .route("/ops/venue/fiat", post(super::ops_crud::enable_venue_fiat))
         .route("/ops/venue/seal", post(seal_venue))
         .route("/ops/foreign/authorization", post(foreign_authorization))
         .route("/ops/foreign/arm", post(foreign_arm))
@@ -2123,7 +2128,9 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::insert_market_risk, crate::api::rest::ops_crud::insert_house_limits,
         crate::api::rest::ops_crud::insert_user_bots, crate::api::rest::ops_crud::insert_asset_policy,
         crate::api::rest::ops_crud::create_asset, crate::api::rest::ops_crud::create_market,
-        crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk
+        crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk,
+        crate::api::rest::ops_crud::list_venue_banks, crate::api::rest::ops_crud::insert_venue_bank,
+        crate::api::rest::ops_crud::enable_venue_fiat
     ),
     components(schemas(
         SessionRequest, AccountRequest, ScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
@@ -2141,7 +2148,8 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::MarketRiskRequest, crate::api::rest::ops_crud::HouseLimitRequest,
         crate::api::rest::ops_crud::UserBotsRequest, crate::api::rest::ops_crud::AssetPolicyRequest,
         crate::api::rest::ops_crud::AssetCreateRequest, crate::api::rest::ops_crud::MarketCreateRequest,
-        crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest
+        crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest,
+        crate::api::rest::ops_crud::VenueBankRequest, crate::api::rest::ops_crud::VenueFiatEnableRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]

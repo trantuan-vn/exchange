@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useUiStore, type Locale } from "@/lib/ui-store";
 
 const vi = {
@@ -573,7 +574,7 @@ export function fill(template: string, vars: Record<string, string | number>): s
 
 export function useT() {
   const locale = useUiStore((state) => state.locale);
-  return (key: Key) => translate(locale, key);
+  return useCallback((key: Key) => translate(locale, key), [locale]);
 }
 
 export function useTf() {

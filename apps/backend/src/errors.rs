@@ -458,6 +458,7 @@ impl ExchangeError {
                 message: "rejected by database rule".to_string(),
             },
             "SELF_APPROVAL" => ExchangeError::SelfApproval,
+            "COMMAND_CONFLICT" => ExchangeError::CommandConflict,
             "KYC_INCOMPLETE" => ExchangeError::KycIncomplete,
             "SCREENING_REQUIRED" => ExchangeError::ScreeningRequired,
             "RELATED_PARTY" => ExchangeError::RelatedParty,

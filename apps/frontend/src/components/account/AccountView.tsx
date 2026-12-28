@@ -674,9 +674,15 @@ function BankCard({ app }: { app: Application }) {
         holder_name: holder.trim(),
         bank_code: bankCode.trim(),
       });
-      setAccounts((prev) => [...(prev ?? []), row]);
+      setAccounts((prev) => {
+        const next = prev ?? [];
+        return next.some((item) => item.id === row.id)
+          ? next.map((item) => (item.id === row.id ? row : item))
+          : [...next, row];
+      });
       setNumber("");
-      toast.success(`Đã liên kết tài khoản ••••${row.last4}`);
+      setProblem(null);
+      toast.success(row.last4 ? `Đã liên kết tài khoản ••••${row.last4}` : "Đã liên kết tài khoản");
     } catch (error) {
       setFormError(transferError(error, "Không liên kết được tài khoản."));
     } finally {
@@ -684,18 +690,79 @@ function BankCard({ app }: { app: Application }) {
     }
   }
 
+  const linkForm = (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void link();
+      }}
+    >
+      <p className="text-xs text-text-dim sm:col-span-2">
+        Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.
+      </p>
+      <label className="block text-xs text-text-dim">
+        Số tài khoản
+        <input
+          className="num mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-left text-sm text-text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={number}
+          onChange={(event) => setNumber(event.target.value)}
+        />
+      </label>
+      <label className="block text-xs text-text-dim">
+        Tên chủ tài khoản
+        <input
+          className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+          value={holder}
+          onChange={(event) => setHolder(event.target.value)}
+        />
+      </label>
+      <label className="block text-xs text-text-dim">
+        Mã ngân hàng
+        <input
+          className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
+          maxLength={32}
+          value={bankCode}
+          onChange={(event) => setBankCode(event.target.value)}
+        />
+      </label>
+      {formError && (
+        <p className="text-sm text-danger sm:col-span-2">
+          {formError.sentence} {formError.code && <span className="text-text-dim">{formError.code}</span>}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={!canLink}
+        className="h-9 justify-self-start rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50 sm:col-span-2"
+      >
+        {busy ? "Đang liên kết" : "Liên kết tài khoản"}
+      </button>
+    </form>
+  );
+
   return (
     <section className="rounded-lg border border-line bg-surface p-4">
       <h2 className="text-sm text-text-dim">Ngân hàng</h2>
       {problem ? (
-        <p className="mt-2 text-sm text-text">{problem}</p>
+        <div className="mt-2 space-y-3">
+          <p className="text-sm text-text">{problem}</p>
+          {approved && !foreign ? linkForm : null}
+        </div>
       ) : accounts === null ? (
         <p className="mt-2 text-sm text-text-dim">Đang đọc tài khoản ngân hàng.</p>
       ) : foreign || dedicated ? (
         <div className="mt-2 space-y-2 text-sm">
           {dedicated ? (
             <p className="text-text">
-              Tài khoản chuyên dùng <span className="num">••••{dedicated.last4}</span>
+              Tài khoản chuyên dùng{" "}
+              {dedicated.last4 ? (
+                <span className="num">••••{dedicated.last4}</span>
+              ) : (
+                <span>chưa đọc được số</span>
+              )}
               <span className="text-text-dim"> · {dedicated.bank_code}</span>
             </p>
           ) : profileRef.length >= 4 ? (
@@ -718,65 +785,25 @@ function BankCard({ app }: { app: Application }) {
             <ul className="space-y-1 text-sm">
               {linked.map((row) => (
                 <li key={row.id} className="text-text">
-                  <span className="num">••••{row.last4}</span>
+                  {row.last4 ? (
+                    <span className="num">••••{row.last4}</span>
+                  ) : (
+                    <span>Đã liên kết, chưa đọc được số</span>
+                  )}
                   <span className="text-text-dim"> · {row.bank_code}</span>
                 </li>
               ))}
             </ul>
           )}
+          {linked.some((row) => row.last4 === "") ? (
+            <p className="text-sm text-text-dim">
+              Bản đã lưu không giải mã được. Khai báo lại đúng số tài khoản để ghi bản mới.
+            </p>
+          ) : null}
           {!approved ? (
             <p className="text-sm text-text-dim">Liên kết ngân hàng mở khi hồ sơ được duyệt.</p>
           ) : (
-            <form
-              className="grid gap-3 sm:grid-cols-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void link();
-              }}
-            >
-              <p className="text-xs text-text-dim sm:col-span-2">
-                Chỉ liên kết tài khoản đứng tên bạn. Tên chủ tài khoản phải khớp hồ sơ đã duyệt.
-              </p>
-              <label className="block text-xs text-text-dim">
-                Số tài khoản
-                <input
-                  className="num mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-left text-sm text-text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={number}
-                  onChange={(event) => setNumber(event.target.value)}
-                />
-              </label>
-              <label className="block text-xs text-text-dim">
-                Tên chủ tài khoản
-                <input
-                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
-                  value={holder}
-                  onChange={(event) => setHolder(event.target.value)}
-                />
-              </label>
-              <label className="block text-xs text-text-dim">
-                Mã ngân hàng
-                <input
-                  className="mt-1 h-9 w-full rounded-md border border-line bg-surface-2 px-2 text-sm text-text"
-                  maxLength={32}
-                  value={bankCode}
-                  onChange={(event) => setBankCode(event.target.value)}
-                />
-              </label>
-              {formError && (
-                <p className="text-sm text-danger sm:col-span-2">
-                  {formError.sentence} {formError.code && <span className="text-text-dim">{formError.code}</span>}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={!canLink}
-                className="h-9 justify-self-start rounded-md bg-surface-2 px-3 text-sm text-text disabled:opacity-50 sm:col-span-2"
-              >
-                {busy ? "Đang liên kết" : "Liên kết tài khoản"}
-              </button>
-            </form>
+            linkForm
           )}
         </div>
       )}

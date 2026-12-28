@@ -1449,3 +1449,96 @@ pub async fn insert_account_risk(
     .map_err(raised)?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
+
+#[utoipa::path(get, path = "/ops/venue/banks", responses((status = 200, description = "Venue bank accounts")), tag = "ops")]
+pub async fn list_venue_banks(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    if !crate::venue::is_vn() {
+        return Err(ExchangeError::FiatDisabled);
+    }
+    let keys = crate::kyc::keys()?;
+    let declared = crate::fiat::venue_bank_last4(&state.db, &keys).await?;
+    let last4: std::collections::HashMap<_, _> = declared.into_iter().collect();
+    let controls =
+        crate::custody::policy::controls(&state.db.postgres, crate::venue::id(), "VND").await?;
+    Ok(Json(serde_json::json!({
+        "accounts": crate::fiat::VENUE_BANK_PURPOSES.iter().map(|purpose| {
+            serde_json::json!({
+                "purpose": purpose,
+                "last4": last4.get(*purpose),
+                "declared": last4.contains_key(*purpose),
+            })
+        }).collect::<Vec<_>>(),
+        "credits_enabled": controls.as_ref().map(|row| row.credits_enabled),
+        "withdrawals_enabled": controls.as_ref().map(|row| row.withdrawals_enabled),
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct VenueBankRequest {
+    pub purpose: String,
+    pub account_number: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/venue/banks", request_body = VenueBankRequest, responses((status = 200, description = "Venue bank account declared")), tag = "ops")]
+pub async fn insert_venue_bank(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<VenueBankRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    if !crate::venue::is_vn() {
+        return Err(ExchangeError::FiatDisabled);
+    }
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    let keys = crate::kyc::keys()?;
+    let id = crate::fiat::insert_venue_bank_account_ops(
+        &state.db,
+        &keys,
+        request.purpose.trim(),
+        &request.account_number,
+        session.staff_id,
+        request.actor_b,
+        request.reason.trim(),
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct VenueFiatEnableRequest {
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/venue/fiat", request_body = VenueFiatEnableRequest, responses((status = 200, description = "VND gateway enabled")), tag = "ops")]
+pub async fn enable_venue_fiat(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<VenueFiatEnableRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    if !crate::venue::is_vn() {
+        return Err(ExchangeError::FiatDisabled);
+    }
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    sqlx::query("SELECT venue_fiat_enable_ops($1, $2, $3)")
+        .bind(crate::venue::id())
+        .bind(session.staff_id)
+        .bind(request.reason.trim())
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "enabled": true })))
+}
