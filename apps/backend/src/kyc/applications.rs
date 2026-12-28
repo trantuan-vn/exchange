@@ -434,13 +434,19 @@ pub async fn load_view(
     view.submitted_at = Some(application.submitted_at);
     view.decision = application.decision;
     view.decision_reason = application.decision_reason;
-    for attribute in db.party_attributes(application.id).await? {
+    let attributes = db.party_attributes(application.id).await?;
+    if attributes.is_empty() {
+        log::error!("kyc fields missing for application {}", application.id);
+        return Err(ExchangeError::KycUnreadable);
+    }
+    for attribute in attributes {
         match keys.open_string(&attribute.ciphertext) {
             Ok(value) => {
                 view.fields.insert(attribute.field, value);
             }
             Err(error) => {
-                log::warn!("kyc field decrypt failed: {error}");
+                log::error!("kyc field decrypt failed: {error}");
+                return Err(ExchangeError::KycUnreadable);
             }
         }
     }
@@ -459,7 +465,8 @@ pub async fn load_view(
                 });
             }
             (Err(error), _) | (_, Err(error)) => {
-                log::warn!("kyc owner decrypt failed: {error}");
+                log::error!("kyc owner decrypt failed: {error}");
+                return Err(ExchangeError::KycUnreadable);
             }
         }
     }

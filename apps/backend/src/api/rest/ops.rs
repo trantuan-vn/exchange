@@ -340,9 +340,7 @@ pub async fn kyc_view(
         Vec::new()
     };
     let dossier = if let Some(keys) = keys.as_ref() {
-        kyc::applications::load_view(&state.db, keys, &account)
-            .await
-            .ok()
+        Some(kyc::applications::load_view(&state.db, keys, &account).await?)
     } else {
         None
     };

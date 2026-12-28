@@ -41,7 +41,7 @@ export function useAccountProfile() {
         });
       } catch (error) {
         if (cancelled) return;
-        const disabled = error instanceof ApiError && (error.code === "KYC_DISABLED" || error.status === 503);
+        const disabled = error instanceof ApiError && error.code === "KYC_DISABLED";
         setAccountProfile({
           status: null,
           partyKind: null,

@@ -45,6 +45,7 @@ export function AccountView() {
   const [app, setApp] = useState<Application | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [kycOff, setKycOff] = useState(false);
+  const [unreadable, setUnreadable] = useState(false);
   const [kind, setKind] = useState<PartyKind>("vn_individual");
   const [fields, setFields] = useState<Record<string, string>>({ nationality: "VN" });
   const [docs, setDocs] = useState<Record<string, string>>({});
@@ -61,6 +62,7 @@ export function AccountView() {
 
   const load = async () => {
     const next = await client.rest.getKycApplication();
+    setUnreadable(false);
     const name = next.fields.full_name || next.fields.legal_name || null;
     const closeOnly =
       typeof next.close_only === "boolean"
@@ -145,10 +147,15 @@ export function AccountView() {
     let cancelled = false;
     void load().catch((err: unknown) => {
       if (cancelled) return;
-      const disabled = err instanceof ApiError && (err.code === "KYC_DISABLED" || err.status === 503);
+      const disabled = err instanceof ApiError && err.code === "KYC_DISABLED";
       if (disabled) {
         setKycOff(true);
         setError(null);
+        return;
+      }
+      if (err instanceof ApiError && err.code === "KYC_UNREADABLE") {
+        setUnreadable(true);
+        setError("Hồ sơ đã lưu không giải mã được. Nhập lại rồi nộp để ghi bản mới.");
         return;
       }
       setError("Không đọc được hồ sơ.");
@@ -216,6 +223,41 @@ export function AccountView() {
           <button type="button" className="mt-3 text-sm text-brand" onClick={signOut}>
             {t("auth.logout")}
           </button>
+        </section>
+      </div>
+    );
+  }
+
+  if (!app && unreadable) {
+    return (
+      <div className="grid gap-4">
+        <section className="rounded-lg border border-line bg-surface p-4 md:p-5">
+          <h2 className="text-sm text-text-dim">Hồ sơ</h2>
+          <p className="mt-3 text-sm text-danger">{error}</p>
+          <p className="mt-2 text-sm text-text">
+            Bản đã duyệt vẫn còn trên sổ, nhưng khóa giải mã hiện tại không mở được. Tải lại giấy tờ rồi nộp hồ sơ mới.
+          </p>
+          <KycForm
+            kind={kind}
+            fields={fields}
+            docs={docs}
+            previews={previews}
+            owners={owners}
+            busy={busy}
+            formError={error}
+            onKindChange={(next) => {
+              setKind(next);
+              setFields((prev) => ({
+                ...prev,
+                nationality:
+                  next === "vn_individual" ? "VN" : prev.nationality === "VN" ? "" : (prev.nationality ?? ""),
+              }));
+            }}
+            onFieldsChange={setFields}
+            onOwnersChange={setOwners}
+            onUpload={(docKind, file) => void upload(docKind, file)}
+            onSubmit={(prepared, nextOwners) => void submit(prepared, nextOwners)}
+          />
         </section>
       </div>
     );
@@ -403,12 +445,16 @@ export function AccountView() {
   }
 
   async function ensureDraftForChange() {
-    if (!app || app.status === "draft") return;
-    if (app.status !== "approved") {
+    if (app?.status === "draft") return;
+    if (app && app.status !== "approved") {
       throw new Error("not editable");
     }
-    await client.rest.reopenKycApplication();
-    setApp({ ...app, status: "draft" });
+    try {
+      await client.rest.reopenKycApplication();
+    } catch (err) {
+      if (!unreadable) throw err;
+    }
+    if (app) setApp({ ...app, status: "draft" });
   }
 
   async function cancelEdit() {
@@ -742,7 +788,8 @@ function kycSubmitError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.code === "DUPLICATE_IDENTITY") return "Số giấy tờ này đã gắn với tài khoản khác.";
     if (err.code === "APPLICATION_PENDING") return "Hồ sơ đang được xét duyệt.";
-    if (err.code === "KYC_DISABLED" || err.status === 503) return "Sổ này chưa nhận hồ sơ định danh.";
+    if (err.code === "KYC_DISABLED") return "Sổ này chưa nhận hồ sơ định danh.";
+    if (err.code === "KYC_UNREADABLE") return "Hồ sơ đã lưu không giải mã được. Nhập lại rồi nộp.";
     if (err.code === "UNAUTHENTICATED" || err.status === 401) return "Phiên đã hết. Đăng nhập lại.";
   }
   return "Hồ sơ chưa đủ hoặc không đúng mẫu.";

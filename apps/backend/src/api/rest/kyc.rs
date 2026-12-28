@@ -173,7 +173,7 @@ pub async fn cancel_reopen_application(
         (status = 200, description = "The caller's own application, decrypted", body = KycApplicationResponse),
         (status = 401, description = "Unauthenticated", body = ErrorResponse),
         (status = 403, description = "Session belongs to another venue", body = ErrorResponse),
-        (status = 503, description = "KYC disabled on this venue", body = ErrorResponse)
+        (status = 503, description = "KYC disabled on this venue, or stored fields cannot be decrypted", body = ErrorResponse)
     ),
     tag = "kyc"
 )]

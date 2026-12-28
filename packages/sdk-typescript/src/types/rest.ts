@@ -2876,7 +2876,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description KYC disabled on this venue */
+            /** @description KYC disabled on this venue, or stored fields cannot be decrypted */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -168,6 +168,9 @@ pub enum ExchangeError {
     #[error("KYC application is incomplete")]
     KycIncomplete,
 
+    #[error("KYC record cannot be decrypted")]
+    KycUnreadable,
+
     #[error("Document rejected")]
     DocumentRejected,
 
@@ -644,6 +647,7 @@ impl ExchangeError {
             ExchangeError::TaxExceedsProceeds => "TAX_EXCEEDS_PROCEEDS".to_string(),
             ExchangeError::ClientIpRequired => "CLIENT_IP_REQUIRED".to_string(),
             ExchangeError::KycIncomplete => "KYC_INCOMPLETE".to_string(),
+            ExchangeError::KycUnreadable => "KYC_UNREADABLE".to_string(),
             ExchangeError::DocumentRejected => "DOCUMENT_REJECTED".to_string(),
             ExchangeError::DuplicateIdentity => "DUPLICATE_IDENTITY".to_string(),
             ExchangeError::ApplicationPending => "APPLICATION_PENDING".to_string(),
@@ -806,6 +810,7 @@ impl ExchangeError {
             ExchangeError::TaxExceedsProceeds => StatusCode::BAD_REQUEST,
             ExchangeError::ClientIpRequired => StatusCode::BAD_REQUEST,
             ExchangeError::KycIncomplete => StatusCode::BAD_REQUEST,
+            ExchangeError::KycUnreadable => StatusCode::SERVICE_UNAVAILABLE,
             ExchangeError::DocumentRejected => StatusCode::BAD_REQUEST,
             ExchangeError::DuplicateIdentity => StatusCode::CONFLICT,
             ExchangeError::ApplicationPending => StatusCode::CONFLICT,

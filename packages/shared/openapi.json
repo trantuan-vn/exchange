@@ -1466,7 +1466,7 @@
             }
           },
           "503": {
-            "description": "KYC disabled on this venue",
+            "description": "KYC disabled on this venue, or stored fields cannot be decrypted",
             "content": {
               "application/json": {
                 "schema": {

@@ -8,28 +8,61 @@ metadata:
 data:
   bootstrap.sh: |
     #!/bin/sh
-    # Lab Vault: dev server plus the AppRole files and KV paths the API reads.
-    # Not an onshore HA Vault. The root token stays the dev token.
+    # Lab Vault: file storage on the PVC so Transit keys survive a restart.
+    # Not an onshore HA Vault. The unseal key and root token stay on that volume.
     set -eu
 
     export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
-    export VAULT_DEV_ROOT_TOKEN_ID="${VAULT_DEV_ROOT_TOKEN_ID:-CHANGE_ME_DEV_ONLY}"
 
-    vault server -dev \
-      -dev-listen-address=0.0.0.0:8200 \
-      -dev-root-token-id="$VAULT_DEV_ROOT_TOKEN_ID" &
+    mkdir -p /vault/file
+    chmod 700 /vault/file || true
+
+    vault server -config=/vault/config/vault.hcl &
     pid=$!
 
     i=0
-    while [ "$i" -lt 50 ]; do
-      if vault status >/dev/null 2>&1; then
+    while [ "$i" -lt 60 ]; do
+      if vault status -format=json > /tmp/vault-status.json 2>/dev/null; then
+        break
+      fi
+      if [ -s /tmp/vault-status.json ]; then
         break
       fi
       i=$((i + 1))
-      sleep 0.2
+      sleep 0.5
     done
 
-    export VAULT_TOKEN="$VAULT_DEV_ROOT_TOKEN_ID"
+    if [ ! -s /tmp/vault-status.json ]; then
+      echo "vault did not open a status socket" >&2
+      exit 1
+    fi
+
+    if ! grep -Eq '"initialized":[[:space:]]*true' /tmp/vault-status.json; then
+      vault operator init -key-shares=1 -key-threshold=1 -format=json > /vault/file/init.json
+      chmod 600 /vault/file/init.json
+    fi
+
+    if [ ! -s /vault/file/init.json ]; then
+      echo "vault init file missing" >&2
+      exit 1
+    fi
+
+    flat=$(tr -d '\n ' < /vault/file/init.json)
+    key=$(printf '%s' "$flat" | sed -n 's/.*"unseal_keys_b64":\["\([^"]*\)".*/\1/p')
+    root=$(printf '%s' "$flat" | sed -n 's/.*"root_token":"\([^"]*\)".*/\1/p')
+    if [ -z "$key" ] || [ -z "$root" ]; then
+      echo "vault init file has no unseal key" >&2
+      exit 1
+    fi
+
+    vault status -format=json > /tmp/vault-status.json 2>/dev/null || true
+    if grep -Eq '"sealed":[[:space:]]*true' /tmp/vault-status.json; then
+      vault operator unseal "$key" >/dev/null
+    fi
+    unset key
+
+    export VAULT_TOKEN="$root"
+    unset root
 
     if ! vault secrets list -format=json | grep -q '"kv/"'; then
       vault secrets enable -path=kv -version=2 kv >/dev/null
@@ -81,6 +114,17 @@ data:
     done
 
     wait "$pid"
+  vault.hcl: |
+    ui = false
+    disable_mlock = true
+    api_addr = "http://127.0.0.1:8200"
+    listener "tcp" {
+      address = "0.0.0.0:8200"
+      tls_disable = 1
+    }
+    storage "file" {
+      path = "/vault/file"
+    }
   backend.hcl: |
     # API process. Reads its own database credentials and PII keys. No other workload.
 
