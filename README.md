@@ -18,6 +18,7 @@ exchange/
 │   ├── sdk-python/           # Client Python sinh từ schema
 │   └── test-utils/           # Database và engine cho test Rust
 ├── docs/
+│   ├── handover/             # Tài liệu chuyển giao cho đội phát triển mới
 │   ├── explain/              # Repo đang được lắp thế nào
 │   ├── spec/                 # Spec giai đoạn và lệnh lập trình
 │   ├── core/                 # 12 tài liệu đọc theo vai trò
@@ -176,10 +177,11 @@ Postgres, ClickHouse và Vault trong bộ manifest là bản tối thiểu. Cụ
 
 ## Tài liệu
 
-Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
+Đọc [tài liệu chuyển giao](docs/handover/README.md) trước nếu bạn mới nhận dự án. Đọc [giải thích repo](docs/explain/README.md) trước khi sửa Compose hoặc luồng dữ liệu. Khi spec giai đoạn và tài liệu cốt lõi lệch nhau ở việc đang làm, spec giai đoạn thắng.
 
 | Bộ | Dùng khi |
 | --- | --- |
+| [docs/handover](docs/handover/README.md) | Đội mới: URD, SRS, hướng dẫn người dùng, kiến trúc, API, triển khai, checklist bàn giao |
 | [docs/explain](docs/explain/README.md) | Bản đồ thư mục, hai sổ, tiến trình, cổng, luồng đang chạy |
 | [docs/core](docs/core/README.md) | Đọc theo vai trò: pháp lý, KYC, kiến trúc, engine, sổ cái, API |
 | [docs/spec](docs/spec/00-khung-san-pham.md) | Khung sản phẩm và spec từng giai đoạn |
