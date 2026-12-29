@@ -95,6 +95,10 @@ export default function AssetsPage() {
   const [bankReason, setBankReason] = useState("");
   const [fiatReason, setFiatReason] = useState("");
   const vn = staff?.venue_id === "vn";
+  const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
+  const selectedBankPurpose =
+    missingBanks.find((row) => row.purpose === bankPurpose)?.purpose ?? missingBanks[0]?.purpose;
+  const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<{ assets?: Asset[] }>("/ops/assets");
@@ -173,10 +177,12 @@ export default function AssetsPage() {
     if (problem) return setNote(t(problem));
     const digits = digitsOnly(bankNumber);
     if (digits.length < 6 || digits.length > 20) return setNote(t("banks.digits"));
+    const purpose = selectedBankPurpose;
+    if (!purpose) return;
     const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/banks", {
       method: "POST",
       body: JSON.stringify({
-        purpose: bankPurpose,
+        purpose,
         account_number: digits,
         actor_b: bankB,
         reason: bankReason,
@@ -203,9 +209,6 @@ export default function AssetsPage() {
       await load();
     }
   }
-
-  const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
-  const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
 
   return (
     <Shell roles={["market", "reconciliation", "legal"]}>
@@ -240,9 +243,7 @@ export default function AssetsPage() {
                   {t("banks.purpose")}
                   <select
                     className={cn(fieldClass, "mt-1")}
-                    value={
-                      missingBanks.some((row) => row.purpose === bankPurpose) ? bankPurpose : missingBanks[0]?.purpose
-                    }
+                    value={selectedBankPurpose ?? ""}
                     onChange={(event) => setBankPurpose(event.target.value as (typeof BANK_PURPOSES)[number])}
                   >
                     {missingBanks.map((row) => (
