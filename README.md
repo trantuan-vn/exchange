@@ -123,11 +123,11 @@ docker exec -i exchange-internal-postgres psql -U postgres -d exchange <<'SQL'
 SELECT * FROM staff_bootstrap(
   'internal',
   'Nhân sự một',
-  '0x1111111111111111111111111111111111111111',
+  '0x8d9d30A53a55723ef844cf60d8f497Cc03411452',
   ARRAY['kyc', 'withdrawals', 'market', 'reconciliation', 'compliance', 'engineering', 'legal', 'support'],
   'Nhân sự hai',
-  '0x2222222222222222222222222222222222222222',
-  ARRAY['legal']
+  '0x95e2a5Aad1cbff216b494117e304E37ddc4e3847',
+  ARRAY['kyc', 'withdrawals', 'market', 'reconciliation', 'compliance', 'engineering', 'legal', 'support']
 );
 SQL
 ```
