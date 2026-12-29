@@ -1300,6 +1300,9 @@ async fn install_chain(db: &Db, token: &str, staff: Uuid) -> String {
             effective_at: opened,
             opening: true,
             created_by: staff,
+            network: "sim".to_string(),
+            network_id: "sim".to_string(),
+            contract: None,
         },
     )
     .await

@@ -3,6 +3,7 @@
 //!  --hot-per-tx <atoms> --hot-daily <atoms> --warm-per-tx <atoms> --warm-daily <atoms>
 //!  --account-per-tx <atoms> --account-daily <atoms> --pattern <regex>
 //!  [--tolerance <atoms>] [--max-age-seconds <n>] [--requires-memo true|false] [--min-sources <n>]
+//!  [--network sim|bitcoin|evm|other] [--network-id <id>] [--contract <address>]
 //!  [--announced-at <rfc3339>] [--effective-at <rfc3339>] [--opening true|false]`
 //!
 //! Insert only. The opening row of an asset may take effect at once. A later row that changes
@@ -77,6 +78,9 @@ async fn main() -> Result<()> {
         "announced-at",
         "effective-at",
         "opening",
+        "network",
+        "network-id",
+        "contract",
     ])?;
     let actor = flags.uuid("actor")?;
     let opening = boolean(&flags, "opening")?;
@@ -108,6 +112,16 @@ async fn main() -> Result<()> {
         effective_at,
         opening,
         created_by: actor,
+        network: flags.optional("network").unwrap_or("").trim().to_string(),
+        network_id: flags
+            .optional("network-id")
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        contract: flags
+            .optional("contract")
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty()),
     };
     let db = cli::connect_as_staff(actor).await?;
     let id = policy::insert_asset_policy(&db, &new)

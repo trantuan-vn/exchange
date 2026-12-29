@@ -5,6 +5,7 @@
 //! `custodyd` runs [`tick`], and only the `signer` binary (feature `hot-signer`) signs.
 //! The signer talks to the onshore MPC coordinator. This module does not hold key shares.
 
+pub mod adapter;
 pub mod addresses;
 pub mod beneficiary;
 pub mod chain;
@@ -23,7 +24,7 @@ pub mod signer;
 #[cfg(feature = "test-tools")]
 pub mod sim;
 
-pub use tick::tick;
+pub use tick::{tick, tick_declared};
 
 use sqlx::postgres::PgRow;
 use sqlx::Row;

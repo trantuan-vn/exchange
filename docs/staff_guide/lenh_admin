@@ -1,0 +1,17 @@
+docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate --no-deps ops-proxy
+
+docker exec -i exchange-internal-postgres psql -U postgres -d exchange <<'SQL'
+SELECT * FROM staff_bootstrap(
+  'internal',
+  'Nhân sự một',
+  '0x8d9d30A53a55723ef844cf60d8f497Cc03411452',
+  ARRAY['kyc', 'withdrawals', 'market', 'reconciliation', 'compliance', 'engineering', 'legal', 'support'],
+  'Nhân sự hai',
+  '0x95e2a5Aad1cbff216b494117e304E37ddc4e3847',
+  ARRAY['kyc', 'withdrawals', 'market', 'reconciliation', 'compliance', 'engineering', 'legal', 'support']
+);
+SQL
+
+just compose-vn-chains
+docker exec exchange-vn-chain-bitcoin bitcoin-cli -regtest -rpcuser=local -rpcpassword=local createwallet thu
+docker exec exchange-vn-chain-bitcoin bitcoin-cli -regtest -rpcuser=local -rpcpassword=local -generate 101

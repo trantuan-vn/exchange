@@ -9,6 +9,9 @@ use uuid::Uuid;
 
 #[cfg(any(test, feature = "mpc-test"))]
 use super::threshold::{self, ParticipantNode};
+use crate::custody::adapter::envelope::Envelope;
+use crate::custody::adapter::keys::{self, KeyPath};
+use crate::custody::adapter::{Declaration, Family};
 use crate::custody::chain;
 use crate::custody::signer::{SignKind, SigningRequest};
 #[cfg(any(test, feature = "mpc-test"))]
@@ -22,6 +25,8 @@ pub struct AssetCeiling {
     pub warm_per_tx: u128,
     pub warm_daily: u128,
     pub max_gas: u128,
+    /// The chain this token lives on, as the coordinator knows it.
+    pub chain: Declaration,
 }
 
 #[derive(Clone)]
@@ -71,6 +76,8 @@ struct SignedRecord {
     tier: String,
     amount: u128,
     day: String,
+    /// Real-chain body, kept so a retry with other funding gets the signed one back.
+    body: Option<Vec<u8>>,
 }
 
 pub struct Runtime {
@@ -78,6 +85,7 @@ pub struct Runtime {
     records: HashMap<(u8, Uuid), Vec<SignedRecord>>,
     audit: Vec<String>,
     pause_path: Option<std::path::PathBuf>,
+    public: Vec<u8>,
 }
 
 pub enum Gate {
@@ -95,7 +103,81 @@ impl Runtime {
             records: HashMap::new(),
             audit: Vec::new(),
             pause_path: None,
+            public: Vec::new(),
         }
+    }
+
+    /// Cluster point, needed to check addresses of real-chain bodies.
+    pub fn set_public(&mut self, public: &[u8]) {
+        self.public = public.to_vec();
+    }
+
+    /// Rebuild a real-chain body from the approved fields and the coordinator's declaration.
+    fn chain_body_ok(
+        &self,
+        declaration: &Declaration,
+        request: &SigningRequest,
+    ) -> std::result::Result<(), Hold> {
+        let given = Envelope::decode(&request.body).ok_or(Hold::Body)?;
+        let id = match request.kind {
+            SignKind::Withdrawal => request.attempt_id,
+            SignKind::WalletTransfer => request.subject_id,
+        };
+        let expected = Envelope {
+            network: declaration.family.as_str().to_string(),
+            network_id: declaration.network_id.clone(),
+            contract: declaration.contract.clone(),
+            id,
+            from: request.from.clone(),
+            from_path: given.from_path.clone(),
+            to: request.destination.clone(),
+            to_path: given.to_path.clone(),
+            amount: request.amount,
+            fee: request.gas,
+            funding: given.funding.clone(),
+        };
+        if expected.encode() != request.body {
+            return Err(Hold::Body);
+        }
+        for path in expected.source_paths().ok_or(Hold::Body)? {
+            let allowed = path.pool() == "hot" || (request.tier == "warm" && path.pool() == "warm");
+            if !allowed {
+                return Err(Hold::Tier);
+            }
+        }
+        let master = keys::decode_point(&self.public).ok_or(Hold::Body)?;
+        let adapter = declaration.adapter().map_err(|_| Hold::Body)?;
+        let to = adapter
+            .validate_address(declaration, &expected.to)
+            .ok_or(Hold::Body)?;
+        match (request.kind, &expected.to_path) {
+            (SignKind::WalletTransfer, Some(_)) if to != expected.from => {}
+            (SignKind::Withdrawal, None) => {
+                let ours = keys::TIERS.iter().any(|tier| {
+                    declaration
+                        .derive(
+                            &master,
+                            &request.venue_id,
+                            &request.token,
+                            &KeyPath::Tier(tier),
+                        )
+                        .as_deref()
+                        == Some(to.as_str())
+                });
+                if ours || to == expected.from {
+                    return Err(Hold::Body);
+                }
+            }
+            _ => return Err(Hold::Body),
+        }
+        super::ceremony::jobs(
+            &self.public,
+            &request.venue_id,
+            &request.token,
+            &request.body,
+        )
+        .ok_or(Hold::Body)?;
+        Ok(())
     }
 
     pub fn set_pause_path(&mut self, path: impl AsRef<Path>) {
@@ -116,6 +198,28 @@ impl Runtime {
 
     pub fn is_paused(&self) -> bool {
         self.paused()
+    }
+
+    /// The body already signed for this attempt when the signer, having lost it, rebuilt the
+    /// same payment with other funding. Two bodies for one payment are never signed.
+    pub fn signed_before(&self, request: &SigningRequest) -> Option<Vec<u8>> {
+        let wanted = Envelope::decode(&request.body)?;
+        let record = self
+            .records
+            .get(&record_key(request))?
+            .iter()
+            .find(|row| row.nonce == request.nonce && row.token == request.token)?;
+        let body = record.body.as_ref()?;
+        let signed = Envelope::decode(body)?;
+        let same = signed.id == wanted.id
+            && signed.network == wanted.network
+            && signed.network_id == wanted.network_id
+            && signed.contract == wanted.contract
+            && signed.to == wanted.to
+            && signed.amount == wanted.amount
+            && signed.to_path == wanted.to_path
+            && (request.kind == SignKind::Withdrawal || signed.from == wanted.from);
+        (same && *body != request.body).then(|| body.clone())
     }
 
     pub fn gate(&mut self, request: &SigningRequest) -> std::result::Result<Gate, Hold> {
@@ -169,6 +273,7 @@ impl Runtime {
             tier: request.tier.clone(),
             amount: request.amount,
             day,
+            body: Envelope::is_envelope(&request.body).then(|| request.body.clone()),
         };
         self.records
             .entry(record_key(request))
@@ -189,16 +294,30 @@ impl Runtime {
         if request.venue_id != self.policy.venue_id || request.venue_id != "vn" {
             return Err(Hold::Venue);
         }
+        let declared = self
+            .policy
+            .assets
+            .iter()
+            .find(|asset| asset.token == request.token)
+            .map(|asset| &asset.chain)
+            .filter(|chain| chain.family != Family::Sim);
         if request.kind == SignKind::WalletTransfer
-            && (request.tier != "hot" || request.gas != 0 || request.nonce != 0)
+            && (request.tier != "hot"
+                || (declared.is_none() && request.gas != 0)
+                || request.nonce != 0)
         {
             return Err(Hold::Tier);
         }
         if request.tier != "hot" && request.tier != "warm" {
             return Err(Hold::Tier);
         }
+        let max_body = if declared.is_some() {
+            super::ceremony::MAX_BODY
+        } else {
+            4096
+        };
         if request.body.is_empty()
-            || request.body.len() > 4096
+            || request.body.len() > max_body
             || request.destination.is_empty()
             || request.destination.len() > 256
             || request.from.is_empty()
@@ -209,26 +328,39 @@ impl Runtime {
         {
             return Err(Hold::Body);
         }
-        let expected = match request.kind {
-            SignKind::Withdrawal => chain::withdrawal_body(
-                request.attempt_id,
-                &request.from,
-                &request.destination,
-                request.amount,
-                request.gas,
-                request.nonce,
-            ),
-            SignKind::WalletTransfer => chain::wallet_transfer_body(
-                request.subject_id,
-                &request.from,
-                &request.destination,
-                request.amount,
-            ),
-        };
-        if expected != request.body {
-            return Err(Hold::Body);
+        if let Some(declaration) = declared {
+            self.chain_body_ok(declaration, request)?;
+        } else {
+            let expected = match request.kind {
+                SignKind::Withdrawal => chain::withdrawal_body(
+                    request.attempt_id,
+                    &request.from,
+                    &request.destination,
+                    request.amount,
+                    request.gas,
+                    request.nonce,
+                ),
+                SignKind::WalletTransfer => chain::wallet_transfer_body(
+                    request.subject_id,
+                    &request.from,
+                    &request.destination,
+                    request.amount,
+                ),
+            };
+            if expected != request.body {
+                return Err(Hold::Body);
+            }
         }
-        if !self.policy.whitelist.contains(&request.destination) {
+        let listed = self.policy.whitelist.contains(&request.destination)
+            || declared.is_some_and(|declaration| {
+                declaration.ignores_case(&request.destination)
+                    && self
+                        .policy
+                        .whitelist
+                        .iter()
+                        .any(|entry| entry.eq_ignore_ascii_case(&request.destination))
+            });
+        if !listed {
             return Err(Hold::Whitelist);
         }
         let ceiling = self
@@ -323,14 +455,20 @@ impl LocalCluster {
             .iter()
             .map(|share| ParticipantNode::open(share, &dealt.public).expect("share opens"))
             .collect();
+        let mut runtime = Runtime::new(policy);
+        runtime.set_public(&dealt.public);
         Self {
             inner: std::sync::Mutex::new(LocalInner {
                 nodes,
-                runtime: Runtime::new(policy),
+                runtime,
                 public: dealt.public,
                 fingerprints,
             }),
         }
+    }
+
+    pub fn public_key(&self) -> Vec<u8> {
+        self.inner.lock().expect("cluster").public.clone()
     }
 
     pub fn allow(&self, destination: &str) {
@@ -375,6 +513,16 @@ impl crate::custody::signer::HotSigner for LocalCluster {
     async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>> {
         self.sign_local(request).map_err(hold_error)
     }
+
+    async fn sign_chain(&self, request: &SigningRequest) -> Result<(Vec<u8>, Vec<u8>)> {
+        let mut inner = self.inner.lock().expect("cluster");
+        let mut request = request.clone();
+        if let Some(body) = inner.runtime.signed_before(&request) {
+            request.body = body;
+        }
+        let signature = inner.sign_local(&request).map_err(hold_error)?;
+        Ok((request.body, signature))
+    }
 }
 
 #[cfg(any(test, feature = "mpc-test"))]
@@ -395,10 +543,25 @@ impl LocalInner {
             self.runtime.hold(request, Hold::Quorum, &[]);
             return Err(Hold::Quorum);
         }
-        if let Some((signature, sites)) =
+        let signed = if Envelope::is_envelope(&request.body) {
+            super::ceremony::sign_set(
+                &self.nodes,
+                &request.venue_id,
+                &request.token,
+                &request.body,
+                &set,
+            )
+        } else {
             threshold::sign_set(&mut self.nodes, request.request_id, &request.body, &set)
-        {
-            if threshold::verify(&self.public, &request.body, &signature) {
+        };
+        if let Some((signature, sites)) = signed {
+            if super::ceremony::verify(
+                &self.public,
+                &request.venue_id,
+                &request.token,
+                &request.body,
+                &signature,
+            ) {
                 self.runtime
                     .commit_signature(request, signature.clone(), &sites);
                 return Ok(signature);
@@ -422,6 +585,7 @@ pub fn test_policy(token: &str, hot_per_tx: u128, hot_daily: u128, max_gas: u128
             warm_per_tx: hot_per_tx.saturating_mul(10).max(hot_per_tx),
             warm_daily: hot_daily.saturating_mul(2).max(hot_daily),
             max_gas,
+            chain: Declaration::sim(),
         }],
         whitelist: BTreeSet::new(),
     }
@@ -458,7 +622,20 @@ pub fn load_policy_text(text: &str) -> std::result::Result<ClusterPolicy, String
         {
             return Err(format!("mpc ceiling for {} is not usable", asset.token));
         }
+        let chain = Declaration::parse(
+            asset.network.as_deref().unwrap_or("sim"),
+            asset.network_id.as_deref().unwrap_or(""),
+            asset.contract.as_deref(),
+        )
+        .map_err(|error| format!("mpc chain for {}: {error}", asset.token))?;
+        if chain.adapter().is_err() {
+            return Err(format!(
+                "mpc has no adapter for the chain of {}",
+                asset.token
+            ));
+        }
         assets.push(AssetCeiling {
+            chain,
             token: asset.token,
             hot_per_tx,
             hot_daily,
@@ -509,6 +686,9 @@ struct AssetFile {
     warm_per_tx: String,
     warm_daily: String,
     max_gas: String,
+    network: Option<String>,
+    network_id: Option<String>,
+    contract: Option<String>,
 }
 
 fn vn_venue() -> String {
@@ -537,6 +717,11 @@ pub fn restore_records(runtime: &mut Runtime, text: &str) -> std::result::Result
                 tier: row.tier,
                 amount: parse_atoms(&row.amount)?,
                 day: row.day,
+                body: row
+                    .body_hex
+                    .map(hex::decode)
+                    .transpose()
+                    .map_err(|error| error.to_string())?,
             });
     }
     Ok(())
@@ -547,7 +732,7 @@ pub fn state_line(request: &SigningRequest, signature: &[u8], participants: &[St
         SignKind::Withdrawal => 1,
         SignKind::WalletTransfer => 2,
     };
-    serde_json::json!({
+    let mut line = serde_json::json!({
         "kind": kind,
         "subject_id": request.subject_id,
         "nonce": request.nonce,
@@ -558,12 +743,15 @@ pub fn state_line(request: &SigningRequest, signature: &[u8], participants: &[St
         "tier": request.tier,
         "amount": request.amount.to_string(),
         "day": today(),
-    })
-    .to_string()
+    });
+    if Envelope::is_envelope(&request.body) {
+        line["body_hex"] = hex::encode(&request.body).into();
+    }
+    line.to_string()
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::custody::chain;
     use crate::custody::signer::{SignKind, SigningRequest};
@@ -689,6 +877,87 @@ mod tests {
         assert!(open.sign_local(&transfer).is_ok());
     }
 
+    pub(crate) fn chain_request(envelope: &Envelope) -> SigningRequest {
+        SigningRequest {
+            request_id: Uuid::new_v4(),
+            subject_id: envelope.id,
+            attempt_id: envelope.id,
+            venue_id: "vn".into(),
+            token: "BASE".into(),
+            tier: "hot".into(),
+            from: envelope.from.clone(),
+            destination: envelope.to.clone(),
+            amount: envelope.amount,
+            gas: envelope.fee,
+            nonce: 0,
+            kind: SignKind::Withdrawal,
+            body: envelope.encode(),
+        }
+    }
+
+    #[test]
+    fn real_chain_bodies_follow_the_coordinators_declaration() {
+        use crate::custody::mpc::ceremony::tests::sample;
+        let declaration = Declaration::parse("bitcoin", "bitcoin-regtest", None).unwrap();
+        let mut policy = test_policy("BASE", 100_000, 500_000, 5_000);
+        policy.assets[0].chain = declaration.clone();
+        let cluster = LocalCluster::deal(policy);
+        let public = cluster.public_key();
+        let envelope = sample(&public, &declaration, "tier/hot", Uuid::new_v4());
+        cluster.allow(&envelope.to);
+
+        let mut other_chain = envelope.clone();
+        other_chain.network_id = "bitcoin-signet".into();
+        assert_eq!(
+            cluster.sign_local(&chain_request(&other_chain)),
+            Err(Hold::Body)
+        );
+        let mut tampered = chain_request(&envelope);
+        tampered.amount += 1;
+        assert_eq!(cluster.sign_local(&tampered), Err(Hold::Body));
+        for tier in ["tier/cold", "tier/treasury", "tier/warm"] {
+            let bad = sample(&public, &declaration, tier, Uuid::new_v4());
+            assert_eq!(cluster.sign_local(&chain_request(&bad)), Err(Hold::Tier));
+        }
+        cluster.allow("dest-a");
+        assert_eq!(
+            cluster.sign_local(&withdrawal("dest-a", 10, 0, Uuid::new_v4())),
+            Err(Hold::Body)
+        );
+        let signature = cluster
+            .sign_local(&chain_request(&envelope))
+            .expect("signs");
+        assert_eq!(signature.len(), 128);
+        let mut rebuilt = envelope.clone();
+        if let crate::custody::adapter::envelope::Funding::Bitcoin { inputs } = &mut rebuilt.funding
+        {
+            inputs.reverse();
+        }
+        let inner = cluster.inner.lock().unwrap();
+        assert_eq!(
+            inner.runtime.signed_before(&chain_request(&rebuilt)),
+            Some(envelope.encode())
+        );
+        rebuilt.amount += 1;
+        assert_eq!(inner.runtime.signed_before(&chain_request(&rebuilt)), None);
+        drop(inner);
+
+        let master = keys::decode_point(&public).unwrap();
+        let mut internal = sample(&public, &declaration, "tier/hot", Uuid::new_v4());
+        internal.to = declaration
+            .derive(&master, "vn", "BASE", &KeyPath::Tier("cold"))
+            .unwrap();
+        cluster.allow(&internal.to);
+        assert_eq!(
+            cluster.sign_local(&chain_request(&internal)),
+            Err(Hold::Body)
+        );
+        internal.to_path = Some("tier/cold".into());
+        let mut transfer = chain_request(&internal);
+        transfer.kind = SignKind::WalletTransfer;
+        assert!(cluster.sign_local(&transfer).is_ok());
+    }
+
     #[test]
     fn shipped_policy_is_paused_with_a_one_atom_ceiling() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/mpc");
@@ -730,4 +999,5 @@ struct StateLine {
     tier: String,
     amount: String,
     day: String,
+    body_hex: Option<String>,
 }

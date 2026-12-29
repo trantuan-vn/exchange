@@ -215,7 +215,7 @@ sequenceDiagram
 
 ### Giải thích
 
-Biên đã chốt: backend khóa rút, signer ký, tiến trình phát sóng nằm ngoài API. Matching engine không tham gia rút. `custodyd` có trong image API. Compose không chạy nó. Overlay prod có Deployment cho binary đó.
+Biên đã chốt: backend khóa rút, signer ký, tiến trình phát sóng nằm ngoài API. Matching engine không tham gia rút. `custodyd` có trong image API. Compose sổ `vn` chạy nó. Overlay prod có Deployment cho binary đó.
 
 ```mermaid
 sequenceDiagram
@@ -440,4 +440,4 @@ Ba mặt phẳng tách nhau:
 2. **Mặt nhân sự:** admin `:3001` → loopback `:8002` → ops-proxy → router ops của backend → Postgres.
 3. **Mặt ký:** signer → coordinator → hai hoặc ba participant. Mặt này không publish cổng host và không đi qua frontend.
 
-Bot nằm trên mặt khách vì lệnh của nó đi API `:8888`. Trên sổ `internal` process còn mở WebSocket ra Hyperliquid; sổ và giao dịch perpetual đó là căn cứ lệnh. Sổ `vn` thoát `MIRROR_FORBIDDEN` trước khi mở socket đó. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image. Nhìn chain và đọc sao kê VND không thuộc ba mặt này. `custodyd` và `fiatd` có trong image API. Compose không chạy hai binary đó. Overlay prod có Deployment cho chúng.
+Bot nằm trên mặt khách vì lệnh của nó đi API `:8888`. Trên sổ `internal` process còn mở WebSocket ra Hyperliquid; sổ và giao dịch perpetual đó là căn cứ lệnh. Sổ `vn` thoát `MIRROR_FORBIDDEN` trước khi mở socket đó. Vault nằm dưới cả ba mặt: mọi process cần secret đều đọc token local rồi hỏi Vault, không nhét mật khẩu dài hạn vào image. Nhìn chain và đọc sao kê VND không thuộc ba mặt này. `custodyd` và `fiatd` có trong image API. Compose chỉ chạy `custodyd`, trên sổ `vn`. Overlay prod có Deployment cho chúng.

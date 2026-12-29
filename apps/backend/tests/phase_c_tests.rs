@@ -185,6 +185,9 @@ fn base_policy(token: &str, staff: Uuid, requires_memo: bool) -> NewAssetPolicy 
         effective_at: opened,
         opening: true,
         created_by: staff,
+        network: "sim".to_string(),
+        network_id: "sim".to_string(),
+        contract: None,
     }
 }
 
@@ -2070,3 +2073,7 @@ mod signing {
         vn.assert_invariants().await;
     }
 }
+
+#[cfg(all(feature = "hot-signer", feature = "mpc-test"))]
+#[path = "chains/mod.rs"]
+mod chains;

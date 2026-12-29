@@ -105,6 +105,8 @@ async fn outgoing_hashes(db: &Db, venue_id: &str, token: &str) -> Result<HashSet
         SELECT a.tx_hash FROM withdrawal_attempts a
         JOIN withdrawal_requests w ON w.id = a.withdrawal_id
         WHERE w.venue_id = $1 AND w.token_ticker = $2 AND a.tx_hash IS NOT NULL
+        UNION
+        SELECT tx_hash FROM chain_signed_txs WHERE venue_id = $1 AND token_ticker = $2
         "#,
     )
     .bind(venue_id)

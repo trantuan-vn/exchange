@@ -116,14 +116,17 @@ pub async fn withdrawal_detail(
     .ok_or(ExchangeError::NotFound)?;
     let destination: String = row.get("destination");
     let token: String = row.get("token_ticker");
+    let any_case = crate::custody::adapter::ignores_case(&state.db, &token, &destination).await?;
     let screening: Option<String> = sqlx::query_scalar(
         "SELECT outcome::text FROM address_screenings
-         WHERE venue_id = $1 AND token_ticker = $2 AND address = $3
+         WHERE venue_id = $1 AND token_ticker = $2
+           AND (address = $3 OR ($4 AND lower(address) = lower($3)))
          ORDER BY at DESC LIMIT 1",
     )
     .bind(crate::venue::id())
     .bind(&token)
     .bind(&destination)
+    .bind(any_case)
     .fetch_optional(&state.db.postgres)
     .await?;
     Ok(Json(serde_json::json!({
@@ -1256,6 +1259,12 @@ pub struct AssetPolicyRequest {
     pub requires_memo: Option<bool>,
     pub address_pattern: String,
     pub min_sources: Option<i32>,
+    /// `sim`, `bitcoin`, `evm` or `other`. Omitted keeps the token's latest declaration.
+    pub network: Option<String>,
+    /// For example `bitcoin-regtest` or `eip155:31337`.
+    pub network_id: Option<String>,
+    /// Contract address of an EVM token. Empty for the native coin.
+    pub contract: Option<String>,
     pub announced_at: Option<String>,
     pub effective_at: Option<String>,
     pub opening: Option<bool>,
@@ -1270,8 +1279,28 @@ pub async fn insert_asset_policy(
     Json(request): Json<AssetPolicyRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "market").await?;
+    let declaration = crate::custody::adapter::declare(
+        &state.db,
+        &request.token,
+        request.network.as_deref(),
+        request.network_id.as_deref(),
+        request.contract.as_deref(),
+        &request.address_pattern,
+    )
+    .await?;
+    // Settings of a real chain that a form leaves out stay as they are.
+    let kept = if declaration.family.is_real() {
+        crate::custody::policy::effective_policy(
+            &state.db.postgres,
+            crate::venue::id(),
+            &request.token,
+        )
+        .await?
+    } else {
+        None
+    };
     let id: Uuid = sqlx::query_scalar(
-        "SELECT asset_policy_insert_pair($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,$13::numeric,$14::numeric,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)",
+        "SELECT asset_policy_insert_pair($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,$13::numeric,$14::numeric,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)",
     )
     .bind(crate::venue::id())
     .bind(&request.token)
@@ -1286,17 +1315,41 @@ pub async fn insert_asset_policy(
     .bind(&request.warm_daily)
     .bind(&request.account_per_tx)
     .bind(&request.account_daily)
-    .bind(request.recon_tolerance_atoms.as_deref().unwrap_or("0"))
-    .bind(request.recon_max_age_seconds.unwrap_or(3600))
-    .bind(request.requires_memo.unwrap_or(false))
+    .bind(
+        request
+            .recon_tolerance_atoms
+            .clone()
+            .or_else(|| kept.as_ref().map(|p| p.recon_tolerance_atoms.to_string()))
+            .unwrap_or_else(|| "0".to_string()),
+    )
+    .bind(
+        request
+            .recon_max_age_seconds
+            .or_else(|| kept.as_ref().map(|p| p.recon_max_age_seconds as i32))
+            .unwrap_or(3600),
+    )
+    .bind(
+        request
+            .requires_memo
+            .or_else(|| kept.as_ref().map(|p| p.requires_memo))
+            .unwrap_or(false),
+    )
     .bind(&request.address_pattern)
-    .bind(request.min_sources.unwrap_or(2))
+    .bind(
+        request
+            .min_sources
+            .or_else(|| kept.as_ref().map(|p| p.min_sources as i32))
+            .unwrap_or(2),
+    )
     .bind(parse_time(request.announced_at.as_deref())?)
     .bind(parse_time(request.effective_at.as_deref())?)
     .bind(request.opening.unwrap_or(false))
     .bind(session.staff_id)
     .bind(request.actor_b)
     .bind(&request.reason)
+    .bind(declaration.family.as_str())
+    .bind(&declaration.network_id)
+    .bind(declaration.contract.as_deref())
     .fetch_one(&state.db.postgres)
     .await
     .map_err(raised)?;
@@ -1568,7 +1621,7 @@ pub async fn asset_custody(
     let policy = crate::custody::policy::effective_policy(&state.db.postgres, venue, token).await?;
     let controls = crate::custody::policy::controls(&state.db.postgres, venue, token).await?;
     let sources = sqlx::query(
-        "SELECT id, name FROM chain_sources WHERE venue_id = $1 AND token_ticker = $2 ORDER BY name",
+        "SELECT id, name, rpc_url FROM chain_sources WHERE venue_id = $1 AND token_ticker = $2 ORDER BY name",
     )
     .bind(venue)
     .bind(token)
@@ -1623,16 +1676,65 @@ pub async fn asset_custody(
     if !has_tier("treasury") {
         missing.push("treasury");
     }
+    use crate::custody::adapter;
+    let mut cluster_addresses = Vec::new();
+    if let Some(row) = policy.as_ref() {
+        match adapter::Declaration::of(row) {
+            Ok(declaration) if declaration.adapter().is_ok() => {
+                if declaration.family.is_real() {
+                    if sources
+                        .iter()
+                        .any(|source| source.get::<Option<String>, _>("rpc_url").is_none())
+                    {
+                        missing.push("rpc");
+                    }
+                    if adapter::keys::load(&state.db.postgres).await?.is_none() {
+                        missing.push("cluster_key");
+                    } else {
+                        for tier in adapter::keys::TIERS {
+                            let (address, _) =
+                                adapter::cluster_address(&state.db, row, tier).await?;
+                            cluster_addresses
+                                .push(serde_json::json!({ "tier": tier, "address": address }));
+                        }
+                    }
+                }
+            }
+            _ => missing.push("adapter"),
+        }
+    }
     Ok(Json(serde_json::json!({
         "token": token,
         "credits_enabled": controls.as_ref().map(|row| row.credits_enabled),
         "withdrawals_enabled": controls.as_ref().map(|row| row.withdrawals_enabled),
         "min_sources": min_sources,
         "address_pattern": policy.as_ref().map(|row| row.address_pattern.clone()),
+        "network": policy.as_ref().map(|row| row.network.clone()),
+        "network_id": policy.as_ref().map(|row| row.network_id.clone()),
+        "contract": policy.as_ref().and_then(|row| row.contract.clone()),
         "sources": sources.iter().map(|row| serde_json::json!({
             "id": row.get::<Uuid, _>("id"),
             "name": row.get::<String, _>("name"),
+            "rpc_url": row.get::<Option<String>, _>("rpc_url").map(|url| adapter::rpc::redact(&url)),
         })).collect::<Vec<_>>(),
+        "cluster_addresses": cluster_addresses,
+        "requires_memo": policy.as_ref().map(|row| row.requires_memo),
+        "recon_max_age_seconds": policy.as_ref().map(|row| row.recon_max_age_seconds),
+        "settings": policy.as_ref().map(|row| serde_json::json!({
+            "confirmations_credit": row.confirmations_credit.to_string(),
+            "confirmations_final": row.confirmations_final.to_string(),
+            "dust_atoms": row.dust_atoms.to_string(),
+            "min_withdrawal_atoms": row.min_withdrawal_atoms.to_string(),
+            "gas_atoms": row.gas_atoms.to_string(),
+            "hot_per_tx": row.hot_per_tx.to_string(),
+            "hot_daily": row.hot_daily.to_string(),
+            "warm_per_tx": row.warm_per_tx.to_string(),
+            "warm_daily": row.warm_daily.to_string(),
+            "account_per_tx": row.account_per_tx.to_string(),
+            "account_daily": row.account_daily.to_string(),
+            "recon_tolerance_atoms": row.recon_tolerance_atoms.to_string(),
+            "address_pattern": row.address_pattern,
+        })),
         "addresses": addresses.iter().map(|row| serde_json::json!({
             "id": row.get::<Uuid, _>("id"),
             "tier": row.get::<String, _>("tier"),
@@ -1649,6 +1751,7 @@ pub async fn asset_custody(
 pub struct ChainSourceRequest {
     pub token: String,
     pub name: String,
+    pub rpc_url: Option<String>,
     pub actor_b: Uuid,
     pub reason: String,
 }
@@ -1664,13 +1767,22 @@ pub async fn insert_chain_source(
         return Err(ExchangeError::InvalidParameter { message });
     }
     let token = chain_token(&request.token)?;
-    let id: Uuid = sqlx::query_scalar("SELECT chain_source_insert_ops($1, $2, $3, $4, $5, $6)")
+    let rpc_url = request
+        .rpc_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(url) = rpc_url {
+        crate::custody::adapter::rpc::check_url(url)?;
+    }
+    let id: Uuid = sqlx::query_scalar("SELECT chain_source_insert_ops($1, $2, $3, $4, $5, $6, $7)")
         .bind(crate::venue::id())
         .bind(token)
         .bind(request.name.trim())
         .bind(session.staff_id)
         .bind(request.actor_b)
         .bind(request.reason.trim())
+        .bind(rpc_url)
         .fetch_one(&state.db.postgres)
         .await
         .map_err(raised)?;
@@ -1697,16 +1809,24 @@ pub async fn insert_operating_address(
         return Err(ExchangeError::InvalidParameter { message });
     }
     let token = chain_token(&request.token)?;
+    let (address, key_path) = crate::custody::adapter::accept_operating_address(
+        &state.db,
+        token,
+        request.tier.trim(),
+        request.address.trim(),
+    )
+    .await?;
     let id: Uuid = sqlx::query_scalar(
-        "SELECT operating_address_insert_ops($1, $2, $3::wallet_tier, $4, $5, $6, $7)",
+        "SELECT operating_address_insert_ops($1, $2, $3::wallet_tier, $4, $5, $6, $7, $8)",
     )
     .bind(crate::venue::id())
     .bind(token)
     .bind(request.tier.trim())
-    .bind(request.address.trim())
+    .bind(address)
     .bind(session.staff_id)
     .bind(request.actor_b)
     .bind(request.reason.trim())
+    .bind(key_path)
     .fetch_one(&state.db.postgres)
     .await
     .map_err(raised)?;

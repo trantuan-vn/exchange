@@ -41,13 +41,19 @@ type VenueBanks = {
   credits_enabled: boolean | null;
   withdrawals_enabled: boolean | null;
 };
-type CustodySource = { id: string; name: string };
+type CustodySource = { id: string; name: string; rpc_url?: string | null };
 type CustodyAddress = { id: string; tier: string; address: string; active: boolean };
 type CustodySetup = {
   credits_enabled: boolean | null;
   withdrawals_enabled: boolean | null;
   min_sources: number;
   address_pattern: string | null;
+  network?: string | null;
+  network_id?: string | null;
+  contract?: string | null;
+  cluster_addresses?: { tier: string; address: string }[];
+  requires_memo?: boolean | null;
+  settings?: Partial<typeof emptyPolicy> | null;
   sources: CustodySource[];
   addresses: CustodyAddress[];
   missing: string[];
@@ -81,18 +87,72 @@ const emptyPolicy = {
   warm_daily: "20000000",
   account_per_tx: "1000000000",
   account_daily: "1000000000",
-  address_pattern: "^sim1[0-9a-f]{32}$",
+  recon_tolerance_atoms: "0",
+  address_pattern: "",
+  network: "",
+  network_id: "",
+  contract: "",
 };
+
+const NETWORKS = ["sim", "bitcoin", "evm", "other"] as const;
+const BITCOIN_NETWORKS = ["bitcoin-regtest", "bitcoin-signet", "bitcoin-testnet", "bitcoin-testnet4", "bitcoin-mainnet"];
+
+function bitcoinPattern(networkId: string) {
+  if (networkId === "bitcoin-mainnet") return "^(bc1[02-9ac-hj-np-z]{39,59}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$";
+  const hrp = networkId === "bitcoin-regtest" ? "bcrt" : "tb";
+  return `^(${hrp}1[02-9ac-hj-np-z]{39,59}|[mn2][1-9A-HJ-NP-Za-km-z]{25,34})$`;
+}
+
+function defaultsForNetwork(network: string) {
+  if (network === "bitcoin") {
+    return {
+      network_id: "bitcoin-regtest",
+      address_pattern: bitcoinPattern("bitcoin-regtest"),
+      contract: "",
+      min_withdrawal_atoms: "10000",
+      gas_atoms: "2000",
+    };
+  }
+  if (network === "evm") {
+    return {
+      network_id: "eip155:31337",
+      address_pattern: "^0x[0-9a-fA-F]{40}$",
+      contract: "",
+      min_withdrawal_atoms: "1",
+      gas_atoms: "2000000000000000",
+    };
+  }
+  const base = { contract: "", min_withdrawal_atoms: emptyPolicy.min_withdrawal_atoms, gas_atoms: emptyPolicy.gas_atoms };
+  if (network === "sim") return { ...base, network_id: "sim", address_pattern: "^sim1[0-9a-f]{32}$" };
+  return { ...base, network_id: "", address_pattern: "" };
+}
+
+function isRealChain(network?: string | null) {
+  return network === "bitcoin" || network === "evm";
+}
 
 function missingLabel(
   code: string,
-  t: (key: "custody.needPolicy" | "custody.needSources" | "custody.hot" | "custody.cold" | "custody.treasury") => string
+  t: (
+    key:
+      | "custody.needPolicy"
+      | "custody.needSources"
+      | "custody.hot"
+      | "custody.cold"
+      | "custody.treasury"
+      | "custody.needAdapter"
+      | "custody.needRpc"
+      | "custody.needKey"
+  ) => string
 ) {
+  if (code === "cluster_key") return t("custody.needKey");
   if (code === "policy") return t("custody.needPolicy");
   if (code === "sources") return t("custody.needSources");
   if (code === "hot") return t("custody.hot");
   if (code === "cold") return t("custody.cold");
   if (code === "treasury") return t("custody.treasury");
+  if (code === "adapter") return t("custody.needAdapter");
+  if (code === "rpc") return t("custody.needRpc");
   return code;
 }
 
@@ -135,6 +195,7 @@ export default function AssetsPage() {
   const [fiatReason, setFiatReason] = useState("");
   const [custody, setCustody] = useState<CustodySetup | null>(null);
   const [sourceName, setSourceName] = useState("");
+  const [sourceRpc, setSourceRpc] = useState("");
   const [sourceB, setSourceB] = useState("");
   const [sourceReason, setSourceReason] = useState("");
   const [addrTier, setAddrTier] = useState<(typeof CUSTODY_TIERS)[number]>("hot");
@@ -147,6 +208,8 @@ export default function AssetsPage() {
   const selectedBankPurpose =
     missingBanks.find((row) => row.purpose === bankPurpose)?.purpose ?? missingBanks[0]?.purpose;
   const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
+  const clusterAddress = custody?.cluster_addresses?.find((row) => row.tier === addrTier)?.address;
+  const memoBlocked = policy.network === "evm" && policy.contract.trim() !== "";
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<{ assets?: Asset[] }>("/ops/assets");
@@ -179,6 +242,25 @@ export default function AssetsPage() {
     }
     const setup = await opsJson<CustodySetup>(`/ops/assets/${next}/custody`);
     setCustody(setup.ok ? setup.body : null);
+    if (next !== open) {
+      const declared = setup.ok && setup.body.network ? setup.body : null;
+      setPolicy(
+        declared
+          ? {
+              ...emptyPolicy,
+              ...defaultsForNetwork(declared.network ?? ""),
+              ...declared.settings,
+              network: declared.network ?? "",
+              network_id: declared.network_id ?? "",
+              contract: declared.contract ?? "",
+              address_pattern: declared.address_pattern ?? "",
+            }
+          : emptyPolicy
+      );
+      setMemo(Boolean(declared?.requires_memo));
+      setAddrValue("");
+      setSourceRpc("");
+    }
   }
 
   async function create() {
@@ -206,20 +288,24 @@ export default function AssetsPage() {
     if (!open) return;
     const problem = reasonError(policyReason);
     if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/policies", {
+    const { ok, body } = await opsJson<{ code?: string; error?: string }>("/ops/assets/policies", {
       method: "POST",
       body: JSON.stringify({
         token: open,
         ...policy,
         confirmations_credit: Number(policy.confirmations_credit),
         confirmations_final: Number(policy.confirmations_final),
-        requires_memo: memo,
+        network: policy.network,
+        network_id: policy.network_id.trim(),
+        contract: policy.contract.trim() || null,
+        requires_memo: memo && !memoBlocked,
         opening,
         actor_b: policyB,
         reason: policyReason,
       }),
     });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    const detail = body.error && body.error !== body.code ? ` · ${body.error}` : "";
+    setNote(ok ? t("action.recorded") : body.code ? `${body.code}${detail}` : t("kyc.forbidden"));
     if (ok) {
       await show(open);
       await load();
@@ -235,6 +321,7 @@ export default function AssetsPage() {
       body: JSON.stringify({
         token: open,
         name: sourceName,
+        rpc_url: sourceRpc.trim() || null,
         actor_b: sourceB,
         reason: sourceReason,
       }),
@@ -242,6 +329,7 @@ export default function AssetsPage() {
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
       setSourceName("");
+      setSourceRpc("");
       setSourceReason("");
       await show(open);
     }
@@ -509,6 +597,62 @@ export default function AssetsPage() {
             <>
               <p className="text-sm font-medium">{t("assets.policy")}</p>
               <div className="grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-text-dim">
+                  {t("assets.network")}
+                  <select
+                    className={cn(fieldClass, "mt-1")}
+                    value={policy.network}
+                    onChange={(event) => {
+                      const network = event.target.value;
+                      setPolicy((current) => ({ ...current, network, ...defaultsForNetwork(network) }));
+                    }}
+                  >
+                    <option value="" disabled>
+                      {t("assets.networkPick")}
+                    </option>
+                    {NETWORKS.map((network) => (
+                      <option key={network} value={network}>
+                        {network}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-text-dim">
+                  {t("assets.networkId")}
+                  {policy.network === "bitcoin" ? (
+                    <select
+                      className={cn(fieldClass, "mt-1")}
+                      value={policy.network_id}
+                      onChange={(event) => {
+                        const id = event.target.value;
+                        setPolicy((current) => ({ ...current, network_id: id, address_pattern: bitcoinPattern(id) }));
+                      }}
+                    >
+                      {BITCOIN_NETWORKS.map((id) => (
+                        <option key={id} value={id}>
+                          {id}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={policy.network_id}
+                      disabled={!policy.network || policy.network === "sim"}
+                      onChange={(event) => setPolicy((current) => ({ ...current, network_id: event.target.value }))}
+                    />
+                  )}
+                </label>
+                {(policy.network === "evm" || policy.network === "other") && (
+                  <label className="text-xs text-text-dim">
+                    {t("assets.contract")}
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={policy.contract}
+                      onChange={(event) => setPolicy((current) => ({ ...current, contract: event.target.value }))}
+                    />
+                  </label>
+                )}
                 {(
                   [
                     ["confirmations_credit", "assets.confirmCredit"],
@@ -522,6 +666,7 @@ export default function AssetsPage() {
                     ["warm_daily", "assets.warmDaily"],
                     ["account_per_tx", "assets.acctTx"],
                     ["account_daily", "assets.acctDaily"],
+                    ["recon_tolerance_atoms", "assets.tolerance"],
                     ["address_pattern", "assets.pattern"],
                   ] as const
                 ).map(([key, label]) => (
@@ -535,12 +680,20 @@ export default function AssetsPage() {
                   </label>
                 ))}
               </div>
+              {policy.network === "bitcoin" && <p className="text-xs text-text-dim">{t("assets.hintBitcoin")}</p>}
+              {policy.network === "evm" && <p className="text-xs text-text-dim">{t("assets.hintEvm")}</p>}
+              {policy.network === "other" && <p className="text-xs text-text-dim">{t("assets.hintOther")}</p>}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={opening} onChange={(event) => setOpening(event.target.checked)} />
                 {t("assets.opening")}
               </label>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={memo} onChange={(event) => setMemo(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={memo && !memoBlocked}
+                  disabled={memoBlocked}
+                  onChange={(event) => setMemo(event.target.checked)}
+                />
                 {t("assets.memo")}
               </label>
               <DualBlock
@@ -552,7 +705,7 @@ export default function AssetsPage() {
                 onReason={setPolicyReason}
                 needReason
                 confirmLabel={t("assets.policy")}
-                disabled={!staff?.may_approve}
+                disabled={!staff?.may_approve || !policy.network || !policy.network_id.trim()}
                 onConfirm={() => void insertPolicy()}
               />
             </>
@@ -566,6 +719,17 @@ export default function AssetsPage() {
               {t("custody.title")} · {open}
             </p>
             <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
+            {custody.network && (
+              <p className="mt-1 text-xs text-text-dim">
+                {t("assets.network")}: <span className="num">{custody.network}</span>
+                {custody.network_id ? ` · ${custody.network_id}` : ""}
+              </p>
+            )}
+            {custody.contract && (
+              <p className="mt-1 text-xs text-text-dim">
+                {t("assets.contract")}: <span className="num">{custody.contract}</span>
+              </p>
+            )}
             {custody.address_pattern && (
               <p className="mt-1 text-xs text-text-dim">
                 {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
@@ -578,13 +742,15 @@ export default function AssetsPage() {
               <thead>
                 <tr className="border-b border-line">
                   <th className={th}>{t("custody.sourceName")}</th>
+                  <th className={th}>{t("custody.rpcUrl")}</th>
                 </tr>
               </thead>
               <tbody>
-                {custody.sources.length === 0 && <EmptyRow colSpan={1}>{t("custody.sourcesEmpty")}</EmptyRow>}
+                {custody.sources.length === 0 && <EmptyRow colSpan={2}>{t("custody.sourcesEmpty")}</EmptyRow>}
                 {custody.sources.map((row) => (
                   <tr key={row.id} className="border-b border-line last:border-0">
                     <td className={td}>{row.name}</td>
+                    <td className={`${td} num`}>{row.rpc_url || "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -599,6 +765,18 @@ export default function AssetsPage() {
                     onChange={(event) => setSourceName(event.target.value)}
                   />
                 </label>
+                {custody.network !== "sim" && (
+                  <label className="block text-xs text-text-dim">
+                    {t("custody.rpcUrl")}
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={sourceRpc}
+                      autoComplete="off"
+                      placeholder="http://"
+                      onChange={(event) => setSourceRpc(event.target.value)}
+                    />
+                  </label>
+                )}
                 <DualBlock
                   role="reconciliation"
                   peerRole="reconciliation"
@@ -608,7 +786,9 @@ export default function AssetsPage() {
                   onReason={setSourceReason}
                   needReason
                   confirmLabel={t("custody.addSource")}
-                  disabled={!staff?.may_approve || !sourceName.trim()}
+                  disabled={
+                    !staff?.may_approve || !sourceName.trim() || (isRealChain(custody.network) && !sourceRpc.trim())
+                  }
                   onConfirm={() => void addSource()}
                 />
               </div>
@@ -659,6 +839,18 @@ export default function AssetsPage() {
                     />
                   </label>
                 </div>
+                {clusterAddress && (
+                  <p className="break-all text-xs text-text-dim">
+                    {t("custody.clusterAddress")}:{" "}
+                    <button
+                      type="button"
+                      className="num text-left underline"
+                      onClick={() => setAddrValue(clusterAddress)}
+                    >
+                      {clusterAddress}
+                    </button>
+                  </p>
+                )}
                 <DualBlock
                   role="reconciliation"
                   peerRole="reconciliation"

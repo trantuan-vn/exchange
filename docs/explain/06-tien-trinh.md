@@ -46,9 +46,9 @@ Không có `NATS_URL` thì sự kiện chỉ đi broadcast trong process. Có bi
 | `fiatd`               | Đọc sao kê, khớp mã tham chiếu VND, đối soát tiền đồng                           | Ký chain. Thoát nếu không phải sổ `vn`         |
 | `vault_token_renewer` | Trên Kubernetes, đăng nhập Vault bằng ServiceAccount và gia hạn token dùng chung | Giữ unseal. Compose local không gọi binary này |
 
-`custodyd` nhận `CUSTODY_CHAIN=sim` chỉ khi build có `test-tools`. Build không feature mà không có adapter chain thì dùng nguồn `Unconfigured`. `fiatd` trong mã đang đọc feed `Scripted`.
+`custodyd` chọn adapter theo họ chain khai trên chính sách của từng token (`sim`, `bitcoin`, `evm`) và đọc RPC của từng nguồn. Token `sim` trên build không feature dùng nguồn `Unconfigured`. `CUSTODY_CHAIN=sim` ép chain sim cho mọi token và chỉ nhận khi build có `test-tools`. `fiatd` trong mã đang đọc feed `Scripted`.
 
-Vì Compose không chạy `custodyd` và `fiatd`, luồng nạp on-chain và luồng tiền VND trên stack local dừng ở hàng PostgreSQL do API tạo. Overlay prod có Deployment cho cả hai.
+Compose sổ `vn` chạy `custodyd`; `just compose-vn-chains` thêm node thử Bitcoin regtest và EVM. Compose không chạy `fiatd`, nên luồng tiền VND trên stack local dừng ở hàng PostgreSQL do API tạo. Overlay prod có Deployment cho cả hai.
 
 Metric của chúng, khi được chạy, bind loopback: `custodyd` cổng `9091`, `fiatd` cổng `9092`.
 
@@ -62,7 +62,7 @@ flowchart LR
   Signer --> Chain["custodyd phát thân đã ký"]
 ```
 
-API không ký. Signer không phát sóng. `custodyd` không giữ mảnh. Trên Compose local, mũi tên cuối chưa có process.
+API không ký. Signer không phát sóng. `custodyd` không giữ mảnh. Trên Compose local, mũi tên cuối chỉ có process ở sổ `vn`.
 
 ## 5. Binary một lần
 

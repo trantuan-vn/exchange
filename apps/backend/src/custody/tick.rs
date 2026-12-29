@@ -24,6 +24,61 @@ pub async fn tick<C: ChainSource + ChainBroadcast>(db: &Db, chain: &C) -> Result
     Ok(results)
 }
 
+/// Every asset on the chain its own policy declares. A failure on one asset does not stop the
+/// others. Real chains are read only once custody of the asset is open.
+pub async fn tick_declared(db: &Db) -> Result<Vec<ChainRecon>> {
+    let venue = crate::venue::id();
+    let mut results = Vec::new();
+    for token in policy::policy_tokens(db, venue).await? {
+        let pass = async {
+            let Some(policy) = policy::effective_policy(&db.postgres, venue, &token).await? else {
+                return Ok(None);
+            };
+            if policy.network != "sim"
+                && policy::controls(&db.postgres, venue, &token)
+                    .await?
+                    .is_none()
+            {
+                return Ok(None);
+            }
+            let chain = super::adapter::DeclaredChain::for_policy(&policy)?;
+            tick_token(db, &chain, &token).await
+        };
+        match pass.await {
+            Ok(Some(recon)) => results.push(recon),
+            Ok(None) => {}
+            Err(error) => log::error!("custody tick of {token} failed: {error}"),
+        }
+    }
+    Ok(results)
+}
+
+/// Hash of a signed body once the network has it. `None` when this one send failed on a chain
+/// that lets the rest of the pass go on.
+async fn deliver<C: ChainBroadcast>(
+    db: &Db,
+    chain: &C,
+    token: &str,
+    id: Uuid,
+    body: &[u8],
+) -> Result<Option<String>> {
+    let sent = async {
+        let hash = chain.signed_hash(db, token, id, body).await?;
+        if !chain.seen(db, token, &hash).await? {
+            chain.broadcast(db, token, body).await?;
+        }
+        Ok::<_, crate::errors::ExchangeError>(hash)
+    };
+    match sent.await {
+        Ok(hash) => Ok(Some(hash)),
+        Err(error) if chain.isolates_failures() => {
+            log::warn!("{token}: broadcast of {id} failed: {error}");
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 pub async fn tick_token<C: ChainSource + ChainBroadcast>(
     db: &Db,
     chain: &C,
@@ -104,10 +159,9 @@ async fn broadcast_signed<C: ChainBroadcast>(
         let withdrawal_id: Uuid = row.try_get("withdrawal_id")?;
         let attempt_id: Uuid = row.try_get("attempt_id")?;
         let body: Vec<u8> = row.try_get("tx_body")?;
-        let hash = chain.hash_of(&body);
-        if !chain.seen(db, token, &hash).await? {
-            chain.broadcast(db, token, &body).await?;
-        }
+        let Some(hash) = deliver(db, chain, token, attempt_id, &body).await? else {
+            continue;
+        };
         let mut tx = db.begin_transaction().await?;
         let Some(mut request) = lock(&mut tx, withdrawal_id).await? else {
             continue;
@@ -169,10 +223,9 @@ async fn broadcast_wallet_transfers<C: ChainBroadcast>(
     for row in rows {
         let id: Uuid = row.try_get("id")?;
         let body: Vec<u8> = row.try_get("tx_body")?;
-        let hash = chain.hash_of(&body);
-        if !chain.seen(db, token, &hash).await? {
-            chain.broadcast(db, token, &body).await?;
-        }
+        let Some(hash) = deliver(db, chain, token, id, &body).await? else {
+            continue;
+        };
         sqlx::query("UPDATE wallet_transfers SET tx_hash = $2 WHERE id = $1 AND tx_hash IS NULL")
             .bind(id)
             .bind(&hash)

@@ -47,6 +47,91 @@ pub struct SigningRequest {
 #[allow(async_fn_in_trait)]
 pub trait HotSigner {
     async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>>;
+
+    /// Sign a real-chain body. Returns the body that was signed, which is an earlier one for the
+    /// same payment when a previous answer was lost.
+    async fn sign_chain(&self, request: &SigningRequest) -> Result<(Vec<u8>, Vec<u8>)> {
+        Ok((request.body.clone(), self.sign(request).await?))
+    }
+}
+
+/// Build, sign and store a real-chain transaction. Returns `(body, signature)`.
+async fn sign_on_chain<S: HotSigner>(
+    tx: &mut Transaction<'_, Postgres>,
+    signer: &S,
+    policy: &AssetPolicy,
+    mut material: SigningRequest,
+) -> Result<(Vec<u8>, Vec<u8>)> {
+    use super::adapter::{envelope::Envelope, funding, keys, Declaration};
+    let declaration = Declaration::of(policy)?;
+    declaration.adapter()?;
+    let internal = material.kind == SignKind::WalletTransfer;
+    let wanted = funding::build(
+        tx,
+        policy,
+        &declaration,
+        &funding::Intent {
+            id: material.attempt_id,
+            subject_id: material.subject_id,
+            from: &material.from,
+            to: &material.destination,
+            amount: material.amount,
+            internal,
+        },
+    )
+    .await?;
+    material.from = wanted.from.clone();
+    material.gas = wanted.fee;
+    material.body = wanted.encode();
+    let (body, signature) = signer.sign_chain(&material).await?;
+    let refuse = || {
+        log::warn!(
+            "signature for {} does not fit its chain",
+            material.subject_id
+        );
+        ExchangeError::MpcUnavailable
+    };
+    let signed = Envelope::decode(&body).ok_or_else(refuse)?;
+    let same = Envelope {
+        from: if internal {
+            wanted.from.clone()
+        } else {
+            signed.from.clone()
+        },
+        from_path: if internal {
+            wanted.from_path.clone()
+        } else {
+            signed.from_path.clone()
+        },
+        fee: signed.fee,
+        funding: signed.funding.clone(),
+        ..wanted
+    };
+    if same != signed {
+        return Err(refuse());
+    }
+    let master = keys::load(&mut **tx)
+        .await?
+        .ok_or(ExchangeError::CustodyIncomplete)?;
+    let jobs = signed
+        .jobs(&master, &material.venue_id, &material.token)
+        .ok_or_else(refuse)?;
+    let (hash, raw) = signed.assemble(&jobs, &signature).ok_or_else(refuse)?;
+    sqlx::query(
+        "INSERT INTO chain_signed_txs (id, venue_id, token_ticker, kind, subject_id, tx_hash, body, raw)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    )
+    .bind(signed.id)
+    .bind(&material.venue_id)
+    .bind(&material.token)
+    .bind(if internal { "wallet_transfer" } else { "withdrawal" })
+    .bind(material.subject_id)
+    .bind(hash)
+    .bind(&body)
+    .bind(raw)
+    .execute(&mut **tx)
+    .await?;
+    Ok((body, signature))
 }
 
 /// Test signer: the signature is the SHA-256 of the `sim:` body. It holds no key share.
@@ -324,7 +409,7 @@ pub async fn sign_withdrawal<S: HotSigner>(
     .fetch_one(&mut *tx)
     .await?;
     let attempt_id = withdrawal_attempt_id(id, nonce);
-    let body = chain::withdrawal_body(
+    let mut body = chain::withdrawal_body(
         attempt_id,
         &from,
         &request.destination,
@@ -347,7 +432,13 @@ pub async fn sign_withdrawal<S: HotSigner>(
         kind: SignKind::Withdrawal,
         body: body.clone(),
     };
-    let signature = signer.sign(&material).await?;
+    let signature = if policy.network == "sim" {
+        signer.sign(&material).await?
+    } else {
+        let (signed, signature) = sign_on_chain(&mut tx, signer, &policy, material).await?;
+        body = signed;
+        signature
+    };
     sqlx::query("INSERT INTO withdrawal_attempts (id, withdrawal_id, nonce, tx_body) VALUES ($1, $2, $3, $4)")
         .bind(attempt_id)
         .bind(id)
@@ -424,7 +515,7 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
     let amount = super::atoms(&row, "amount")?;
     let from: String = row.try_get("from_address")?;
     let to: String = row.try_get("to_address")?;
-    let body = chain::wallet_transfer_body(id, &from, &to, amount);
+    let mut body = chain::wallet_transfer_body(id, &from, &to, amount);
     let material = SigningRequest {
         request_id: Uuid::new_v4(),
         subject_id: id,
@@ -440,7 +531,11 @@ pub async fn sign_wallet_transfer<S: HotSigner>(db: &Db, signer: &S, id: Uuid) -
         kind: SignKind::WalletTransfer,
         body: body.clone(),
     };
-    let _signature = signer.sign(&material).await?;
+    if policy.network == "sim" {
+        let _signature = signer.sign(&material).await?;
+    } else {
+        body = sign_on_chain(&mut tx, signer, &policy, material).await?.0;
+    }
     sqlx::query("UPDATE wallet_transfers SET tx_body = $2 WHERE id = $1")
         .bind(id)
         .bind(&body)
@@ -474,6 +569,7 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
                 error @ (ExchangeError::ReconHalt
                 | ExchangeError::LimitExceeded
                 | ExchangeError::ColdRequired
+                | ExchangeError::CustodyIncomplete
                 | ExchangeError::MpcUnavailable),
             ) => {
                 log::warn!("withdrawal {id} not signed: {error}");
@@ -494,6 +590,8 @@ pub async fn sign_ready<S: HotSigner>(db: &Db, signer: &S) -> Result<Vec<SignedA
                 error @ (ExchangeError::ReconHalt
                 | ExchangeError::ColdRequired
                 | ExchangeError::AddressInvalid
+                | ExchangeError::CustodyIncomplete
+                | ExchangeError::InvalidAmount
                 | ExchangeError::MpcUnavailable),
             ) => {
                 log::warn!("wallet transfer {id} not signed: {error}");

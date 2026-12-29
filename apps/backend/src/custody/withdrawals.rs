@@ -249,6 +249,7 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
     }
 
     let mut destination = input.destination.trim().to_string();
+    let mut canonical = destination.clone();
     let mut destination_hmac = None;
     let mut purpose = None;
     if let Some(policy) = &policy {
@@ -261,12 +262,26 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
         if !matches {
             return Err(ExchangeError::AddressInvalid);
         }
+        if policy.network != "sim" {
+            use super::adapter::{bitcoin, Declaration, Family};
+            let declaration = Declaration::of(policy)?;
+            canonical = declaration
+                .adapter()?
+                .validate_address(&declaration, &destination)
+                .ok_or(ExchangeError::AddressInvalid)?;
+            if declaration.contract.as_deref() == Some(canonical.as_str()) {
+                return Err(ExchangeError::AddressInvalid);
+            }
+            if declaration.family == Family::Bitcoin && amount < u128::from(bitcoin::DUST) {
+                return Err(ExchangeError::InvalidAmount);
+            }
+        }
         let ours: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM custody_addresses WHERE venue_id = $1 AND token_ticker = $2 AND address = $3)",
         )
         .bind(venue_id)
         .bind(token)
-        .bind(&destination)
+        .bind(&canonical)
         .fetch_one(&db.postgres)
         .await?;
         if ours {
@@ -307,11 +322,12 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
         let client_dest: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                 SELECT 1 FROM custody_addresses
-                WHERE venue_id = $1 AND book = 'client' AND address = $2
+                WHERE venue_id = $1 AND book = 'client' AND address IN ($2, $3)
             )",
         )
         .bind(venue_id)
         .bind(&destination)
+        .bind(&canonical)
         .fetch_one(&db.postgres)
         .await?;
         let allowed: bool = sqlx::query_scalar(
@@ -330,11 +346,12 @@ async fn gate(db: &Db, account: &Account, input: &WithdrawalInput) -> Result<Gat
         let house_dest: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                 SELECT 1 FROM custody_addresses
-                WHERE venue_id = $1 AND book = 'house' AND address = $2
+                WHERE venue_id = $1 AND book = 'house' AND address IN ($2, $3)
             )",
         )
         .bind(venue_id)
         .bind(&destination)
+        .bind(&canonical)
         .fetch_one(&db.postgres)
         .await?;
         if house_dest {
@@ -620,11 +637,20 @@ pub async fn hot_liquidity(
     )
     .bind(venue_id)
     .bind(token)
-    .bind(policy.gas_atoms.to_string())
+    .bind(gas_in_token(policy).to_string())
     .fetch_one(&mut **tx)
     .await?;
     let reserved: i128 = reserved.parse().unwrap_or(i128::MAX);
     Ok(u128::try_from((available - reserved).max(0)).unwrap_or(0))
+}
+
+/// Fee taken from the asset itself. A contract token pays its fee in the chain's native coin.
+fn gas_in_token(policy: &AssetPolicy) -> u128 {
+    if policy.network == "evm" && policy.contract.is_some() {
+        0
+    } else {
+        policy.gas_atoms
+    }
 }
 
 /// Move a `requested` or `needs_liquidity` request on, inside the caller's transaction.
@@ -641,13 +667,18 @@ async fn route(
         return Ok(());
     };
     if request.status == "requested" {
+        let any_case = super::adapter::Declaration::of(policy)
+            .is_ok_and(|declaration| declaration.ignores_case(&request.destination));
         let outcome: Option<String> = sqlx::query_scalar(
             "SELECT outcome::TEXT FROM address_screenings
-             WHERE venue_id = $1 AND token_ticker = $2 AND address = $3 ORDER BY at DESC, id LIMIT 1",
+             WHERE venue_id = $1 AND token_ticker = $2
+               AND (address = $3 OR ($4 AND lower(address) = lower($3)))
+             ORDER BY at DESC, id LIMIT 1",
         )
         .bind(crate::venue::id())
         .bind(&request.token_ticker)
         .bind(&request.destination)
+        .bind(any_case)
         .fetch_optional(&mut **tx)
         .await?;
         match outcome.as_deref() {
@@ -672,7 +703,7 @@ async fn route(
             .execute(&mut **tx)
             .await?;
         let free = hot_liquidity(tx, policy).await?;
-        let needed = request.amount.saturating_add(policy.gas_atoms);
+        let needed = request.amount.saturating_add(gas_in_token(policy));
         if free >= needed {
             set_status(tx, request, "approved", Some("hot")).await
         } else if request.status != "needs_liquidity" {

@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use super::ceremony;
 use super::cluster::{self, Hold, Runtime};
 use super::threshold::{self, ParticipantNode};
+use crate::custody::adapter::envelope::Envelope;
 use crate::custody::signer::{HotSigner, SignKind, SigningRequest};
 use crate::errors::{ExchangeError, Result};
 
@@ -74,13 +76,21 @@ impl MpcSigner {
             http,
         })
     }
-}
 
-impl HotSigner for MpcSigner {
-    async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>> {
+    pub fn public_key(&self) -> &[u8] {
+        &self.public_key
+    }
+
+    async fn request(&self, request: &SigningRequest) -> Result<(Vec<u8>, Vec<u8>)> {
+        let timeout = if Envelope::is_envelope(&request.body) {
+            90
+        } else {
+            8
+        };
         let response = self
             .http
             .post(format!("{}/v1/sign", self.url))
+            .timeout(Duration::from_secs(timeout))
             .bearer_auth(&self.token)
             .json(&WireSign::from_request(request))
             .send()
@@ -102,11 +112,35 @@ impl HotSigner for MpcSigner {
             .map_err(|_| ExchangeError::MpcUnavailable)?;
         let signature =
             hex::decode(&signed.signature_hex).map_err(|_| ExchangeError::MpcUnavailable)?;
-        if !threshold::verify(&self.public_key, &request.body, &signature) {
+        let body = match signed.body_hex {
+            Some(text) => hex::decode(text).map_err(|_| ExchangeError::MpcUnavailable)?,
+            None => request.body.clone(),
+        };
+        if !ceremony::verify(
+            &self.public_key,
+            &request.venue_id,
+            &request.token,
+            &body,
+            &signature,
+        ) {
             log::warn!("mpc signature failed verification");
             return Err(ExchangeError::MpcUnavailable);
         }
+        Ok((body, signature))
+    }
+}
+
+impl HotSigner for MpcSigner {
+    async fn sign(&self, request: &SigningRequest) -> Result<Vec<u8>> {
+        let (body, signature) = self.request(request).await?;
+        if body != request.body {
+            return Err(ExchangeError::MpcUnavailable);
+        }
         Ok(signature)
+    }
+
+    async fn sign_chain(&self, request: &SigningRequest) -> Result<(Vec<u8>, Vec<u8>)> {
+        self.request(request).await
     }
 }
 
@@ -115,6 +149,7 @@ pub fn participant_app(node: Arc<Mutex<ParticipantNode>>, token: String) -> Rout
         .route("/health", get(participant_health))
         .route("/v1/commit", post(commit))
         .route("/v1/partial", post(partial))
+        .route("/v1/round", post(round))
         .with_state(ParticipantState { node, token })
 }
 
@@ -184,6 +219,119 @@ async fn partial(
     }))
 }
 
+/// One message of a real-chain ceremony. The opening message carries the envelope.
+async fn round(
+    State(state): State<ParticipantState>,
+    headers: HeaderMap,
+    Json(body): Json<RoundReq>,
+) -> std::result::Result<Json<RoundRes>, StatusCode> {
+    if !authorized(&headers, &state.token) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let bytes = hex::decode(&body.data_hex).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut node = state.node.lock_owned().await;
+    let out = tokio::task::spawn_blocking(move || match body.open {
+        Some(open) => node.ceremony_start(body.id, &open.set, &open.venue_id, &open.token, &bytes),
+        None => node.ceremony_next(body.id, &bytes),
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::CONFLICT)?;
+    Ok(Json(RoundRes {
+        data_hex: hex::encode(out),
+    }))
+}
+
+#[derive(Serialize, Deserialize)]
+struct RoundOpen {
+    set: Vec<u8>,
+    venue_id: String,
+    token: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RoundReq {
+    id: Uuid,
+    open: Option<RoundOpen>,
+    data_hex: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RoundRes {
+    data_hex: String,
+}
+
+async fn relay(
+    http: &reqwest::Client,
+    peer: &Peer,
+    peer_token: &str,
+    message: RoundReq,
+) -> std::result::Result<Vec<u8>, CeremonyFail> {
+    let response = http
+        .post(format!("{}/v1/round", peer.url.trim_end_matches('/')))
+        .timeout(Duration::from_secs(30))
+        .bearer_auth(peer_token)
+        .json(&message)
+        .send()
+        .await
+        .map_err(|_| CeremonyFail::Down(peer.index))?;
+    if !response.status().is_success() {
+        return Err(CeremonyFail::Down(peer.index));
+    }
+    let body: RoundRes = response.json().await.map_err(|_| CeremonyFail::Bad)?;
+    hex::decode(body.data_hex).map_err(|_| CeremonyFail::Bad)
+}
+
+async fn chain_set(
+    http: &reqwest::Client,
+    peers: &[Peer],
+    peer_token: &str,
+    public: &[u8],
+    request: &SigningRequest,
+    set: &[u8],
+) -> std::result::Result<(Vec<u8>, Vec<String>), CeremonyFail> {
+    let jobs = ceremony::jobs(public, &request.venue_id, &request.token, &request.body)
+        .ok_or(CeremonyFail::Bad)?;
+    let find = |i: usize| {
+        peers
+            .iter()
+            .find(|peer| Some(&peer.index) == set.get(i))
+            .ok_or(CeremonyFail::Bad)
+    };
+    let (left, right) = (find(0)?, find(1)?);
+    let id = Uuid::new_v4();
+    let open = || RoundReq {
+        id,
+        open: Some(RoundOpen {
+            set: set.to_vec(),
+            venue_id: request.venue_id.clone(),
+            token: request.token.clone(),
+        }),
+        data_hex: hex::encode(&request.body),
+    };
+    let (mut a, mut b) = tokio::try_join!(
+        relay(http, left, peer_token, open()),
+        relay(http, right, peer_token, open())
+    )?;
+    let next = |data: &[u8]| RoundReq {
+        id,
+        open: None,
+        data_hex: hex::encode(data),
+    };
+    for _ in 0..ceremony::rounds(&jobs) {
+        (a, b) = tokio::try_join!(
+            relay(http, left, peer_token, next(&b)),
+            relay(http, right, peer_token, next(&a))
+        )?;
+    }
+    let signature = ceremony::finish(&jobs, &a, &b).ok_or(CeremonyFail::Bad)?;
+    let sites = set
+        .iter()
+        .map(|index| threshold::site_of(*index).unwrap_or("invalid").to_string())
+        .collect();
+    Ok((signature, sites))
+}
+
 async fn coordinator_health(
     State(coordinator): State<Arc<Mutex<Coordinator>>>,
 ) -> Json<serde_json::Value> {
@@ -207,9 +355,15 @@ async fn sign(
     if !authorized(&headers, &coordinator.client_token) {
         return Err(refuse(StatusCode::UNAUTHORIZED, "auth"));
     }
-    let request = wire
+    let mut request = wire
         .to_request()
         .map_err(|_| refuse(StatusCode::BAD_REQUEST, "body"))?;
+    let public = coordinator.public_key.clone();
+    coordinator.runtime.set_public(&public);
+    let earlier = coordinator.runtime.signed_before(&request);
+    if let Some(body) = &earlier {
+        request.body = body.clone();
+    }
     match coordinator.runtime.gate(&request) {
         Ok(cluster::Gate::Replay {
             signature,
@@ -219,6 +373,7 @@ async fn sign(
             return Ok(Json(SignOk {
                 signature_hex: hex::encode(signature),
                 participants,
+                body_hex: earlier.map(hex::encode),
             }));
         }
         Ok(cluster::Gate::Fresh) => {}
@@ -227,14 +382,19 @@ async fn sign(
             return Err(refuse(StatusCode::CONFLICT, hold.reason()));
         }
     }
-    let public = coordinator.public_key.clone();
     let peers = coordinator.peers.clone();
     let peer_token = coordinator.peer_token.clone();
     let http = coordinator.http.clone();
     let signed = ceremony(&http, &peers, &peer_token, &public, &request).await;
     match signed {
         Ok((signature, participants)) => {
-            if !threshold::verify(&public, &request.body, &signature) {
+            if !ceremony::verify(
+                &public,
+                &request.venue_id,
+                &request.token,
+                &request.body,
+                &signature,
+            ) {
                 coordinator.runtime.hold(&request, Hold::Quorum, &[]);
                 coordinator.audit_or_refuse()?;
                 return Err(refuse(StatusCode::CONFLICT, "quorum"));
@@ -254,6 +414,7 @@ async fn sign(
             Ok(Json(SignOk {
                 signature_hex: hex::encode(signature),
                 participants,
+                body_hex: None,
             }))
         }
         Err(hold) => {
@@ -352,6 +513,9 @@ async fn one_set(
     request: &SigningRequest,
     set: &[u8],
 ) -> std::result::Result<(Vec<u8>, Vec<String>), CeremonyFail> {
+    if Envelope::is_envelope(&request.body) {
+        return chain_set(http, peers, peer_token, public, request, set).await;
+    }
     let body_hex = hex::encode(&request.body);
     let mut commitments = Vec::new();
     for index in set {
@@ -561,6 +725,8 @@ struct PartialRes {
 struct SignOk {
     signature_hex: String,
     participants: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body_hex: Option<String>,
 }
 
 #[cfg(test)]
@@ -678,6 +844,53 @@ mod tests {
             task.abort();
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn http_relays_real_chain_ceremonies() {
+        use crate::custody::adapter::Declaration;
+        let declaration = Declaration::parse("evm", "eip155:31337", None).unwrap();
+        let dealt = threshold::deal();
+        let (peer_token, client_token) = ("p".repeat(32), "c".repeat(32));
+        let mut peers = Vec::new();
+        for share in &dealt.shares {
+            let mut node = ParticipantNode::open(share, &dealt.public).unwrap();
+            node.up = share.index != 1;
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            peers.push(Peer {
+                index: share.index,
+                url: format!("http://{}", listener.local_addr().unwrap()),
+            });
+            let app = participant_app(Arc::new(Mutex::new(node)), peer_token.clone());
+            tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+        }
+        let envelope =
+            ceremony::tests::sample(&dealt.public, &declaration, "tier/hot", Uuid::new_v4());
+        let mut policy = test_policy("BASE", 100_000, 500_000, envelope.fee);
+        policy.assets[0].chain = declaration;
+        let mut runtime = Runtime::new(policy);
+        runtime.allow(&envelope.to);
+        let coordinator = Coordinator {
+            runtime,
+            public_key: dealt.public.clone(),
+            peers,
+            client_token: client_token.clone(),
+            peer_token,
+            http: reqwest::Client::new(),
+            state_path: None,
+            audit_path: None,
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = coordinator_app(Arc::new(Mutex::new(coordinator)));
+        tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+        let signer =
+            MpcSigner::connect(&format!("http://{addr}"), &client_token, dealt.public).unwrap();
+        let signature = signer
+            .sign(&cluster::tests::chain_request(&envelope))
+            .await
+            .expect("sign");
+        assert_eq!(signature.len(), 65);
     }
 
     #[test]

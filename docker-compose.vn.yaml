@@ -19,6 +19,80 @@ services:
       - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
       - ./apps/backend/config.vn.toml:/app/apps/backend/config.toml:ro
 
+  # Reads the chain each token declares and broadcasts what the signer signed.
+  custodyd:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+      args:
+        CARGO_FEATURES: ""
+        BACKEND_CONFIG: config.vn.toml
+    container_name: ${STACK_NAME:-exchange-vn}-custodyd
+    command: ["custodyd"]
+    healthcheck:
+      disable: true
+    environment:
+      VENUE_ID: vn
+      DATA_REGION: vn
+      BACKUP_REGION: vn
+      VAULT_ADDR: http://vault:8200
+      KMS_REGION: ${KMS_REGION:-onprem}
+      KMS_PROVIDER: ${KMS_PROVIDER:-vault-transit}
+      HSM_ENV: ${HSM_ENV:-dev}
+      HSM_REGION: ${HSM_REGION:-onprem}
+      HSM_PROVIDER: ${HSM_PROVIDER:-fake}
+      VAULT_TOKEN_DIR: /vault/tokens
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      CUSTODYD_METRICS_ADDR: 0.0.0.0:9091
+    volumes:
+      - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
+    depends_on:
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - exchange-network
+    restart: unless-stopped
+
+  # A local policy and whitelist can replace the shipped, paused ones for trying real chains.
+  mpc-coordinator:
+    volumes:
+      - ${MPC_POLICY_LOCAL:-./deploy/mpc/policy.toml}:/policy/policy.toml:ro
+      - ${MPC_WHITELIST_LOCAL:-./deploy/mpc/whitelist}:/policy/whitelist:ro
+
+  # Optional local test chains (`just compose-vn-chains`). Nothing reads them until staff
+  # paste their URLs as chain sources. The second alias gives a local stand-in for the
+  # second source; it is the same node and is only for trying things out.
+  chain-bitcoin:
+    profiles: ["chains"]
+    image: bitcoin/bitcoin:28.1
+    container_name: ${STACK_NAME:-exchange-vn}-chain-bitcoin
+    command: ["bitcoind", "-regtest", "-printtoconsole", "-fallbackfee=0.0001", "-rpcbind=0.0.0.0", "-rpcallowip=0.0.0.0/0", "-rpcuser=local", "-rpcpassword=local"]
+    volumes:
+      - chain_bitcoin:/home/bitcoin/.bitcoin
+    networks:
+      exchange-network:
+        aliases: ["chain-bitcoin-b"]
+    restart: unless-stopped
+
+  chain-evm:
+    profiles: ["chains"]
+    image: ghcr.io/foundry-rs/foundry:stable
+    container_name: ${STACK_NAME:-exchange-vn}-chain-evm
+    user: "0"
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--chain-id", "31337", "--block-time", "2", "--state", "/state/anvil.json", "--state-interval", "10", "--preserve-historical-states"]
+    volumes:
+      - chain_evm:/state
+    networks:
+      exchange-network:
+        aliases: ["chain-evm-b"]
+    restart: unless-stopped
+
   bots:
     environment:
       VENUE_ID: vn
@@ -36,3 +110,7 @@ services:
   frontend-admin:
     environment:
       OPS_VENUE: vn
+
+volumes:
+  chain_bitcoin:
+  chain_evm:

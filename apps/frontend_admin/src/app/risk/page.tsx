@@ -208,6 +208,7 @@ export default function RiskPage() {
     warm_daily: "0",
     account_per_tx: "0",
     account_daily: "0",
+    recon_tolerance_atoms: "0",
     address_pattern: "^sim1[0-9a-f]{32}$",
   });
 
@@ -285,6 +286,29 @@ export default function RiskPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!policyToken || policyToken === "VND") return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const { ok, body } = await opsJson<{ network?: string | null; settings?: Record<string, string> | null }>(
+        `/ops/assets/${encodeURIComponent(policyToken)}/custody`
+      );
+      const settings = body.settings;
+      if (stale || !ok || !settings || (body.network !== "bitcoin" && body.network !== "evm")) return;
+      setPolicy((current) => {
+        const next = { ...current };
+        for (const key of Object.keys(next) as (keyof typeof next)[]) {
+          if (settings[key] !== undefined) next[key] = settings[key];
+        }
+        return next;
+      });
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [policyToken]);
 
   function ready(): string | null {
     const problem = reasonError(reason);
@@ -1077,6 +1101,7 @@ export default function RiskPage() {
                           ["warm_daily", "assets.warmDaily"],
                           ["account_per_tx", "assets.acctTx"],
                           ["account_daily", "assets.acctDaily"],
+                          ["recon_tolerance_atoms", "assets.tolerance"],
                           ["address_pattern", "assets.pattern"],
                         ] as const
                       ).map(([key, label]) => (

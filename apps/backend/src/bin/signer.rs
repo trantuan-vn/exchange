@@ -26,6 +26,10 @@ async fn main() -> Result<()> {
     let material = backend::secrets::open(backend::secrets::Workload::Signer).await?;
     let db = Db::connect_material(&material).await?;
     log::info!("signer on venue {}", backend::venue::id());
+    // Addresses on real chains derive from this public point.
+    if let Err(error) = backend::custody::adapter::keys::publish(&db, mpc.public_key()).await {
+        log::error!("custody public key not published: {error}");
+    }
     loop {
         match signer::sign_ready(&db, &mpc).await {
             Ok(signed) if !signed.is_empty() => {

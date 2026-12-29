@@ -123,7 +123,7 @@ HTTP từ chối các trường `leverage`, `margin`, `reduce_only`, `stop_price
 - Giá tài sản mã hóa biến động. Sàn không cam kết lợi nhuận. Câu này nằm ở footer giao diện khách.
 - Passkey gắn origin. Local phải mở `http://localhost:3000`, không mở `127.0.0.1`.
 - Sổ `vn` tạo thị trường ở `pending_notice`. Khách chưa đặt lệnh mới cho đến khi nhân sự chuyển sang `trading`.
-- Trên Compose local, nạp on-chain và khớp sao kê VND dừng ở hàng PostgreSQL vì `custodyd` và `fiatd` không chạy trong Compose. Overlay prod mới có hai process đó.
+- Trên Compose local sổ `vn`, `custodyd` chạy nạp on-chain theo chain khai cho từng token. Khớp sao kê VND dừng ở hàng PostgreSQL vì `fiatd` không chạy trong Compose. Overlay prod có cả hai process.
 - Policy MPC local đang `paused = true`. Cụm trả lời health và từ chối ký cho đến khi file policy đổi.
 
 ## 8. Tiêu chí chấp nhận phía người dùng

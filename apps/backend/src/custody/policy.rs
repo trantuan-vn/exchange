@@ -30,6 +30,9 @@ pub struct AssetPolicy {
     pub requires_memo: bool,
     pub address_pattern: String,
     pub min_sources: usize,
+    pub network: String,
+    pub network_id: String,
+    pub contract: Option<String>,
 }
 
 const POLICY_COLUMNS: &str = r#"
@@ -39,7 +42,8 @@ const POLICY_COLUMNS: &str = r#"
     warm_per_tx::TEXT AS warm_per_tx, warm_daily::TEXT AS warm_daily,
     account_per_tx::TEXT AS account_per_tx, account_daily::TEXT AS account_daily,
     recon_tolerance_atoms::TEXT AS recon_tolerance_atoms, recon_max_age_seconds,
-    requires_memo, address_pattern, min_sources
+    requires_memo, address_pattern, min_sources,
+    network::TEXT AS network, network_id, contract
 "#;
 
 fn policy_from_row(row: &PgRow) -> Result<AssetPolicy> {
@@ -63,6 +67,9 @@ fn policy_from_row(row: &PgRow) -> Result<AssetPolicy> {
         requires_memo: row.try_get("requires_memo")?,
         address_pattern: row.try_get("address_pattern")?,
         min_sources: row.try_get::<i32, _>("min_sources")?.max(0) as usize,
+        network: row.try_get("network")?,
+        network_id: row.try_get("network_id")?,
+        contract: row.try_get("contract")?,
     })
 }
 
@@ -162,21 +169,34 @@ pub struct NewAssetPolicy {
     pub effective_at: DateTime<Utc>,
     pub opening: bool,
     pub created_by: Uuid,
+    pub network: String,
+    pub network_id: String,
+    pub contract: Option<String>,
 }
 
 /// Insert-only. The notice rules live in the `asset_policies_notice` trigger.
 pub async fn insert_asset_policy(db: &Db, policy: &NewAssetPolicy) -> Result<Uuid> {
+    let declaration = super::adapter::declare(
+        db,
+        &policy.token_ticker,
+        Some(&policy.network),
+        Some(&policy.network_id),
+        policy.contract.as_deref(),
+        &policy.address_pattern,
+    )
+    .await?;
     sqlx::query_scalar(
         r#"
         INSERT INTO asset_policies (
             venue_id, token_ticker, confirmations_credit, confirmations_final, dust_atoms,
             min_withdrawal_atoms, gas_atoms, hot_per_tx, hot_daily, warm_per_tx, warm_daily,
             account_per_tx, account_daily, recon_tolerance_atoms, recon_max_age_seconds,
-            requires_memo, address_pattern, min_sources, announced_at, effective_at, opening, created_by
+            requires_memo, address_pattern, min_sources, announced_at, effective_at, opening, created_by,
+            network, network_id, contract
         )
         VALUES ($1, $2, $3, $4, $5::numeric, $6::numeric, $7::numeric, $8::numeric, $9::numeric,
                 $10::numeric, $11::numeric, $12::numeric, $13::numeric, $14::numeric, $15, $16, $17,
-                $18, $19, $20, $21, $22)
+                $18, $19, $20, $21, $22, $23::asset_network, $24, $25)
         RETURNING id
         "#,
     )
@@ -202,18 +222,34 @@ pub async fn insert_asset_policy(db: &Db, policy: &NewAssetPolicy) -> Result<Uui
     .bind(policy.effective_at)
     .bind(policy.opening)
     .bind(policy.created_by)
+    .bind(declaration.family.as_str())
+    .bind(&declaration.network_id)
+    .bind(declaration.contract.as_deref())
     .fetch_one(&db.postgres)
     .await
     .map_err(ExchangeError::from_raised)
 }
 
 pub async fn insert_chain_source(db: &Db, token: &str, name: &str) -> Result<Uuid> {
+    insert_chain_source_rpc(db, token, name, None).await
+}
+
+pub async fn insert_chain_source_rpc(
+    db: &Db,
+    token: &str,
+    name: &str,
+    rpc_url: Option<&str>,
+) -> Result<Uuid> {
+    if let Some(url) = rpc_url {
+        super::adapter::rpc::check_url(url)?;
+    }
     Ok(sqlx::query_scalar(
-        "INSERT INTO chain_sources (venue_id, token_ticker, name) VALUES ($1, $2, $3) RETURNING id",
+        "INSERT INTO chain_sources (venue_id, token_ticker, name, rpc_url) VALUES ($1, $2, $3, $4) RETURNING id",
     )
     .bind(crate::venue::id())
     .bind(token)
     .bind(name)
+    .bind(rpc_url)
     .fetch_one(&db.postgres)
     .await?)
 }
@@ -225,14 +261,17 @@ pub async fn insert_operating_address(
     tier: &str,
     address: &str,
 ) -> Result<Uuid> {
+    let (address, key_path) =
+        super::adapter::accept_operating_address(db, token, tier, address).await?;
     sqlx::query_scalar(
-        "INSERT INTO custody_addresses (venue_id, token_ticker, tier, address)
-         VALUES ($1, $2, $3::wallet_tier, $4) RETURNING id",
+        "INSERT INTO custody_addresses (venue_id, token_ticker, tier, address, key_path)
+         VALUES ($1, $2, $3::wallet_tier, $4, $5) RETURNING id",
     )
     .bind(crate::venue::id())
     .bind(token)
     .bind(tier)
     .bind(address)
+    .bind(key_path)
     .fetch_one(&db.postgres)
     .await
     .map_err(ExchangeError::from_raised)

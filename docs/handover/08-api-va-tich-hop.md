@@ -162,7 +162,7 @@ Danh sách đủ: `apps/backend/src/errors.rs`.
 | Passkey / WebAuthn | Đang dùng. Không Turnkey                                                 |
 | Vault              | Bắt buộc lúc process lên                                                 |
 | MPC 2-of-3         | Sổ `vn`. Local paused                                                    |
-| Chain              | `custodyd`. Compose không chạy. `CUSTODY_CHAIN=sim` chỉ với `test-tools` |
+| Chain              | `custodyd` theo chain khai cho từng token. Compose `vn` có chạy           |
 | Ngân hàng VND      | `fiatd`, feed `Scripted` trong mã hiện tại                               |
 | Hyperliquid        | Chỉ bot sổ `internal`                                                    |
 | NATS               | Tùy chọn khi có `NATS_URL`. Không có thì broadcast trong process         |

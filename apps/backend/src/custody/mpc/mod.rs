@@ -5,6 +5,7 @@
 //! Participants are reached by the coordinator. Key shares stay on the participant that holds them.
 
 mod boot;
+mod ceremony;
 mod cluster;
 mod http;
 mod threshold;

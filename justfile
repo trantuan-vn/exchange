@@ -42,6 +42,10 @@ compose-vn-up:
   docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --wait --no-deps backend
   docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate --no-deps ops-proxy
 
+# Optional local test chains for custody: bitcoin-regtest and eip155:31337.
+compose-vn-chains:
+  docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile chains up -d chain-bitcoin chain-evm
+
 # Stop the other local stacks so host ports 3000/8888/5433 stay free. Volumes stay.
 stack-stop-others stack:
   #!/usr/bin/env bash
@@ -56,10 +60,10 @@ stack-stop-others stack:
     stop_project exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml
   fi
   if [ "$keep" != "vn" ]; then
-    stop_project exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc
+    stop_project exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc --profile chains
   fi
   # Previous single-project layout. Data on the old volume is left on disk.
-  stop_project exchange -f docker-compose.yaml -f docker-compose.internal.yaml -f docker-compose.vn.yaml --profile mpc
+  stop_project exchange -f docker-compose.yaml -f docker-compose.internal.yaml -f docker-compose.vn.yaml --profile mpc --profile chains
 
 # ================================
 
@@ -204,7 +208,7 @@ _db-reset stack:
       docker compose -p exchange-internal --env-file .env --env-file deploy/local/internal.env -f docker-compose.yaml -f docker-compose.internal.yaml down -v
       ;;
     vn)
-      docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc down -v
+      docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc --profile chains down -v
       ;;
     *)
       echo "stack must be internal or vn" >&2

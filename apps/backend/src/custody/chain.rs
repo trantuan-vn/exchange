@@ -25,6 +25,14 @@ pub trait ChainSource {
 #[allow(async_fn_in_trait)]
 pub trait ChainBroadcast {
     fn hash_of(&self, body: &[u8]) -> String;
+    /// Hash of a signed body, for chains where the hash covers the signature.
+    async fn signed_hash(&self, _db: &Db, _token: &str, _id: Uuid, body: &[u8]) -> Result<String> {
+        Ok(self.hash_of(body))
+    }
+    /// Whether one refused broadcast leaves the rest of the pass running.
+    fn isolates_failures(&self) -> bool {
+        false
+    }
     async fn seen(&self, db: &Db, token: &str, tx_hash: &str) -> Result<bool>;
     async fn pending(&self, db: &Db, token: &str, tx_hash: &str) -> Result<bool>;
     async fn broadcast(&self, db: &Db, token: &str, body: &[u8]) -> Result<String>;

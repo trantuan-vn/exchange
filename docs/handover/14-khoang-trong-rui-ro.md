@@ -28,9 +28,9 @@ Chi tiết pháp lý: [BRD](../core/01-brd-phap-ly.md). Chi tiết cấp độ 4
 
 | Mã     | Việc                           | Hiện trạng                                                       | Rủi ro nếu bỏ qua                           |
 | ------ | ------------------------------ | ---------------------------------------------------------------- | ------------------------------------------- |
-| GAP-01 | `custodyd` trên Compose        | Có binary, Compose không chạy                                    | Nạp/rút local không đi hết vòng chain       |
+| GAP-01 | `custodyd` trên Compose        | Chỉ Compose sổ `vn` chạy                                         | Sổ `internal` local không đi hết vòng chain |
 | GAP-02 | `fiatd` trên Compose           | Có binary, Compose không chạy; feed `Scripted`                   | Nạp VND local không đối soát ngân hàng thật |
-| GAP-03 | Adapter chain vận hành         | Không `test-tools` thì nguồn `Unconfigured` nếu chưa gắn adapter | Không ghi có nạp thật                       |
+| GAP-03 | Adapter chain vận hành         | Có adapter `bitcoin` và `evm`; họ `other` chưa có                | Token họ `other` không bật được lưu ký      |
 | GAP-04 | Policy MPC local               | `paused = true`                                                  | Duyệt rút không ra chữ ký                   |
 | GAP-05 | Loại lệnh `ioc`, `fok`         | Chưa có trong `OrderType`                                        | Đừng viết client giả định các loại này      |
 | GAP-06 | Lệnh stop / algo               | HTTP từ chối `stop_price`                                        | Ngoài phạm vi bản này                       |

@@ -36,7 +36,7 @@ Dữ liệu: `data/internal/` hoặc `data/vn/`. Hai stack dùng chung cổng ho
 
 Process `vn` biên dịch `test-tools` thì thoát lúc khởi động.
 
-Compose không chạy `custodyd`, `fiatd`, `vault_token_renewer`. Nạp chain và sao kê VND trên local dừng ở hàng PostgreSQL.
+Compose sổ `vn` chạy `custodyd`. Compose không chạy `fiatd` và `vault_token_renewer`. Sao kê VND trên local dừng ở hàng PostgreSQL.
 
 ## 3. Biến cần biết
 

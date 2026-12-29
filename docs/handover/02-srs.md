@@ -34,7 +34,7 @@ Một binary `backend` nhận vai ở đối số đầu. Không đối số th�
 | Bot nhà cái         | Tài khoản nội bộ, REST    | Trong mạng Docker                  |
 | Bot khách           | Phiên hoặc khóa của khách | Cùng cửa `/api/trade`              |
 | Signer              | Token Vault role signer   | Không publish cổng host            |
-| `custodyd`, `fiatd` | Process riêng             | Có trong image; Compose không chạy |
+| `custodyd`, `fiatd` | Process riêng             | Compose `vn` chỉ chạy `custodyd`    |
 
 ## 3. Yêu cầu chức năng
 
@@ -114,7 +114,7 @@ Loại bên: `vn_individual`, `foreign_individual`, `vn_organization`, `foreign_
 | Mã      | Yêu cầu                                                         | Trạng thái               | Neo mã                                                  |
 | ------- | --------------------------------------------------------------- | ------------------------ | ------------------------------------------------------- |
 | PRD-U5  | Nạp rút, xem trạng thái từng yêu cầu                            | Đã có trên API và UI     | `transfers.rs`, `/wallet`                               |
-| PRD-W1  | Nạp on-chain vào sổ tạm đến khi đủ xác nhận                     | Một phần                 | API tạo hàng; `custodyd` không chạy trong Compose       |
+| PRD-W1  | Nạp on-chain vào sổ tạm đến khi đủ xác nhận                     | Một phần                 | Adapter `bitcoin`, `evm`; `custodyd` chạy ở Compose `vn` |
 | PRD-W2  | Rút khóa số dư, sàng lọc, ký, phát, đủ xác nhận rồi đóng        | Một phần                 | API + ops + signer; phát sóng thuộc `custodyd`          |
 | PRD-W3  | Tỷ lệ nóng/ấm/lạnh là tham số                                   | Đã có chính sách tài sản | `/ops/assets/policies`                                  |
 | PRD-W4  | Lệch đối soát quá ngưỡng thì ngắt rút tài sản đó                | Đã có cơ chế             | `custody/recon.rs`, ops                                 |

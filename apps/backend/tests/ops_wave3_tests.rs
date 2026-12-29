@@ -491,3 +491,176 @@ async fn staff_can_open_chain_custody_from_ops() {
     let (status, body) = get(&world, &support, "/ops/assets/BASE/custody").await;
     assert_eq!(status, 403, "{body}");
 }
+
+#[tokio::test]
+async fn staff_declare_a_real_chain_from_ops() {
+    let world = world().await;
+    let market = login(&world, &world.address_a, &world.secret_a).await;
+    let recon = login(&world, &world.address_b, &world.secret_b).await;
+    let policy = |token: &str, pattern: &str| {
+        json!({
+            "token": token,
+            "confirmations_credit": 3,
+            "confirmations_final": 6,
+            "dust_atoms": "0",
+            "min_withdrawal_atoms": "10000",
+            "gas_atoms": "2000",
+            "hot_per_tx": "1000000",
+            "hot_daily": "3000000",
+            "warm_per_tx": "10000000",
+            "warm_daily": "20000000",
+            "account_per_tx": "1000000000",
+            "account_daily": "1000000000",
+            "address_pattern": pattern,
+            "opening": true,
+            "actor_b": world.staff_b,
+            "reason": "declare chain"
+        })
+    };
+    let missing = |setup: &Value, what: &str| {
+        setup["missing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item == what)
+    };
+
+    // A family without an adapter is stored and cannot open.
+    world
+        .db
+        .create_token("ELSE".into(), 9, "Else".into())
+        .await
+        .unwrap();
+    let mut other = policy("ELSE", "^.+$");
+    other["network"] = json!("other");
+    other["network_id"] = json!("solana-devnet");
+    let (status, body) = post(&world, &market, "/ops/assets/policies", other).await;
+    assert_eq!(status, 200, "{body}");
+    let (_, setup) = get(&world, &market, "/ops/assets/ELSE/custody").await;
+    assert!(missing(&setup, "adapter"), "{setup}");
+    let (_, body) = post(
+        &world,
+        &recon,
+        "/ops/assets/custody",
+        json!({ "token": "ELSE", "reason": "enable" }),
+    )
+    .await;
+    assert_eq!(body["code"], "CUSTODY_INCOMPLETE", "{body}");
+
+    // The same request the admin form sends.
+    let pattern = "^(bcrt1[02-9ac-hj-np-z]{39,59}|[mn2][1-9A-HJ-NP-Za-km-z]{25,34})$";
+    let mut declared = policy("BASE", pattern);
+    declared["network"] = json!("bitcoin");
+    declared["network_id"] = json!("bitcoin-regtest");
+    declared["contract"] = Value::Null;
+    declared["requires_memo"] = json!(true);
+    declared["recon_tolerance_atoms"] = json!("20000");
+    let mut wrong = declared.clone();
+    wrong["address_pattern"] = json!("^sim1[0-9a-f]{32}$");
+    let (_, body) = post(&world, &market, "/ops/assets/policies", wrong).await;
+    assert_eq!(body["code"], "INVALID_PARAMETER", "{body}");
+    let (status, body) = post(&world, &market, "/ops/assets/policies", declared).await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(status, 200, "{setup}");
+    assert_eq!(setup["network"], "bitcoin");
+    assert_eq!(setup["network_id"], "bitcoin-regtest");
+    assert_eq!(setup["settings"]["recon_tolerance_atoms"], "20000");
+    assert!(missing(&setup, "cluster_key"), "{setup}");
+
+    let generator =
+        hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798").unwrap();
+    backend::custody::adapter::keys::publish(&world.db, &generator)
+        .await
+        .unwrap();
+
+    let source = |name: &str, url: Option<&str>| json!({ "token": "BASE", "name": name, "rpc_url": url, "actor_b": world.staff_b, "reason": "add source" });
+    let alpha = "http://user:hidden@node-a:18443";
+    let (_, body) = post(
+        &world,
+        &market,
+        "/ops/assets/sources",
+        source("alpha", None),
+    )
+    .await;
+    assert_eq!(body["code"], "INVALID_PARAMETER", "{body}");
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/assets/sources",
+        source("alpha", Some(alpha)),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let (_, body) = post(
+        &world,
+        &market,
+        "/ops/assets/sources",
+        source("beta", Some(alpha)),
+    )
+    .await;
+    assert_eq!(body["code"], "COMMAND_CONFLICT", "{body}");
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/assets/sources",
+        source("beta", Some("http://node-b:18443")),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (_, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(setup["sources"][0]["rpc_url"], "http://node-a:18443");
+    let offered = |tier: &str| {
+        setup["cluster_addresses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["tier"] == tier)
+            .and_then(|row| row["address"].as_str())
+            .expect("cluster address")
+            .to_string()
+    };
+    let address = |tier: &str, value: &str| json!({ "token": "BASE", "tier": tier, "address": value, "actor_b": world.staff_b, "reason": "add address" });
+    let (_, body) = post(
+        &world,
+        &market,
+        "/ops/assets/addresses",
+        address("hot", &offered("cold")),
+    )
+    .await;
+    assert_eq!(body["code"], "ADDRESS_INVALID", "{body}");
+    for tier in ["hot", "cold", "treasury"] {
+        let value = offered(tier);
+        assert!(value.starts_with("bcrt1p"), "{value}");
+        let (status, body) = post(
+            &world,
+            &market,
+            "/ops/assets/addresses",
+            address(tier, &value),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+    }
+    let (_, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(setup["ready"], true, "{setup}");
+    let (status, body) = post(
+        &world,
+        &recon,
+        "/ops/assets/custody",
+        json!({ "token": "BASE", "reason": "enable" }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    // A later row that leaves the declaration out keeps it.
+    let mut later = policy("BASE", pattern);
+    later["opening"] = json!(false);
+    let (status, body) = post(&world, &market, "/ops/assets/policies", later).await;
+    assert_eq!(status, 200, "{body}");
+    let (_, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(setup["network_id"], "bitcoin-regtest", "{setup}");
+    assert_eq!(setup["requires_memo"], true, "{setup}");
+    assert_eq!(setup["settings"]["recon_tolerance_atoms"], "20000");
+}

@@ -83,6 +83,7 @@ pub struct ParticipantNode {
     share: Scalar,
     public: ProjectivePoint,
     session: Option<Session>,
+    ceremony: Option<super::ceremony::Session>,
     pub up: bool,
 }
 
@@ -104,6 +105,7 @@ impl ParticipantNode {
             share: scalar,
             public: point,
             session: None,
+            ceremony: None,
             up: true,
         })
     }
@@ -114,6 +116,37 @@ impl ParticipantNode {
 
     pub fn site(&self) -> &'static str {
         site_of(self.index).unwrap_or("invalid")
+    }
+
+    /// This participant's additive part of the secret within `set`. Stays inside the process.
+    pub(super) fn additive_share(&self, set: &[u8]) -> Option<(Scalar, ProjectivePoint)> {
+        if !self.up || !valid_set(set, self.index) {
+            return None;
+        }
+        Some((lagrange(self.index, set)? * self.share, self.public))
+    }
+
+    pub fn ceremony_start(
+        &mut self,
+        id: Uuid,
+        set: &[u8],
+        venue: &str,
+        token: &str,
+        body: &[u8],
+    ) -> Option<Vec<u8>> {
+        let (session, first) = super::ceremony::start(self, id, set, venue, token, body)?;
+        self.ceremony = Some(session);
+        Some(first)
+    }
+
+    pub fn ceremony_next(&mut self, id: Uuid, message: &[u8]) -> Option<Vec<u8>> {
+        let mut session = self.ceremony.take()?;
+        if session.id != id || !self.up {
+            return None;
+        }
+        let out = session.next(message)?;
+        self.ceremony = Some(session);
+        Some(out)
     }
 
     /// Round 1. Stores a fresh nonce and returns the commitment point. The nonce stays here.

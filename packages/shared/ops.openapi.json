@@ -2512,6 +2512,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "contract": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Contract address of an EVM token. Empty for the native coin."
+          },
           "dust_atoms": {
             "type": "string"
           },
@@ -2539,6 +2546,20 @@
           },
           "min_withdrawal_atoms": {
             "type": "string"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`sim`, `bitcoin`, `evm` or `other`. Omitted keeps the token's latest declaration."
+          },
+          "network_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `bitcoin-regtest` or `eip155:31337`."
           },
           "opening": {
             "type": [
@@ -2692,6 +2713,12 @@
           },
           "reason": {
             "type": "string"
+          },
+          "rpc_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "token": {
             "type": "string"

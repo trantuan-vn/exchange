@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use sqlx::{Executor, Postgres, Row};
 use uuid::Uuid;
 
-use super::policy;
+use super::{adapter, policy};
 use crate::db::Db;
 use crate::errors::{ExchangeError, Result};
 use crate::models::domain::{Account, AccountStatus};
@@ -97,6 +97,8 @@ pub async fn deposit_address(db: &Db, account: &Account, token: &str) -> Result<
     let policy = policy::effective_policy(&db.postgres, venue_id, token)
         .await?
         .ok_or(ExchangeError::CustodyDisabled)?;
+    let declaration = adapter::Declaration::of(&policy)?;
+    let chain = declaration.adapter()?;
     let mut tx = db.begin_transaction().await?;
     sqlx::query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE")
         .bind(account.id)
@@ -131,17 +133,60 @@ pub async fn deposit_address(db: &Db, account: &Account, token: &str) -> Result<
     .bind(account.id)
     .fetch_one(&mut *tx)
     .await?;
-    let address = sim_address(venue_id, account.id, token, issued);
+    // A real address can receive funds at once, so it waits until custody of the token is open.
+    let (master, key_path) = if declaration.family.is_real() {
+        if policy::controls(&mut *tx, venue_id, token).await?.is_none() {
+            return Err(ExchangeError::CustodyDisabled);
+        }
+        // Funds sent before the scan has a starting block would never be seen.
+        let watching: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM chain_source_tips t JOIN chain_sources s ON s.id = t.source_id
+             WHERE s.venue_id = $1 AND s.token_ticker = $2)",
+        )
+        .bind(venue_id)
+        .bind(token)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !watching {
+            return Err(ExchangeError::CustodyIncomplete);
+        }
+        let path = adapter::keys::KeyPath::Deposit {
+            account: account.id,
+            index: u32::try_from(issued).map_err(|_| ExchangeError::CustodyIncomplete)?,
+        };
+        (
+            Some(adapter::keys::require(&mut *tx).await?),
+            Some(path.to_string()),
+        )
+    } else {
+        (None, None)
+    };
+    let address = chain
+        .issue_deposit_address(
+            &declaration,
+            master.as_ref(),
+            venue_id,
+            token,
+            account.id,
+            issued,
+        )
+        .ok_or(ExchangeError::CustodyIncomplete)?;
+    if declaration.family.is_real()
+        && !adapter::matches_pattern(&mut *tx, &policy.address_pattern, &address).await?
+    {
+        return Err(ExchangeError::CustodyIncomplete);
+    }
     let memo = policy.requires_memo.then(|| sim_memo(&address));
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO custody_addresses (venue_id, token_ticker, tier, address, account_id, memo)
-         VALUES ($1, $2, 'hot', $3, $4, $5) RETURNING id",
+        "INSERT INTO custody_addresses (venue_id, token_ticker, tier, address, account_id, memo, key_path)
+         VALUES ($1, $2, 'hot', $3, $4, $5, $6) RETURNING id",
     )
     .bind(venue_id)
     .bind(token)
     .bind(&address)
     .bind(account.id)
     .bind(&memo)
+    .bind(&key_path)
     .fetch_one(&mut *tx)
     .await
     .map_err(ExchangeError::from_raised)?;

@@ -527,14 +527,17 @@ async fn risky_withdraw(db: &Db, params: &Params) -> Result<usize> {
         let Some(address) = address else {
             continue;
         };
+        let any_case = crate::custody::adapter::ignores_case(db, &token, &address).await?;
         let outcome: Option<String> = sqlx::query_scalar(
             "SELECT outcome::text FROM address_screenings
-             WHERE venue_id = $1 AND token_ticker = $2 AND address = $3
+             WHERE venue_id = $1 AND token_ticker = $2
+               AND (address = $3 OR ($4 AND lower(address) = lower($3)))
              ORDER BY at DESC LIMIT 1",
         )
         .bind(venue::id())
         .bind(&token)
         .bind(&address)
+        .bind(any_case)
         .fetch_optional(&db.postgres)
         .await?;
         let Some(outcome) = outcome else {
