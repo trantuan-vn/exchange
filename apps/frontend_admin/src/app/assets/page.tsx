@@ -41,6 +41,21 @@ type VenueBanks = {
   credits_enabled: boolean | null;
   withdrawals_enabled: boolean | null;
 };
+type CustodySource = { id: string; name: string };
+type CustodyAddress = { id: string; tier: string; address: string; active: boolean };
+type CustodySetup = {
+  credits_enabled: boolean | null;
+  withdrawals_enabled: boolean | null;
+  min_sources: number;
+  address_pattern: string | null;
+  sources: CustodySource[];
+  addresses: CustodyAddress[];
+  missing: string[];
+  ready: boolean;
+  halted: boolean;
+};
+
+const CUSTODY_TIERS = ["hot", "warm", "cold", "treasury"] as const;
 
 const BANK_PURPOSES = ["client", "fee_tax", "house"] as const;
 
@@ -58,22 +73,46 @@ const emptyPolicy = {
   confirmations_credit: "3",
   confirmations_final: "6",
   dust_atoms: "0",
-  min_withdrawal_atoms: "0",
-  gas_atoms: "0",
-  hot_per_tx: "0",
-  hot_daily: "0",
-  warm_per_tx: "0",
-  warm_daily: "0",
-  account_per_tx: "0",
-  account_daily: "0",
+  min_withdrawal_atoms: "1",
+  gas_atoms: "10",
+  hot_per_tx: "1000000",
+  hot_daily: "3000000",
+  warm_per_tx: "10000000",
+  warm_daily: "20000000",
+  account_per_tx: "1000000000",
+  account_daily: "1000000000",
   address_pattern: "^sim1[0-9a-f]{32}$",
 };
+
+function missingLabel(
+  code: string,
+  t: (key: "custody.needPolicy" | "custody.needSources" | "custody.hot" | "custody.cold" | "custody.treasury") => string
+) {
+  if (code === "policy") return t("custody.needPolicy");
+  if (code === "sources") return t("custody.needSources");
+  if (code === "hot") return t("custody.hot");
+  if (code === "cold") return t("custody.cold");
+  if (code === "treasury") return t("custody.treasury");
+  return code;
+}
+
+function tierLabel(
+  tier: string,
+  t: (key: "custody.hot" | "custody.warm" | "custody.cold" | "custody.treasury") => string
+) {
+  if (tier === "hot") return t("custody.hot");
+  if (tier === "warm") return t("custody.warm");
+  if (tier === "cold") return t("custody.cold");
+  if (tier === "treasury") return t("custody.treasury");
+  return tier;
+}
 
 export default function AssetsPage() {
   const { t, locale } = useI18n();
   const staff = typeof window === "undefined" ? null : loadStaff();
   const canLegal = hasRole(staff, "legal");
   const canMarket = hasRole(staff, "market");
+  const canRecon = hasRole(staff, "reconciliation");
   const [rows, setRows] = useState<Asset[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [history, setHistory] = useState<Policy[]>([]);
@@ -94,6 +133,15 @@ export default function AssetsPage() {
   const [bankB, setBankB] = useState("");
   const [bankReason, setBankReason] = useState("");
   const [fiatReason, setFiatReason] = useState("");
+  const [custody, setCustody] = useState<CustodySetup | null>(null);
+  const [sourceName, setSourceName] = useState("");
+  const [sourceB, setSourceB] = useState("");
+  const [sourceReason, setSourceReason] = useState("");
+  const [addrTier, setAddrTier] = useState<(typeof CUSTODY_TIERS)[number]>("hot");
+  const [addrValue, setAddrValue] = useState("");
+  const [addrB, setAddrB] = useState("");
+  const [addrReason, setAddrReason] = useState("");
+  const [custodyReason, setCustodyReason] = useState("");
   const vn = staff?.venue_id === "vn";
   const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
   const selectedBankPurpose =
@@ -125,6 +173,12 @@ export default function AssetsPage() {
     setOpen(next);
     const { ok, body } = await opsJson<{ policies?: Policy[] }>(`/ops/assets/${next}/policies`);
     setHistory(ok ? (body.policies ?? []) : []);
+    if (next === "VND") {
+      setCustody(null);
+      return;
+    }
+    const setup = await opsJson<CustodySetup>(`/ops/assets/${next}/custody`);
+    setCustody(setup.ok ? setup.body : null);
   }
 
   async function create() {
@@ -167,6 +221,65 @@ export default function AssetsPage() {
     });
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
+      await show(open);
+      await load();
+    }
+  }
+
+  async function addSource() {
+    if (!open) return;
+    const problem = reasonError(sourceReason);
+    if (problem) return setNote(t(problem));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        token: open,
+        name: sourceName,
+        actor_b: sourceB,
+        reason: sourceReason,
+      }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setSourceName("");
+      setSourceReason("");
+      await show(open);
+    }
+  }
+
+  async function addAddress() {
+    if (!open) return;
+    const problem = reasonError(addrReason);
+    if (problem) return setNote(t(problem));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/addresses", {
+      method: "POST",
+      body: JSON.stringify({
+        token: open,
+        tier: addrTier,
+        address: addrValue,
+        actor_b: addrB,
+        reason: addrReason,
+      }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setAddrValue("");
+      setAddrReason("");
+      await show(open);
+    }
+  }
+
+  async function enableCustody() {
+    if (!open) return;
+    const problem = reasonError(custodyReason);
+    if (problem) return setNote(t(problem));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/custody", {
+      method: "POST",
+      body: JSON.stringify({ token: open, reason: custodyReason }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setCustodyReason("");
       await show(open);
       await load();
     }
@@ -443,6 +556,146 @@ export default function AssetsPage() {
                 onConfirm={() => void insertPolicy()}
               />
             </>
+          )}
+        </Panel>
+      )}
+      {open && open !== "VND" && custody && (
+        <Panel className="mb-4 space-y-4 p-4">
+          <div>
+            <p className="text-sm font-medium">
+              {t("custody.title")} · {open}
+            </p>
+            <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
+            {custody.address_pattern && (
+              <p className="mt-1 text-xs text-text-dim">
+                {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
+              </p>
+            )}
+          </div>
+          <div>
+            <p className="text-sm font-medium">{t("custody.sources")}</p>
+            <table className="mt-2 w-full text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("custody.sourceName")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {custody.sources.length === 0 && <EmptyRow colSpan={1}>{t("custody.sourcesEmpty")}</EmptyRow>}
+                {custody.sources.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className={td}>{row.name}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {canMarket && (
+              <div className="mt-3 space-y-3">
+                <label className="text-xs text-text-dim">
+                  {t("custody.sourceName")}
+                  <input
+                    className={cn(fieldClass, "mt-1")}
+                    value={sourceName}
+                    onChange={(event) => setSourceName(event.target.value)}
+                  />
+                </label>
+                <DualBlock
+                  role="reconciliation"
+                  peerRole="reconciliation"
+                  actorB={sourceB}
+                  onActorB={setSourceB}
+                  reason={sourceReason}
+                  onReason={setSourceReason}
+                  needReason
+                  confirmLabel={t("custody.addSource")}
+                  disabled={!staff?.may_approve || !sourceName.trim()}
+                  onConfirm={() => void addSource()}
+                />
+              </div>
+            )}
+          </div>
+          <div>
+            <p className="text-sm font-medium">{t("custody.addresses")}</p>
+            <table className="mt-2 w-full text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("custody.tier")}</th>
+                  <th className={th}>{t("custody.address")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {custody.addresses.length === 0 && <EmptyRow colSpan={2}>{t("custody.addressesEmpty")}</EmptyRow>}
+                {custody.addresses.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className={td}>{tierLabel(row.tier, t)}</td>
+                    <td className={`${td} num`}>{row.address}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {canMarket && (
+              <div className="mt-3 space-y-3">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-xs text-text-dim">
+                    {t("custody.tier")}
+                    <select
+                      className={cn(fieldClass, "mt-1")}
+                      value={addrTier}
+                      onChange={(event) => setAddrTier(event.target.value as (typeof CUSTODY_TIERS)[number])}
+                    >
+                      {CUSTODY_TIERS.map((tier) => (
+                        <option key={tier} value={tier}>
+                          {tierLabel(tier, t)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-xs text-text-dim">
+                    {t("custody.address")}
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={addrValue}
+                      onChange={(event) => setAddrValue(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <DualBlock
+                  role="reconciliation"
+                  peerRole="reconciliation"
+                  actorB={addrB}
+                  onActorB={setAddrB}
+                  reason={addrReason}
+                  onReason={setAddrReason}
+                  needReason
+                  confirmLabel={t("custody.addAddress")}
+                  disabled={!staff?.may_approve || !addrValue.trim()}
+                  onConfirm={() => void addAddress()}
+                />
+              </div>
+            )}
+          </div>
+          {custody.credits_enabled && custody.withdrawals_enabled ? (
+            <p className="text-sm text-ok">{t("custody.enabled")}</p>
+          ) : custody.halted ? (
+            <p className="text-sm text-warn">{t("custody.halted")}</p>
+          ) : custody.ready ? (
+            <p className="text-sm text-ok">{t("custody.ready")}</p>
+          ) : (
+            <p className="text-sm text-text-dim">
+              {t("custody.missing")}: {custody.missing.map((code) => missingLabel(code, t)).join(", ")}
+            </p>
+          )}
+          {canRecon && !custody.credits_enabled && !custody.halted && (
+            <div className="space-y-3">
+              <ReasonBox value={custodyReason} onChange={setCustodyReason} />
+              <Button
+                type="button"
+                disabled={!staff?.may_approve || !custody.ready}
+                onClick={() => void enableCustody()}
+              >
+                {t("custody.enable")}
+              </Button>
+            </div>
           )}
         </Panel>
       )}

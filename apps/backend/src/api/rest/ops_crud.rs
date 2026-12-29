@@ -1542,3 +1542,201 @@ pub async fn enable_venue_fiat(
         .map_err(raised)?;
     Ok(Json(serde_json::json!({ "enabled": true })))
 }
+
+fn chain_token(token: &str) -> Result<&str> {
+    let token = token.trim();
+    if token.is_empty() || token == "VND" {
+        return Err(ExchangeError::InvalidParameter {
+            message: "chain custody is not used for this asset".into(),
+        });
+    }
+    Ok(token)
+}
+
+#[utoipa::path(get, path = "/ops/assets/{ticker}/custody", responses((status = 200, description = "Chain custody setup")), tag = "ops")]
+pub async fn asset_custody(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(ticker): Path<String>,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let token = chain_token(&ticker)?;
+    let venue = crate::venue::id();
+    let policy = crate::custody::policy::effective_policy(&state.db.postgres, venue, token).await?;
+    let controls = crate::custody::policy::controls(&state.db.postgres, venue, token).await?;
+    let sources = sqlx::query(
+        "SELECT id, name FROM chain_sources WHERE venue_id = $1 AND token_ticker = $2 ORDER BY name",
+    )
+    .bind(venue)
+    .bind(token)
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let addresses = sqlx::query(
+        "SELECT id, tier::TEXT AS tier, address, active
+         FROM custody_addresses
+         WHERE venue_id = $1 AND token_ticker = $2 AND account_id IS NULL
+         ORDER BY tier, created_at",
+    )
+    .bind(venue)
+    .bind(token)
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let halted: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+            SELECT 1 FROM halt_events WHERE venue_id = $1 AND token_ticker = $2
+         ) AND EXISTS (
+            SELECT 1 FROM asset_controls
+            WHERE venue_id = $1 AND token_ticker = $2
+              AND (withdrawals_enabled = FALSE OR credits_enabled = FALSE)
+         )",
+    )
+    .bind(venue)
+    .bind(token)
+    .fetch_one(&state.db.postgres)
+    .await?;
+    let min_sources = policy
+        .as_ref()
+        .map(|row| row.min_sources as i64)
+        .unwrap_or(2);
+    let source_count = sources.len() as i64;
+    let has_tier = |tier: &str| {
+        addresses
+            .iter()
+            .any(|row| row.get::<String, _>("tier") == tier && row.get::<bool, _>("active"))
+    };
+    let mut missing = Vec::new();
+    if policy.is_none() {
+        missing.push("policy");
+    }
+    if source_count < min_sources {
+        missing.push("sources");
+    }
+    if !has_tier("hot") {
+        missing.push("hot");
+    }
+    if !has_tier("cold") {
+        missing.push("cold");
+    }
+    if !has_tier("treasury") {
+        missing.push("treasury");
+    }
+    Ok(Json(serde_json::json!({
+        "token": token,
+        "credits_enabled": controls.as_ref().map(|row| row.credits_enabled),
+        "withdrawals_enabled": controls.as_ref().map(|row| row.withdrawals_enabled),
+        "min_sources": min_sources,
+        "address_pattern": policy.as_ref().map(|row| row.address_pattern.clone()),
+        "sources": sources.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "name": row.get::<String, _>("name"),
+        })).collect::<Vec<_>>(),
+        "addresses": addresses.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "tier": row.get::<String, _>("tier"),
+            "address": row.get::<String, _>("address"),
+            "active": row.get::<bool, _>("active"),
+        })).collect::<Vec<_>>(),
+        "missing": missing,
+        "ready": missing.is_empty(),
+        "halted": halted,
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChainSourceRequest {
+    pub token: String,
+    pub name: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/assets/sources", request_body = ChainSourceRequest, responses((status = 200, description = "Chain source inserted")), tag = "ops")]
+pub async fn insert_chain_source(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<ChainSourceRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    let token = chain_token(&request.token)?;
+    let id: Uuid = sqlx::query_scalar("SELECT chain_source_insert_ops($1, $2, $3, $4, $5, $6)")
+        .bind(crate::venue::id())
+        .bind(token)
+        .bind(request.name.trim())
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(request.reason.trim())
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct OperatingAddressRequest {
+    pub token: String,
+    pub tier: String,
+    pub address: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/assets/addresses", request_body = OperatingAddressRequest, responses((status = 200, description = "Operating address inserted")), tag = "ops")]
+pub async fn insert_operating_address(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<OperatingAddressRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "market").await?;
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    let token = chain_token(&request.token)?;
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT operating_address_insert_ops($1, $2, $3::wallet_tier, $4, $5, $6, $7)",
+    )
+    .bind(crate::venue::id())
+    .bind(token)
+    .bind(request.tier.trim())
+    .bind(request.address.trim())
+    .bind(session.staff_id)
+    .bind(request.actor_b)
+    .bind(request.reason.trim())
+    .fetch_one(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CustodyEnableRequest {
+    pub token: String,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/assets/custody", request_body = CustodyEnableRequest, responses((status = 200, description = "Chain custody enabled")), tag = "ops")]
+pub async fn enable_asset_custody(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<CustodyEnableRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    let token = chain_token(&request.token)?;
+    sqlx::query("SELECT custody_enable_ops($1, $2, $3, $4)")
+        .bind(crate::venue::id())
+        .bind(token)
+        .bind(session.staff_id)
+        .bind(request.reason.trim())
+        .execute(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "enabled": true })))
+}

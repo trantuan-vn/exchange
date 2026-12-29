@@ -383,3 +383,111 @@ async fn create_market_goes_through_ops_and_detail_accepts_slash_id() {
     walk(&admin, &mut hits);
     assert!(hits.is_empty(), "{hits:?}");
 }
+
+#[tokio::test]
+async fn staff_can_open_chain_custody_from_ops() {
+    let world = world().await;
+    let market = login(&world, &world.address_a, &world.secret_a).await;
+    let recon = login(&world, &world.address_b, &world.secret_b).await;
+
+    let (status, body) = post(
+        &world,
+        &market,
+        "/ops/assets/policies",
+        json!({
+            "token": "BASE",
+            "confirmations_credit": 3,
+            "confirmations_final": 6,
+            "dust_atoms": "0",
+            "min_withdrawal_atoms": "1",
+            "gas_atoms": "10",
+            "hot_per_tx": "1000000",
+            "hot_daily": "3000000",
+            "warm_per_tx": "10000000",
+            "warm_daily": "20000000",
+            "account_per_tx": "1000000000",
+            "account_daily": "1000000000",
+            "address_pattern": "^sim1[0-9a-f]{32}$",
+            "opening": true,
+            "actor_b": world.staff_b,
+            "reason": "open base custody"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(status, 200, "{setup}");
+    assert_eq!(setup["ready"], false);
+    assert!(setup["missing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item == "sources"));
+
+    for name in ["alpha", "beta"] {
+        let (status, body) = post(
+            &world,
+            &market,
+            "/ops/assets/sources",
+            json!({
+                "token": "BASE",
+                "name": name,
+                "actor_b": world.staff_b,
+                "reason": "add source"
+            }),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+    }
+
+    for (tier, address) in [
+        ("hot", "sim1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+        ("cold", "sim1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+        ("treasury", "sim1cccccccccccccccccccccccccccccccc"),
+    ] {
+        let (status, body) = post(
+            &world,
+            &market,
+            "/ops/assets/addresses",
+            json!({
+                "token": "BASE",
+                "tier": tier,
+                "address": address,
+                "actor_b": world.staff_b,
+                "reason": "add operating address"
+            }),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+    }
+
+    let (status, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
+    assert_eq!(status, 200, "{setup}");
+    assert_eq!(setup["ready"], true, "{setup}");
+    assert_eq!(setup["halted"], false, "{setup}");
+
+    let (status, body) = post(
+        &world,
+        &recon,
+        "/ops/assets/custody",
+        json!({ "token": "BASE", "reason": "enable base custody" }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, listed) = get(&world, &market, "/ops/assets").await;
+    assert_eq!(status, 200, "{listed}");
+    let row = listed["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["ticker"] == "BASE")
+        .expect("BASE");
+    assert_eq!(row["credits_enabled"], true);
+    assert_eq!(row["withdrawals_enabled"], true);
+
+    let support = login(&world, &world.address_c, &world.secret_c).await;
+    let (status, body) = get(&world, &support, "/ops/assets/BASE/custody").await;
+    assert_eq!(status, 403, "{body}");
+}

@@ -111,6 +111,22 @@ pub fn router() -> Router<AppState> {
             "/ops/assets/{ticker}/policies",
             get(super::ops_crud::asset_policies),
         )
+        .route(
+            "/ops/assets/{ticker}/custody",
+            get(super::ops_crud::asset_custody),
+        )
+        .route(
+            "/ops/assets/sources",
+            post(super::ops_crud::insert_chain_source),
+        )
+        .route(
+            "/ops/assets/addresses",
+            post(super::ops_crud::insert_operating_address),
+        )
+        .route(
+            "/ops/assets/custody",
+            post(super::ops_crud::enable_asset_custody),
+        )
         .route("/ops/daily-close", post(daily_close))
         .route("/ops/filings", post(file_report))
         .route("/ops/pool", get(pool_status).post(pool_sweep))
@@ -2130,7 +2146,9 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::create_asset, crate::api::rest::ops_crud::create_market,
         crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk,
         crate::api::rest::ops_crud::list_venue_banks, crate::api::rest::ops_crud::insert_venue_bank,
-        crate::api::rest::ops_crud::enable_venue_fiat
+        crate::api::rest::ops_crud::enable_venue_fiat, crate::api::rest::ops_crud::asset_custody,
+        crate::api::rest::ops_crud::insert_chain_source, crate::api::rest::ops_crud::insert_operating_address,
+        crate::api::rest::ops_crud::enable_asset_custody
     ),
     components(schemas(
         SessionRequest, AccountRequest, ScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
@@ -2149,7 +2167,9 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::UserBotsRequest, crate::api::rest::ops_crud::AssetPolicyRequest,
         crate::api::rest::ops_crud::AssetCreateRequest, crate::api::rest::ops_crud::MarketCreateRequest,
         crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest,
-        crate::api::rest::ops_crud::VenueBankRequest, crate::api::rest::ops_crud::VenueFiatEnableRequest
+        crate::api::rest::ops_crud::VenueBankRequest, crate::api::rest::ops_crud::VenueFiatEnableRequest,
+        crate::api::rest::ops_crud::ChainSourceRequest, crate::api::rest::ops_crud::OperatingAddressRequest,
+        crate::api::rest::ops_crud::CustodyEnableRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]
