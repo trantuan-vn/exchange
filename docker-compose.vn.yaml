@@ -71,9 +71,13 @@ services:
     profiles: ["chains"]
     image: bitcoin/bitcoin:28.1
     container_name: ${STACK_NAME:-exchange-vn}-chain-bitcoin
-    command: ["bitcoind", "-regtest", "-printtoconsole", "-fallbackfee=0.0001", "-rpcbind=0.0.0.0", "-rpcallowip=0.0.0.0/0", "-rpcuser=local", "-rpcpassword=local"]
+    # Rebuilds the block index after a hard stop of Docker. `tr` tolerates a CRLF checkout.
+    entrypoint: ["/bin/bash", "-c", "tr -d '\\r' < /durable-src.sh > /durable.sh && exec bash /durable.sh \"$$@\"", "durable-bitcoin"]
+    command: ["-regtest", "-printtoconsole", "-fallbackfee=0.0001", "-rpcbind=0.0.0.0", "-rpcallowip=0.0.0.0/0", "-rpcuser=local", "-rpcpassword=local"]
+    stop_grace_period: 30s
     volumes:
       - chain_bitcoin:/home/bitcoin/.bitcoin
+      - ./docker/chains/bitcoin.sh:/durable-src.sh:ro
     networks:
       exchange-network:
         aliases: ["chain-bitcoin-b"]
@@ -84,10 +88,12 @@ services:
     image: ghcr.io/foundry-rs/foundry:stable
     container_name: ${STACK_NAME:-exchange-vn}-chain-evm
     user: "0"
-    entrypoint: ["anvil"]
-    command: ["--host", "0.0.0.0", "--chain-id", "31337", "--block-time", "2", "--state", "/state/anvil.json", "--state-interval", "10", "--preserve-historical-states"]
+    # Saves the chain after every block. `tr` tolerates a CRLF checkout.
+    entrypoint: ["/bin/bash", "-c", "tr -d '\\r' < /durable-src.pl > /durable.pl && exec perl /durable.pl"]
+    stop_grace_period: 30s
     volumes:
       - chain_evm:/state
+      - ./docker/chains/evm.pl:/durable-src.pl:ro
     networks:
       exchange-network:
         aliases: ["chain-evm-b"]

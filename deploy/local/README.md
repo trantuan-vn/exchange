@@ -28,4 +28,8 @@ docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env \
   up -d --force-recreate ops-proxy
 ```
 
+Node Bitcoin regtest của `just compose-vn-chains` chạy qua `docker/chains/bitcoin.sh`. Sau mỗi lần Docker tắt đột ngột, node dựng lại chỉ mục khối từ dữ liệu khối gốc trước khi mở RPC, rồi tự mở các ví đã tạo.
+
+Node EVM chạy qua `docker/chains/evm.pl`. Mỗi khối mới được ghi thành ảnh chụp trước khi RPC trả lời, nên tắt Docker đột ngột không làm mất khối hay số dư.
+
 Deploy sổ `vn` ra ngoài local: [Railway](../railway/vn/README.md), [Kubernetes](../k8s/vn/README.md).

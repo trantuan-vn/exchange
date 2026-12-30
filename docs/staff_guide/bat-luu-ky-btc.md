@@ -40,7 +40,7 @@ docker exec exchange-vn-chain-bitcoin bitcoin-cli -regtest -rpcuser=local -rpcpa
 
 Trong hai lệnh sau, `docker exec exchange-vn-chain-bitcoin` chạy lệnh bên trong container của node, `bitcoin-cli -regtest` gọi Bitcoin Core trên mạng regtest, còn `-rpcuser` và `-rpcpassword` là thông tin đăng nhập RPC của node local.
 
-Nếu `createwallet` báo lỗi kết nối, đợi vài giây cho node khởi động rồi chạy lại. Ví `thu` và 101 khối chỉ cần tạo một lần. Sau khi container khởi động lại, mở lại ví bằng `loadwallet thu` thay cho `createwallet thu`.
+Nếu `createwallet` báo lỗi kết nối, đợi vài giây cho node khởi động rồi chạy lại. Ví `thu` và 101 khối chỉ cần tạo một lần. Các khối đã đào được giữ lại kể cả khi Docker Desktop tắt đột ngột, và node tự mở lại ví `thu` khi khởi động. Sau lần tạo đầu tiên, bỏ qua hai lệnh này.
 
 `signer` phải đang chạy để ghi khóa công khai của cụm MPC. Khóa ký nằm trong cụm MPC; không ai phải tạo hay giữ seed phrase.
 
@@ -272,5 +272,6 @@ Nhận tiền mainnet vẫn phải qua cổng vận hành và pháp chế. Cụm
 | `RECON_HALT` | Cửa đang ngắt. Gỡ ngắt ở trang **Đối soát** sau khi sổ sạch |
 | Khách vẫn thấy `CUSTODY_DISABLED` | Chưa bấm **Bật lưu ký**, hoặc chính sách chưa hiệu lực |
 | Trang **Tài sản** báo đã mở nhưng khách thấy `CUSTODY_INCOMPLETE` | `custodyd` chưa đọc được khối đầu tiên. Chạy `just compose-vn-chains` rồi đợi khoảng 10 giây. Nếu vẫn lỗi, xem `docker logs exchange-vn-custodyd` |
+| Log `exchange-vn-chain-bitcoin` có `not serving RPC` | Node không dựng lại đủ các khối đã ghi nhận nên tạm ngừng phục vụ để sàn không đảo khoản nạp. Giữ nguyên volume `chain_bitcoin` và báo kỹ thuật |
 | Nạp không về | Kiểm tra đã đào khối sau `sendtoaddress` chưa, rồi xem `docker logs exchange-vn-custodyd` |
 | Lệnh rút đứng ở `approved` | Xem `docker logs exchange-vn-signer` và chính sách cụm MPC |

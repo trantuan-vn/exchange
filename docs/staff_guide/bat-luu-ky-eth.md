@@ -41,7 +41,7 @@ docker exec exchange-vn-chain-evm cast balance --ether 0xf39fd6e51aad88f6f4ce6ab
 
 Trong hai lệnh sau, `docker exec exchange-vn-chain-evm` chạy lệnh bên trong container của node, còn `cast` là công cụ dòng lệnh gọi node Ethereum.
 
-Nếu `cast` báo lỗi kết nối, đợi vài giây cho node khởi động rồi chạy lại. Node tự sinh một khối mỗi 2 giây, nên không cần tạo ví hay đào khối. Dữ liệu chain và số dư được giữ lại sau khi container khởi động lại.
+Nếu `cast` báo lỗi kết nối, đợi vài giây cho node khởi động rồi chạy lại. Node tự sinh một khối mỗi 2 giây, nên không cần tạo ví hay đào khối. Dữ liệu chain và số dư được giữ lại kể cả khi Docker Desktop tắt đột ngột.
 
 `signer` phải đang chạy để ghi khóa công khai của cụm MPC. Khóa ký nằm trong cụm MPC; không ai phải tạo hay giữ seed phrase.
 
