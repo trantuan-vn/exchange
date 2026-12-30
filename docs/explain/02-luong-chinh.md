@@ -71,7 +71,7 @@ sequenceDiagram
 
 Khóa số dư là bút toán trong transaction ở bước 7, từ `client_available` sang `client_locked`, cùng lúc với phí. Không có bước khóa rồi mới khớp rồi mới ghi.
 
-Sổ `vn` tạo `BTC/VND` và `BP/VND` ở `pending_notice`. Lệnh mới bị `MarketNotTrading` cho đến khi nhân sự chuyển thị trường sang `trading`. Sổ `internal` mở thị trường `*/USDC` ở `trading` ngay. Engine chạy một luồng trong process backend. Bot nhà cái cũng đi đúng cửa `POST /api/trade`.
+Sổ `vn` tạo `BTC/VND` và `ETH/VND` ở `pending_notice`. Lệnh mới bị `MarketNotTrading` cho đến khi nhân sự chuyển thị trường sang `trading`. Sổ `internal` mở thị trường `*/USDC` ở `trading` ngay. Engine chạy một luồng trong process backend. Bot nhà cái cũng đi đúng cửa `POST /api/trade`.
 
 ```mermaid
 sequenceDiagram

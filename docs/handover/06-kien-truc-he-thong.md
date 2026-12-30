@@ -55,7 +55,7 @@ Cùng mã nguồn. Khác `VENUE_ID`, database, khóa, thư mục dữ liệu.
 |                    | `internal`             | `vn`                     |
 | ------------------ | ---------------------- | ------------------------ |
 | Mục đích           | Phát triển, thử        | Sổ Việt Nam              |
-| Cặp local          | `BTC/USDC`, `ETH/USDC` | `BTC/VND`, `BP/VND`      |
+| Cặp local          | `BTC/USDC`, `ETH/USDC` | `BTC/VND`, `ETH/VND`     |
 | KYC                | Tắt                    | Bật                      |
 | Faucet             | Có, sau `test-tools`   | Không                    |
 | MPC                | Không                  | Profile `mpc`            |

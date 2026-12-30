@@ -22,7 +22,7 @@ Local chỉ có hai stack. Mã còn có cửa niêm phong và `foreign_arm` cho 
 | Dữ liệu                       | `data/internal`            | `data/vn`                                                                   |
 | Biên dịch backend             | `--features test-tools`    | không feature thử                                                           |
 | Config thị trường             | `apps/backend/config.toml` | `apps/backend/config.vn.toml`                                               |
-| Cặp trong config              | nhiều cặp `*/USDC`         | `BTC/VND`, `BP/VND`                                                         |
+| Cặp trong config              | nhiều cặp `*/USDC`         | `BTC/VND`, `ETH/VND`                                                        |
 | Trạng thái thị trường lúc tạo | `trading`                  | `pending_notice`                                                            |
 | Faucet `POST /api/drip`       | có                         | không có route                                                              |
 | KYC                           | tắt, `KycDisabled`         | bật, hồ sơ ở `KYC_STORE`                                                    |

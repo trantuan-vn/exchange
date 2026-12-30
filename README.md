@@ -44,7 +44,7 @@ Hai stack dùng chung cổng host nên mỗi lúc chỉ chạy một stack. Volu
 | Lệnh       | `just compose-internal-up`                        | `just compose-vn-up`                                    |
 | Dữ liệu    | `data/internal/`                                  | `data/vn/`                                              |
 | Backend    | biên dịch kèm `test-tools`, có faucet             | không `test-tools`                                      |
-| Thị trường | các cặp `*/USDC` trong `apps/backend/config.toml` | `BTC/VND`, `BP/VND` trong `apps/backend/config.vn.toml` |
+| Thị trường | các cặp `*/USDC` trong `apps/backend/config.toml` | `BTC/VND`, `ETH/VND` trong `apps/backend/config.vn.toml` |
 | KYC        | tắt                                               | bật                                                     |
 | MPC        | không bật                                         | profile `mpc`: signer và cụm 2-of-3                     |
 

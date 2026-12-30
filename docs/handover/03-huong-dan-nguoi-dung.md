@@ -52,7 +52,7 @@ Sổ `internal` có mục **Cấp số thử** cuối menu tài khoản. Mỗi l
 - **Thị trường**: danh sách cặp, giá, bước giá, lô, khối lượng tối thiểu, trạng thái.
 - **Giao dịch**: sổ lệnh, đồ thị nến, phiếu đặt lệnh, lệnh mở, số dư.
 
-Cặp sổ thử local: `BTC/USDC`, `ETH/USDC`. Cặp sổ `vn` local: `BTC/VND`, `BP/VND`.
+Cặp sổ thử local: `BTC/USDC`, `ETH/USDC`. Cặp sổ `vn` local: `BTC/VND`, `ETH/VND`.
 
 Sổ `vn` tạo thị trường ở trạng thái chờ báo cáo. Nếu đặt lệnh bị từ chối vì thị trường chưa giao dịch, đó là cửa vận hành, không phải lỗi số dư.
 

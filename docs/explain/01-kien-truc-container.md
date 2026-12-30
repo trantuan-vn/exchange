@@ -241,7 +241,7 @@ Matching engine nằm trong process `exchange-backend`. Engine không gọi cụ
 
 - Stack `vn` dùng project `exchange-vn` và `data/vn`. Stack `internal` dùng `exchange-internal` và `data/internal`.
 - Container backend chạy `backend` không đối số, tức vai `all`. Image còn `init_exchange`, `vault_token_renewer`, `custodyd` và `fiatd`. Trong số đó Compose chỉ chạy `custodyd`, trên sổ `vn`. `just db-*` gọi `init_exchange` trên máy host. Job lab gọi bản trong image.
-- Backend stack `vn` nạp `config.vn.toml`: `BTC/VND` và `BP/VND`. Thị trường mới ở `pending_notice`.
+- Backend stack `vn` nạp `config.vn.toml`: `BTC/VND` và `ETH/VND`. Thị trường mới ở `pending_notice`.
 - Trên stack `vn`, `bots` nhận `VENUE_ID=vn`. Config đang bật mirror, LMSR và trader giả, nên process in `MIRROR_FORBIDDEN` rồi thoát, trước khi gọi API. Overlay đặt `restart: "no"` để lần thoát đó không bị kéo lên lại.
 - `mpc-keygen` là job một lần. Participant và coordinator chỉ healthy sau khi job đó thoát `0` và đã ghi mảnh. Lần `up` sau không chạy lại keygen nếu container đã hoàn thành.
 - File `deploy/mpc/policy.toml` trong repo đang `paused = true`. Luồng ký trong [các luồng chính](02-luong-chinh.md) là đường đi của mã. Coordinator local từ chối ký cho đến khi file policy đó đổi.

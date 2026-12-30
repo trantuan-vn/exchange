@@ -6,9 +6,10 @@ decimals = 8
 name = "Bitcoin"
 
 [[tokens]]
-ticker = "BP"
-decimals = 6
-name = "Binary Prediction"
+ticker = "ETH"
+# Native EVM custody requires 18 decimals.
+decimals = 18
+name = "Ethereum"
 
 [[tokens]]
 ticker = "VND"
@@ -26,11 +27,12 @@ taker_fee_bps = 10
 investor_scope = "any_verified"
 
 [[markets]]
-base_ticker = "BP"
+base_ticker = "ETH"
 quote_ticker = "VND"
 tick_size = "1"
-lot_size = "1000000"
-min_size = "1000000"
+# 0.001 ETH
+lot_size = "1000000000000000"
+min_size = "1000000000000000"
 maker_fee_bps = 5
 taker_fee_bps = 10
 investor_scope = "any_verified"

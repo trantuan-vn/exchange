@@ -246,7 +246,7 @@ Cụm MPC chỉ ký từ ví nóng, ví ấm và địa chỉ nạp. Ví lạnh 
 - Coin gốc gửi qua lệnh gọi bên trong hợp đồng không được ghi nhận. Khách nên gửi trực tiếp từ ví.
 - Nếu một giao dịch EVM của sàn bị revert trên chain, `custodyd` dừng xử lý token đó cho tới khi kỹ thuật kiểm tra.
 - Memo: Bitcoin đọc từ output `OP_RETURN`, coin gốc EVM đọc từ dữ liệu kèm giao dịch. ERC-20 không hỗ trợ memo.
-- `BP` hiện là token nội bộ. Chỉ khai `bitcoin` hoặc `evm` khi BP đã có trên một chain thật; nếu chưa thì giữ `sim` hoặc chưa bật.
+- ETH xem [Bật nạp rút ETH trên cổng nhân sự](bat-luu-ky-eth.md).
 
 Nhận tiền mainnet vẫn phải qua cổng vận hành và pháp chế. Cụm MPC hiện tại là bản thử nghiệm.
 
