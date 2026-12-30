@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
+import { AssetDraftPanel } from "@/components/draft";
 import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
@@ -205,6 +206,7 @@ export default function AssetsPage() {
   const [custodyReason, setCustodyReason] = useState("");
   const vn = staff?.venue_id === "vn";
   const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
+  const opened = rows.find((row) => row.ticker === open);
   const selectedBankPurpose =
     missingBanks.find((row) => row.purpose === bankPurpose)?.purpose ?? missingBanks[0]?.purpose;
   const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
@@ -542,6 +544,7 @@ export default function AssetsPage() {
             <tr className="border-b border-line">
               <th className={th}>{t("assets.ticker")}</th>
               <th className={th}>{t("assets.name")}</th>
+              <th className={`${th} text-right`}>{t("assets.decimals")}</th>
               <th className={th}>{t("assets.credits")}</th>
               <th className={th}>{t("assets.withdrawals")}</th>
               <th className={`${th} text-right`}>{t("assets.dust")}</th>
@@ -549,7 +552,7 @@ export default function AssetsPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={6}>{t("assets.empty")}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow colSpan={7}>{t("assets.empty")}</EmptyRow>}
             {rows.map((row) => (
               <tr
                 key={row.ticker}
@@ -558,6 +561,7 @@ export default function AssetsPage() {
               >
                 <td className={`${td} font-medium`}>{row.ticker}</td>
                 <td className={td}>{row.name}</td>
+                <td className={`${td} num text-right`}>{row.decimals}</td>
                 <td className={td}>{row.credits_enabled ? t("assets.on") : t("assets.off")}</td>
                 <td className={td}>{row.withdrawals_enabled ? t("assets.on") : t("assets.off")}</td>
                 <td className={`${td} num text-right`}>{row.dust_atoms ?? "—"}</td>
@@ -567,6 +571,25 @@ export default function AssetsPage() {
           </tbody>
         </table>
       </Panel>
+      {canLegal && opened && (
+        <AssetDraftPanel
+          key={opened.ticker}
+          asset={opened}
+          revision={rows}
+          onSaved={async (next) => {
+            await load();
+            await show(next);
+            setNote(t("draft.saved"));
+          }}
+          onRemoved={async () => {
+            setOpen(null);
+            setHistory([]);
+            setCustody(null);
+            await load();
+            setNote(t("draft.removed"));
+          }}
+        />
+      )}
       {open && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">

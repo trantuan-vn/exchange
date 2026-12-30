@@ -295,6 +295,12 @@ pub enum ExchangeError {
     #[error("Market already exists")]
     MarketExists,
 
+    #[error("Asset is in use and can no longer be edited or removed")]
+    AssetInUse,
+
+    #[error("Market is in use and can no longer be edited or removed")]
+    MarketInUse,
+
     #[error("Loosening a risk cap needs a second person")]
     RiskCapLoosen,
 
@@ -524,6 +530,8 @@ impl ExchangeError {
             "STAFF_DISABLED" => ExchangeError::StaffDisabled,
             "ASSET_EXISTS" => ExchangeError::AssetExists,
             "MARKET_EXISTS" => ExchangeError::MarketExists,
+            "ASSET_IN_USE" => ExchangeError::AssetInUse,
+            "MARKET_IN_USE" => ExchangeError::MarketInUse,
             "RISK_CAP_LOOSEN" => ExchangeError::RiskCapLoosen,
             "EFFECTIVE_IN_PAST" => ExchangeError::EffectiveInPast,
             "ISSUANCE_DISABLED" => ExchangeError::IssuanceDisabled,
@@ -690,6 +698,8 @@ impl ExchangeError {
             ExchangeError::StaffDisabled => "STAFF_DISABLED".to_string(),
             ExchangeError::AssetExists => "ASSET_EXISTS".to_string(),
             ExchangeError::MarketExists => "MARKET_EXISTS".to_string(),
+            ExchangeError::AssetInUse => "ASSET_IN_USE".to_string(),
+            ExchangeError::MarketInUse => "MARKET_IN_USE".to_string(),
             ExchangeError::RiskCapLoosen => "RISK_CAP_LOOSEN".to_string(),
             ExchangeError::EffectiveInPast => "EFFECTIVE_IN_PAST".to_string(),
             ExchangeError::IssuanceDisabled => "ISSUANCE_DISABLED".to_string(),
@@ -852,6 +862,8 @@ impl ExchangeError {
             ExchangeError::StaffDisabled => StatusCode::FORBIDDEN,
             ExchangeError::AssetExists
             | ExchangeError::MarketExists
+            | ExchangeError::AssetInUse
+            | ExchangeError::MarketInUse
             | ExchangeError::RiskCapLoosen => StatusCode::CONFLICT,
             ExchangeError::EffectiveInPast => StatusCode::BAD_REQUEST,
             ExchangeError::IssuanceDisabled => StatusCode::CONFLICT,

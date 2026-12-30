@@ -46,6 +46,8 @@ pub fn router() -> Router<AppState> {
             "/ops/markets/params",
             post(super::ops_crud::insert_market_params),
         )
+        .route("/ops/markets/edit", post(super::ops_crud::edit_market))
+        .route("/ops/markets/remove", post(super::ops_crud::remove_market))
         .route("/ops/markets/{*id}", get(super::ops_crud::market_detail))
         .route("/ops/book/halt", post(book_halt))
         .route("/ops/book/resume", post(book_resume))
@@ -105,6 +107,12 @@ pub fn router() -> Router<AppState> {
         .route(
             "/ops/assets/policies",
             post(super::ops_crud::insert_asset_policy),
+        )
+        .route("/ops/assets/edit", post(super::ops_crud::edit_asset))
+        .route("/ops/assets/remove", post(super::ops_crud::remove_asset))
+        .route(
+            "/ops/assets/{ticker}/draft",
+            get(super::ops_crud::asset_draft),
         )
         .route("/ops/assets/go-live", post(go_live))
         .route(
@@ -2148,7 +2156,9 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::list_venue_banks, crate::api::rest::ops_crud::insert_venue_bank,
         crate::api::rest::ops_crud::enable_venue_fiat, crate::api::rest::ops_crud::asset_custody,
         crate::api::rest::ops_crud::insert_chain_source, crate::api::rest::ops_crud::insert_operating_address,
-        crate::api::rest::ops_crud::enable_asset_custody
+        crate::api::rest::ops_crud::enable_asset_custody, crate::api::rest::ops_crud::asset_draft,
+        crate::api::rest::ops_crud::edit_asset, crate::api::rest::ops_crud::remove_asset,
+        crate::api::rest::ops_crud::edit_market, crate::api::rest::ops_crud::remove_market
     ),
     components(schemas(
         SessionRequest, AccountRequest, ScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
@@ -2169,7 +2179,9 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest,
         crate::api::rest::ops_crud::VenueBankRequest, crate::api::rest::ops_crud::VenueFiatEnableRequest,
         crate::api::rest::ops_crud::ChainSourceRequest, crate::api::rest::ops_crud::OperatingAddressRequest,
-        crate::api::rest::ops_crud::CustodyEnableRequest
+        crate::api::rest::ops_crud::CustodyEnableRequest, crate::api::rest::ops_crud::AssetEditRequest,
+        crate::api::rest::ops_crud::AssetRemoveRequest, crate::api::rest::ops_crud::MarketEditRequest,
+        crate::api::rest::ops_crud::MarketRemoveRequest
     )),
     tags((name = "ops", description = "Staff operations"))
 )]

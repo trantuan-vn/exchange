@@ -1,18 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { ConfirmDestroy, DualBlock, Toast } from "@/components/desk";
+import { MarketDraftPanel } from "@/components/draft";
 import { Button, Note, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
-import { hasRole, loadStaff, localInputValue, marketApiPath, opsJson, reasonError, toRfc3339 } from "@/lib/ops";
+import {
+  hasRole,
+  loadStaff,
+  localInputValue,
+  marketApiPath,
+  marketHref,
+  opsJson,
+  reasonError,
+  toRfc3339,
+} from "@/lib/ops";
 import { formatWhen, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type Detail = {
   id: string;
+  base?: string;
+  quote?: string;
+  draft_blocker?: string | null;
   status: string;
   investor_scope: string;
   tick_size: string;
@@ -32,6 +45,8 @@ export default function MarketDetailPage() {
   const id = Array.isArray(params.id) ? params.id.join("/") : params.id;
   const staff = typeof window === "undefined" ? null : loadStaff();
   const canMarket = hasRole(staff, "market");
+  const canLegal = hasRole(staff, "legal");
+  const router = useRouter();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pilotOpen, setPilotOpen] = useState(false);
   const [bookHalted, setBookHalted] = useState(false);
@@ -217,6 +232,19 @@ export default function MarketDetailPage() {
             </Note>
           )}
           {detail.status === "delisted" && <Note>{t("markets.delistedStay")}</Note>}
+          {canLegal && (
+            <MarketDraftPanel
+              key={[detail.id, detail.investor_scope, detail.tick_size, detail.lot_size, detail.min_size].join("|")}
+              market={detail}
+              onSaved={async (next) => {
+                setNote(t("draft.saved"));
+                if (next === detail.id) await load();
+                else router.replace(marketHref(next));
+              }}
+              onRemoved={() => router.replace("/markets")}
+              onStale={load}
+            />
+          )}
           {canMarket && detail.status !== "delisted" && (
             <Panel className="space-y-3 p-4">
               <ReasonBox value={reason} onChange={setReason} />

@@ -302,8 +302,15 @@ pub async fn market_detail(
             missing.push("listing_disclosure");
         }
     }
+    let draft_blocker: Option<String> = sqlx::query_scalar("SELECT market_draft_blocker($1)")
+        .bind(&id)
+        .fetch_one(&state.db.postgres)
+        .await?;
     Ok(Json(serde_json::json!({
         "id": market.id,
+        "base": market.base_ticker,
+        "quote": market.quote_ticker,
+        "draft_blocker": draft_blocker,
         "status": market.status.as_str(),
         "investor_scope": market.investor_scope.as_str(),
         "tick_size": market.tick_size.to_string(),
@@ -1421,6 +1428,172 @@ pub async fn create_market(
     .fetch_one(&state.db.postgres)
     .await
     .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+/// Whether a token can still be edited or removed, and the draft markets that follow it.
+#[utoipa::path(get, path = "/ops/assets/{ticker}/draft", responses((status = 200, description = "Draft state of a token")), tag = "ops")]
+pub async fn asset_draft(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(ticker): Path<String>,
+) -> Result<Json<serde_json::Value>> {
+    role(&state, &headers, "legal").await?;
+    let mut blocker: Option<String> = sqlx::query_scalar("SELECT token_draft_blocker($1)")
+        .bind(&ticker)
+        .fetch_one(&state.db.postgres)
+        .await?;
+    if blocker.as_deref() == Some("missing") {
+        return Err(ExchangeError::NotFound);
+    }
+    let markets: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, venue_id FROM markets WHERE base_ticker = $1 OR quote_ticker = $1 ORDER BY id",
+    )
+    .bind(&ticker)
+    .fetch_all(&state.db.postgres)
+    .await?;
+    if blocker.is_none() && markets.iter().any(|(_, venue)| venue != crate::venue::id()) {
+        blocker = Some("markets".into());
+    }
+    Ok(Json(serde_json::json!({
+        "ticker": ticker,
+        "blocker": blocker,
+        "markets": markets.into_iter()
+            .filter(|(_, venue)| venue == crate::venue::id())
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>(),
+    })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssetEditRequest {
+    pub ticker: String,
+    pub new_ticker: String,
+    pub decimals: i32,
+    pub name: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/assets/edit", request_body = AssetEditRequest, responses((status = 200, description = "Draft token edited")), tag = "ops")]
+pub async fn edit_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<AssetEditRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let ticker: String =
+        sqlx::query_scalar("SELECT token_edit_ops($1, $2, $3, $4, $5, $6, $7, $8)")
+            .bind(crate::venue::id())
+            .bind(&request.ticker)
+            .bind(&request.new_ticker)
+            .bind(request.decimals)
+            .bind(&request.name)
+            .bind(session.staff_id)
+            .bind(request.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&state.db.postgres)
+            .await
+            .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ticker": ticker })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssetRemoveRequest {
+    pub ticker: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/assets/remove", request_body = AssetRemoveRequest, responses((status = 200, description = "Draft token removed with its draft markets")), tag = "ops")]
+pub async fn remove_asset(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<AssetRemoveRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let ticker: String = sqlx::query_scalar("SELECT token_remove_ops($1, $2, $3, $4, $5)")
+        .bind(crate::venue::id())
+        .bind(&request.ticker)
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(&request.reason)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "ticker": ticker })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MarketEditRequest {
+    pub market_id: String,
+    pub base: String,
+    pub tick_size: String,
+    pub lot_size: String,
+    pub min_size: String,
+    pub investor_scope: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+fn positive_atoms(value: &str) -> Result<String> {
+    match value.trim().parse::<u128>() {
+        Ok(atoms) if atoms > 0 => Ok(atoms.to_string()),
+        _ => Err(ExchangeError::InvalidParameter {
+            message: "tick, lot and min size must be positive integers".into(),
+        }),
+    }
+}
+
+#[utoipa::path(post, path = "/ops/markets/edit", request_body = MarketEditRequest, responses((status = 200, description = "Draft market edited")), tag = "ops")]
+pub async fn edit_market(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MarketEditRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id: String = sqlx::query_scalar(
+        "SELECT market_edit_ops($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10)",
+    )
+    .bind(crate::venue::id())
+    .bind(&request.market_id)
+    .bind(&request.base)
+    .bind(positive_atoms(&request.tick_size)?)
+    .bind(positive_atoms(&request.lot_size)?)
+    .bind(positive_atoms(&request.min_size)?)
+    .bind(&request.investor_scope)
+    .bind(session.staff_id)
+    .bind(request.actor_b)
+    .bind(&request.reason)
+    .fetch_one(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MarketRemoveRequest {
+    pub market_id: String,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/markets/remove", request_body = MarketRemoveRequest, responses((status = 200, description = "Draft market removed")), tag = "ops")]
+pub async fn remove_market(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<MarketRemoveRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let id: String = sqlx::query_scalar("SELECT market_remove_ops($1, $2, $3, $4, $5)")
+        .bind(crate::venue::id())
+        .bind(&request.market_id)
+        .bind(session.staff_id)
+        .bind(request.actor_b)
+        .bind(&request.reason)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 

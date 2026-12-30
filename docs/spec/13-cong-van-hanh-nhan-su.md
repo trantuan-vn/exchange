@@ -215,6 +215,8 @@ Không dropdown nhảy trạng thái. Thiếu hồ sơ niêm yết thì liệt k
 
 Tạo thị trường mới trên cổng: hai người, một `legal` và một `market`. Trạng thái đầu `pending_notice`. Quote sổ `vn` là `VND`. Không gọi `/api/admin`. Tick, lot, min size ghi lúc tạo. Đổi tick, lot, min size sau đó là hai `market`, có `effective_at`, không sửa lệnh đang mở.
 
+Ngoại lệ cho bản nháp: thị trường còn `pending_notice`, chưa có thông báo niêm yết, biểu phí riêng, lệnh hay dữ liệu khác thì hai người (`legal` và `market`) sửa được tài sản cơ sở, diện nhà đầu tư, tick, lot, min size, hoặc gỡ hẳn. Giá trị trước và sau ghi vào `catalog_draft_events`, hành động ghi `audit_log`. `init_exchange` không khôi phục mục đã sửa hoặc gỡ.
+
 ### 8.2 Tài sản
 
 `/assets` đọc chính sách đang hiệu lực, lịch sử, cờ `credits_enabled` và `withdrawals_enabled`.
@@ -222,6 +224,8 @@ Tạo thị trường mới trên cổng: hai người, một `legal` và một 
 Chèn `asset_policies`: hai người, một `market` và một `reconciliation`. Đủ cột spec C mục 6.1. Dòng mở sổ được hiệu lực ngay. Đổi `dust_atoms` hoặc `min_withdrawal_atoms` giữ luật 30 ngày. Đổi số xác nhận và hạn mức nóng, ấm, ngày là tham số rủi ro, hiệu lực theo `effective_at`.
 
 Tạo token mới: hai người, một `legal` và một `market`. Không mint. Không gọi `/api/admin`.
+
+Token chưa có chính sách, cấu hình lưu ký, số dư hay dữ liệu khác, và mọi thị trường của nó còn là bản nháp, thì hai người (`legal` và `market`) sửa được mã, tên, số lẻ hoặc gỡ hẳn. Thị trường nháp đổi mã hoặc bị gỡ theo. Đồng định giá của sổ không sửa, không gỡ.
 
 Ngắt rút một tài sản vẫn là cửa giai đoạn C và D. Gỡ bằng `halt_clear`.
 
@@ -338,6 +342,7 @@ Mọi route cần Bearer nhân sự. Thiếu vai trò: 403 `ROLE_FORBIDDEN`. Sai
 | `GET /ops/markets/{id}`             | `market`                                    | Chi tiết mục 8.1, checklist niêm yết                                                                              |
 | `GET /ops/fees`                     | `market`                                    | Đã có. UI phải gọi                                                                                                |
 | `GET /ops/assets`                   | `market` hoặc `reconciliation`              | Token, chính sách hiệu lực, cờ nạp rút                                                                            |
+| `GET /ops/assets/{ticker}/draft`    | `legal`                                     | Token còn sửa, gỡ được hay bị chặn bởi dữ liệu nào                                                                |
 | `GET /ops/assets/{ticker}/policies` | cùng                                        | Lịch sử chính sách                                                                                                |
 | `GET /ops/parameters/history`       | cùng tập đọc `/ops/parameters`              | Lịch sử từng nhóm người đó được đọc                                                                               |
 | `GET /ops/accounts/{id}`            | `kyc` hoặc `compliance` hoặc `withdrawals`  | Trường mục 8.5, theo vai trò                                                                                      |
@@ -366,6 +371,10 @@ Mọi route cần Bearer nhân sự. Thiếu vai trò: 403 `ROLE_FORBIDDEN`. Sai
 | `POST /ops/assets/policies`         | `market` + `reconciliation`   | 2                     | Chèn `asset_policies`, cùng luật CLI hiện tại |
 | `POST /ops/assets`                  | `legal` + `market`            | 2                     | Tạo token, không mint                         |
 | `POST /ops/markets`                 | `legal` + `market`            | 2                     | Tạo thị trường `pending_notice`               |
+| `POST /ops/assets/edit`             | `legal` + `market`            | 2                     | Sửa mã, tên, số lẻ của token nháp             |
+| `POST /ops/assets/remove`           | `legal` + `market`            | 2                     | Gỡ token nháp cùng thị trường nháp của nó     |
+| `POST /ops/markets/edit`            | `legal` + `market`            | 2                     | Sửa thị trường nháp                           |
+| `POST /ops/markets/remove`          | `legal` + `market`            | 2                     | Gỡ thị trường nháp                            |
 | `POST /ops/markets/params`          | `market`                      | 2                     | Đổi tick, lot, min size, `effective_at`       |
 | `POST /ops/accounts/risk-limits`    | `compliance` hoặc `market`    | 1 khi siết, 2 khi nới | Chèn `account_risk_limits`                    |
 
@@ -373,7 +382,7 @@ Các `POST` đã có mà UI chưa gọi không đổi chữ ký, trừ khi thi�
 
 Hàm SQL mới `SECURITY DEFINER`. Role ứng dụng không `UPDATE` bảng chỉ chèn. `exchange_ops` được `EXECUTE` hàm mới, không được `DELETE`.
 
-Mã lỗi giữ bộ đang có. Thêm khi cần: `STAFF_DISABLED`, `ASSET_EXISTS`, `MARKET_EXISTS`, `RISK_CAP_LOOSEN`, `EFFECTIVE_IN_PAST`.
+Mã lỗi giữ bộ đang có. Thêm khi cần: `STAFF_DISABLED`, `ASSET_EXISTS`, `MARKET_EXISTS`, `RISK_CAP_LOOSEN`, `EFFECTIVE_IN_PAST`, `ASSET_IN_USE`, `MARKET_IN_USE`.
 
 ## 13. Giao diện
 

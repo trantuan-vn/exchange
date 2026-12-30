@@ -58,6 +58,16 @@ async fn main() -> Result<()> {
     // Create tokens
     println!("📦 Creating tokens...");
     for token_config in &config.tokens {
+        if db
+            .catalog_staff_managed("token", &token_config.ticker)
+            .await?
+        {
+            println!(
+                "  ⊙ Token {} was edited or removed by staff, skipped",
+                token_config.ticker
+            );
+            continue;
+        }
         match db
             .create_token(
                 token_config.ticker.clone(),
@@ -89,6 +99,10 @@ async fn main() -> Result<()> {
             "{}/{}",
             market_config.base_ticker, market_config.quote_ticker
         );
+        if db.catalog_staff_managed("market", &market_id).await? {
+            println!("  ⊙ Market {market_id} was edited or removed by staff, skipped");
+            continue;
+        }
 
         // Parse string values to u128
         let tick_size = market_config

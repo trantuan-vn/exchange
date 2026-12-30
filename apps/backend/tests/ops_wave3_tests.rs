@@ -664,3 +664,147 @@ async fn staff_declare_a_real_chain_from_ops() {
     assert_eq!(setup["requires_memo"], true, "{setup}");
     assert_eq!(setup["settings"]["recon_tolerance_atoms"], "20000");
 }
+
+#[tokio::test]
+async fn draft_token_and_market_can_be_edited_and_removed() {
+    let world = world().await;
+    let legal = login(&world, &world.address_a, &world.secret_a).await;
+    let support = login(&world, &world.address_c, &world.secret_c).await;
+    let pair = |mut body: Value| {
+        body["actor_b"] = json!(world.staff_b);
+        body["reason"] = json!("fix a typo");
+        body
+    };
+    for ticker in ["TYPO", "OTHER"] {
+        let body = pair(json!({ "ticker": ticker, "decimals": 6, "name": "Draft" }));
+        let (status, body) = post(&world, &legal, "/ops/assets", body).await;
+        assert_eq!(status, 200, "{body}");
+    }
+    let body = pair(json!({
+        "base": "TYPO", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
+    }));
+    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    assert_eq!(status, 200, "{body}");
+    sqlx::query(
+        "INSERT INTO circuit_breakers (market_id, band_bps, window_seconds, effective_at, created_by)
+         VALUES ('TYPO/VND', 500, 60, NOW(), $1)",
+    )
+    .bind(world.staff)
+    .execute(&world.db.postgres)
+    .await
+    .unwrap();
+
+    let (status, draft) = get(&world, &legal, "/ops/assets/TYPO/draft").await;
+    assert_eq!(status, 200, "{draft}");
+    assert_eq!(draft["blocker"], Value::Null);
+    assert_eq!(draft["markets"], json!(["TYPO/VND"]));
+
+    let edit =
+        pair(json!({ "ticker": "TYPO", "new_ticker": "FIXED", "decimals": 18, "name": "Fixed" }));
+    let (status, body) = post(&world, &support, "/ops/assets/edit", edit.clone()).await;
+    assert_eq!(status, 403, "{body}");
+    let mut alone = edit.clone();
+    alone["actor_b"] = json!(world.staff);
+    let (_, body) = post(&world, &legal, "/ops/assets/edit", alone).await;
+    assert_eq!(body["code"], "SELF_APPROVAL");
+    let mut taken = edit.clone();
+    taken["new_ticker"] = json!("OTHER");
+    let (_, body) = post(&world, &legal, "/ops/assets/edit", taken).await;
+    assert_eq!(body["code"], "ASSET_EXISTS");
+
+    let (status, body) = post(&world, &legal, "/ops/assets/edit", edit).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(world.db.get_token("TYPO").await.is_err());
+    assert_eq!(world.db.get_token("FIXED").await.unwrap().decimals, 18);
+    assert!(world
+        .db
+        .catalog_staff_managed("token", "TYPO")
+        .await
+        .unwrap());
+    assert!(world
+        .db
+        .catalog_staff_managed("market", "TYPO/VND")
+        .await
+        .unwrap());
+    assert!(!world
+        .db
+        .catalog_staff_managed("token", "OTHER")
+        .await
+        .unwrap());
+
+    let (_, detail) = get(&world, &legal, "/ops/markets/FIXED/VND").await;
+    assert_eq!(detail["draft_blocker"], Value::Null, "{detail}");
+    assert_eq!(detail["circuit"]["band_bps"], 500, "{detail}");
+
+    let body = pair(json!({
+        "market_id": "FIXED/VND", "base": "OTHER", "tick_size": "10",
+        "lot_size": "1000000000000000", "min_size": "2000000000000000",
+        "investor_scope": "foreign_only"
+    }));
+    let (status, body) = post(&world, &legal, "/ops/markets/edit", body).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["id"], "OTHER/VND");
+    let (_, detail) = get(&world, &legal, "/ops/markets/OTHER/VND").await;
+    assert_eq!(detail["tick_size"], "10");
+    assert_eq!(detail["lot_size"], "1000000000000000");
+    assert_eq!(detail["investor_scope"], "foreign_only");
+    assert_eq!(detail["circuit"]["band_bps"], 500);
+
+    let body = pair(json!({ "market_id": "OTHER/VND" }));
+    let (status, body) = post(&world, &legal, "/ops/markets/remove", body).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(world.db.get_market("OTHER/VND").await.is_err());
+
+    let body = pair(json!({
+        "base": "FIXED", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
+    }));
+    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    assert_eq!(status, 200, "{body}");
+    let body = pair(json!({ "ticker": "FIXED" }));
+    let (status, body) = post(&world, &legal, "/ops/assets/remove", body).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(world.db.get_token("FIXED").await.is_err());
+    assert!(world.db.get_market("FIXED/VND").await.is_err());
+
+    // Opened, quoted, noticed and configured entries stay.
+    for ticker in ["BASE", "VND"] {
+        let (_, draft) = get(&world, &legal, &format!("/ops/assets/{ticker}/draft")).await;
+        assert!(draft["blocker"].is_string(), "{draft}");
+        let body = pair(json!({ "ticker": ticker }));
+        let (status, body) = post(&world, &legal, "/ops/assets/remove", body).await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["code"], "ASSET_IN_USE");
+    }
+    let body = pair(json!({
+        "base": "OTHER", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
+    }));
+    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    assert_eq!(status, 200, "{body}");
+    world
+        .db
+        .insert_listing_notice("OTHER/VND", "CV-OTHER")
+        .await
+        .unwrap();
+    for market in [world.market_id.as_str(), "OTHER/VND"] {
+        let body = pair(json!({ "market_id": market }));
+        let (status, body) = post(&world, &legal, "/ops/markets/remove", body).await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["code"], "MARKET_IN_USE");
+    }
+    world
+        .db
+        .create_token("HELD".into(), 8, "Held".into())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO asset_controls (venue_id, token_ticker, withdrawals_enabled, credits_enabled)
+         VALUES ('vn', 'HELD', FALSE, FALSE)",
+    )
+    .execute(&world.db.postgres)
+    .await
+    .unwrap();
+    let body =
+        pair(json!({ "ticker": "HELD", "new_ticker": "HELD", "decimals": 6, "name": "Held" }));
+    let (_, body) = post(&world, &legal, "/ops/assets/edit", body).await;
+    assert_eq!(body["code"], "ASSET_IN_USE");
+}

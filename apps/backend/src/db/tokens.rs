@@ -44,4 +44,15 @@ impl Db {
 
         Ok(rows.into_iter().map(|row| row.into()).collect())
     }
+
+    /// Staff edited or removed this token (`kind` "token") or market (`kind` "market"),
+    /// so seeding from config must leave it alone.
+    pub async fn catalog_staff_managed(&self, kind: &str, key: &str) -> Result<bool> {
+        let managed: bool = sqlx::query_scalar("SELECT catalog_staff_managed($1, $2)")
+            .bind(kind)
+            .bind(key)
+            .fetch_one(&self.postgres)
+            .await?;
+        Ok(managed)
+    }
 }
