@@ -1,5 +1,6 @@
-//! VND gateway (spec C 5.3 and 10). Money moves only when a statement line is imported. The
-//! scripted feed is the only `BankFeed` in this phase; tests push lines through [`sim_statement`].
+//! VND gateway (spec C 5.3 and 10). Money moves only when a statement line is imported.
+//! `fiatd` reads the staff-selected source: bank API, statement files, or Napas.
+//! Tests push lines through [`sim_statement`].
 
 use rand::Rng;
 use sqlx::{Postgres, Row, Transaction};
@@ -12,6 +13,9 @@ use crate::db::Db;
 use crate::errors::{ExchangeError, Result};
 use crate::kyc::PiiKeys;
 use crate::models::domain::{Account, AccountStatus, InvestorClass};
+
+pub mod feed;
+pub mod payout;
 
 pub const VND: &str = "VND";
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -390,11 +394,22 @@ pub async fn insert_venue_bank_account_ops(
 
 /// Digits of the venue bank account with `purpose = client`, for deposit instructions.
 pub async fn venue_client_account_number(db: &Db, keys: &PiiKeys) -> Result<String> {
+    venue_account_number(db, keys, "client").await
+}
+
+/// Digits of one declared venue account. Used by `fiatd` when it asks the bank for a statement.
+pub async fn venue_account_number(db: &Db, keys: &PiiKeys, purpose: &str) -> Result<String> {
+    if !is_venue_bank_purpose(purpose) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "purpose must be client, fee_tax, or house".to_string(),
+        });
+    }
     let ciphertext: Option<Vec<u8>> = sqlx::query_scalar(
         "SELECT account_ciphertext FROM venue_bank_accounts
-         WHERE venue_id = $1 AND purpose = 'client'::bank_purpose",
+         WHERE venue_id = $1 AND purpose = $2::bank_purpose",
     )
     .bind(crate::venue::id())
+    .bind(purpose)
     .fetch_optional(&db.postgres)
     .await?;
     let ciphertext = ciphertext.ok_or(ExchangeError::FiatIncomplete)?;
@@ -433,6 +448,15 @@ pub struct Scripted;
 impl BankFeed for Scripted {
     async fn fetch(&self, _db: &Db) -> Result<Vec<(String, StatementLine)>> {
         Ok(Vec::new())
+    }
+}
+
+/// Live source selected by staff. No row means `fiatd` imports nothing.
+pub struct LiveFeed;
+
+impl BankFeed for LiveFeed {
+    async fn fetch(&self, db: &Db) -> Result<Vec<(String, StatementLine)>> {
+        feed::fetch_live(db).await
     }
 }
 

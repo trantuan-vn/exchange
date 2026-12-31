@@ -362,6 +362,13 @@ spec:
               app: vault
       ports:
         - port: 8200
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 9093
 ---
 # Primary accepts writers and the replica stream. edge-ws is not in this list.
 apiVersion: networking.k8s.io/v1

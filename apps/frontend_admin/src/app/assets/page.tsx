@@ -42,6 +42,15 @@ type VenueBanks = {
   credits_enabled: boolean | null;
   withdrawals_enabled: boolean | null;
 };
+type FiatFeed = {
+  kind: "bank_api" | "file" | "napas" | null;
+  base_url?: string | null;
+  file_inbox?: string | null;
+  file_outbox?: string | null;
+  file_done?: string | null;
+  participant_id?: string | null;
+  credential_set?: boolean;
+};
 type CustodySource = { id: string; name: string; rpc_url?: string | null };
 type CustodyAddress = { id: string; tier: string; address: string; active: boolean };
 type CustodySetup = {
@@ -65,6 +74,7 @@ type CustodySetup = {
 const CUSTODY_TIERS = ["hot", "warm", "cold", "treasury"] as const;
 
 const BANK_PURPOSES = ["client", "fee_tax", "house"] as const;
+const FEED_KINDS = ["bank_api", "file", "napas"] as const;
 
 function purposeKey(purpose: string) {
   if (purpose === "client") return "banks.client" as const;
@@ -194,6 +204,16 @@ export default function AssetsPage() {
   const [bankB, setBankB] = useState("");
   const [bankReason, setBankReason] = useState("");
   const [fiatReason, setFiatReason] = useState("");
+  const [feed, setFeed] = useState<FiatFeed | null>(null);
+  const [feedKind, setFeedKind] = useState<(typeof FEED_KINDS)[number]>("bank_api");
+  const [feedUrl, setFeedUrl] = useState("http://mock-bank:9093");
+  const [feedInbox, setFeedInbox] = useState("/data/fiat/inbox");
+  const [feedOutbox, setFeedOutbox] = useState("/data/fiat/outbox");
+  const [feedDone, setFeedDone] = useState("/data/fiat/done");
+  const [feedParticipant, setFeedParticipant] = useState("MOCK");
+  const [feedCredential, setFeedCredential] = useState("");
+  const [feedB, setFeedB] = useState("");
+  const [feedReason, setFeedReason] = useState("");
   const [custody, setCustody] = useState<CustodySetup | null>(null);
   const [sourceName, setSourceName] = useState("");
   const [sourceRpc, setSourceRpc] = useState("");
@@ -227,6 +247,18 @@ export default function AssetsPage() {
               withdrawals_enabled: null,
             }
       );
+      const feedNext = await opsJson<FiatFeed>("/ops/venue/fiat-feed");
+      if (feedNext.ok) {
+        setFeed(feedNext.body);
+        if (feedNext.body.kind) setFeedKind(feedNext.body.kind);
+        if (feedNext.body.base_url) setFeedUrl(feedNext.body.base_url);
+        if (feedNext.body.file_inbox) setFeedInbox(feedNext.body.file_inbox);
+        if (feedNext.body.file_outbox) setFeedOutbox(feedNext.body.file_outbox);
+        if (feedNext.body.file_done) setFeedDone(feedNext.body.file_done);
+        if (feedNext.body.participant_id) setFeedParticipant(feedNext.body.participant_id);
+      } else {
+        setFeed({ kind: null });
+      }
     }
   }, []);
 
@@ -399,6 +431,31 @@ export default function AssetsPage() {
     }
   }
 
+  async function saveFeed() {
+    const problem = reasonError(feedReason);
+    if (problem) return setNote(t(problem));
+    const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/fiat-feed", {
+      method: "POST",
+      body: JSON.stringify({
+        kind: feedKind,
+        base_url: feedKind === "file" ? null : feedUrl,
+        file_inbox: feedKind === "file" ? feedInbox : null,
+        file_outbox: feedKind === "file" ? feedOutbox : null,
+        file_done: feedKind === "file" ? feedDone : null,
+        participant_id: feedKind === "napas" ? feedParticipant : null,
+        credential: feedCredential || null,
+        actor_b: feedB,
+        reason: feedReason,
+      }),
+    });
+    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    if (ok) {
+      setFeedCredential("");
+      setFeedReason("");
+      await load();
+    }
+  }
+
   async function enableFiat() {
     const problem = reasonError(fiatReason);
     if (problem) return setNote(t(problem));
@@ -493,6 +550,93 @@ export default function AssetsPage() {
               </Button>
             </div>
           ) : null}
+        </Panel>
+      )}
+      {vn && feed && (
+        <Panel className="mb-4 space-y-3 p-4">
+          <p className="text-sm font-medium">{t("feed.title")}</p>
+          <p className="text-sm text-text-dim">{t("feed.lead")}</p>
+          <p className="text-sm text-text-dim">{t("feed.mockHint")}</p>
+          {feed.kind ? (
+            <p className="text-sm text-ok">
+              {t("feed.current")}: {feed.kind === "bank_api" ? t("feed.bankApi") : feed.kind === "file" ? t("feed.file") : t("feed.napas")}
+            </p>
+          ) : (
+            <p className="text-sm text-text-dim">{t("feed.none")}</p>
+          )}
+          {canRecon && (
+            <>
+              <label className="text-xs text-text-dim">
+                {t("feed.kind")}
+                <select
+                  className={cn(fieldClass, "mt-1")}
+                  value={feedKind}
+                  onChange={(event) => setFeedKind(event.target.value as (typeof FEED_KINDS)[number])}
+                >
+                  <option value="bank_api">{t("feed.bankApi")}</option>
+                  <option value="file">{t("feed.file")}</option>
+                  <option value="napas">{t("feed.napas")}</option>
+                </select>
+              </label>
+              {feedKind !== "file" && (
+                <label className="text-xs text-text-dim">
+                  {t("feed.baseUrl")}
+                  <input className={cn(fieldClass, "mt-1")} value={feedUrl} onChange={(event) => setFeedUrl(event.target.value)} />
+                </label>
+              )}
+              {feedKind === "napas" && (
+                <label className="text-xs text-text-dim">
+                  {t("feed.participant")}
+                  <input
+                    className={cn(fieldClass, "mt-1")}
+                    value={feedParticipant}
+                    onChange={(event) => setFeedParticipant(event.target.value)}
+                  />
+                </label>
+              )}
+              {feedKind === "file" && (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="text-xs text-text-dim">
+                    {t("feed.inbox")}
+                    <input className={cn(fieldClass, "mt-1")} value={feedInbox} onChange={(event) => setFeedInbox(event.target.value)} />
+                  </label>
+                  <label className="text-xs text-text-dim">
+                    {t("feed.outbox")}
+                    <input className={cn(fieldClass, "mt-1")} value={feedOutbox} onChange={(event) => setFeedOutbox(event.target.value)} />
+                  </label>
+                  <label className="text-xs text-text-dim">
+                    {t("feed.done")}
+                    <input className={cn(fieldClass, "mt-1")} value={feedDone} onChange={(event) => setFeedDone(event.target.value)} />
+                  </label>
+                </div>
+              )}
+              {feedKind !== "file" && (
+                <label className="text-xs text-text-dim">
+                  {t("feed.credential")}
+                  <input
+                    className={cn(fieldClass, "mt-1")}
+                    type="password"
+                    autoComplete="off"
+                    value={feedCredential}
+                    onChange={(event) => setFeedCredential(event.target.value)}
+                  />
+                  {feed.credential_set ? <span className="mt-1 block">{t("feed.credentialSet")}</span> : null}
+                </label>
+              )}
+              <DualBlock
+                role="reconciliation"
+                peerRole="reconciliation"
+                actorB={feedB}
+                onActorB={setFeedB}
+                reason={feedReason}
+                onReason={setFeedReason}
+                needReason
+                confirmLabel={t("feed.save")}
+                disabled={!staff?.may_approve}
+                onConfirm={() => void saveFeed()}
+              />
+            </>
+          )}
         </Panel>
       )}
       {canLegal && (

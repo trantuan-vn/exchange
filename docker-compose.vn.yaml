@@ -58,6 +58,76 @@ services:
       - exchange-network
     restart: unless-stopped
 
+  # Reads VND statements from the staff-selected rail and pays approved withdrawals.
+  fiatd:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+      args:
+        CARGO_FEATURES: ""
+        BACKEND_CONFIG: config.vn.toml
+    container_name: ${STACK_NAME:-exchange-vn}-fiatd
+    command: ["fiatd"]
+    healthcheck:
+      disable: true
+    environment:
+      VENUE_ID: vn
+      DATA_REGION: vn
+      BACKUP_REGION: vn
+      VAULT_ADDR: http://vault:8200
+      KMS_REGION: ${KMS_REGION:-onprem}
+      KMS_PROVIDER: ${KMS_PROVIDER:-vault-transit}
+      HSM_ENV: ${HSM_ENV:-dev}
+      HSM_REGION: ${HSM_REGION:-onprem}
+      HSM_PROVIDER: ${HSM_PROVIDER:-fake}
+      VAULT_TOKEN_DIR: /vault/tokens
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      FIATD_METRICS_ADDR: 0.0.0.0:9092
+    volumes:
+      - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
+      - ${DATA_ROOT:-./data/vn}/fiat:/data/fiat
+    depends_on:
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+      mock-bank:
+        condition: service_started
+    networks:
+      - exchange-network
+    restart: unless-stopped
+
+  # Stand-in partner bank for local VND deposits, statements, and payouts.
+  mock-bank:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+      args:
+        CARGO_FEATURES: ""
+        BACKEND_CONFIG: config.vn.toml
+    container_name: ${STACK_NAME:-exchange-vn}-mock-bank
+    command: ["mock_bank"]
+    healthcheck:
+      disable: true
+    environment:
+      MOCK_BANK_ADDR: 0.0.0.0:9093
+      MOCK_BANK_TOKEN: local-mock-bank
+      MOCK_BANK_DATA: /data/mock-bank/state.json
+      FIAT_FILE_INBOX: /data/fiat/inbox
+      FIAT_FILE_OUTBOX: /data/fiat/outbox
+    volumes:
+      - ${DATA_ROOT:-./data/vn}/fiat:/data/fiat
+      - ${DATA_ROOT:-./data/vn}/mock-bank:/data/mock-bank
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks:
+      exchange-network:
+        aliases: ["mock-bank"]
+    restart: unless-stopped
+
   # A local policy and whitelist can replace the shipped, paused ones for trying real chains.
   mpc-coordinator:
     volumes:

@@ -559,7 +559,11 @@ spec:
             - name: vault-token
               mountPath: /vault/tokens
               readOnly: true
+            - name: fiat-files
+              mountPath: /data/fiat
       volumes:
         - name: vault-token
           secret:
             secretName: backend-vault-token
+        - name: fiat-files
+          emptyDir: {}

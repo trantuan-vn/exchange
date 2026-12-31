@@ -2270,6 +2270,40 @@
         }
       }
     },
+    "/ops/venue/fiat-feed": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "get_venue_fiat_feed",
+        "responses": {
+          "200": {
+            "description": "Current VND statement source"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "insert_venue_fiat_feed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VenueFiatFeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "VND statement source recorded"
+          }
+        }
+      }
+    },
     "/ops/venue/seal": {
       "post": {
         "tags": [
@@ -4300,6 +4334,62 @@
           "reason"
         ],
         "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "VenueFiatFeedRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "actor_b",
+          "reason"
+        ],
+        "properties": {
+          "actor_b": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credential": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_done": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_inbox": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_outbox": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "participant_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
             "type": "string"
           }

@@ -1,4 +1,5 @@
-//! `fiatd`: bank statements, VND matching, `fiat_settle`, VND reconciliation. Venue `vn` only.
+//! `fiatd`: bank statements, VND matching, payouts, `fiat_settle`, VND reconciliation. Venue `vn` only.
+//! The statement source is the latest `fiat_feed_configs` row: `bank_api`, `file`, or `napas`.
 //! Never signs a chain transaction. Built without `hot-signer`.
 //!
 //! `FIAT_TICK_MS` (default 5000), `FIATD_METRICS_ADDR` (default 127.0.0.1:9092).
@@ -32,7 +33,7 @@ async fn main() -> Result<()> {
         }
     });
     let db = Db::connect_material(&material).await?;
-    let feed = backend::fiat::Scripted;
+    let feed = backend::fiat::LiveFeed;
     loop {
         match backend::fiat::tick(&db, &keys, &feed).await {
             Ok(Some(recon)) if !recon.clean => {
@@ -43,6 +44,11 @@ async fn main() -> Result<()> {
             }
             Ok(_) => {}
             Err(error) => log::error!("fiat tick failed: {error}"),
+        }
+        match backend::fiat::payout::submit_ready(&db, &keys).await {
+            Ok(0) => {}
+            Ok(count) => log::info!("submitted {count} VND payout(s)"),
+            Err(error) => log::error!("fiat payout failed: {error}"),
         }
         tokio::time::sleep(every).await;
     }

@@ -194,4 +194,4 @@ Số dư trên mạng thử được giữ lại. Lần sau bạn chỉ cần ch
 - Không gửi ETH thật từ Ethereum mainnet tới địa chỉ nạp của môi trường local.
 - Chỉ gửi trực tiếp từ tài khoản MetaMask thường. ETH đi qua hợp đồng thông minh không được sàn ghi nhận.
 
-Để thử BTC, xem [Nạp và rút BTC bằng Sparrow](su-dung-sparrow.md).
+Để thử BTC, xem [Nạp và rút BTC bằng Sparrow](su-dung-sparrow.md). Để nạp và rút VND, xem [Nạp và rút VND](nap-rut-vnd.md).

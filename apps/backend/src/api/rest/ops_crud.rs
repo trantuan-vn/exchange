@@ -1769,6 +1769,101 @@ pub async fn enable_venue_fiat(
     Ok(Json(serde_json::json!({ "enabled": true })))
 }
 
+#[utoipa::path(get, path = "/ops/venue/fiat-feed", responses((status = 200, description = "Current VND statement source")), tag = "ops")]
+pub async fn get_venue_fiat_feed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    if !crate::venue::is_vn() {
+        return Err(ExchangeError::FiatDisabled);
+    }
+    let row = sqlx::query(
+        "SELECT kind, base_url, file_inbox, file_outbox, file_done, participant_id,
+                credential_ciphertext IS NOT NULL AS credential_set, created_at
+         FROM fiat_feed_configs WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(crate::venue::id())
+    .fetch_optional(&state.db.postgres)
+    .await?;
+    Ok(Json(match row {
+        Some(row) => serde_json::json!({
+            "kind": row.get::<String, _>("kind"),
+            "base_url": row.get::<Option<String>, _>("base_url"),
+            "file_inbox": row.get::<Option<String>, _>("file_inbox"),
+            "file_outbox": row.get::<Option<String>, _>("file_outbox"),
+            "file_done": row.get::<Option<String>, _>("file_done"),
+            "participant_id": row.get::<Option<String>, _>("participant_id"),
+            "credential_set": row.get::<bool, _>("credential_set"),
+            "created_at": row.get::<chrono::DateTime<chrono::Utc>, _>("created_at"),
+        }),
+        None => serde_json::json!({ "kind": null }),
+    }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct VenueFiatFeedRequest {
+    pub kind: String,
+    pub base_url: Option<String>,
+    pub file_inbox: Option<String>,
+    pub file_outbox: Option<String>,
+    pub file_done: Option<String>,
+    pub participant_id: Option<String>,
+    pub credential: Option<String>,
+    pub actor_b: Uuid,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/venue/fiat-feed", request_body = VenueFiatFeedRequest, responses((status = 200, description = "VND statement source recorded")), tag = "ops")]
+pub async fn insert_venue_fiat_feed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<VenueFiatFeedRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "reconciliation").await?;
+    if !crate::venue::is_vn() {
+        return Err(ExchangeError::FiatDisabled);
+    }
+    if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
+        return Err(ExchangeError::InvalidParameter { message });
+    }
+    let keys = crate::kyc::keys()?;
+    let credential = request.credential.as_deref().map(str::trim).unwrap_or("");
+    let sealed = if !credential.is_empty() {
+        Some(keys.seal(credential.as_bytes())?)
+    } else {
+        sqlx::query_scalar::<_, Option<Vec<u8>>>(
+            "SELECT credential_ciphertext FROM fiat_feed_configs
+             WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(crate::venue::id())
+        .fetch_optional(&state.db.postgres)
+        .await?
+        .flatten()
+    };
+    let id: Uuid = sqlx::query_scalar(
+        "SELECT fiat_feed_insert_ops($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(crate::venue::id())
+    .bind(request.kind.trim())
+    .bind(request.base_url.as_deref())
+    .bind(request.file_inbox.as_deref())
+    .bind(request.file_outbox.as_deref())
+    .bind(request.file_done.as_deref())
+    .bind(request.participant_id.as_deref())
+    .bind(sealed)
+    .bind(session.staff_id)
+    .bind(request.actor_b)
+    .bind(request.reason.trim())
+    .fetch_one(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
 fn chain_token(token: &str) -> Result<&str> {
     let token = token.trim();
     if token.is_empty() || token == "VND" {

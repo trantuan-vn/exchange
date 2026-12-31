@@ -109,7 +109,7 @@ _db-run stack:
       exit 1
       ;;
   esac
-  mkdir -p "$data_root/vault" "$data_root/kyc"
+  mkdir -p "$data_root/vault" "$data_root/kyc" "$data_root/fiat/inbox" "$data_root/fiat/outbox" "$data_root/fiat/done" "$data_root/mock-bank"
   "${compose[@]}" up -d --wait vault
   "${compose[@]}" up -d --wait postgres clickhouse
 

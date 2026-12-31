@@ -143,6 +143,10 @@ pub fn router() -> Router<AppState> {
             get(super::ops_crud::list_venue_banks).post(super::ops_crud::insert_venue_bank),
         )
         .route("/ops/venue/fiat", post(super::ops_crud::enable_venue_fiat))
+        .route(
+            "/ops/venue/fiat-feed",
+            get(super::ops_crud::get_venue_fiat_feed).post(super::ops_crud::insert_venue_fiat_feed),
+        )
         .route("/ops/venue/seal", post(seal_venue))
         .route("/ops/foreign/authorization", post(foreign_authorization))
         .route("/ops/foreign/arm", post(foreign_arm))
@@ -2154,7 +2158,8 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::create_asset, crate::api::rest::ops_crud::create_market,
         crate::api::rest::ops_crud::insert_market_params, crate::api::rest::ops_crud::insert_account_risk,
         crate::api::rest::ops_crud::list_venue_banks, crate::api::rest::ops_crud::insert_venue_bank,
-        crate::api::rest::ops_crud::enable_venue_fiat, crate::api::rest::ops_crud::asset_custody,
+        crate::api::rest::ops_crud::enable_venue_fiat, crate::api::rest::ops_crud::get_venue_fiat_feed,
+        crate::api::rest::ops_crud::insert_venue_fiat_feed, crate::api::rest::ops_crud::asset_custody,
         crate::api::rest::ops_crud::insert_chain_source, crate::api::rest::ops_crud::insert_operating_address,
         crate::api::rest::ops_crud::enable_asset_custody, crate::api::rest::ops_crud::asset_draft,
         crate::api::rest::ops_crud::edit_asset, crate::api::rest::ops_crud::remove_asset,
@@ -2178,6 +2183,7 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::AssetCreateRequest, crate::api::rest::ops_crud::MarketCreateRequest,
         crate::api::rest::ops_crud::MarketParamsRequest, crate::api::rest::ops_crud::AccountRiskRequest,
         crate::api::rest::ops_crud::VenueBankRequest, crate::api::rest::ops_crud::VenueFiatEnableRequest,
+        crate::api::rest::ops_crud::VenueFiatFeedRequest,
         crate::api::rest::ops_crud::ChainSourceRequest, crate::api::rest::ops_crud::OperatingAddressRequest,
         crate::api::rest::ops_crud::CustodyEnableRequest, crate::api::rest::ops_crud::AssetEditRequest,
         crate::api::rest::ops_crud::AssetRemoveRequest, crate::api::rest::ops_crud::MarketEditRequest,

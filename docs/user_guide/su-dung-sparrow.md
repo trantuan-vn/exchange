@@ -255,4 +255,4 @@ Số dư trên mạng thử được giữ lại. Lần sau bạn chạy lại h
 - Luôn tạo bộ từ khôi phục mới cho ví thử. Không nhập bộ từ của ví chứa tiền thật.
 - Không dùng địa chỉ nạp của môi trường local để nhận BTC thật.
 
-Để thử ETH, xem [Nạp và rút ETH bằng MetaMask](su-dung-metamask.md).
+Để thử ETH, xem [Nạp và rút ETH bằng MetaMask](su-dung-metamask.md). Để nạp và rút VND, xem [Nạp và rút VND](nap-rut-vnd.md).
