@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ConfirmDestroy, DualBlock } from "@/components/desk";
 import { Note, Panel, fieldClass } from "@/components/ui";
-import { loadStaff, opsJson, reasonError } from "@/lib/ops";
+import { confirmingSeat, dualBody, dualMessage, loadStaff, opsJson, reasonError, type DualPending } from "@/lib/ops";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +47,9 @@ function DraftFrame({
   invalid,
   save,
   remove,
+  saveKind,
+  removeKind,
+  target,
   onDone,
   onStale,
   className,
@@ -60,6 +63,9 @@ function DraftFrame({
   invalid: string;
   save: { path: string; body: Record<string, unknown> };
   remove: { path: string; body: Record<string, unknown> };
+  saveKind: string;
+  removeKind: string;
+  target: string;
   onDone: (action: "save" | "remove", body: { ticker?: string; id?: string }) => void | Promise<void>;
   onStale: () => void | Promise<void>;
   className?: string;
@@ -67,21 +73,23 @@ function DraftFrame({
 }) {
   const { t } = useI18n();
   const staff = loadStaff();
-  const [actorB, setActorB] = useState("");
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, setPending] = useState<DualPending | null>(null);
 
   async function send(action: "save" | "remove") {
-    const problem = reasonError(reason);
-    if (problem) return setNote({ ok: false, text: t(problem) });
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setNote({ ok: false, text: t(problem) });
+    }
     const call = action === "save" ? save : remove;
     setBusy(true);
     try {
-      const { ok, body } = await opsJson<{ code?: string; ticker?: string; id?: string }>(call.path, {
+      const { ok, status, body } = await opsJson<{ code?: string; ticker?: string; id?: string }>(call.path, {
         method: "POST",
-        body: JSON.stringify({ ...call.body, actor_b: actorB, reason: reason.trim() }),
+        body: JSON.stringify(dualBody(pending, { ...call.body, reason: reason.trim() })),
       });
       if (ok) {
         setReason("");
@@ -90,7 +98,18 @@ function DraftFrame({
         await onDone(action, body);
         return;
       }
-      setNote({ ok: false, text: errorText(body.code, invalid, t) });
+      setNote({
+        ok: false,
+        text: dualMessage(
+          false,
+          status,
+          body.code,
+          t("draft.saved"),
+          t("dual.wait"),
+          t("markets.self"),
+          errorText(body.code, invalid, t)
+        ),
+      });
       if (body.code === "ASSET_IN_USE" || body.code === "MARKET_IN_USE") await onStale();
     } finally {
       setBusy(false);
@@ -103,23 +122,32 @@ function DraftFrame({
       <p className="text-sm text-text-dim">{lead}</p>
       {children}
       <DualBlock
-        role="market"
+        role="legal"
         peerRole="market"
-        actorB={actorB}
-        onActorB={setActorB}
+        kind={saveKind}
+        target={target}
         reason={reason}
         onReason={setReason}
+        onPending={setPending}
         needReason
         confirmLabel={t("draft.save")}
         disabled={busy || !canSave}
         onConfirm={() => void send("save")}
+      />
+      <DualBlock
+        role="legal"
+        peerRole="market"
+        kind={removeKind}
+        target={target}
+        showConfirm={false}
+        onPending={setPending}
       />
       <ConfirmDestroy
         expect={confirmKey}
         value={confirm}
         onChange={setConfirm}
         label={removeLabel}
-        disabled={busy || !staff?.may_approve || !actorB}
+        disabled={busy || !staff?.may_approve}
         onConfirm={() => void send("remove")}
       />
       {note && <Note tone={note.ok ? "ok" : "danger"}>{note.text}</Note>}
@@ -187,6 +215,9 @@ export function AssetDraftPanel({
         body: { ticker: asset.ticker, new_ticker: ticker, decimals: Number(decimals), name: name.trim() },
       }}
       remove={{ path: "/ops/assets/remove", body: { ticker: asset.ticker } }}
+      saveKind="asset_edit"
+      removeKind="asset_remove"
+      target={asset.ticker}
       onDone={(action, body) => (action === "save" ? onSaved(body.ticker ?? ticker) : onRemoved())}
       onStale={async () => {
         const { ok, body } = await opsJson<AssetDraft>(path);
@@ -296,6 +327,9 @@ export function MarketDraftPanel({
         body: { market_id: market.id, base, tick_size: tick, lot_size: lot, min_size: min, investor_scope: scope },
       }}
       remove={{ path: "/ops/markets/remove", body: { market_id: market.id } }}
+      saveKind="market_edit"
+      removeKind="market_remove"
+      target={market.id}
       onDone={(action, body) => (action === "save" ? onSaved(body.id ?? market.id) : onRemoved())}
       onStale={onStale}
     >

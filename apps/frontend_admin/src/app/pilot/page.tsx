@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { Button, PageHeader, Panel, fieldClass } from "@/components/ui";
-import { hasRole, loadStaff, opsJson } from "@/lib/ops";
+import { dualBody, dualMessage, hasRole, loadStaff, opsJson, type DualPending } from "@/lib/ops";
 import { useI18n, type Key } from "@/lib/i18n";
 
 type Pilot = {
@@ -31,8 +31,6 @@ export default function PilotPage() {
   const { t } = useI18n();
   const [body, setBody] = useState<Pilot | null>(null);
   const [error, setError] = useState("");
-  const [actorB, setActorB] = useState("");
-  const [authB, setAuthB] = useState("");
   const [license, setLicense] = useState("");
   const [granted, setGranted] = useState("");
   const [assessment, setAssessment] = useState("");
@@ -43,7 +41,6 @@ export default function PilotPage() {
   const [bank, setBank] = useState("");
   const [drillKind, setDrillKind] = useState("restore");
   const [drillOutcome, setDrillOutcome] = useState("passed");
-  const [drillB, setDrillB] = useState("");
   const [bookDate, setBookDate] = useState("");
   const [month, setMonth] = useState("");
   const [reportId, setReportId] = useState("");
@@ -51,8 +48,6 @@ export default function PilotPage() {
   const [mps, setMps] = useState("");
   const [sbv, setSbv] = useState("");
   const [asOf, setAsOf] = useState("");
-  const [fileB, setFileB] = useState("");
-  const [houseB, setHouseB] = useState("");
   const [houseAddress, setHouseAddress] = useState("");
   const [houseName, setHouseName] = useState("");
   const [houseReg, setHouseReg] = useState("");
@@ -71,17 +66,30 @@ export default function PilotPage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
+      const waiting = body.ok ? (body.body.open ?? []) : [];
+      const filing = waiting.find((item) => item.kind === "filing");
+      if (filing?.target) setMonth(filing.target);
+      const drill = waiting.find((item) => item.kind === "pilot_drill");
+      if (drill?.target) setDrillKind(drill.target);
+    });
   }, []);
 
   const missing = body?.missing ?? [];
   const pool = body?.pool_owed ?? [];
 
-  async function post(path: string, payload: Record<string, unknown>) {
-    const { ok, body: next } = await opsJson<{ code?: string }>(path, {
+  async function post(path: string, payload: Record<string, unknown>, pending?: DualPending | null) {
+    const {
+      ok,
+      status,
+      body: next,
+    } = await opsJson<{ code?: string }>(path, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(dualBody(pending, payload)),
     });
-    setMessage(ok ? t("action.recorded") : next.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, status, next.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) await load();
   }
 
@@ -122,7 +130,7 @@ export default function PilotPage() {
           </dl>
         ) : null}
       </Panel>
-      {hasRole(staff, "legal") && body && !body.house_enabled && (
+      {(hasRole(staff, "legal") || hasRole(staff, "market")) && body && !body.house_enabled && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("house.open")}</h2>
           <input
@@ -150,24 +158,31 @@ export default function PilotPage() {
             placeholder={t("house.bank")}
           />
           <DualBlock
-            role="market"
-            actorB={houseB}
-            onActorB={setHouseB}
+            role="legal"
+            peerRole="market"
+            kind="house_open"
+            target={staff?.venue_id ?? "vn"}
             disabled={!staff?.may_approve}
             confirmLabel={t("house.open")}
-            onConfirm={() =>
-              void post("/ops/house", {
-                actor_b: houseB,
-                signing_address: houseAddress,
-                legal_name: houseName,
-                registration_number: houseReg,
-                bank_account: houseBank || null,
-              })
+            onConfirm={(pending) =>
+              void post(
+                "/ops/house",
+                {
+                  signing_address: houseAddress,
+                  legal_name: houseName,
+                  registration_number: houseReg,
+                  bank_account: houseBank || null,
+                },
+                pending
+              )
             }
           />
         </div>
       )}
-      {hasRole(staff, "legal") && (
+      {(hasRole(staff, "legal") ||
+        hasRole(staff, "engineering") ||
+        hasRole(staff, "reconciliation") ||
+        hasRole(staff, "compliance")) && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("pilot.auth")}</h2>
           <input
@@ -219,32 +234,37 @@ export default function PilotPage() {
             placeholder="bank_attestation_ref"
           />
           <DualBlock
-            role="engineering"
-            actorB={authB}
-            onActorB={setAuthB}
+            role="legal"
+            peerRole="engineering"
+            kind="pilot_authorization"
+            target={staff?.venue_id ?? "vn"}
             disabled={!staff?.may_approve}
-            onConfirm={() =>
-              void post("/ops/pilot/authorization", {
-                actor_b: authB,
-                license_ref: license,
-                license_granted_on: granted,
-                assessment_ref: assessment,
-                pentest_ref: pentest,
-                log_sink_ref: logs,
-                network_ref: network,
-                cold_key_ref: cold,
-                bank_attestation_ref: bank,
-                test_fixture: false,
-              })
+            onConfirm={(pending) =>
+              void post(
+                "/ops/pilot/authorization",
+                {
+                  license_ref: license,
+                  license_granted_on: granted,
+                  assessment_ref: assessment,
+                  pentest_ref: pentest,
+                  log_sink_ref: logs,
+                  network_ref: network,
+                  cold_key_ref: cold,
+                  bank_attestation_ref: bank,
+                  test_fixture: false,
+                },
+                pending
+              )
             }
             confirmLabel={t("pilot.auth")}
           />
           <DualBlock
-            role="reconciliation"
-            actorB={actorB}
-            onActorB={setActorB}
+            role="legal"
+            peerRole="reconciliation"
+            kind="pilot_arm"
+            target={staff?.venue_id ?? "vn"}
             disabled={!staff?.may_approve}
-            onConfirm={() => void post("/ops/pilot", { actor_b: actorB })}
+            onConfirm={(pending) => void post("/ops/pilot", {}, pending)}
             confirmLabel={t("pilot.arm")}
           />
           <h2 className="text-lg font-medium">{t("pilot.filing")}</h2>
@@ -286,25 +306,29 @@ export default function PilotPage() {
           />
           <DualBlock
             role="legal"
-            actorB={fileB}
-            onActorB={setFileB}
+            peerRole="compliance"
+            kind="filing"
+            target={month}
             disabled={!staff?.may_approve}
-            onConfirm={() =>
-              void post("/ops/filings", {
-                actor_b: fileB,
-                month,
-                report_id: reportId,
-                mof_ref: mof,
-                mps_ref: mps,
-                sbv_ref: sbv,
-                as_of: asOf,
-              })
+            onConfirm={(pending) =>
+              void post(
+                "/ops/filings",
+                {
+                  month,
+                  report_id: reportId,
+                  mof_ref: mof,
+                  mps_ref: mps,
+                  sbv_ref: sbv,
+                  as_of: asOf,
+                },
+                pending
+              )
             }
             confirmLabel={t("pilot.filing")}
           />
         </div>
       )}
-      {hasRole(staff, "engineering") && (
+      {(hasRole(staff, "engineering") || hasRole(staff, "reconciliation")) && (
         <div className="mt-4 max-w-xl space-y-3">
           <h2 className="text-lg font-medium">{t("pilot.drill")}</h2>
           <select className={fieldClass} value={drillKind} onChange={(event) => setDrillKind(event.target.value)}>
@@ -317,16 +341,20 @@ export default function PilotPage() {
           </select>
           <DualBlock
             role="engineering"
-            actorB={drillB}
-            onActorB={setDrillB}
+            peerRole="reconciliation"
+            kind="pilot_drill"
+            target={drillKind}
             disabled={!staff?.may_approve}
-            onConfirm={() =>
-              void post("/ops/pilot/drill", {
-                actor_b: drillB,
-                kind: drillKind,
-                outcome: drillOutcome,
-                test_fixture: false,
-              })
+            onConfirm={(pending) =>
+              void post(
+                "/ops/pilot/drill",
+                {
+                  kind: drillKind,
+                  outcome: drillOutcome,
+                  test_fixture: false,
+                },
+                pending
+              )
             }
             confirmLabel={t("pilot.drill")}
           />

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { ConfirmDestroy, DualBlock, Toast } from "@/components/desk";
 import { Badge, Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
-import { loadStaff, opsJson } from "@/lib/ops";
+import { UnmatchedFiat } from "@/components/UnmatchedFiat";
+import { confirmingSeat, dualBody, dualMessage, loadStaff, opsJson, type DualPending } from "@/lib/ops";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -27,16 +28,14 @@ export default function ReconciliationPage() {
   const [pool, setPool] = useState<Pool[]>([]);
   const [house, setHouse] = useState(false);
   const [token, setToken] = useState("");
-  const [actorB, setActorB] = useState("");
   const [confirm, setConfirm] = useState("");
   const [kind, setKind] = useState("fee");
   const [amount, setAmount] = useState("");
-  const [sweepB, setSweepB] = useState("");
   const [poolToken, setPoolToken] = useState("");
   const [poolAmount, setPoolAmount] = useState("");
   const [poolDir, setPoolDir] = useState("to_house");
-  const [poolB, setPoolB] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [clearPending, setClearPending] = useState<DualPending | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
 
   async function load() {
@@ -55,10 +54,31 @@ export default function ReconciliationPage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
+      const waiting = body.ok ? (body.body.open ?? []) : [];
+      const clear = waiting.find((item) => item.kind === "halt_clear");
+      if (clear?.target) setToken(clear.target);
+      const sweep = waiting.find((item) => item.kind === "sweep");
+      if (sweep?.target) {
+        const [nextKind, nextAmount] = sweep.target.split(":");
+        if (nextKind) setKind(nextKind);
+        if (nextAmount) setAmount(nextAmount);
+      }
+      const poolSweep = waiting.find((item) => item.kind === "pool_sweep");
+      if (poolSweep?.target) {
+        const [nextToken, nextAmount, nextDir] = poolSweep.target.split(":");
+        if (nextToken) setPoolToken(nextToken);
+        if (nextAmount) setPoolAmount(nextAmount);
+        if (nextDir) setPoolDir(nextDir);
+      }
+    });
   }, []);
 
   const selected = rows.find((row) => row.token === token) ?? rows.find((row) => row.withdrawals_enabled === false);
-  const canClear = Boolean(selected && selected.clean && selected.withdrawals_enabled === false && staff?.may_approve);
+  const canClear = Boolean(
+    staff?.may_approve &&
+      (confirmingSeat(clearPending) || (selected && selected.clean && selected.withdrawals_enabled === false))
+  );
   const blockReason = !selected
     ? t("recon.empty")
     : !selected.clean
@@ -67,35 +87,40 @@ export default function ReconciliationPage() {
         ? t("recon.clearNeedOff")
         : null;
 
-  async function clearHalt() {
-    if (!selected) return;
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/halts/clear", {
+  async function clearHalt(pending?: DualPending | null) {
+    if (!selected && !pending?.payload) return;
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/halts/clear", {
       method: "POST",
-      body: JSON.stringify({ token: selected.token, actor_b: actorB }),
+      body: JSON.stringify(dualBody(pending, { token: selected?.token })),
     });
-    setMessage(ok ? t("action.recorded") : body.code === "SELF_APPROVAL" ? t("kyc.self") : t("recon.clearNeedClean"));
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("recon.clearNeedClean"))
+    );
     if (ok) {
       setConfirm("");
-      setActorB("");
       await load();
     }
   }
 
-  async function askSweep() {
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/sweeps", {
+  async function askSweep(pending?: DualPending | null) {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/sweeps", {
       method: "POST",
-      body: JSON.stringify({ kind, amount, actor_b: sweepB }),
+      body: JSON.stringify(dualBody(pending, { kind, amount })),
     });
-    setMessage(ok ? t("action.recorded") : body.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) await load();
   }
 
-  async function askPool() {
-    const { ok } = await opsJson("/ops/pool", {
+  async function askPool(pending?: DualPending | null) {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/pool", {
       method: "POST",
-      body: JSON.stringify({ token: poolToken, amount: poolAmount, direction: poolDir, actor_b: poolB }),
+      body: JSON.stringify(dualBody(pending, { token: poolToken, amount: poolAmount, direction: poolDir })),
     });
-    setMessage(ok ? t("action.recorded") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) await load();
   }
 
@@ -139,23 +164,25 @@ export default function ReconciliationPage() {
           </tbody>
         </table>
       </Panel>
+      <UnmatchedFiat canAct onDone={setMessage} />
       <div className="mt-4 max-w-lg space-y-3">
         <p className="text-sm font-medium">{t("recon.clear")}</p>
         {blockReason && <p className="text-sm text-warn">{blockReason}</p>}
         <DualBlock
           role="reconciliation"
-          actorB={actorB}
-          onActorB={setActorB}
+          kind="halt_clear"
+          target={selected?.token ?? ""}
           disabled={!canClear}
           showConfirm={false}
+          onPending={setClearPending}
         />
         <ConfirmDestroy
           expect={selected?.token ?? "NGAT"}
           value={confirm}
           onChange={setConfirm}
           label={t("recon.clear")}
-          disabled={!canClear || !actorB}
-          onConfirm={() => void clearHalt()}
+          disabled={!canClear}
+          onConfirm={() => void clearHalt(clearPending)}
         />
       </div>
       <h2 className="mb-1 mt-6 text-lg font-medium tracking-tight">{t("recon.sweeps")}</h2>
@@ -196,10 +223,10 @@ export default function ReconciliationPage() {
         />
         <DualBlock
           role="reconciliation"
-          actorB={sweepB}
-          onActorB={setSweepB}
+          kind="sweep"
+          target={`${kind}:${amount}`}
           disabled={!staff?.may_approve}
-          onConfirm={() => void askSweep()}
+          onConfirm={(pending) => void askSweep(pending)}
           confirmLabel={t("recon.sweepAsk")}
         />
       </div>
@@ -231,10 +258,10 @@ export default function ReconciliationPage() {
           </select>
           <DualBlock
             role="reconciliation"
-            actorB={poolB}
-            onActorB={setPoolB}
+            kind="pool_sweep"
+            target={`${poolToken}:${poolAmount}:${poolDir}`}
             disabled={!staff?.may_approve}
-            onConfirm={() => void askPool()}
+            onConfirm={(pending) => void askPool(pending)}
             confirmLabel={t("recon.pool")}
           />
         </div>

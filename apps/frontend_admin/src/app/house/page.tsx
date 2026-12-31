@@ -4,7 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, localInputValue, opsJson, reasonError, toRfc3339 } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualMessage,
+  hasRole,
+  loadStaff,
+  localInputValue,
+  opsJson,
+  reasonError,
+  toRfc3339,
+  type DualPending,
+} from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
@@ -24,7 +35,6 @@ export default function HousePage() {
   const [token, setToken] = useState("");
   const [ops, setOps] = useState("1");
   const [max, setMax] = useState("");
-  const [actorB, setActorB] = useState("");
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState(localInputValue());
   const [message, setMessage] = useState<string | null>(null);
@@ -42,28 +52,48 @@ export default function HousePage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual?kind=param_house_limits").then((body) => {
+      const row = body.ok ? (body.body.open ?? [])[0] : undefined;
+      if (row?.target) setToken(row.target);
+    });
   }, [load]);
 
-  async function insertLimits() {
-    const problem = reasonError(reason);
-    if (problem) return setMessage(t(problem));
+  async function insertLimits(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setMessage(t(problem));
+    }
     const at = toRfc3339(effective);
-    if (new Date(at).getTime() < Date.now() - 60_000) return setMessage(t("risk.past"));
-    const { ok, body: next } = await opsJson<{ code?: string }>("/ops/parameters/house-limits", {
+    if (!confirmingSeat(pending) && new Date(at).getTime() < Date.now() - 60_000) return setMessage(t("risk.past"));
+    const {
+      ok,
+      status,
+      body: next,
+    } = await opsJson<{ code?: string }>("/ops/parameters/house-limits", {
       method: "POST",
-      body: JSON.stringify({
-        token,
-        orders_per_second: Number(ops),
-        max_atoms: max,
-        effective_at: at,
-        actor_b: actorB,
-        reason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          token,
+          orders_per_second: Number(ops),
+          max_atoms: max,
+          effective_at: at,
+          reason,
+        })
+      ),
     });
-    setMessage(ok ? t("action.recorded") : next.code || t("kyc.forbidden"));
+    setMessage(
+      dualMessage(
+        ok,
+        status,
+        next.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("kyc.self"),
+        next.code || t("kyc.forbidden")
+      )
+    );
     if (ok) {
       setReason("");
-      setActorB("");
       await load();
     }
   }
@@ -152,7 +182,7 @@ export default function HousePage() {
               </table>
             </Panel>
           </section>
-          {hasRole(staff, "market") && (
+          {(hasRole(staff, "market") || hasRole(staff, "reconciliation")) && (
             <Panel className="space-y-3 p-4">
               <h2 className="text-sm">{t("house.insert")}</h2>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -194,11 +224,11 @@ export default function HousePage() {
               <DualBlock
                 role="market"
                 peerRole="reconciliation"
-                actorB={actorB}
-                onActorB={setActorB}
+                kind="param_house_limits"
+                target={token}
                 disabled={!staff?.may_approve || !token}
                 confirmLabel={t("house.insert")}
-                onConfirm={() => void insertLimits()}
+                onConfirm={(pending) => void insertLimits(pending)}
               />
             </Panel>
           )}

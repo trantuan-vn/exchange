@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { Button, EmptyRow, Note, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
+import { dualBody, dualMessage, hasRole, loadStaff, opsJson, reasonError, type DualPending } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
@@ -40,11 +40,9 @@ export default function PublicationsPage() {
   >([]);
   const [code, setCode] = useState("risk");
   const [status, setStatus] = useState("in_dossier");
-  const [actorB, setActorB] = useState("");
   const [kind, setKind] = useState("knowledge");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [discB, setDiscB] = useState("");
   const [level, setLevel] = useState("S3");
   const [impact, setImpact] = useState(false);
   const [reason, setReason] = useState("");
@@ -75,27 +73,51 @@ export default function PublicationsPage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
+      const waiting = body.ok ? (body.body.open ?? []) : [];
+      const disclosure = waiting.find((item) => item.kind === "disclosure");
+      const pendingKind = disclosure?.payload?.kind;
+      if (typeof pendingKind === "string") setKind(pendingKind);
+      const procedure = waiting.find((item) => item.kind === "procedure");
+      if (procedure?.target) {
+        const [nextCode, nextStatus] = procedure.target.split(":");
+        if (nextCode) setCode(nextCode);
+        if (nextStatus) setStatus(nextStatus);
+      }
+    });
   }, []);
 
   const due = incidents.find((row) => row.customer_impact);
   const late = due ? Date.now() - new Date(due.opened_at).getTime() > 24 * 3600 * 1000 : false;
   const needsSecond = kind === "listing" || kind === "incident" || kind === "abnormal";
 
-  async function insertProcedure() {
-    const { ok } = await opsJson("/ops/procedures", {
+  async function insertProcedure(pending?: DualPending | null) {
+    const {
+      ok,
+      status: http,
+      body: next,
+    } = await opsJson<{ code?: string }>("/ops/procedures", {
       method: "POST",
-      body: JSON.stringify({ code, status, actor_b: actorB }),
+      body: JSON.stringify(dualBody(pending, { code, status })),
     });
-    setMessage(ok ? t("action.recorded") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, http, next.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) await load();
   }
 
-  async function publish() {
-    const { ok } = await opsJson("/ops/disclosures", {
+  async function publish(pending?: DualPending | null) {
+    const {
+      ok,
+      status: http,
+      body: next,
+    } = await opsJson<{ code?: string }>("/ops/disclosures", {
       method: "POST",
-      body: JSON.stringify({ kind, title, body, actor_b: needsSecond ? discB : null }),
+      body: JSON.stringify(dualBody(pending, { kind, title, body })),
     });
-    setMessage(ok ? t("action.recorded") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, http, next.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) await load();
   }
 
@@ -122,7 +144,7 @@ export default function PublicationsPage() {
     <Shell roles={["legal", "market"]}>
       <PageHeader title={t("nav.publications")} />
       {due && <Note tone={late ? "danger" : "warn"}>{late ? t("pub.late") : t("pub.due")}</Note>}
-      {hasRole(staff, "legal") && (
+      {(hasRole(staff, "legal") || hasRole(staff, "market")) && (
         <>
           <Panel className={due ? "mt-4" : undefined}>
             <table className="w-full text-sm">
@@ -165,10 +187,10 @@ export default function PublicationsPage() {
             </select>
             <DualBlock
               role="legal"
-              actorB={actorB}
-              onActorB={setActorB}
+              kind="procedure"
+              target={`${code}:${status}`}
               disabled={!staff?.may_approve}
-              onConfirm={() => void insertProcedure()}
+              onConfirm={(pending) => void insertProcedure(pending)}
               confirmLabel={t("pub.insert")}
             />
           </div>
@@ -215,11 +237,12 @@ export default function PublicationsPage() {
             />
             {needsSecond ? (
               <DualBlock
-                role={kind === "listing" ? "market" : "market"}
-                actorB={discB}
-                onActorB={setDiscB}
+                role={kind === "listing" ? "market" : "legal"}
+                peerRole="market"
+                kind="disclosure"
+                target={`${kind}:00000000-0000-0000-0000-000000000000:00000000-0000-0000-0000-000000000000`}
                 disabled={!staff?.may_approve}
-                onConfirm={() => void publish()}
+                onConfirm={(pending) => void publish(pending)}
                 confirmLabel={t("pub.publish")}
               />
             ) : (

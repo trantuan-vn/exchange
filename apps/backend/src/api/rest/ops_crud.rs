@@ -234,7 +234,7 @@ pub async fn market_detail(
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
-    if !has(&session, "market") && !has(&session, "legal") {
+    if !has(&session, "market") && !has(&session, "legal") && !has(&session, "reconciliation") {
         return Err(ExchangeError::RoleForbidden);
     }
     let id = id.trim_start_matches('/').to_string();
@@ -440,7 +440,11 @@ pub async fn account_detail(
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
-    if !has(&session, "kyc") && !has(&session, "compliance") && !has(&session, "withdrawals") {
+    if !has(&session, "kyc")
+        && !has(&session, "compliance")
+        && !has(&session, "withdrawals")
+        && !has(&session, "market")
+    {
         return Err(ExchangeError::RoleForbidden);
     }
     let account = state.db.get_account(id).await?;
@@ -533,6 +537,31 @@ pub async fn account_detail(
         .fetch_one(&state.db.postgres)
         .await?;
         body["pattern_flagged"] = serde_json::json!(flagged);
+    }
+    if has(&session, "market") && body.get("risk_limits").is_none() {
+        let limits = sqlx::query(
+            "SELECT max_order_quote::text AS max_order_quote, max_open_orders, max_orders_per_minute,
+                    max_daily_loss_quote::text AS max_daily_loss_quote, price_band_bps,
+                    api_read_per_10s, api_trade_per_10s, effective_at
+             FROM account_risk_limits WHERE account_id = $1 AND effective_at <= NOW()
+             ORDER BY effective_at DESC LIMIT 1",
+        )
+        .bind(id)
+        .fetch_optional(&state.db.postgres)
+        .await?;
+        body["risk_limits"] = match limits {
+            None => serde_json::Value::Null,
+            Some(row) => serde_json::json!({
+                "max_order_quote": row.get::<Option<String>, _>("max_order_quote"),
+                "max_open_orders": row.get::<Option<i32>, _>("max_open_orders"),
+                "max_orders_per_minute": row.get::<Option<i32>, _>("max_orders_per_minute"),
+                "max_daily_loss_quote": row.get::<Option<String>, _>("max_daily_loss_quote"),
+                "price_band_bps": row.get::<Option<i32>, _>("price_band_bps"),
+                "api_read_per_10s": row.get::<Option<i32>, _>("api_read_per_10s"),
+                "api_trade_per_10s": row.get::<Option<i32>, _>("api_trade_per_10s"),
+                "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            }),
+        };
     }
     if has(&session, "withdrawals") {
         let rows = sqlx::query(
@@ -891,7 +920,8 @@ pub async fn audit(
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StaffDisableRequest {
     pub staff_id: Uuid,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -902,14 +932,30 @@ pub async fn staff_disable(
     Json(request): Json<StaffDisableRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
-    sqlx::query("SELECT staff_disable($1, $2, $3, $4)")
-        .bind(request.staff_id)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .execute(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({ "staff_id": request.staff_id, "reason": request.reason });
+    ops::dual::run(
+        &db,
+        &session,
+        "staff_disable",
+        &request.staff_id.to_string(),
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query("SELECT staff_disable($1, $2, $3, $4)")
+                .bind(request.staff_id)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .execute(&db.postgres)
+                .await
+                .map_err(raised)?;
+            Ok(())
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -917,7 +963,8 @@ pub async fn staff_disable(
 pub struct StaffSubjectRequest {
     pub staff_id: Uuid,
     pub account_id: Uuid,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -928,15 +975,35 @@ pub async fn staff_subject(
     Json(request): Json<StaffSubjectRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
-    sqlx::query("SELECT staff_set_subject_ops($1, $2, $3, $4, $5)")
-        .bind(request.staff_id)
-        .bind(request.account_id)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .execute(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({
+        "staff_id": request.staff_id,
+        "account_id": request.account_id,
+        "reason": request.reason,
+    });
+    ops::dual::run(
+        &db,
+        &session,
+        "staff_subject",
+        &format!("{}:{}", request.staff_id, request.account_id),
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query("SELECT staff_set_subject_ops($1, $2, $3, $4, $5)")
+                .bind(request.staff_id)
+                .bind(request.account_id)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .execute(&db.postgres)
+                .await
+                .map_err(raised)?;
+            Ok(())
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -961,7 +1028,8 @@ pub struct SurveillanceParamRequest {
     pub house_share_bps: i32,
     pub house_window_seconds: i32,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -972,35 +1040,72 @@ pub async fn insert_surveillance(
     Json(request): Json<SurveillanceParamRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "compliance").await?;
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT surveillance_parameters_insert($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::numeric,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)",
+    let db = state.db.clone();
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "enabled": request.enabled,
+        "wash_window_seconds": request.wash_window_seconds,
+        "cancel_window_seconds": request.cancel_window_seconds,
+        "cancel_min_count": request.cancel_min_count,
+        "cancel_ratio_bps": request.cancel_ratio_bps,
+        "cancel_move_bps": request.cancel_move_bps,
+        "push_window_seconds": request.push_window_seconds,
+        "push_min_prints": request.push_min_prints,
+        "push_max_print_quote": request.push_max_print_quote,
+        "push_band_bps": request.push_band_bps,
+        "risky_window_seconds": request.risky_window_seconds,
+        "shared_window_seconds": request.shared_window_seconds,
+        "shared_min_accounts": request.shared_min_accounts,
+        "pass_window_seconds": request.pass_window_seconds,
+        "pass_near_bps": request.pass_near_bps,
+        "scan_interval_seconds": request.scan_interval_seconds,
+        "house_share_bps": request.house_share_bps,
+        "house_window_seconds": request.house_window_seconds,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_surveillance",
+        "venue",
+        "compliance",
+        "compliance",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT surveillance_parameters_insert($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::numeric,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)",
+            )
+            .bind(crate::venue::id())
+            .bind(request.enabled)
+            .bind(request.wash_window_seconds)
+            .bind(request.cancel_window_seconds)
+            .bind(request.cancel_min_count)
+            .bind(request.cancel_ratio_bps)
+            .bind(request.cancel_move_bps)
+            .bind(request.push_window_seconds)
+            .bind(request.push_min_prints)
+            .bind(&request.push_max_print_quote)
+            .bind(request.push_band_bps)
+            .bind(request.risky_window_seconds)
+            .bind(request.shared_window_seconds)
+            .bind(request.shared_min_accounts)
+            .bind(request.pass_window_seconds)
+            .bind(request.pass_near_bps)
+            .bind(request.scan_interval_seconds)
+            .bind(request.house_share_bps)
+            .bind(request.house_window_seconds)
+            .bind(effective)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(request.enabled)
-    .bind(request.wash_window_seconds)
-    .bind(request.cancel_window_seconds)
-    .bind(request.cancel_min_count)
-    .bind(request.cancel_ratio_bps)
-    .bind(request.cancel_move_bps)
-    .bind(request.push_window_seconds)
-    .bind(request.push_min_prints)
-    .bind(&request.push_max_print_quote)
-    .bind(request.push_band_bps)
-    .bind(request.risky_window_seconds)
-    .bind(request.shared_window_seconds)
-    .bind(request.shared_min_accounts)
-    .bind(request.pass_window_seconds)
-    .bind(request.pass_near_bps)
-    .bind(request.scan_interval_seconds)
-    .bind(request.house_share_bps)
-    .bind(request.house_window_seconds)
-    .bind(parse_time(request.effective_at.as_deref())?)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1035,7 +1140,8 @@ pub struct TaxParamRequest {
     pub withholding_bps: i32,
     pub rounding: String,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1046,17 +1152,38 @@ pub async fn insert_tax(
     Json(request): Json<TaxParamRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
-    let id: Uuid = sqlx::query_scalar("SELECT tax_parameters_insert($1, $2, $3, $4, $5, $6, $7)")
-        .bind(crate::venue::id())
-        .bind(request.withholding_bps)
-        .bind(&request.rounding)
-        .bind(parse_time(request.effective_at.as_deref())?)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .fetch_one(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let db = state.db.clone();
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "withholding_bps": request.withholding_bps,
+        "rounding": request.rounding,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_tax",
+        "venue",
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT tax_parameters_insert($1, $2, $3, $4, $5, $6, $7)")
+                .bind(crate::venue::id())
+                .bind(request.withholding_bps)
+                .bind(&request.rounding)
+                .bind(effective)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1064,7 +1191,8 @@ pub async fn insert_tax(
 pub struct ComplianceParamRequest {
     pub travel_rule_usd_cents: i32,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1075,17 +1203,36 @@ pub async fn insert_compliance(
     Json(request): Json<ComplianceParamRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "compliance").await?;
-    let id: Uuid =
-        sqlx::query_scalar("SELECT compliance_parameters_insert($1, $2, $3, $4, $5, $6)")
-            .bind(crate::venue::id())
-            .bind(request.travel_rule_usd_cents)
-            .bind(parse_time(request.effective_at.as_deref())?)
-            .bind(session.staff_id)
-            .bind(request.actor_b)
-            .bind(&request.reason)
-            .fetch_one(&state.db.postgres)
-            .await
-            .map_err(raised)?;
+    let db = state.db.clone();
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "travel_rule_usd_cents": request.travel_rule_usd_cents,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_compliance",
+        "venue",
+        "compliance",
+        "compliance",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT compliance_parameters_insert($1, $2, $3, $4, $5, $6)")
+                .bind(crate::venue::id())
+                .bind(request.travel_rule_usd_cents)
+                .bind(effective)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1099,7 +1246,8 @@ pub struct RiskCapRequest {
     pub api_read_per_10s: i32,
     pub api_trade_per_10s: i32,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1110,24 +1258,50 @@ pub async fn insert_risk_caps(
     Json(request): Json<RiskCapRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "market").await?;
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT venue_risk_caps_insert($1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11, $12)",
+    let db = state.db.clone();
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "max_order_quote": request.max_order_quote,
+        "max_open_orders": request.max_open_orders,
+        "max_orders_per_minute": request.max_orders_per_minute,
+        "max_daily_loss_quote": request.max_daily_loss_quote,
+        "price_band_bps": request.price_band_bps,
+        "api_read_per_10s": request.api_read_per_10s,
+        "api_trade_per_10s": request.api_trade_per_10s,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_risk_caps",
+        "venue",
+        "market",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT venue_risk_caps_insert($1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11, $12)",
+            )
+            .bind(crate::venue::id())
+            .bind(&request.max_order_quote)
+            .bind(request.max_open_orders)
+            .bind(request.max_orders_per_minute)
+            .bind(&request.max_daily_loss_quote)
+            .bind(request.price_band_bps)
+            .bind(request.api_read_per_10s)
+            .bind(request.api_trade_per_10s)
+            .bind(effective)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(&request.max_order_quote)
-    .bind(request.max_open_orders)
-    .bind(request.max_orders_per_minute)
-    .bind(&request.max_daily_loss_quote)
-    .bind(request.price_band_bps)
-    .bind(request.api_read_per_10s)
-    .bind(request.api_trade_per_10s)
-    .bind(parse_time(request.effective_at.as_deref())?)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1194,7 +1368,8 @@ pub struct HouseLimitRequest {
     pub orders_per_second: i32,
     pub max_atoms: String,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1204,28 +1379,49 @@ pub async fn insert_house_limits(
     headers: HeaderMap,
     Json(request): Json<HouseLimitRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
     ops_reason_ok(&request.reason)?;
     let effective = reject_past(parse_time(request.effective_at.as_deref())?)?;
-    let id: Uuid =
-        sqlx::query_scalar("SELECT house_limits_insert($1, $2, $3, $4::numeric, $5, $6, $7)")
-            .bind(crate::venue::id())
-            .bind(&request.token)
-            .bind(request.orders_per_second)
-            .bind(&request.max_atoms)
-            .bind(effective)
-            .bind(session.staff_id)
-            .bind(request.actor_b)
-            .fetch_one(&state.db.postgres)
-            .await
-            .map_err(raised)?;
+    let payload = serde_json::json!({
+        "token": request.token,
+        "orders_per_second": request.orders_per_second,
+        "max_atoms": request.max_atoms,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_house_limits",
+        &request.token.clone(),
+        "market",
+        "reconciliation",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT house_limits_insert($1, $2, $3, $4::numeric, $5, $6, $7)")
+                .bind(crate::venue::id())
+                .bind(&request.token)
+                .bind(request.orders_per_second)
+                .bind(&request.max_atoms)
+                .bind(effective)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UserBotsRequest {
     pub enabled: bool,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1236,12 +1432,27 @@ pub async fn insert_user_bots(
     Json(request): Json<UserBotsRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "market").await?;
-    ops::set_user_bots_enabled(
-        &state.db,
-        session.staff_id,
-        request.actor_b,
-        request.enabled,
-        &request.reason,
+    let db = state.db.clone();
+    let payload = serde_json::json!({ "enabled": request.enabled, "reason": request.reason });
+    ops::dual::run(
+        &db,
+        &session,
+        "param_user_bots",
+        "venue",
+        "market",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            ops::set_user_bots_enabled(
+                &db,
+                pair.actor_a,
+                pair.actor_b,
+                request.enabled,
+                &request.reason.clone(),
+            )
+            .await
+        },
     )
     .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
@@ -1275,7 +1486,8 @@ pub struct AssetPolicyRequest {
     pub announced_at: Option<String>,
     pub effective_at: Option<String>,
     pub opening: Option<bool>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1285,81 +1497,120 @@ pub async fn insert_asset_policy(
     headers: HeaderMap,
     Json(request): Json<AssetPolicyRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
     let declaration = crate::custody::adapter::declare(
-        &state.db,
-        &request.token,
+        &db,
+        &request.token.clone(),
         request.network.as_deref(),
         request.network_id.as_deref(),
         request.contract.as_deref(),
-        &request.address_pattern,
+        &request.address_pattern.clone(),
     )
     .await?;
     // Settings of a real chain that a form leaves out stay as they are.
     let kept = if declaration.family.is_real() {
         crate::custody::policy::effective_policy(
-            &state.db.postgres,
+            &db.postgres,
             crate::venue::id(),
-            &request.token,
+            &request.token.clone(),
         )
         .await?
     } else {
         None
     };
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT asset_policy_insert_pair($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,$13::numeric,$14::numeric,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)",
+    let announced = parse_time(request.announced_at.as_deref())?;
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "token": request.token,
+        "confirmations_credit": request.confirmations_credit,
+        "confirmations_final": request.confirmations_final,
+        "dust_atoms": request.dust_atoms,
+        "min_withdrawal_atoms": request.min_withdrawal_atoms,
+        "gas_atoms": request.gas_atoms,
+        "hot_per_tx": request.hot_per_tx,
+        "hot_daily": request.hot_daily,
+        "warm_per_tx": request.warm_per_tx,
+        "warm_daily": request.warm_daily,
+        "account_per_tx": request.account_per_tx,
+        "account_daily": request.account_daily,
+        "recon_tolerance_atoms": request.recon_tolerance_atoms,
+        "recon_max_age_seconds": request.recon_max_age_seconds,
+        "requires_memo": request.requires_memo,
+        "address_pattern": request.address_pattern,
+        "min_sources": request.min_sources,
+        "announced_at": request.announced_at,
+        "effective_at": request.effective_at,
+        "opening": request.opening,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "asset_policy",
+        &request.token.clone(),
+        "market",
+        "reconciliation",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT asset_policy_insert_pair($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12::numeric,$13::numeric,$14::numeric,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)",
+            )
+            .bind(crate::venue::id())
+            .bind(&request.token)
+            .bind(request.confirmations_credit)
+            .bind(request.confirmations_final)
+            .bind(&request.dust_atoms)
+            .bind(&request.min_withdrawal_atoms)
+            .bind(&request.gas_atoms)
+            .bind(&request.hot_per_tx)
+            .bind(&request.hot_daily)
+            .bind(&request.warm_per_tx)
+            .bind(&request.warm_daily)
+            .bind(&request.account_per_tx)
+            .bind(&request.account_daily)
+            .bind(
+                request
+                    .recon_tolerance_atoms
+                    .clone()
+                    .or_else(|| kept.as_ref().map(|p| p.recon_tolerance_atoms.to_string()))
+                    .unwrap_or_else(|| "0".to_string()),
+            )
+            .bind(
+                request
+                    .recon_max_age_seconds
+                    .or_else(|| kept.as_ref().map(|p| p.recon_max_age_seconds as i32))
+                    .unwrap_or(3600),
+            )
+            .bind(
+                request
+                    .requires_memo
+                    .or_else(|| kept.as_ref().map(|p| p.requires_memo))
+                    .unwrap_or(false),
+            )
+            .bind(&request.address_pattern)
+            .bind(
+                request
+                    .min_sources
+                    .or_else(|| kept.as_ref().map(|p| p.min_sources as i32))
+                    .unwrap_or(2),
+            )
+            .bind(announced)
+            .bind(effective)
+            .bind(request.opening.unwrap_or(false))
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .bind(declaration.family.as_str())
+            .bind(&declaration.network_id)
+            .bind(declaration.contract.as_deref())
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(&request.token)
-    .bind(request.confirmations_credit)
-    .bind(request.confirmations_final)
-    .bind(&request.dust_atoms)
-    .bind(&request.min_withdrawal_atoms)
-    .bind(&request.gas_atoms)
-    .bind(&request.hot_per_tx)
-    .bind(&request.hot_daily)
-    .bind(&request.warm_per_tx)
-    .bind(&request.warm_daily)
-    .bind(&request.account_per_tx)
-    .bind(&request.account_daily)
-    .bind(
-        request
-            .recon_tolerance_atoms
-            .clone()
-            .or_else(|| kept.as_ref().map(|p| p.recon_tolerance_atoms.to_string()))
-            .unwrap_or_else(|| "0".to_string()),
-    )
-    .bind(
-        request
-            .recon_max_age_seconds
-            .or_else(|| kept.as_ref().map(|p| p.recon_max_age_seconds as i32))
-            .unwrap_or(3600),
-    )
-    .bind(
-        request
-            .requires_memo
-            .or_else(|| kept.as_ref().map(|p| p.requires_memo))
-            .unwrap_or(false),
-    )
-    .bind(&request.address_pattern)
-    .bind(
-        request
-            .min_sources
-            .or_else(|| kept.as_ref().map(|p| p.min_sources as i32))
-            .unwrap_or(2),
-    )
-    .bind(parse_time(request.announced_at.as_deref())?)
-    .bind(parse_time(request.effective_at.as_deref())?)
-    .bind(request.opening.unwrap_or(false))
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .bind(declaration.family.as_str())
-    .bind(&declaration.network_id)
-    .bind(declaration.contract.as_deref())
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1368,7 +1619,8 @@ pub struct AssetCreateRequest {
     pub ticker: String,
     pub decimals: i32,
     pub name: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1378,18 +1630,38 @@ pub async fn create_asset(
     headers: HeaderMap,
     Json(request): Json<AssetCreateRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let ticker: String = sqlx::query_scalar("SELECT token_create_ops($1, $2, $3, $4, $5, $6, $7)")
-        .bind(crate::venue::id())
-        .bind(&request.ticker)
-        .bind(request.decimals)
-        .bind(&request.name)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .fetch_one(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({
+        "ticker": request.ticker,
+        "decimals": request.decimals,
+        "name": request.name,
+        "reason": request.reason,
+    });
+    let ticker: String = ops::dual::run(
+        &db,
+        &session,
+        "asset_create",
+        &request.ticker.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT token_create_ops($1, $2, $3, $4, $5, $6, $7)")
+                .bind(crate::venue::id())
+                .bind(&request.ticker)
+                .bind(request.decimals)
+                .bind(&request.name)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ticker": ticker })))
 }
 
@@ -1401,7 +1673,8 @@ pub struct MarketCreateRequest {
     pub lot_size: String,
     pub min_size: String,
     pub investor_scope: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1411,23 +1684,46 @@ pub async fn create_market(
     headers: HeaderMap,
     Json(request): Json<MarketCreateRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let id: String = sqlx::query_scalar(
-        "SELECT market_create_ops($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10)",
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({
+        "base": request.base,
+        "quote": request.quote,
+        "tick_size": request.tick_size,
+        "lot_size": request.lot_size,
+        "min_size": request.min_size,
+        "investor_scope": request.investor_scope,
+        "reason": request.reason,
+    });
+    let id: String = ops::dual::run(
+        &db,
+        &session,
+        "market_create",
+        &request.base.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT market_create_ops($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10)",
+            )
+            .bind(crate::venue::id())
+            .bind(&request.base)
+            .bind(request.quote.as_deref())
+            .bind(&request.tick_size)
+            .bind(&request.lot_size)
+            .bind(&request.min_size)
+            .bind(request.investor_scope.as_deref())
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(&request.base)
-    .bind(request.quote.as_deref())
-    .bind(&request.tick_size)
-    .bind(&request.lot_size)
-    .bind(&request.min_size)
-    .bind(request.investor_scope.as_deref())
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1471,7 +1767,8 @@ pub struct AssetEditRequest {
     pub new_ticker: String,
     pub decimals: i32,
     pub name: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1481,27 +1778,48 @@ pub async fn edit_asset(
     headers: HeaderMap,
     Json(request): Json<AssetEditRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let ticker: String =
-        sqlx::query_scalar("SELECT token_edit_ops($1, $2, $3, $4, $5, $6, $7, $8)")
-            .bind(crate::venue::id())
-            .bind(&request.ticker)
-            .bind(&request.new_ticker)
-            .bind(request.decimals)
-            .bind(&request.name)
-            .bind(session.staff_id)
-            .bind(request.actor_b)
-            .bind(&request.reason)
-            .fetch_one(&state.db.postgres)
-            .await
-            .map_err(raised)?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({
+        "ticker": request.ticker,
+        "new_ticker": request.new_ticker,
+        "decimals": request.decimals,
+        "name": request.name,
+        "reason": request.reason,
+    });
+    let ticker: String = ops::dual::run(
+        &db,
+        &session,
+        "asset_edit",
+        &request.ticker.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT token_edit_ops($1, $2, $3, $4, $5, $6, $7, $8)")
+                .bind(crate::venue::id())
+                .bind(&request.ticker)
+                .bind(&request.new_ticker)
+                .bind(request.decimals)
+                .bind(&request.name)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ticker": ticker })))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct AssetRemoveRequest {
     pub ticker: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1511,16 +1829,31 @@ pub async fn remove_asset(
     headers: HeaderMap,
     Json(request): Json<AssetRemoveRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let ticker: String = sqlx::query_scalar("SELECT token_remove_ops($1, $2, $3, $4, $5)")
-        .bind(crate::venue::id())
-        .bind(&request.ticker)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .fetch_one(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({ "ticker": request.ticker, "reason": request.reason });
+    let ticker: String = ops::dual::run(
+        &db,
+        &session,
+        "asset_remove",
+        &request.ticker.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT token_remove_ops($1, $2, $3, $4, $5)")
+                .bind(crate::venue::id())
+                .bind(&request.ticker)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "ticker": ticker })))
 }
 
@@ -1532,7 +1865,8 @@ pub struct MarketEditRequest {
     pub lot_size: String,
     pub min_size: String,
     pub investor_scope: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1551,30 +1885,57 @@ pub async fn edit_market(
     headers: HeaderMap,
     Json(request): Json<MarketEditRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let id: String = sqlx::query_scalar(
-        "SELECT market_edit_ops($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10)",
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let tick = positive_atoms(&request.tick_size)?;
+    let lot = positive_atoms(&request.lot_size)?;
+    let min = positive_atoms(&request.min_size)?;
+    let payload = serde_json::json!({
+        "market_id": request.market_id,
+        "base": request.base,
+        "tick_size": tick,
+        "lot_size": lot,
+        "min_size": min,
+        "investor_scope": request.investor_scope,
+        "reason": request.reason,
+    });
+    let id: String = ops::dual::run(
+        &db,
+        &session,
+        "market_edit",
+        &request.market_id.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT market_edit_ops($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10)",
+            )
+            .bind(crate::venue::id())
+            .bind(&request.market_id)
+            .bind(&request.base)
+            .bind(&tick)
+            .bind(&lot)
+            .bind(&min)
+            .bind(&request.investor_scope)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(&request.market_id)
-    .bind(&request.base)
-    .bind(positive_atoms(&request.tick_size)?)
-    .bind(positive_atoms(&request.lot_size)?)
-    .bind(positive_atoms(&request.min_size)?)
-    .bind(&request.investor_scope)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct MarketRemoveRequest {
     pub market_id: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1584,16 +1945,31 @@ pub async fn remove_market(
     headers: HeaderMap,
     Json(request): Json<MarketRemoveRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "legal").await?;
-    let id: String = sqlx::query_scalar("SELECT market_remove_ops($1, $2, $3, $4, $5)")
-        .bind(crate::venue::id())
-        .bind(&request.market_id)
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(&request.reason)
-        .fetch_one(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
+    let payload = serde_json::json!({ "market_id": request.market_id, "reason": request.reason });
+    let id: String = ops::dual::run(
+        &db,
+        &session,
+        "market_remove",
+        &request.market_id.clone(),
+        "legal",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT market_remove_ops($1, $2, $3, $4, $5)")
+                .bind(crate::venue::id())
+                .bind(&request.market_id)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1604,7 +1980,8 @@ pub struct MarketParamsRequest {
     pub lot_size: String,
     pub min_size: String,
     pub effective_at: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1615,20 +1992,43 @@ pub async fn insert_market_params(
     Json(request): Json<MarketParamsRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "market").await?;
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT market_params_insert($1, $2::numeric, $3::numeric, $4::numeric, $5, $6, $7, $8)",
+    let db = state.db.clone();
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "market_id": request.market_id,
+        "tick_size": request.tick_size,
+        "lot_size": request.lot_size,
+        "min_size": request.min_size,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "market_params",
+        &request.market_id.clone(),
+        "market",
+        "market",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT market_params_insert($1, $2::numeric, $3::numeric, $4::numeric, $5, $6, $7, $8)",
+            )
+            .bind(&request.market_id)
+            .bind(&request.tick_size)
+            .bind(&request.lot_size)
+            .bind(&request.min_size)
+            .bind(effective)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(&request.market_id)
-    .bind(&request.tick_size)
-    .bind(&request.lot_size)
-    .bind(&request.min_size)
-    .bind(parse_time(request.effective_at.as_deref())?)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -1642,6 +2042,7 @@ pub struct AccountRiskRequest {
     pub price_band_bps: Option<i32>,
     pub api_read_per_10s: Option<i32>,
     pub api_trade_per_10s: Option<i32>,
+    #[serde(default)]
     pub actor_b: Option<Uuid>,
     pub reason: String,
 }
@@ -1653,10 +2054,64 @@ pub async fn insert_account_risk(
     Json(request): Json<AccountRiskRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
     if !has(&session, "compliance") && !has(&session, "market") {
         return Err(ExchangeError::RoleForbidden);
     }
-    let id: Uuid = sqlx::query_scalar(
+    let payload = serde_json::json!({
+        "account_id": request.account_id,
+        "max_order_quote": request.max_order_quote,
+        "max_open_orders": request.max_open_orders,
+        "max_orders_per_minute": request.max_orders_per_minute,
+        "max_daily_loss_quote": request.max_daily_loss_quote,
+        "price_band_bps": request.price_band_bps,
+        "api_read_per_10s": request.api_read_per_10s,
+        "api_trade_per_10s": request.api_trade_per_10s,
+        "reason": request.reason,
+    });
+    let target = request.account_id.to_string();
+    let role = if has(&session, "compliance") {
+        "compliance"
+    } else {
+        "market"
+    };
+    if ops::dual::pending(&db, "account_risk", &target)
+        .await?
+        .is_some()
+    {
+        let id: Uuid = ops::dual::run(
+            &db,
+            &session,
+            "account_risk",
+            &target,
+            role,
+            role,
+            &payload,
+            request.reason.trim().to_string(),
+            |pair, db| async move {
+                sqlx::query_scalar(
+                    "SELECT account_risk_limits_insert($1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11)",
+                )
+                .bind(request.account_id)
+                .bind(request.max_order_quote.as_deref())
+                .bind(request.max_open_orders)
+                .bind(request.max_orders_per_minute)
+                .bind(request.max_daily_loss_quote.as_deref())
+                .bind(request.price_band_bps)
+                .bind(request.api_read_per_10s)
+                .bind(request.api_trade_per_10s)
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(&request.reason)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+            },
+        )
+        .await?;
+        return Ok(Json(serde_json::json!({ "id": id })));
+    }
+    match sqlx::query_scalar::<_, Uuid>(
         "SELECT account_risk_limits_insert($1, $2::numeric, $3, $4, $5::numeric, $6, $7, $8, $9, $10, $11)",
     )
     .bind(request.account_id)
@@ -1668,12 +2123,30 @@ pub async fn insert_account_risk(
     .bind(request.api_read_per_10s)
     .bind(request.api_trade_per_10s)
     .bind(session.staff_id)
-    .bind(request.actor_b)
+    .bind(None::<Uuid>)
     .bind(&request.reason)
-    .fetch_one(&state.db.postgres)
+    .fetch_one(&db.postgres)
     .await
-    .map_err(raised)?;
-    Ok(Json(serde_json::json!({ "id": id })))
+    {
+        Ok(id) => Ok(Json(serde_json::json!({ "id": id }))),
+        Err(error) => {
+            let mapped = raised(error);
+            if matches!(mapped, ExchangeError::ApprovalNeedsSecond) {
+                ops::dual::seat(
+                    &db,
+                    &session,
+                    "account_risk",
+                    &target,
+                    role,
+                    role,
+                    &payload,
+                    request.reason.trim().to_string(),
+                )
+                .await?;
+            }
+            Err(mapped)
+        }
+    }
 }
 
 #[utoipa::path(get, path = "/ops/venue/banks", responses((status = 200, description = "Venue bank accounts")), tag = "ops")]
@@ -1710,7 +2183,8 @@ pub async fn list_venue_banks(
 pub struct VenueBankRequest {
     pub purpose: String,
     pub account_number: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1721,6 +2195,7 @@ pub async fn insert_venue_bank(
     Json(request): Json<VenueBankRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "legal").await?;
+    let db = state.db.clone();
     if !crate::venue::is_vn() {
         return Err(ExchangeError::FiatDisabled);
     }
@@ -1728,14 +2203,32 @@ pub async fn insert_venue_bank(
         return Err(ExchangeError::InvalidParameter { message });
     }
     let keys = crate::kyc::keys()?;
-    let id = crate::fiat::insert_venue_bank_account_ops(
-        &state.db,
-        &keys,
-        request.purpose.trim(),
-        &request.account_number,
-        session.staff_id,
-        request.actor_b,
-        request.reason.trim(),
+    let payload = serde_json::json!({
+        "purpose": request.purpose,
+        "account_number": request.account_number,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "venue_bank",
+        &request.purpose.trim().to_string(),
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            crate::fiat::insert_venue_bank_account_ops(
+                &db,
+                &keys,
+                request.purpose.trim(),
+                &request.account_number.clone(),
+                pair.actor_a,
+                pair.actor_b,
+                request.reason.trim(),
+            )
+            .await
+        },
     )
     .await?;
     Ok(Json(serde_json::json!({ "id": id })))
@@ -1813,7 +2306,8 @@ pub struct VenueFiatFeedRequest {
     pub file_done: Option<String>,
     pub participant_id: Option<String>,
     pub credential: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -1824,6 +2318,7 @@ pub async fn insert_venue_fiat_feed(
     Json(request): Json<VenueFiatFeedRequest>,
 ) -> Result<Json<serde_json::Value>> {
     let session = role(&state, &headers, "reconciliation").await?;
+    let db = state.db.clone();
     if !crate::venue::is_vn() {
         return Err(ExchangeError::FiatDisabled);
     }
@@ -1840,27 +2335,57 @@ pub async fn insert_venue_fiat_feed(
              WHERE venue_id = $1 ORDER BY created_at DESC LIMIT 1",
         )
         .bind(crate::venue::id())
-        .fetch_optional(&state.db.postgres)
+        .fetch_optional(&db.postgres)
         .await?
         .flatten()
     };
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT fiat_feed_insert_ops($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    let payload = serde_json::json!({
+        "kind": request.kind,
+        "base_url": request.base_url,
+        "file_inbox": request.file_inbox,
+        "file_outbox": request.file_outbox,
+        "file_done": request.file_done,
+        "participant_id": request.participant_id,
+        "credential_set": !credential.is_empty(),
+        "credential_sealed": sealed.as_ref().map(hex::encode),
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "fiat_feed",
+        "venue",
+        "reconciliation",
+        "reconciliation",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            let sealed = pair
+                .payload
+                .get("credential_sealed")
+                .and_then(|value| value.as_str())
+                .and_then(|value| hex::decode(value).ok())
+                .or(sealed);
+            sqlx::query_scalar(
+                "SELECT fiat_feed_insert_ops($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            )
+            .bind(crate::venue::id())
+            .bind(request.kind.trim())
+            .bind(request.base_url.as_deref())
+            .bind(request.file_inbox.as_deref())
+            .bind(request.file_outbox.as_deref())
+            .bind(request.file_done.as_deref())
+            .bind(request.participant_id.as_deref())
+            .bind(sealed)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(request.reason.trim())
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(request.kind.trim())
-    .bind(request.base_url.as_deref())
-    .bind(request.file_inbox.as_deref())
-    .bind(request.file_outbox.as_deref())
-    .bind(request.file_done.as_deref())
-    .bind(request.participant_id.as_deref())
-    .bind(sealed)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(request.reason.trim())
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -2020,7 +2545,8 @@ pub struct ChainSourceRequest {
     pub token: String,
     pub name: String,
     pub rpc_url: Option<String>,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -2030,7 +2556,8 @@ pub async fn insert_chain_source(
     headers: HeaderMap,
     Json(request): Json<ChainSourceRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
     if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
         return Err(ExchangeError::InvalidParameter { message });
     }
@@ -2043,17 +2570,36 @@ pub async fn insert_chain_source(
     if let Some(url) = rpc_url {
         crate::custody::adapter::rpc::check_url(url)?;
     }
-    let id: Uuid = sqlx::query_scalar("SELECT chain_source_insert_ops($1, $2, $3, $4, $5, $6, $7)")
-        .bind(crate::venue::id())
-        .bind(token)
-        .bind(request.name.trim())
-        .bind(session.staff_id)
-        .bind(request.actor_b)
-        .bind(request.reason.trim())
-        .bind(rpc_url)
-        .fetch_one(&state.db.postgres)
-        .await
-        .map_err(raised)?;
+    let payload = serde_json::json!({
+        "token": request.token,
+        "name": request.name,
+        "rpc_url": request.rpc_url,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "chain_source",
+        &format!("{}:{}", token, request.name.trim()),
+        "market",
+        "reconciliation",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar("SELECT chain_source_insert_ops($1, $2, $3, $4, $5, $6, $7)")
+                .bind(crate::venue::id())
+                .bind(token)
+                .bind(request.name.trim())
+                .bind(pair.actor_a)
+                .bind(pair.actor_b)
+                .bind(request.reason.trim())
+                .bind(rpc_url)
+                .fetch_one(&db.postgres)
+                .await
+                .map_err(raised)
+        },
+    )
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 
@@ -2062,7 +2608,8 @@ pub struct OperatingAddressRequest {
     pub token: String,
     pub tier: String,
     pub address: String,
-    pub actor_b: Uuid,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
     pub reason: String,
 }
 
@@ -2072,32 +2619,52 @@ pub async fn insert_operating_address(
     headers: HeaderMap,
     Json(request): Json<OperatingAddressRequest>,
 ) -> Result<Json<serde_json::Value>> {
-    let session = role(&state, &headers, "market").await?;
+    let session = bearer(&state, &headers).await?;
+    let db = state.db.clone();
     if let Err(message) = crate::kyc::validate_reason(request.reason.trim()) {
         return Err(ExchangeError::InvalidParameter { message });
     }
     let token = chain_token(&request.token)?;
     let (address, key_path) = crate::custody::adapter::accept_operating_address(
-        &state.db,
+        &db,
         token,
         request.tier.trim(),
         request.address.trim(),
     )
     .await?;
-    let id: Uuid = sqlx::query_scalar(
-        "SELECT operating_address_insert_ops($1, $2, $3::wallet_tier, $4, $5, $6, $7, $8)",
+    let payload = serde_json::json!({
+        "token": request.token,
+        "tier": request.tier,
+        "address": request.address,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "operating_address",
+        &format!("{}:{}", token, request.tier.trim()),
+        "market",
+        "reconciliation",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT operating_address_insert_ops($1, $2, $3::wallet_tier, $4, $5, $6, $7, $8)",
+            )
+            .bind(crate::venue::id())
+            .bind(token)
+            .bind(request.tier.trim())
+            .bind(address)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(request.reason.trim())
+            .bind(key_path)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
     )
-    .bind(crate::venue::id())
-    .bind(token)
-    .bind(request.tier.trim())
-    .bind(address)
-    .bind(session.staff_id)
-    .bind(request.actor_b)
-    .bind(request.reason.trim())
-    .bind(key_path)
-    .fetch_one(&state.db.postgres)
-    .await
-    .map_err(raised)?;
+    .await?;
     Ok(Json(serde_json::json!({ "id": id })))
 }
 

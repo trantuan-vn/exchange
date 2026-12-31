@@ -1701,10 +1701,19 @@ async fn day_1() {
         .unwrap();
         let amount: u128 = collected.parse().unwrap();
         assert!(amount > 0, "{kind} collected {amount}");
+        let sweep = json!({ "kind": kind, "amount": amount.to_string() });
         let (status, body) = day_call(
             &format!("{}/ops/sweeps", server.ops_url),
             Some(&token_a),
-            Some(json!({ "kind": kind, "amount": amount.to_string(), "actor_b": staff_b })),
+            Some(sweep.clone()),
+        )
+        .await;
+        assert_eq!(status, 409, "{body}");
+        assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
+        let (status, body) = day_call(
+            &format!("{}/ops/sweeps", server.ops_url),
+            Some(&token_b),
+            Some(sweep),
         )
         .await;
         assert_eq!(day_ok(status, &body)["status"], "awaiting_bank");
@@ -1773,10 +1782,19 @@ async fn day_1() {
     )
     .await;
     day_ok(status, &body);
+    let cancel = json!({ "market_id": "BASE/VND" });
+    let (status, body) = day_call(
+        &format!("{}/ops/markets/cancel-open", server.ops_url),
+        Some(&token_a),
+        Some(cancel.clone()),
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
     let (status, body) = day_call(
         &format!("{}/ops/markets/cancel-open", server.ops_url),
         Some(&token_b),
-        Some(json!({ "market_id": "BASE/VND", "actor_b": staff })),
+        Some(cancel),
     )
     .await;
     assert!(day_ok(status, &body)["cancelled"].as_u64().unwrap() >= 1);
@@ -1895,16 +1913,24 @@ async fn day_1() {
     )
     .await;
     assert_eq!(body["code"], "DISCLOSURE_LATE", "{status} {body}");
+    let disclosure = json!({
+        "kind": "incident",
+        "title": "Su co thi truong",
+        "body": "Da ngat va mo lai sau cong bo.",
+        "incident_id": incident,
+    });
     let (status, body) = day_call(
         &format!("{}/ops/disclosures", server.ops_url),
         Some(&token_a),
-        Some(json!({
-            "kind": "incident",
-            "title": "Su co thi truong",
-            "body": "Da ngat va mo lai sau cong bo.",
-            "incident_id": incident,
-            "actor_b": staff_b,
-        })),
+        Some(disclosure.clone()),
+    )
+    .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
+    let (status, body) = day_call(
+        &format!("{}/ops/disclosures", server.ops_url),
+        Some(&token_b),
+        Some(disclosure),
     )
     .await;
     day_ok(status, &body);

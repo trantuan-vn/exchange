@@ -8,6 +8,9 @@ import { ConfirmDestroy, DualBlock, Toast } from "@/components/desk";
 import { MarketDraftPanel } from "@/components/draft";
 import { Button, Note, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
 import {
+  confirmingSeat,
+  dualBody,
+  dualMessage,
   hasRole,
   loadStaff,
   localInputValue,
@@ -16,6 +19,7 @@ import {
   opsJson,
   reasonError,
   toRfc3339,
+  type DualPending,
 } from "@/lib/ops";
 import { formatWhen, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
@@ -51,7 +55,6 @@ export default function MarketDetailPage() {
   const [pilotOpen, setPilotOpen] = useState(false);
   const [bookHalted, setBookHalted] = useState(false);
   const [reason, setReason] = useState("");
-  const [actorB, setActorB] = useState("");
   const [confirm, setConfirm] = useState("");
   const [tick, setTick] = useState("");
   const [lot, setLot] = useState("");
@@ -61,6 +64,7 @@ export default function MarketDetailPage() {
   const [windowSec, setWindowSec] = useState("60");
   const [slip, setSlip] = useState("500");
   const [note, setNote] = useState<string | null>(null);
+  const [statusPending, setStatusPending] = useState<DualPending | null>(null);
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<Detail>(marketApiPath(id));
@@ -81,15 +85,25 @@ export default function MarketDetailPage() {
     void load();
   }, [load]);
 
-  async function changeStatus(next: string, second?: string) {
-    const problem = reasonError(reason);
-    if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/markets/status", {
+  async function changeStatus(next: string, pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setNote(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/markets/status", {
       method: "POST",
-      body: JSON.stringify({ market_id: id, status: next, reason, actor_b: second || null }),
+      body: JSON.stringify(dualBody(pending, { market_id: id, status: next, reason })),
     });
     setNote(
-      ok ? t("action.recorded") : body.code === "SELF_APPROVAL" ? t("markets.self") : body.code || t("kyc.forbidden")
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
     );
     if (ok) {
       setConfirm("");
@@ -97,46 +111,75 @@ export default function MarketDetailPage() {
     }
   }
 
-  async function goLive() {
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/go-live", {
+  async function goLive(pending?: DualPending | null) {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/assets/go-live", {
       method: "POST",
-      body: JSON.stringify({ market_id: id, actor_b: actorB }),
-    });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
-    if (ok) await load();
-  }
-
-  async function cancelOpen() {
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/markets/cancel-open", {
-      method: "POST",
-      body: JSON.stringify({ market_id: id, actor_b: actorB }),
+      body: JSON.stringify(dualBody(pending, { market_id: id })),
     });
     setNote(
-      ok
-        ? t("action.recorded")
-        : body.code === "MARKET_NOT_HALTED"
-          ? t("markets.needHalt")
-          : body.code || t("kyc.forbidden")
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
     );
     if (ok) await load();
   }
 
-  async function insertParams() {
-    const problem = reasonError(reason);
-    if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/markets/params", {
+  async function cancelOpen(pending?: DualPending | null) {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/markets/cancel-open", {
       method: "POST",
-      body: JSON.stringify({
-        market_id: id,
-        tick_size: tick,
-        lot_size: lot,
-        min_size: min,
-        effective_at: toRfc3339(effective),
-        actor_b: actorB,
-        reason,
-      }),
+      body: JSON.stringify(dualBody(pending, { market_id: id })),
     });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    setNote(
+      ok
+        ? t("action.recorded")
+        : dualMessage(
+            false,
+            status,
+            body.code,
+            t("action.recorded"),
+            t("dual.wait"),
+            t("markets.self"),
+            body.code === "MARKET_NOT_HALTED" ? t("markets.needHalt") : body.code || t("kyc.forbidden")
+          )
+    );
+    if (ok) await load();
+  }
+
+  async function insertParams(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setNote(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/markets/params", {
+      method: "POST",
+      body: JSON.stringify(
+        dualBody(pending, {
+          market_id: id,
+          tick_size: tick,
+          lot_size: lot,
+          min_size: min,
+          effective_at: toRfc3339(effective),
+          reason,
+        })
+      ),
+    });
+    setNote(
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
+    );
     if (ok) await load();
   }
 
@@ -232,7 +275,7 @@ export default function MarketDetailPage() {
             </Note>
           )}
           {detail.status === "delisted" && <Note>{t("markets.delistedStay")}</Note>}
-          {canLegal && (
+          {(canLegal || canMarket) && (
             <MarketDraftPanel
               key={[detail.id, detail.investor_scope, detail.tick_size, detail.lot_size, detail.min_size].join("|")}
               market={detail}
@@ -270,47 +313,59 @@ export default function MarketDetailPage() {
               {detail.status === "pending_notice" && (
                 <DualBlock
                   role="market"
-                  actorB={actorB}
-                  onActorB={setActorB}
-                  confirmLabel={pilotOpen ? t("markets.goLive") : t("markets.goLive")}
+                  kind={pilotOpen ? "go_live" : "market_status"}
+                  target={pilotOpen ? id : `${id}:trading`}
+                  confirmLabel={t("markets.goLive")}
                   disabled={!staff?.may_approve || detail.listing_missing.length > 0}
-                  onConfirm={() => void (pilotOpen ? goLive() : changeStatus("trading", actorB))}
+                  onConfirm={(pending) => void (pilotOpen ? goLive(pending) : changeStatus("trading", pending))}
                 />
               )}
               {(detail.status === "trading" || detail.status === "halt") && (
                 <>
-                  <DualBlock role="market" actorB={actorB} onActorB={setActorB} showConfirm={false} />
+                  <DualBlock
+                    role="market"
+                    kind="market_status"
+                    target={`${id}:withdraw_only`}
+                    showConfirm={false}
+                    onPending={setStatusPending}
+                  />
                   <ConfirmDestroy
                     expect={detail.id}
                     value={confirm}
                     onChange={setConfirm}
                     label={t("markets.withdrawOnly")}
-                    disabled={!staff?.may_approve || !actorB}
-                    onConfirm={() => void changeStatus("withdraw_only", actorB)}
+                    disabled={!staff?.may_approve}
+                    onConfirm={() => void changeStatus("withdraw_only", statusPending)}
                   />
                 </>
               )}
               {detail.status === "withdraw_only" && (
                 <>
-                  <DualBlock role="market" actorB={actorB} onActorB={setActorB} showConfirm={false} />
+                  <DualBlock
+                    role="market"
+                    kind="market_status"
+                    target={`${id}:delisted`}
+                    showConfirm={false}
+                    onPending={setStatusPending}
+                  />
                   <ConfirmDestroy
                     expect={detail.id}
                     value={confirm}
                     onChange={setConfirm}
                     label={t("markets.delist")}
-                    disabled={!staff?.may_approve || !actorB || detail.open_orders > 0}
-                    onConfirm={() => void changeStatus("delisted", actorB)}
+                    disabled={!staff?.may_approve || (detail.open_orders > 0 && !confirmingSeat(statusPending))}
+                    onConfirm={() => void changeStatus("delisted", statusPending)}
                   />
                 </>
               )}
               <div>
                 <DualBlock
                   role="market"
-                  actorB={actorB}
-                  onActorB={setActorB}
+                  kind="cancel_open"
+                  target={id}
                   confirmLabel={t("markets.cancelOpen")}
                   disabled={!staff?.may_approve || !haltedEnough}
-                  onConfirm={() => void cancelOpen()}
+                  onConfirm={(pending) => void cancelOpen(pending)}
                 />
                 {!haltedEnough && <p className="mt-2 text-sm text-text-dim">{t("markets.needHalt")}</p>}
               </div>
@@ -356,11 +411,11 @@ export default function MarketDetailPage() {
               </div>
               <DualBlock
                 role="market"
-                actorB={actorB}
-                onActorB={setActorB}
+                kind="market_params"
+                target={id}
                 confirmLabel={t("markets.params")}
                 disabled={!staff?.may_approve}
-                onConfirm={() => void insertParams()}
+                onConfirm={(pending) => void insertParams(pending)}
               />
               <p className="text-sm font-medium">{t("markets.insertCircuit")}</p>
               <div className="grid gap-2 sm:grid-cols-2">

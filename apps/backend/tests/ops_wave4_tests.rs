@@ -39,8 +39,10 @@ struct World {
     staff_b: Uuid,
     _staff_c: Uuid,
     address_a: String,
+    address_b: String,
     address_c: String,
     secret_a: Vec<u8>,
+    secret_b: Vec<u8>,
     secret_c: Vec<u8>,
     market_id: String,
 }
@@ -139,8 +141,10 @@ async fn world() -> World {
         staff_b,
         _staff_c: staff_c,
         address_a,
+        address_b,
         address_c,
         secret_a,
+        secret_b,
         secret_c,
         market_id: market.id,
     }
@@ -210,6 +214,15 @@ async fn post(world: &World, token: &str, path: &str, body: Value) -> (u16, Valu
     (status, body)
 }
 
+async fn two(world: &World, path: &str, body: Value) -> (u16, Value) {
+    let first = login(world, &world.address_a, &world.secret_a).await;
+    let (status, reply) = post(world, &first, path, body.clone()).await;
+    assert_eq!(status, 409, "{reply}");
+    assert_eq!(reply["code"], "APPROVAL_NEEDS_SECOND", "{reply}");
+    let second = login(world, &world.address_b, &world.secret_b).await;
+    post(world, &second, path, body).await
+}
+
 fn surveillance_body(actor_b: Uuid, cancel_min_count: i32) -> Value {
     json!({
         "enabled": true,
@@ -272,9 +285,8 @@ async fn ops_1_support_cannot_write_or_see_surveillance() {
 async fn ops_2_cancel_min_count_inserts_a_new_row() {
     let world = world().await;
     let compliance = login(&world, &world.address_a, &world.secret_a).await;
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &compliance,
         "/ops/parameters/surveillance",
         surveillance_body(world.staff_b, 13),
     )
@@ -308,9 +320,8 @@ async fn ops_16_two_market_insert_caps_and_engine_rejects() {
             .fetch_one(&world.db.postgres)
             .await
             .unwrap();
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &market,
         "/ops/parameters/risk-caps",
         json!({
             "max_order_quote": "10",
@@ -320,7 +331,6 @@ async fn ops_16_two_market_insert_caps_and_engine_rejects() {
             "price_band_bps": 400,
             "api_read_per_10s": 150,
             "api_trade_per_10s": 80,
-            "actor_b": world.staff_b,
             "reason": "tighten caps"
         }),
     )

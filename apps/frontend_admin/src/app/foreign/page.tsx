@@ -4,13 +4,12 @@ import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { PageHeader, Panel, fieldClass } from "@/components/ui";
-import { loadStaff, opsJson } from "@/lib/ops";
+import { dualBody, dualMessage, loadStaff, opsJson, type DualPending } from "@/lib/ops";
 import { useI18n } from "@/lib/i18n";
 
 export default function ForeignPage() {
   const { t } = useI18n();
   const [venue, setVenue] = useState("");
-  const [actor, setActor] = useState("");
   const [quote, setQuote] = useState("");
   const [kind, setKind] = useState("crypto");
   const [decimals, setDecimals] = useState("6");
@@ -28,18 +27,43 @@ export default function ForeignPage() {
   const [bps, setBps] = useState("0");
   const [taxAt, setTaxAt] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const staff = typeof window === "undefined" ? null : loadStaff();
+  const venueKey = staff?.venue_id ?? venue;
 
   useEffect(() => {
     setVenue(loadStaff()?.venue_id ?? "");
+    void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
+      const waiting = body.ok ? (body.body.open ?? []) : [];
+      const permit = waiting.find((item) => item.kind === "liquidity_permit");
+      if (permit?.target) {
+        const [nextMode, nextEffective] = permit.target.split(":");
+        if (nextMode) setMode(nextMode);
+        if (nextEffective) setEffective(permit.target.slice(nextMode.length + 1));
+      }
+      const tax = waiting.find((item) => item.kind === "tax_policy");
+      if (tax?.target) {
+        const split = tax.target.indexOf(":");
+        if (split > 0) {
+          setBps(tax.target.slice(0, split));
+          setTaxAt(tax.target.slice(split + 1));
+        }
+      }
+    });
   }, []);
   const vietnam = venue === "vn" || venue === "internal" || venue === "";
 
-  const post = async (path: string, body: Record<string, unknown>) => {
-    const { ok, body: next } = await opsJson<{ code?: string }>(path, {
+  const post = async (path: string, body: Record<string, unknown>, pending?: DualPending | null) => {
+    const {
+      ok,
+      status,
+      body: next,
+    } = await opsJson<{ code?: string }>(path, {
       method: "POST",
-      body: JSON.stringify(body),
+      body: JSON.stringify(dualBody(pending, body)),
     });
-    setNote(ok ? t("action.recorded") : next.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
+    setNote(
+      dualMessage(ok, status, next.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
   };
 
   return (
@@ -51,7 +75,6 @@ export default function ForeignPage() {
         ) : (
           <>
             <p className="text-sm text-text-dim">{t("foreign.lead")}</p>
-            <DualBlock role="legal" actorB={actor} onActorB={setActor} showConfirm={false} />
             <h2 className="text-sm font-medium">{t("foreign.seal")}</h2>
             <input
               className={fieldClass}
@@ -83,23 +106,27 @@ export default function ForeignPage() {
               onChange={(event) => setYears(event.target.value)}
               placeholder="retention_years"
             />
-            <button
-              type="button"
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm"
-              disabled={!actor || !quote || !region}
-              onClick={() =>
-                void post("/ops/venue/seal", {
-                  actor_b: actor,
-                  quote_ticker: quote,
-                  quote_kind: kind,
-                  quote_decimals: Number(decimals),
-                  data_region: region,
-                  retention_years: Number(years),
-                })
+            <DualBlock
+              role="legal"
+              peerRole="engineering"
+              kind="venue_seal"
+              target={venueKey}
+              disabled={!staff?.may_approve || !quote || !region}
+              confirmLabel={t("foreign.seal")}
+              onConfirm={(pending) =>
+                void post(
+                  "/ops/venue/seal",
+                  {
+                    quote_ticker: quote,
+                    quote_kind: kind,
+                    quote_decimals: Number(decimals),
+                    data_region: region,
+                    retention_years: Number(years),
+                  },
+                  pending
+                )
               }
-            >
-              {t("foreign.seal")}
-            </button>
+            />
             <h2 className="text-sm font-medium">{t("foreign.auth")}</h2>
             <input
               className={fieldClass}
@@ -137,33 +164,38 @@ export default function ForeignPage() {
               onChange={(event) => setFiat(event.target.value)}
               placeholder="fiat_rail_ref"
             />
-            <button
-              type="button"
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm"
-              disabled={!actor}
-              onClick={() =>
-                void post("/ops/foreign/authorization", {
-                  actor_b: actor,
-                  license_ref: license,
-                  region_attestation_ref: regionAttest,
-                  cold_key_ref: cold,
-                  pentest_ref: pentest,
-                  log_sink_ref: logs,
-                  fiat_rail_ref: fiat,
-                  test_fixture: false,
-                })
+            <DualBlock
+              role="legal"
+              peerRole="engineering"
+              kind="foreign_authorization"
+              target={venueKey}
+              disabled={!staff?.may_approve}
+              confirmLabel={t("foreign.auth")}
+              onConfirm={(pending) =>
+                void post(
+                  "/ops/foreign/authorization",
+                  {
+                    license_ref: license,
+                    region_attestation_ref: regionAttest,
+                    cold_key_ref: cold,
+                    pentest_ref: pentest,
+                    log_sink_ref: logs,
+                    fiat_rail_ref: fiat,
+                    test_fixture: false,
+                  },
+                  pending
+                )
               }
-            >
-              {t("foreign.auth")}
-            </button>
-            <button
-              type="button"
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm"
-              disabled={!actor}
-              onClick={() => void post("/ops/foreign/arm", { actor_b: actor })}
-            >
-              {t("foreign.arm")}
-            </button>
+            />
+            <DualBlock
+              role="legal"
+              peerRole="engineering"
+              kind="foreign_arm"
+              target={venueKey}
+              disabled={!staff?.may_approve}
+              confirmLabel={t("foreign.arm")}
+              onConfirm={(pending) => void post("/ops/foreign/arm", {}, pending)}
+            />
             <h2 className="text-sm font-medium">{t("foreign.permit")}</h2>
             <input
               className={fieldClass}
@@ -183,21 +215,25 @@ export default function ForeignPage() {
               onChange={(event) => setEffective(event.target.value)}
               placeholder="effective_at RFC3339"
             />
-            <button
-              type="button"
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm"
-              disabled={!actor || !clause || !effective}
-              onClick={() =>
-                void post("/ops/liquidity/permits", {
-                  actor_b: actor,
-                  mode,
-                  license_clause_ref: clause,
-                  effective_at: effective,
-                })
+            <DualBlock
+              role="legal"
+              peerRole="market"
+              kind="liquidity_permit"
+              target={`${mode}:${effective}`}
+              disabled={!staff?.may_approve || !clause || !effective}
+              confirmLabel={t("foreign.permit")}
+              onConfirm={(pending) =>
+                void post(
+                  "/ops/liquidity/permits",
+                  {
+                    mode,
+                    license_clause_ref: clause,
+                    effective_at: effective,
+                  },
+                  pending
+                )
               }
-            >
-              {t("foreign.permit")}
-            </button>
+            />
             <h2 className="text-sm font-medium">{t("foreign.tax")}</h2>
             <input
               className={fieldClass}
@@ -211,14 +247,17 @@ export default function ForeignPage() {
               onChange={(event) => setTaxAt(event.target.value)}
               placeholder="effective_at RFC3339"
             />
-            <button
-              type="button"
-              className="h-9 rounded-md bg-surface-2 px-3 text-sm"
-              disabled={!actor || !taxAt}
-              onClick={() => void post("/ops/tax/policies", { actor_b: actor, bps: Number(bps), effective_at: taxAt })}
-            >
-              {t("foreign.tax")}
-            </button>
+            <DualBlock
+              role="legal"
+              peerRole="reconciliation"
+              kind="tax_policy"
+              target={`${Number(bps)}:${taxAt}`}
+              disabled={!staff?.may_approve || !taxAt}
+              confirmLabel={t("foreign.tax")}
+              onConfirm={(pending) =>
+                void post("/ops/tax/policies", { bps: Number(bps), effective_at: taxAt }, pending)
+              }
+            />
             <Toast text={note} />
           </>
         )}

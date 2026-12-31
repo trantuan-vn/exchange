@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ReasonBox } from "@/components/Shell";
 import { Button, fieldClass } from "@/components/ui";
-import { loadPeers, loadStaff, type StaffPeer } from "@/lib/ops";
+import { hasRole, loadStaff, opsJson, type DualPending } from "@/lib/ops";
 import { roleKey } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -57,10 +57,11 @@ export function Drawer({
 export function DualBlock({
   role,
   peerRole,
-  actorB,
-  onActorB,
+  kind,
+  target,
   reason,
   onReason,
+  onPending,
   needReason = false,
   disabled = false,
   confirmLabel,
@@ -69,52 +70,92 @@ export function DualBlock({
 }: {
   role: string;
   peerRole?: string;
-  actorB: string;
-  onActorB: (value: string) => void;
+  kind: string;
+  target: string;
   reason?: string;
   onReason?: (value: string) => void;
+  onPending?: (pending: DualPending | null) => void;
   needReason?: boolean;
   disabled?: boolean;
   confirmLabel?: string;
-  onConfirm?: () => void;
+  onConfirm?: (pending: DualPending | null) => void;
   showConfirm?: boolean;
 }) {
   const { t } = useI18n();
   const staff = loadStaff();
-  const [peers, setPeers] = useState<StaffPeer[]>([]);
+  const [pending, setPending] = useState<DualPending | null>(null);
   const second = peerRole ?? role;
   useEffect(() => {
-    void loadPeers(second).then(setPeers);
-  }, [second]);
+    if (!kind) {
+      setPending(null);
+      onPending?.(null);
+      return;
+    }
+    let live = true;
+    const load = () => {
+      const path = target
+        ? `/ops/dual?kind=${encodeURIComponent(kind)}&target=${encodeURIComponent(target)}`
+        : `/ops/dual?kind=${encodeURIComponent(kind)}`;
+      void opsJson<{ pending?: DualPending | null; open?: DualPending[] }>(path).then((body) => {
+        if (!live) return;
+        const listed = body.ok ? (body.body.open ?? []) : [];
+        const matched = body.ok ? (body.body.pending ?? null) : null;
+        const next =
+          matched ??
+          listed.find((row) => !target || row.target === target) ??
+          listed.find((row) => Boolean(target) && Boolean(row.target?.startsWith(target))) ??
+          (!target ? (listed[0] ?? null) : null);
+        setPending(next);
+        onPending?.(next);
+        if (next?.reason && onReason && !(reason ?? "").trim()) onReason(next.reason);
+      });
+    };
+    load();
+    const timer = window.setInterval(load, 2000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [kind, target, onReason, onPending, reason]);
   const roleLabel = roleKey(second);
+  const mine = Boolean(pending && staff?.staff_id === pending.actor_a);
+  const confirmSecond = Boolean(pending && staff && staff.staff_id !== pending.actor_a);
+  const seatRole = confirmSecond ? second : role;
+  const canSeat = hasRole(staff, seatRole);
   return (
     <div className="space-y-3 rounded-md border border-line bg-canvas p-3">
       <p className="text-sm font-medium">{t("dual.title")}</p>
       <div className="grid gap-2 text-sm sm:grid-cols-2">
         <div className="rounded-md border border-line bg-surface px-3 py-2">
           <p className="text-xs text-text-dim">{t("dual.seat1")}</p>
-          <p>{staff?.display_name}</p>
-          <p className="text-xs text-text-dim">{t("dual.locked")}</p>
+          <p>{pending ? t("dual.locked") : staff?.display_name}</p>
+          <p className="text-xs text-text-dim">{pending ? t("dual.locked") : t("dual.seat1")}</p>
         </div>
         <div className="rounded-md border border-line bg-surface px-3 py-2">
           <p className="text-xs text-text-dim">{t("dual.seat2")}</p>
           <p className="text-xs text-text-dim">
-            {t("dual.need")} {roleLabel ? t(roleLabel) : role}
+            {t("dual.need")} {roleLabel ? t(roleLabel) : second}
           </p>
-          <select className={cn(fieldClass, "mt-2")} value={actorB} onChange={(event) => onActorB(event.target.value)}>
-            <option value="">{t("dual.pick")}</option>
-            {peers.map((peer) => (
-              <option key={peer.id} value={peer.id}>
-                {peer.display_name}
-              </option>
-            ))}
-          </select>
+          <p className="mt-2 text-sm">{pending ? t("dual.wait") : t("dual.seat2")}</p>
         </div>
       </div>
+      {mine && <p className="text-sm text-warn">{t("markets.stood")}</p>}
+      {pending?.reason ? <p className="text-sm text-text-dim">{pending.reason}</p> : null}
       {needReason && reason !== undefined && onReason && <ReasonBox value={reason} onChange={onReason} />}
       {showConfirm && (
-        <Button type="button" disabled={disabled || !actorB || !staff?.may_approve} onClick={onConfirm}>
-          {confirmLabel ?? t("kyc.confirmSecond")}
+        <Button
+          type="button"
+          disabled={(disabled && !confirmSecond) || mine || !staff?.may_approve || !canSeat}
+          onClick={() => {
+            onConfirm?.(pending);
+            window.setTimeout(() => {
+              void opsJson<{ pending?: DualPending | null }>(
+                `/ops/dual?kind=${encodeURIComponent(kind)}&target=${encodeURIComponent(pending?.target ?? target)}`
+              ).then((body) => setPending(body.ok ? (body.body.pending ?? null) : null));
+            }, 400);
+          }}
+        >
+          {confirmSecond ? t("kyc.confirmSecond") : (confirmLabel ?? t("dual.stand"))}
         </Button>
       )}
       {!staff?.may_approve && <p className="text-sm text-warn">{t("header.cooloff")}</p>}

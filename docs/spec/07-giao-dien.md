@@ -341,6 +341,8 @@ Hàng rút: mã, tài sản, số lượng, đích rút gọn, ngưỡng, thời
 
 Đối soát: sổ cái, ví hoặc ngân hàng, chênh, lần ghi, đang ngắt rút hay không. Lệch quá ngưỡng thì dải `danger`. Gỡ ngắt là hai `reconciliation`, chỉ khi hàng đối soát mới nhất sạch và mới hơn lần ngắt. Nút tắt thì nói điều kiện nào chưa đạt.
 
+Khoản nạp VND chưa khớp: mã ngân hàng, số tiền, nội dung, bốn số cuối, tên chủ, trạng thái. Khớp lại hoặc hoàn trả là hai `reconciliation`. Nút khớp lại tắt khi tên hoặc số chưa chỉ đúng một khách. `support` thấy cùng danh sách trên khiếu nại, không có nút chuyển tiền.
+
 Quét phí và thuế VND là việc riêng: số được quét, trạng thái sao kê hai chiều, nút yêu cầu. Không ô nhập số lớn hơn phần đã thu. Hai người khi hàm đòi hai người.
 
 ### 8.5 Cảnh báo
@@ -351,7 +353,7 @@ Cờ đóng vị thế nằm trong ngăn tài khoản, vai trò `compliance`. C�
 
 ### 8.6 Khiếu nại, quy trình, công bố
 
-Khiếu nại: chưa nhận, đang xử lý, đã đóng. Nhận việc gọi assign. Nút tắt nếu tên hiển thị của mình nằm trong thân vụ, và nói lý do. Đóng vụ cần kết quả. Không lối sang ảnh giấy tờ hay sang cảnh báo.
+Khiếu nại: chưa nhận, đang xử lý, đã đóng. Nhận việc gọi assign. Nút tắt nếu tên hiển thị của mình nằm trong thân vụ, và nói lý do. Đóng vụ cần kết quả. Không lối sang ảnh giấy tờ hay sang cảnh báo. Khiếu nại nạp VND hiện danh sách khoản chưa khớp để đối chiếu trước khi đóng.
 
 `legal` thấy đủ mười quy trình và trạng thái. Bản chưa `issued` không có nút “xem như khách”. Công bố và sự cố dùng đủ trường giai đoạn D, gồm `customer_impact`.
 

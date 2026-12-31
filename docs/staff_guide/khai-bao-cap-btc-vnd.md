@@ -14,13 +14,13 @@ Nếu chỉ cần khai báo cặp, làm tới mục 5. `just compose-vn-up` đã
 
 ## 1. Trước khi bắt đầu
 
-| Việc | Giá trị |
-| --- | --- |
-| Cổng nhân sự | http://127.0.0.1:3001 |
+| Việc           | Giá trị                                                                      |
+| -------------- | ---------------------------------------------------------------------------- |
+| Cổng nhân sự   | http://127.0.0.1:3001                                                        |
 | Trang làm việc | **Tài sản** (`/assets`), **Thị trường** (`/markets`), **Biểu phí** (`/fees`) |
-| Cặp | `BTC/VND` |
-| Số lẻ BTC | 8, nên `1 BTC = 100.000.000 atoms` (satoshi) |
-| Số lẻ VND | 0, nên `1 atom = 1 đồng` |
+| Cặp            | `BTC/VND`                                                                    |
+| Số lẻ BTC      | 8, nên `1 BTC = 100.000.000 atoms` (satoshi)                                 |
+| Số lẻ VND      | 0, nên `1 atom = 1 đồng`                                                     |
 
 Chạy stack trong thư mục gốc của dự án:
 
@@ -30,14 +30,14 @@ just compose-vn-up
 
 Đăng nhập bằng ví của một nhân sự, ví dụ MetaMask, rồi bấm **Ký và vào**.
 
-Cần hai nhân sự khác nhau. Người đang đăng nhập là **Chỗ 1**, người còn lại được chọn ở **Chỗ 2**.
+Cần hai nhân sự khác nhau. Người đang đăng nhập đứng **Chỗ 1**. Người thứ hai đăng nhập phiên của mình rồi xác nhận. Không chọn người khác trên cùng một phiên.
 
-| Việc | Chỗ 1 | Chỗ 2 |
-| --- | --- | --- |
-| Tạo, sửa, gỡ token hoặc cặp nháp | Pháp chế (`legal`) | Thị trường (`market`) |
-| Mở giao dịch, đổi tham số sau khi mở | Thị trường (`market`) | Thị trường (`market`) |
-| Chèn biên ngắt giá, trượt giá | Thị trường (`market`) | Không cần |
-| Đề xuất biểu phí | Thị trường (`market`) | Người khác tự đăng nhập để duyệt |
+| Việc                                 | Chỗ 1                 | Chỗ 2                            |
+| ------------------------------------ | --------------------- | -------------------------------- |
+| Tạo, sửa, gỡ token hoặc cặp nháp     | Pháp chế (`legal`)    | Thị trường (`market`)            |
+| Mở giao dịch, đổi tham số sau khi mở | Thị trường (`market`) | Thị trường (`market`)            |
+| Chèn biên ngắt giá, trượt giá        | Thị trường (`market`) | Không cần                        |
+| Đề xuất biểu phí                     | Thị trường (`market`) | Người khác tự đăng nhập để duyệt |
 
 Nên dùng hai tài khoản có cả hai vai `legal` và `market`. Người chỉ có `legal` không thấy nút **Mở giao dịch** và menu **Biểu phí**.
 
@@ -47,23 +47,23 @@ Lý do bắt buộc, tối đa 200 ký tự, không chứa 9 chữ số liền n
 
 Mọi ô số trên form đều nhận số nguyên, không có dấu chấm hay dấu phẩy.
 
-| Ô trên form | Đơn vị | Nghĩa | Số mẫu | Giá trị thực |
-| --- | --- | --- | --- | --- |
-| Bước giá | đồng | Giá của 1 BTC phải là bội số của số này | `1` | 1 đồng |
-| Bước khối lượng | atoms | Khối lượng lệnh phải là bội số của số này | `10000` | 0,0001 BTC |
-| Khối lượng tối thiểu | atoms | Lệnh nhỏ nhất được nhận | `10000` | 0,0001 BTC |
+| Ô trên form          | Đơn vị | Nghĩa                                     | Số mẫu  | Giá trị thực |
+| -------------------- | ------ | ----------------------------------------- | ------- | ------------ |
+| Bước giá             | đồng   | Giá của 1 BTC phải là bội số của số này   | `1`     | 1 đồng       |
+| Bước khối lượng      | atoms  | Khối lượng lệnh phải là bội số của số này | `10000` | 0,0001 BTC   |
+| Khối lượng tối thiểu | atoms  | Lệnh nhỏ nhất được nhận                   | `10000` | 0,0001 BTC   |
 
 Số mẫu lấy từ `apps/backend/config.vn.toml`. Form điền sẵn `1` ở cả ba ô, tức lệnh nhỏ nhất chỉ 0,00000001 BTC, nên hãy sửa lại hai ô khối lượng.
 
 Cách quy đổi khối lượng: `số điền = số BTC × 100.000.000`.
 
-| Muốn đặt | Số điền |
-| --- | --- |
-| 0,00001 BTC | `1000` |
-| 0,0001 BTC | `10000` |
-| 0,001 BTC | `100000` |
-| 0,01 BTC | `1000000` |
-| 0,1 BTC | `10000000` |
+| Muốn đặt    | Số điền    |
+| ----------- | ---------- |
+| 0,00001 BTC | `1000`     |
+| 0,0001 BTC  | `10000`    |
+| 0,001 BTC   | `100000`   |
+| 0,01 BTC    | `1000000`  |
+| 0,1 BTC     | `10000000` |
 
 Nên chọn **Khối lượng tối thiểu** bằng hoặc là bội số của **Bước khối lượng**. Với `10000`, lệnh 0,0002 BTC hợp lệ còn lệnh 0,00015 BTC bị từ chối. Nếu muốn giá nhảy theo nghìn đồng, đặt **Bước giá** là `1000`.
 
@@ -75,15 +75,15 @@ Mở menu **Tài sản**. Nếu bảng đã có dòng `BTC` với **Số lẻ** 
 
 Nếu chưa có, tìm khung **Tạo token** nằm dưới khung **Tài khoản ngân hàng của sàn** và điền:
 
-| Ô trên form | Điền | Ghi chú |
-| --- | --- | --- |
-| Mã | `BTC` | 2–16 ký tự, chỉ chữ in hoa và số |
-| Số lẻ | `8` | Bắt buộc là 8 để sau này bật được nạp rút trên mạng Bitcoin |
-| Tên | `Bitcoin` | Tên hiển thị |
+| Ô trên form | Điền      | Ghi chú                                                     |
+| ----------- | --------- | ----------------------------------------------------------- |
+| Mã          | `BTC`     | 2–16 ký tự, chỉ chữ in hoa và số                            |
+| Số lẻ       | `8`       | Bắt buộc là 8 để sau này bật được nạp rút trên mạng Bitcoin |
+| Tên         | `Bitcoin` | Tên hiển thị                                                |
 
-1. Ở khối **Hai người duyệt**, chọn nhân sự còn lại.
-2. Ghi lý do, ví dụ `Tao token BTC lab`.
-3. Bấm **Tạo token**.
+1. Ghi lý do, ví dụ `Tao token BTC lab`.
+2. Bấm **Tạo token**. Việc chờ người thứ hai.
+3. Đăng xuất, đăng nhập nhân sự `market`, mở lại **Tài sản**, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: bảng tài sản có dòng `BTC`. Tạo token không sinh ra số dư và chưa bật nạp rút.
 
@@ -91,24 +91,24 @@ Kiểm tra: bảng tài sản có dòng `BTC`. Tạo token không sinh ra số d
 
 Mở menu **Thị trường**. Bỏ qua khung **Ngắt cả sổ** ở đầu trang và cuộn xuống khung **Tạo thị trường**.
 
-| Ô trên form | Điền |
-| --- | --- |
-| Tài sản cơ sở | `BTC` |
-| Diện nhà đầu tư | **đã xác minh** |
-| Bước giá | `1` |
-| Bước khối lượng | `10000` |
-| Khối lượng tối thiểu | `10000` |
+| Ô trên form          | Điền            |
+| -------------------- | --------------- |
+| Tài sản cơ sở        | `BTC`           |
+| Diện nhà đầu tư      | **đã xác minh** |
+| Bước giá             | `1`             |
+| Bước khối lượng      | `10000`         |
+| Khối lượng tối thiểu | `10000`         |
 
 Chỉ gõ `BTC`, không gõ `/VND`. Form không có ô cho VND vì hệ thống tự ghép.
 
-| Diện nhà đầu tư | Ai được đặt lệnh |
-| --- | --- |
-| **đã xác minh** | Mọi khách đã được duyệt hồ sơ |
+| Diện nhà đầu tư           | Ai được đặt lệnh                         |
+| ------------------------- | ---------------------------------------- |
+| **đã xác minh**           | Mọi khách đã được duyệt hồ sơ            |
 | **nhà đầu tư nước ngoài** | Chỉ khách nước ngoài đã được duyệt hồ sơ |
 
-1. Chọn nhân sự còn lại ở **Chỗ 2**.
-2. Ghi lý do, ví dụ `Tao cap BTC/VND lab`.
-3. Bấm **Tạo thị trường**.
+1. Ghi lý do, ví dụ `Tao cap BTC/VND lab`.
+2. Bấm **Tạo thị trường**. Việc chờ người thứ hai.
+3. Đăng xuất, đăng nhập nhân sự `market` khác, mở lại **Thị trường**, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: bảng cuối trang có `BTC/VND` ở trạng thái **chờ công bố** (`pending_notice`). Khách chưa đặt lệnh được.
 
@@ -118,8 +118,8 @@ Bấm vào `BTC/VND` trong bảng để mở trang chi tiết http://127.0.0.1:3
 
 Dùng khung **Sửa hoặc gỡ thị trường** ngay bên dưới:
 
-- **Sửa:** đổi token của cặp, diện nhà đầu tư hoặc ba con số, chọn **Chỗ 2**, ghi lý do rồi bấm **Lưu thay đổi**. Thay đổi có hiệu lực ngay.
-- **Gỡ:** chọn **Chỗ 2**, ghi lý do, gõ `BTC/VND` vào ô **Gõ lại BTC/VND** rồi bấm **Gỡ thị trường**.
+- **Sửa:** đổi token của cặp, diện nhà đầu tư hoặc ba con số, ghi lý do rồi bấm **Lưu thay đổi**. Người `market` khác đăng nhập xác nhận. Thay đổi có hiệu lực sau chỗ 2.
+- **Gỡ:** ghi lý do, gõ `BTC/VND` vào ô **Gõ lại BTC/VND** rồi bấm **Gỡ thị trường**. Người `market` khác đăng nhập xác nhận.
 
 Muốn sửa hoặc gỡ token, mở **Tài sản**, bấm dòng `BTC` và dùng khung **Sửa hoặc gỡ token · BTC**. Cặp `BTC/VND` sẽ đổi mã hoặc bị gỡ theo token.
 
@@ -133,11 +133,11 @@ Hai mục này nằm ở khung cuối trang chi tiết. Khung đó không có ô
 2. Ở ô **Hiệu lực**, chọn thời điểm sau hiện tại ít nhất một phút. Giờ điền sẵn đã trôi qua nên sẽ báo `EFFECTIVE_IN_PAST`.
 3. Điền số và bấm nút tương ứng.
 
-| Mục | Ô | Số mẫu | Nghĩa |
-| --- | --- | --- | --- |
-| Chèn biên ngắt giá | Ô bên trái | `500` | Biên độ 5%. Nhận từ 1 đến 10000 bps |
-| Chèn biên ngắt giá | Ô bên phải | `60` | Khoảng thời gian theo dõi, tính bằng giây |
-| Chèn trượt giá | Ô duy nhất | `500` | 5%. Nhận từ 1 đến 10000 bps |
+| Mục                | Ô          | Số mẫu | Nghĩa                                     |
+| ------------------ | ---------- | ------ | ----------------------------------------- |
+| Chèn biên ngắt giá | Ô bên trái | `500`  | Biên độ 5%. Nhận từ 1 đến 10000 bps       |
+| Chèn biên ngắt giá | Ô bên phải | `60`   | Khoảng thời gian theo dõi, tính bằng giây |
+| Chèn trượt giá     | Ô duy nhất | `500`  | 5%. Nhận từ 1 đến 10000 bps               |
 
 Hai ô của **Chèn biên ngắt giá** không có nhãn. Với số mẫu, nếu giá khớp cuối lệch từ 5% trở lên so với giá khớp đầu trong 60 giây gần nhất, cặp tự chuyển sang **ngắt**. Chưa chèn thì cặp không tự ngắt.
 
@@ -149,11 +149,11 @@ Lưu ý: số nhập ở **Chèn trượt giá** được lưu và hiện trên 
 
 Sổ Việt Nam từ chối mọi lệnh khi chưa có biểu phí đang hiệu lực, kể cả khi cặp đã mở giao dịch. Xem dòng **Biểu phí đang hiệu lực** trên trang chi tiết. Ba số ở đó lần lượt là maker, taker và VAT, tính bằng bps. Nếu đã có số, sang mục 8.
 
-| Ô | Nghĩa | Số mẫu |
-| --- | --- | --- |
+| Ô               | Nghĩa                        | Số mẫu      |
+| --------------- | ---------------------------- | ----------- |
 | Phí maker (bps) | Phí của lệnh nằm chờ trên sổ | `5` (0,05%) |
-| Phí taker (bps) | Phí của lệnh khớp ngay | `10` (0,1%) |
-| VAT (bps) | Thuế tính trên tiền phí | `0` |
+| Phí taker (bps) | Phí của lệnh khớp ngay       | `10` (0,1%) |
+| VAT (bps)       | Thuế tính trên tiền phí      | `0`         |
 
 ### Biểu phí đầu tiên trên máy local
 
@@ -185,12 +185,12 @@ Biểu riêng của cặp được ưu tiên hơn biểu chung. Đề xuất ph�
 
 Nút **Mở giao dịch** bị tắt khi trang chi tiết còn dòng **Hồ sơ niêm yết còn thiếu**.
 
-| Mã còn thiếu | Cần có |
-| --- | --- |
-| `listing_notice` | Thông báo niêm yết của cặp |
-| `mof` | Báo cáo gửi Bộ Tài chính |
-| `mps` | Báo cáo gửi Bộ Công an |
-| `sbv` | Báo cáo gửi Ngân hàng Nhà nước |
+| Mã còn thiếu         | Cần có                                             |
+| -------------------- | -------------------------------------------------- |
+| `listing_notice`     | Thông báo niêm yết của cặp                         |
+| `mof`                | Báo cáo gửi Bộ Tài chính                           |
+| `mps`                | Báo cáo gửi Bộ Công an                             |
+| `sbv`                | Báo cáo gửi Ngân hàng Nhà nước                     |
 | `listing_disclosure` | Công bố niêm yết cho khách, gắn với thông báo trên |
 
 Cổng nhân sự hiện chưa có form nhập thông báo và báo cáo. Lựa chọn `listing` ở trang **Quy trình và công bố** cũng chưa gắn được với thông báo nên sẽ báo lỗi.
@@ -236,8 +236,8 @@ Kiểm tra: tải lại trang chi tiết, dòng **Hồ sơ niêm yết còn thi�
 ## 9. Mở giao dịch
 
 1. Trên trang chi tiết `BTC/VND`, ghi lý do vào ô **Lý do** phía trên nút **Mở giao dịch**, ví dụ `Mo giao dich BTC/VND lab`.
-2. Chọn nhân sự còn lại ở **Chỗ 2**.
-3. Bấm **Mở giao dịch**.
+2. Bấm **Mở giao dịch**. Việc chờ người thứ hai.
+3. Đăng xuất, đăng nhập nhân sự `market` khác, mở lại trang cặp, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: trạng thái chuyển sang **giao dịch** (`trading`). Từ đây không gỡ hẳn được cặp nữa.
 
@@ -256,13 +256,13 @@ Trang giao dịch của khách: http://localhost:3000/trade/BTC/VND
 
 Mọi thao tác dưới đây dùng chung ô **Lý do** ở khung giữa trang chi tiết.
 
-| Muốn | Cách làm |
-| --- | --- |
-| Đổi bước giá, khối lượng | Sửa số ở khung **Chèn tick, lot, min size**, chọn **Hiệu lực** trong tương lai, chọn **Chỗ 2** rồi bấm nút cùng tên. Lệnh đang mở giữ nguyên |
-| Tạm dừng | Bấm **Ngắt**. Lệnh đang mở giữ nguyên |
-| Mở lại | Nhân sự khác người đã ngắt đăng nhập và bấm **Mở lại giao dịch** |
-| Hủy mọi lệnh đang mở | Khi cặp đang ngắt, chọn **Chỗ 2** và bấm **Hủy lệnh mở** |
-| Ngừng giao dịch hẳn | Chọn **Chỗ 2**, gõ lại `BTC/VND`, bấm **Chỉ rút**. Khi hết lệnh mở, làm tương tự với **Hủy niêm yết** |
+| Muốn                     | Cách làm                                                                                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Đổi bước giá, khối lượng | Sửa số ở khung **Chèn tick, lot, min size**, chọn **Hiệu lực** trong tương lai, bấm nút cùng tên. Người `market` khác đăng nhập xác nhận. Lệnh đang mở giữ nguyên |
+| Tạm dừng                 | Bấm **Ngắt**. Lệnh đang mở giữ nguyên                                                                                                                             |
+| Mở lại                   | Nhân sự khác người đã ngắt đăng nhập và bấm **Mở lại giao dịch**                                                                                                  |
+| Hủy mọi lệnh đang mở     | Khi cặp đang ngắt, bấm **Hủy lệnh mở**. Người `market` khác đăng nhập xác nhận                                                                                    |
+| Ngừng giao dịch hẳn      | Gõ lại `BTC/VND`, bấm **Chỉ rút**. Người `market` khác đăng nhập xác nhận. Khi hết lệnh mở, làm tương tự với **Hủy niêm yết**                                     |
 
 Cặp đã hủy niêm yết không mở lại được, và cũng không tạo lại được cặp cùng tên. Diện nhà đầu tư không đổi được sau khi cặp hết là bản nháp.
 
@@ -274,23 +274,23 @@ Tránh bấm **Chỉ lệnh chờ**. Hiện trạng thái này chặn mọi lệ
 
 ## 12. Lỗi thường gặp
 
-| Hiện trên màn hình | Việc cần làm |
-| --- | --- |
-| Không thấy khung **Tạo token** hoặc **Tạo thị trường** | Đăng nhập bằng tài khoản có vai `legal` |
-| Nút tạo bị tắt | Điền mã, chọn **Chỗ 2**. Nếu có dòng **Chưa được duyệt trong 24 giờ đầu.** thì dùng tài khoản khác |
-| `ASSET_EXISTS` | Token đã có, dùng luôn token đó |
-| `MARKET_EXISTS` | Cặp đã có, mở cặp đó trong bảng |
-| `INVALID_PARAMETER` khi tạo cặp | Gõ đúng mã token đã tạo, ví dụ `BTC`, không kèm `/VND` hay khoảng trắng |
-| `DATABASE_ERROR` khi tạo cặp | Ba ô số phải là số nguyên lớn hơn 0, không có dấu chấm, dấu phẩy |
-| `Không được duyệt cả hai chỗ.` | Chỗ 2 phải là người khác Chỗ 1 |
-| `Cần một lý do.` | Điền lý do. Ở trang chi tiết, khung cuối dùng ô lý do của khung phía trên |
-| `EFFECTIVE_IN_PAST` | Chọn **Hiệu lực** sau giờ hiện tại |
-| `Hiệu lực phải sau công bố ít nhất 30 ngày.` | Lùi ngày hiệu lực của biểu phí |
-| Nút **Mở giao dịch** bị tắt | Làm đủ mục 8, tải lại trang và chọn **Chỗ 2** |
-| `LISTING_INCOMPLETE` | Hồ sơ niêm yết chưa đủ, xem mục 8 |
-| Khách gặp `MARKET_NOT_TRADING` | Cặp chưa ở trạng thái **giao dịch** |
-| Khách gặp `FEE_SCHEDULE_MISSING` | Chưa có biểu phí đang hiệu lực, xem mục 7 |
-| Khách gặp `ACCOUNT_NOT_APPROVED` | Duyệt hồ sơ khách trước |
-| Khách gặp `INVESTOR_SCOPE` | Cặp chỉ dành cho nhà đầu tư nước ngoài |
-| Khách gặp `RISK_LIMIT` hoặc `PRICE_BAND` | Giảm giá trị lệnh hoặc đặt giá gần giá khớp gần nhất |
-| Khách gặp `INVALID_PARAMETER` | Kiểm tra giá và khối lượng có đúng bội số và mức tối thiểu ở mục 2 |
+| Hiện trên màn hình                                     | Việc cần làm                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Không thấy khung **Tạo token** hoặc **Tạo thị trường** | Đăng nhập bằng tài khoản có vai `legal`                                            |
+| Nút tạo bị tắt                                         | Điền mã. Nếu có dòng **Chưa được duyệt trong 24 giờ đầu.** thì dùng tài khoản khác |
+| `ASSET_EXISTS`                                         | Token đã có, dùng luôn token đó                                                    |
+| `MARKET_EXISTS`                                        | Cặp đã có, mở cặp đó trong bảng                                                    |
+| `INVALID_PARAMETER` khi tạo cặp                        | Gõ đúng mã token đã tạo, ví dụ `BTC`, không kèm `/VND` hay khoảng trắng            |
+| `DATABASE_ERROR` khi tạo cặp                           | Ba ô số phải là số nguyên lớn hơn 0, không có dấu chấm, dấu phẩy                   |
+| `Không được duyệt cả hai chỗ.`                         | Chỗ 2 phải là người khác Chỗ 1                                                     |
+| `Cần một lý do.`                                       | Điền lý do. Ở trang chi tiết, khung cuối dùng ô lý do của khung phía trên          |
+| `EFFECTIVE_IN_PAST`                                    | Chọn **Hiệu lực** sau giờ hiện tại                                                 |
+| `Hiệu lực phải sau công bố ít nhất 30 ngày.`           | Lùi ngày hiệu lực của biểu phí                                                     |
+| Nút **Mở giao dịch** bị tắt                            | Làm đủ mục 8, tải lại trang. Người chỗ 1 chờ người `market` khác xác nhận          |
+| `LISTING_INCOMPLETE`                                   | Hồ sơ niêm yết chưa đủ, xem mục 8                                                  |
+| Khách gặp `MARKET_NOT_TRADING`                         | Cặp chưa ở trạng thái **giao dịch**                                                |
+| Khách gặp `FEE_SCHEDULE_MISSING`                       | Chưa có biểu phí đang hiệu lực, xem mục 7                                          |
+| Khách gặp `ACCOUNT_NOT_APPROVED`                       | Duyệt hồ sơ khách trước                                                            |
+| Khách gặp `INVESTOR_SCOPE`                             | Cặp chỉ dành cho nhà đầu tư nước ngoài                                             |
+| Khách gặp `RISK_LIMIT` hoặc `PRICE_BAND`               | Giảm giá trị lệnh hoặc đặt giá gần giá khớp gần nhất                               |
+| Khách gặp `INVALID_PARAMETER`                          | Kiểm tra giá và khối lượng có đúng bội số và mức tối thiểu ở mục 2                 |

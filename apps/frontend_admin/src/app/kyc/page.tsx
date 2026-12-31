@@ -7,7 +7,17 @@ import { DossierViewer, type DossierView } from "@/components/DossierViewer";
 import { ScreeningForm } from "@/components/ScreeningForm";
 import { Drawer, DualBlock, FilterBar, FilterField, MoreButton, Toast } from "@/components/desk";
 import { Button, EmptyRow, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, opsJson, queryString, reasonError } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualWaiting,
+  hasRole,
+  loadStaff,
+  opsJson,
+  queryString,
+  reasonError,
+  type DualPending,
+} from "@/lib/ops";
 import { formatWhen, shortId, statusKey } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
@@ -29,7 +39,6 @@ export default function KycPage() {
   const [more, setMore] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [reason, setReason] = useState("");
-  const [actorB, setActorB] = useState("");
   const [needSecond, setNeedSecond] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
@@ -61,7 +70,6 @@ export default function KycPage() {
     if (ok) {
       setView(body);
       setNeedSecond(false);
-      setActorB("");
       setMessage(null);
     }
   }
@@ -69,30 +77,36 @@ export default function KycPage() {
   function closeDrawer() {
     setView(null);
     setNeedSecond(false);
-    setActorB("");
     setReason("");
   }
 
-  async function decide(status: string, second?: string) {
-    if (!view) return;
-    const problem = reasonError(reason);
-    if (problem) {
-      setMessage(t(problem));
-      return;
+  async function decide(status: string, pending?: DualPending | null) {
+    if (!view && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) {
+        setMessage(t(problem));
+        return;
+      }
     }
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/kyc/decide", {
+    const {
+      ok,
+      status: http,
+      body,
+    } = await opsJson<{ code?: string }>("/ops/kyc/decide", {
       method: "POST",
-      body: JSON.stringify({
-        account_id: view.account_id,
-        status,
-        reason,
-        actor_b: second || null,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          account_id: view?.account_id,
+          status,
+          reason,
+        })
+      ),
     });
     if (!ok) {
-      if (body.code === "APPROVAL_NEEDS_SECOND") {
+      if (dualWaiting(http, body.code)) {
         setNeedSecond(true);
-        setMessage(t("kyc.needsSecond"));
+        setMessage(t("dual.wait"));
         return;
       }
       setMessage(
@@ -226,12 +240,12 @@ export default function KycPage() {
               <>
                 <DualBlock
                   role="kyc"
-                  actorB={actorB}
-                  onActorB={setActorB}
+                  kind="kyc_decide"
+                  target={`${view.account_id}:approved`}
                   reason={reason}
                   onReason={setReason}
                   needReason
-                  onConfirm={() => void decide("approved", actorB)}
+                  onConfirm={(pending) => void decide("approved", pending)}
                 />
                 <ReasonBox value={reason} onChange={setReason} />
                 <div className="flex flex-wrap gap-2">

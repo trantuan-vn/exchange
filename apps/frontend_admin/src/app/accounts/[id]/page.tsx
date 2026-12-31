@@ -8,7 +8,16 @@ import { DossierViewer, type DossierView } from "@/components/DossierViewer";
 import { ScreeningForm } from "@/components/ScreeningForm";
 import { DualBlock, Toast } from "@/components/desk";
 import { Badge, Button, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
-import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualWaiting,
+  hasRole,
+  loadStaff,
+  opsJson,
+  reasonError,
+  type DualPending,
+} from "@/lib/ops";
 import { formatWhen, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
@@ -57,7 +66,6 @@ export default function AccountPage() {
   const [viewing, setViewing] = useState(false);
   const [viewError, setViewError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
-  const [actorB, setActorB] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [maxOrder, setMaxOrder] = useState("");
   const [maxOpen, setMaxOpen] = useState("");
@@ -72,7 +80,11 @@ export default function AccountPage() {
 
   const load = useCallback(async () => {
     const current = loadStaff();
-    const can = hasRole(current, "kyc") || hasRole(current, "compliance") || hasRole(current, "withdrawals");
+    const can =
+      hasRole(current, "kyc") ||
+      hasRole(current, "compliance") ||
+      hasRole(current, "withdrawals") ||
+      hasRole(current, "market");
     setAllowed(can);
     setStaffReady(true);
     if (!can) {
@@ -125,26 +137,31 @@ export default function AccountPage() {
     else setViewError(t("account.viewFailed"));
   }
 
-  async function decide(status: string, second?: string) {
-    const problem = reasonError(reason);
-    if (problem) return setMessage(t(problem));
-    const { ok, body: next } = await opsJson<{ code?: string }>("/ops/kyc/decide", {
+  async function decide(status: string, pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setMessage(t(problem));
+    }
+    const {
+      ok,
+      status: http,
+      body: next,
+    } = await opsJson<{ code?: string }>("/ops/kyc/decide", {
       method: "POST",
-      body: JSON.stringify({
-        account_id: params.id,
-        status,
-        reason,
-        actor_b: second || null,
-      }),
+      body: JSON.stringify(dualBody(pending, { account_id: params.id, status, reason })),
     });
     setMessage(
       ok
         ? t("action.recorded")
-        : next.code === "SCREENING_REQUIRED"
-          ? t("kyc.needScreen")
-          : next.code === "SCREENING_BLOCKED"
-            ? t("kyc.blocked")
-            : next.code || t("kyc.forbidden")
+        : dualWaiting(http, next.code)
+          ? t("dual.wait")
+          : next.code === "SELF_APPROVAL"
+            ? t("kyc.self")
+            : next.code === "SCREENING_REQUIRED"
+              ? t("kyc.needScreen")
+              : next.code === "SCREENING_BLOCKED"
+                ? t("kyc.blocked")
+                : next.code || t("kyc.forbidden")
     );
     if (ok) {
       setReason("");
@@ -161,28 +178,42 @@ export default function AccountPage() {
     if (ok) await load();
   }
 
-  async function writeLimits(second?: string) {
-    const problem = reasonError(reason);
-    if (problem) return setMessage(t(problem));
-    const { ok, body: next } = await opsJson<{ code?: string }>("/ops/accounts/risk-limits", {
+  async function writeLimits(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setMessage(t(problem));
+    }
+    const {
+      ok,
+      status,
+      body: next,
+    } = await opsJson<{ code?: string }>("/ops/accounts/risk-limits", {
       method: "POST",
-      body: JSON.stringify({
-        account_id: params.id,
-        max_order_quote: maxOrder || null,
-        max_open_orders: maxOpen ? Number(maxOpen) : null,
-        max_orders_per_minute: perMin ? Number(perMin) : null,
-        max_daily_loss_quote: dailyLoss || null,
-        price_band_bps: band ? Number(band) : null,
-        api_read_per_10s: apiRead ? Number(apiRead) : null,
-        api_trade_per_10s: apiTrade ? Number(apiTrade) : null,
-        actor_b: second || null,
-        reason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          account_id: params.id,
+          max_order_quote: maxOrder || null,
+          max_open_orders: maxOpen ? Number(maxOpen) : null,
+          max_orders_per_minute: perMin ? Number(perMin) : null,
+          max_daily_loss_quote: dailyLoss || null,
+          price_band_bps: band ? Number(band) : null,
+          api_read_per_10s: apiRead ? Number(apiRead) : null,
+          api_trade_per_10s: apiTrade ? Number(apiTrade) : null,
+          reason,
+        })
+      ),
     });
-    setMessage(ok ? t("action.recorded") : next.code || t("kyc.forbidden"));
+    setMessage(
+      ok
+        ? t("action.recorded")
+        : dualWaiting(status, next.code)
+          ? t("dual.wait")
+          : next.code === "SELF_APPROVAL"
+            ? t("kyc.self")
+            : next.code || t("kyc.forbidden")
+    );
     if (ok) {
       setReason("");
-      setActorB("");
       await load();
     }
   }
@@ -198,14 +229,14 @@ export default function AccountPage() {
     looser(apiTrade, limits?.api_trade_per_10s);
   if (!staffReady) {
     return (
-      <Shell roles={["kyc", "compliance", "withdrawals"]}>
+      <Shell roles={["kyc", "compliance", "withdrawals", "market"]}>
         <PageHeader title={shortId(params.id)} />
       </Shell>
     );
   }
 
   return (
-    <Shell roles={["kyc", "compliance", "withdrawals"]}>
+    <Shell roles={["kyc", "compliance", "withdrawals", "market"]}>
       <PageHeader title={shortId(params.id)} />
       <p className="mb-3 text-sm">
         <Link href={back} className="text-brand">
@@ -279,12 +310,12 @@ export default function AccountPage() {
                     {(body.screening === "hit_pep" || body.screening === "inconclusive") && (
                       <DualBlock
                         role="kyc"
-                        actorB={actorB}
-                        onActorB={setActorB}
+                        kind="kyc_decide"
+                        target={`${params.id}:approved`}
                         reason={reason}
                         onReason={setReason}
                         needReason
-                        onConfirm={() => void decide("approved", actorB)}
+                        onConfirm={(pending) => void decide("approved", pending)}
                       />
                     )}
                     {body.screening === "hit_sanctions" && <p className="text-danger">{t("kyc.blocked")}</p>}
@@ -463,11 +494,11 @@ export default function AccountPage() {
               {loosen ? (
                 <DualBlock
                   role={hasRole(staff, "compliance") ? "compliance" : "market"}
-                  actorB={actorB}
-                  onActorB={setActorB}
+                  kind="account_risk"
+                  target={params.id}
                   disabled={!staff?.may_approve}
                   confirmLabel={t("account.loosen")}
-                  onConfirm={() => void writeLimits(actorB)}
+                  onConfirm={(pending) => void writeLimits(pending)}
                 />
               ) : (
                 <Button type="button" disabled={!staff?.may_approve} onClick={() => void writeLimits()}>

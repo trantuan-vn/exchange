@@ -37,8 +37,10 @@ struct World {
     staff_b: Uuid,
     staff_c: Uuid,
     address_a: String,
+    address_b: String,
     address_c: String,
     secret_a: Vec<u8>,
+    secret_b: Vec<u8>,
     secret_c: Vec<u8>,
 }
 
@@ -136,8 +138,10 @@ async fn world() -> World {
         staff_b,
         staff_c,
         address_a,
+        address_b,
         address_c,
         secret_a,
+        secret_b,
         secret_c,
     }
 }
@@ -330,9 +334,10 @@ async fn tighten_account_limits_one_person_loosen_needs_second() {
         "{loosen}"
     );
 
+    let peer = login(&world, &world.address_b, &world.secret_b).await;
     let (status, second) = post(
         &world,
-        &token,
+        &peer,
         "/ops/accounts/risk-limits",
         json!({
             "account_id": account,
@@ -343,7 +348,6 @@ async fn tighten_account_limits_one_person_loosen_needs_second() {
             "price_band_bps": 200,
             "api_read_per_10s": 20,
             "api_trade_per_10s": 20,
-            "actor_b": world.staff_b,
             "reason": "nới hạn mức",
         }),
     )

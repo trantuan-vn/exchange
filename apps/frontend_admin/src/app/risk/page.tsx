@@ -4,7 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, localInputValue, opsJson, reasonError, toRfc3339 } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualMessage,
+  hasRole,
+  loadStaff,
+  localInputValue,
+  opsJson,
+  reasonError,
+  toRfc3339,
+  type DualPending,
+} from "@/lib/ops";
 import { formatWhen, shortId } from "@/lib/labels";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -169,7 +180,6 @@ export default function RiskPage() {
   const [note, setNote] = useState<string | null>(null);
   const [effective, setEffective] = useState(localInputValue());
   const [reason, setReason] = useState("");
-  const [actorB, setActorB] = useState("");
 
   const [taxBps, setTaxBps] = useState("");
   const [taxRound, setTaxRound] = useState("down");
@@ -310,26 +320,43 @@ export default function RiskPage() {
     };
   }, [policyToken]);
 
-  function ready(): string | null {
-    const problem = reasonError(reason);
-    if (problem) {
-      setNote(t(problem));
-      return null;
+  function ready(pending?: DualPending | null): string | null {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) {
+        setNote(t(problem));
+        return null;
+      }
     }
     const at = stamp(effective);
     if (!at) {
+      if (confirmingSeat(pending)) return "pending";
       setNote(t("risk.past"));
       return null;
     }
     return at;
   }
 
-  async function send(path: string, body: Record<string, unknown>) {
-    const { ok, body: reply } = await opsJson<{ code?: string }>(path, {
+  async function send(path: string, body: Record<string, unknown>, pending?: DualPending | null) {
+    const {
+      ok,
+      status,
+      body: reply,
+    } = await opsJson<{ code?: string }>(path, {
       method: "POST",
-      body: JSON.stringify(body),
+      body: JSON.stringify(dualBody(pending, body)),
     });
-    setNote(ok ? t("action.recorded") : reply.code || t("kyc.forbidden"));
+    setNote(
+      dualMessage(
+        ok,
+        status,
+        reply.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("kyc.self"),
+        reply.code || t("kyc.forbidden")
+      )
+    );
     if (ok) {
       setReason("");
       setEffective(localInputValue());
@@ -409,23 +436,26 @@ export default function RiskPage() {
                   <WriteDoor
                     dual
                     role="legal"
-                    actorB={actorB}
-                    onActorB={setActorB}
+                    kind="param_tax"
+                    target="venue"
                     reason={reason}
                     onReason={setReason}
                     effective={effective}
                     onEffective={setEffective}
                     disabled={!staff?.may_approve}
-                    onConfirm={() => {
-                      const at = ready();
+                    onConfirm={(pending) => {
+                      const at = ready(pending);
                       if (!at) return;
-                      void send("/ops/parameters/tax", {
-                        withholding_bps: Number(taxBps),
-                        rounding: taxRound,
-                        effective_at: at,
-                        actor_b: actorB,
-                        reason,
-                      });
+                      void send(
+                        "/ops/parameters/tax",
+                        {
+                          withholding_bps: Number(taxBps),
+                          rounding: taxRound,
+                          effective_at: at,
+                          reason,
+                        },
+                        pending
+                      );
                     }}
                   />
                 )}
@@ -464,8 +494,6 @@ export default function RiskPage() {
                 {canLegal && (
                   <WriteDoor
                     role="legal"
-                    actorB={actorB}
-                    onActorB={setActorB}
                     reason={reason}
                     onReason={setReason}
                     effective={effective}
@@ -536,39 +564,42 @@ export default function RiskPage() {
                   <WriteDoor
                     dual
                     role="compliance"
-                    actorB={actorB}
-                    onActorB={setActorB}
+                    kind="param_surveillance"
+                    target="venue"
                     reason={reason}
                     onReason={setReason}
                     effective={effective}
                     onEffective={setEffective}
                     disabled={!staff?.may_approve}
-                    onConfirm={() => {
-                      const at = ready();
+                    onConfirm={(pending) => {
+                      const at = ready(pending);
                       if (!at) return;
-                      void send("/ops/parameters/surveillance", {
-                        enabled: survOn,
-                        wash_window_seconds: Number(surv.wash_window_seconds),
-                        cancel_window_seconds: Number(surv.cancel_window_seconds),
-                        cancel_min_count: Number(surv.cancel_min_count),
-                        cancel_ratio_bps: Number(surv.cancel_ratio_bps),
-                        cancel_move_bps: Number(surv.cancel_move_bps),
-                        push_window_seconds: Number(surv.push_window_seconds),
-                        push_min_prints: Number(surv.push_min_prints),
-                        push_max_print_quote: surv.push_max_print_quote,
-                        push_band_bps: Number(surv.push_band_bps),
-                        risky_window_seconds: Number(surv.risky_window_seconds),
-                        shared_window_seconds: Number(surv.shared_window_seconds),
-                        shared_min_accounts: Number(surv.shared_min_accounts),
-                        pass_window_seconds: Number(surv.pass_window_seconds),
-                        pass_near_bps: Number(surv.pass_near_bps),
-                        scan_interval_seconds: Number(surv.scan_interval_seconds),
-                        house_share_bps: Number(surv.house_share_bps),
-                        house_window_seconds: Number(surv.house_window_seconds),
-                        effective_at: at,
-                        actor_b: actorB,
-                        reason,
-                      });
+                      void send(
+                        "/ops/parameters/surveillance",
+                        {
+                          enabled: survOn,
+                          wash_window_seconds: Number(surv.wash_window_seconds),
+                          cancel_window_seconds: Number(surv.cancel_window_seconds),
+                          cancel_min_count: Number(surv.cancel_min_count),
+                          cancel_ratio_bps: Number(surv.cancel_ratio_bps),
+                          cancel_move_bps: Number(surv.cancel_move_bps),
+                          push_window_seconds: Number(surv.push_window_seconds),
+                          push_min_prints: Number(surv.push_min_prints),
+                          push_max_print_quote: surv.push_max_print_quote,
+                          push_band_bps: Number(surv.push_band_bps),
+                          risky_window_seconds: Number(surv.risky_window_seconds),
+                          shared_window_seconds: Number(surv.shared_window_seconds),
+                          shared_min_accounts: Number(surv.shared_min_accounts),
+                          pass_window_seconds: Number(surv.pass_window_seconds),
+                          pass_near_bps: Number(surv.pass_near_bps),
+                          scan_interval_seconds: Number(surv.scan_interval_seconds),
+                          house_share_bps: Number(surv.house_share_bps),
+                          house_window_seconds: Number(surv.house_window_seconds),
+                          effective_at: at,
+                          reason,
+                        },
+                        pending
+                      );
                     }}
                   />
                 )}
@@ -611,22 +642,25 @@ export default function RiskPage() {
                   <WriteDoor
                     dual
                     role="compliance"
-                    actorB={actorB}
-                    onActorB={setActorB}
+                    kind="param_compliance"
+                    target="venue"
                     reason={reason}
                     onReason={setReason}
                     effective={effective}
                     onEffective={setEffective}
                     disabled={!staff?.may_approve}
-                    onConfirm={() => {
-                      const at = ready();
+                    onConfirm={(pending) => {
+                      const at = ready(pending);
                       if (!at) return;
-                      void send("/ops/parameters/compliance", {
-                        travel_rule_usd_cents: Number(travel),
-                        effective_at: at,
-                        actor_b: actorB,
-                        reason,
-                      });
+                      void send(
+                        "/ops/parameters/compliance",
+                        {
+                          travel_rule_usd_cents: Number(travel),
+                          effective_at: at,
+                          reason,
+                        },
+                        pending
+                      );
                     }}
                   />
                 )}
@@ -756,33 +790,36 @@ export default function RiskPage() {
                     t("risk.reason"),
                   ]}
                 />
-                {canMarket && (
+                {(canMarket || hasRole(staff, "reconciliation")) && (
                   <>
                     <WriteDoor
                       dual
                       role="market"
-                      actorB={actorB}
-                      onActorB={setActorB}
+                      kind="param_risk_caps"
+                      target="venue"
                       reason={reason}
                       onReason={setReason}
                       effective={effective}
                       onEffective={setEffective}
                       disabled={!staff?.may_approve}
-                      onConfirm={() => {
-                        const at = ready();
+                      onConfirm={(pending) => {
+                        const at = ready(pending);
                         if (!at) return;
-                        void send("/ops/parameters/risk-caps", {
-                          max_order_quote: caps.max_order_quote,
-                          max_open_orders: Number(caps.max_open_orders),
-                          max_orders_per_minute: Number(caps.max_orders_per_minute),
-                          max_daily_loss_quote: caps.max_daily_loss_quote,
-                          price_band_bps: Number(caps.price_band_bps),
-                          api_read_per_10s: Number(caps.api_read_per_10s),
-                          api_trade_per_10s: Number(caps.api_trade_per_10s),
-                          effective_at: at,
-                          actor_b: actorB,
-                          reason,
-                        });
+                        void send(
+                          "/ops/parameters/risk-caps",
+                          {
+                            max_order_quote: caps.max_order_quote,
+                            max_open_orders: Number(caps.max_open_orders),
+                            max_orders_per_minute: Number(caps.max_orders_per_minute),
+                            max_daily_loss_quote: caps.max_daily_loss_quote,
+                            price_band_bps: Number(caps.price_band_bps),
+                            api_read_per_10s: Number(caps.api_read_per_10s),
+                            api_trade_per_10s: Number(caps.api_trade_per_10s),
+                            effective_at: at,
+                            reason,
+                          },
+                          pending
+                        );
                       }}
                     />
                     <label className="flex items-center gap-2 text-sm">
@@ -791,17 +828,19 @@ export default function RiskPage() {
                     </label>
                     <DualBlock
                       role="market"
-                      actorB={actorB}
-                      onActorB={setActorB}
+                      kind="param_user_bots"
+                      target="venue"
                       reason={reason}
                       onReason={setReason}
                       needReason
                       confirmLabel={t("risk.insert")}
                       disabled={!staff?.may_approve}
-                      onConfirm={() => {
-                        const problem = reasonError(reason);
-                        if (problem) return setNote(t(problem));
-                        void send("/ops/parameters/user-bots", { enabled: bots, actor_b: actorB, reason });
+                      onConfirm={(pending) => {
+                        if (!confirmingSeat(pending)) {
+                          const problem = reasonError(reason);
+                          if (problem) return setNote(t(problem));
+                        }
+                        void send("/ops/parameters/user-bots", { enabled: bots, reason }, pending);
                       }}
                     />
                   </>
@@ -878,8 +917,6 @@ export default function RiskPage() {
                     </div>
                     <WriteDoor
                       role="market"
-                      actorB={actorB}
-                      onActorB={setActorB}
                       reason={reason}
                       onReason={setReason}
                       effective={effective}
@@ -951,8 +988,6 @@ export default function RiskPage() {
                     </div>
                     <WriteDoor
                       role="market"
-                      actorB={actorB}
-                      onActorB={setActorB}
                       reason={reason}
                       onReason={setReason}
                       effective={effective}
@@ -995,7 +1030,7 @@ export default function RiskPage() {
                     t("risk.actor"),
                   ]}
                 />
-                {canMarket && (
+                {(canMarket || hasRole(staff, "reconciliation")) && (
                   <>
                     <div className="grid gap-2 sm:grid-cols-3">
                       <label className="text-xs text-text-dim">
@@ -1030,24 +1065,27 @@ export default function RiskPage() {
                       dual
                       role="market"
                       peerRole="reconciliation"
-                      actorB={actorB}
-                      onActorB={setActorB}
+                      kind="param_house_limits"
+                      target={houseToken}
                       reason={reason}
                       onReason={setReason}
                       effective={effective}
                       onEffective={setEffective}
                       disabled={!staff?.may_approve || !houseToken}
-                      onConfirm={() => {
-                        const at = ready();
+                      onConfirm={(pending) => {
+                        const at = ready(pending);
                         if (!at) return;
-                        void send("/ops/parameters/house-limits", {
-                          token: houseToken,
-                          orders_per_second: Number(houseOps),
-                          max_atoms: houseMax,
-                          effective_at: at,
-                          actor_b: actorB,
-                          reason,
-                        });
+                        void send(
+                          "/ops/parameters/house-limits",
+                          {
+                            token: houseToken,
+                            orders_per_second: Number(houseOps),
+                            max_atoms: houseMax,
+                            effective_at: at,
+                            reason,
+                          },
+                          pending
+                        );
                       }}
                     />
                   </>
@@ -1076,7 +1114,7 @@ export default function RiskPage() {
                     t("risk.actor"),
                   ]}
                 />
-                {canMarket && (
+                {(canMarket || hasRole(staff, "reconciliation")) && (
                   <>
                     <label className="text-xs text-text-dim">
                       {t("assets.ticker")}
@@ -1119,26 +1157,29 @@ export default function RiskPage() {
                       dual
                       role="market"
                       peerRole="reconciliation"
-                      actorB={actorB}
-                      onActorB={setActorB}
+                      kind="asset_policy"
+                      target={policyToken}
                       reason={reason}
                       onReason={setReason}
                       effective={effective}
                       onEffective={setEffective}
                       disabled={!staff?.may_approve || !policyToken}
-                      onConfirm={() => {
-                        const at = ready();
+                      onConfirm={(pending) => {
+                        const at = ready(pending);
                         if (!at) return;
-                        void send("/ops/assets/policies", {
-                          token: policyToken,
-                          ...policy,
-                          confirmations_credit: Number(policy.confirmations_credit),
-                          confirmations_final: Number(policy.confirmations_final),
-                          opening: false,
-                          effective_at: at,
-                          actor_b: actorB,
-                          reason,
-                        });
+                        void send(
+                          "/ops/assets/policies",
+                          {
+                            token: policyToken,
+                            ...policy,
+                            confirmations_credit: Number(policy.confirmations_credit),
+                            confirmations_final: Number(policy.confirmations_final),
+                            opening: false,
+                            effective_at: at,
+                            reason,
+                          },
+                          pending
+                        );
                       }}
                     />
                   </>
@@ -1194,8 +1235,8 @@ function WriteDoor({
   dual = false,
   role,
   peerRole,
-  actorB,
-  onActorB,
+  kind,
+  target,
   reason,
   onReason,
   effective,
@@ -1206,14 +1247,14 @@ function WriteDoor({
   dual?: boolean;
   role: string;
   peerRole?: string;
-  actorB: string;
-  onActorB: (value: string) => void;
+  kind?: string;
+  target?: string;
   reason: string;
   onReason: (value: string) => void;
   effective: string;
   onEffective: (value: string) => void;
   disabled?: boolean;
-  onConfirm: () => void;
+  onConfirm: (pending: DualPending | null) => void;
 }) {
   const { t } = useI18n();
   return (
@@ -1231,8 +1272,8 @@ function WriteDoor({
         <DualBlock
           role={role}
           peerRole={peerRole}
-          actorB={actorB}
-          onActorB={onActorB}
+          kind={kind ?? ""}
+          target={target ?? ""}
           reason={reason}
           onReason={onReason}
           needReason
@@ -1243,7 +1284,7 @@ function WriteDoor({
       ) : (
         <>
           <ReasonBox value={reason} onChange={onReason} />
-          <Button type="button" disabled={disabled} onClick={onConfirm}>
+          <Button type="button" disabled={disabled} onClick={() => onConfirm(null)}>
             {t("risk.insert")}
           </Button>
         </>

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { ConfirmDestroy, Drawer, DualBlock, FilterBar, FilterField, Toast } from "@/components/desk";
 import { Badge, Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
-import { loadStaff, opsJson, reasonError } from "@/lib/ops";
+import { confirmingSeat, dualBody, dualMessage, loadStaff, opsJson, reasonError, type DualPending } from "@/lib/ops";
 import { formatWhen, roleKey, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
@@ -30,10 +30,10 @@ export default function StaffPage() {
   const [events, setEvents] = useState<Event[]>([]);
   const [role, setRole] = useState("kyc");
   const [action, setAction] = useState("grant");
-  const [actorB, setActorB] = useState("");
   const [reason, setReason] = useState("");
   const [account, setAccount] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [disablePending, setDisablePending] = useState<DualPending | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
 
@@ -50,6 +50,17 @@ export default function StaffPage() {
     setDetail(row);
     const { ok, body } = await opsJson<{ events?: Event[] }>(`/ops/staff/${row.id}/roles`);
     setEvents(ok ? (body.events ?? []) : []);
+    const dual = await opsJson<{ open?: DualPending[] }>("/ops/dual");
+    const waiting = dual.ok ? (dual.body.open ?? []) : [];
+    const roleRow = waiting.find((item) => item.kind === "staff_role" && item.target?.startsWith(`${row.id}:`));
+    if (roleRow?.target) {
+      const parts = roleRow.target.split(":");
+      if (parts[1]) setRole(parts[1]);
+      if (parts[2]) setAction(parts[2]);
+    }
+    const subject = waiting.find((item) => item.kind === "staff_subject" && item.target?.startsWith(`${row.id}:`));
+    const accountId = subject?.payload?.account_id;
+    if (typeof accountId === "string") setAccount(accountId);
   }
 
   async function create() {
@@ -65,43 +76,53 @@ export default function StaffPage() {
     }
   }
 
-  async function grant() {
-    if (!detail) return;
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/staff/roles", {
+  async function grant(pending?: DualPending | null) {
+    if (!detail && !pending?.payload) return;
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/staff/roles", {
       method: "POST",
-      body: JSON.stringify({ staff_id: detail.id, role, action, actor_b: actorB }),
+      body: JSON.stringify(dualBody(pending, { staff_id: detail?.id, role, action })),
     });
-    setMessage(ok ? t("action.recorded") : body.code === "SELF_APPROVAL" ? t("kyc.self") : t("kyc.forbidden"));
-    if (ok) {
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
+    if (ok && detail) {
       await open(detail);
       await load();
     }
   }
 
-  async function disable() {
-    if (!detail) return;
-    const problem = reasonError(reason);
-    if (problem) return setMessage(t(problem));
-    const { ok } = await opsJson("/ops/staff/disable", {
+  async function disable(pending?: DualPending | null) {
+    if (!detail && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setMessage(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/staff/disable", {
       method: "POST",
-      body: JSON.stringify({ staff_id: detail.id, actor_b: actorB, reason }),
+      body: JSON.stringify(dualBody(pending, { staff_id: detail?.id, reason })),
     });
-    setMessage(ok ? t("action.recorded") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
     if (ok) {
       setDetail(null);
       await load();
     }
   }
 
-  async function subject() {
-    if (!detail) return;
-    const problem = reasonError(reason);
-    if (problem) return setMessage(t(problem));
-    const { ok } = await opsJson("/ops/staff/subject", {
+  async function subject(pending?: DualPending | null) {
+    if (!detail && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setMessage(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/staff/subject", {
       method: "POST",
-      body: JSON.stringify({ staff_id: detail.id, account_id: account, actor_b: actorB, reason }),
+      body: JSON.stringify(dualBody(pending, { staff_id: detail?.id, account_id: account, reason })),
     });
-    setMessage(ok ? t("action.recorded") : t("kyc.forbidden"));
+    setMessage(
+      dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
+    );
   }
 
   const visible = rows.filter((row) => {
@@ -207,10 +228,10 @@ export default function StaffPage() {
               </select>
               <DualBlock
                 role="legal"
-                actorB={actorB}
-                onActorB={setActorB}
-                disabled={!staff?.may_approve || detail.id === actorB}
-                onConfirm={() => void grant()}
+                kind="staff_role"
+                target={`${detail.id}:${role}:${action}`}
+                disabled={!staff?.may_approve}
+                onConfirm={(pending) => void grant(pending)}
                 confirmLabel={action === "grant" ? t("staff.grant") : t("staff.revoke")}
               />
               <ReasonBox value={reason} onChange={setReason} />
@@ -220,18 +241,32 @@ export default function StaffPage() {
                 onChange={(event) => setAccount(event.target.value)}
                 placeholder={t("staff.account")}
               />
-              <Button type="button" disabled={!staff?.may_approve || !actorB} onClick={() => void subject()}>
-                {t("staff.subject")}
-              </Button>
+              <DualBlock
+                role="legal"
+                kind="staff_subject"
+                target={`${detail.id}:${account}`}
+                disabled={!staff?.may_approve || !account}
+                onConfirm={(pending) => void subject(pending)}
+                confirmLabel={t("staff.subject")}
+              />
               {detail.id !== staff?.staff_id && (
-                <ConfirmDestroy
-                  expect={detail.display_name}
-                  value={confirm}
-                  onChange={setConfirm}
-                  label={t("staff.disable")}
-                  disabled={!staff?.may_approve || !actorB}
-                  onConfirm={() => void disable()}
-                />
+                <>
+                  <DualBlock
+                    role="legal"
+                    kind="staff_disable"
+                    target={detail.id}
+                    showConfirm={false}
+                    onPending={setDisablePending}
+                  />
+                  <ConfirmDestroy
+                    expect={detail.display_name}
+                    value={confirm}
+                    onChange={setConfirm}
+                    label={t("staff.disable")}
+                    disabled={!staff?.may_approve}
+                    onConfirm={() => void disable(disablePending)}
+                  />
+                </>
               )}
             </div>
           )}

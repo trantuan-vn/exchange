@@ -211,7 +211,7 @@ Có thể nằm cùng `tx_id` với `fiat_seen` nếu ba yếu tố khớp ngay.
 | ---------- | ------------------ | --------------- | --------------- |
 | `suspense` | `client_available` | Đúng số đã treo | `fiat_credit`   |
 
-Thiếu một trong ba yếu tố: dừng ở `fiat_seen`. Không có hàm ghi có tay.
+Thiếu một trong ba yếu tố: dừng ở `fiat_seen`. Khớp tự động không ghi có. Hai nhân sự `reconciliation` khác nhau được khớp lại khi số tài khoản và tên chủ đã chỉ đúng một khách `approved`, hoặc hoàn trả về số đối ứng. Mã nội dung sai được bỏ qua khi khớp lại.
 
 **Rút VND** dùng `withdrawal_lock` và `withdrawal_release` như mục 5.2. Khi ngân hàng báo đã chi đúng số, đúng mã tham chiếu:
 
@@ -470,7 +470,7 @@ Khớp ghi có khi cùng lúc:
 - Với `kind = dedicated`, dòng liên kết đó đúng là dòng chuyên dùng của khách.
 - Tài khoản khách đang `approved` và `credits_enabled` của `VND` đang bật.
 
-Thiếu một yếu tố: ở lại `suspense`, trạng thái dòng sao kê là `unmatched`. Đây là diễn tập nạp sai nội dung.
+Thiếu một yếu tố: ở lại `suspense`, trạng thái dòng sao kê là `unmatched`. Đây là diễn tập nạp sai nội dung. Khiếu nại của khách được rà trên hàng này. Hai người `reconciliation` khớp lại nếu tên và số đã khớp, hoặc hoàn trả. Hỗ trợ giải thích rồi đóng vụ. Không cộng số dư tay ngoài hai cửa đó.
 
 Rút VND tạo `payment_instructions`: số tiền, mã tham chiếu, HMAC tài khoản đích, mục đích chuyển. `purpose` từ 1 đến 140 ký tự, bắt buộc. Thiếu: `PURPOSE_REQUIRED`, không khóa. Đích của khách nước ngoài phải là đúng tài khoản chuyên dùng. Đích của khách trong nước phải là một tài khoản đã liên kết đúng tên mình.
 
@@ -837,8 +837,10 @@ CREATE TABLE bank_statement_lines (
     narrative TEXT NOT NULL,
     counterparty_account_hmac BYTEA,
     counterparty_name_hmac BYTEA,
+    counterparty_account_ciphertext BYTEA,
+    counterparty_name_ciphertext BYTEA,
     reported_balance NUMERIC(39, 0),
-    status TEXT NOT NULL CHECK (status IN ('imported', 'unmatched', 'credited', 'settled', 'rejected')),
+    status TEXT NOT NULL CHECK (status IN ('imported', 'unmatched', 'credited', 'settled', 'rejected', 'returning', 'returned')),
     imported_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (venue_bank_account_id, bank_ref)
 );
@@ -849,6 +851,23 @@ CREATE TABLE payment_instructions (
     purpose TEXT NOT NULL CHECK (char_length(purpose) BETWEEN 1 AND 140),
     destination_account_hmac BYTEA NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE fiat_unmatched_actions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    venue_id TEXT NOT NULL REFERENCES venues (id),
+    statement_line_id UUID NOT NULL REFERENCES bank_statement_lines (id),
+    kind TEXT NOT NULL CHECK (kind IN ('rematch', 'refund')),
+    account_id UUID REFERENCES accounts (id),
+    reference_code TEXT,
+    actor_a UUID NOT NULL REFERENCES staff_members (id),
+    actor_b UUID NOT NULL REFERENCES staff_members (id),
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('posted', 'awaiting_bank', 'returned', 'rejected')),
+    rail_ref TEXT,
+    submitted_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (actor_a <> actor_b)
 );
 
 CREATE TABLE fiat_exceptions (

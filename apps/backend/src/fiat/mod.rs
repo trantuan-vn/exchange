@@ -16,6 +16,7 @@ use crate::models::domain::{Account, AccountStatus, InvestorClass};
 
 pub mod feed;
 pub mod payout;
+pub mod unmatched;
 
 pub const VND: &str = "VND";
 const CROCKFORD: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -90,7 +91,7 @@ async fn profile_field(
     Ok(None)
 }
 
-async fn profile_name(db: &Db, keys: &PiiKeys, account_id: Uuid) -> Result<String> {
+pub(crate) async fn profile_name(db: &Db, keys: &PiiKeys, account_id: Uuid) -> Result<String> {
     profile_field(db, keys, account_id, &["full_name", "legal_name"])
         .await?
         .ok_or(ExchangeError::KycIncomplete)
@@ -513,14 +514,29 @@ pub async fn import_line(
     .await?
     .ok_or(ExchangeError::FiatIncomplete)?;
 
-    let counterparty_account = line
+    let counterparty_digits = line
         .counterparty_account
         .as_deref()
+        .map(digits)
+        .filter(|value| !value.is_empty());
+    let counterparty_account = counterparty_digits
+        .as_deref()
         .map(|raw| account_hmac(keys, raw));
+    let counterparty_account_ciphertext = counterparty_digits
+        .as_deref()
+        .map(|raw| keys.seal(raw.as_bytes()))
+        .transpose()?;
     let counterparty_name = line
         .counterparty_name
         .as_deref()
         .map(|raw| name_hmac(keys, raw));
+    let counterparty_name_ciphertext = line
+        .counterparty_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+        .map(|raw| keys.seal(raw.as_bytes()))
+        .transpose()?;
 
     let mut tx = db.begin_transaction().await?;
     let duplicate: Option<Uuid> = sqlx::query_scalar(
@@ -551,6 +567,15 @@ pub async fn import_line(
             withdrawal_id: Uuid,
             owner: Uuid,
             amount: u128,
+        },
+        RefundSettle {
+            action_id: Uuid,
+            inbound_line_id: Uuid,
+            amount: u128,
+        },
+        RefundReject {
+            action_id: Uuid,
+            inbound_line_id: Uuid,
         },
         Exception {
             withdrawal_id: Option<Uuid>,
@@ -584,6 +609,20 @@ pub async fn import_line(
         {
             Some(owner) if controls.credits_enabled => Plan::Credit { owner },
             _ => Plan::Unmatched,
+        }
+    } else if let Some(refund) = unmatched::open_refund(&mut tx, venue_id, &line.narrative).await? {
+        let paid = u128::try_from(-line.amount).map_err(|_| ExchangeError::InvalidAmount)?;
+        if line.outcome.as_deref() == Some("rejected") || refund.amount != paid {
+            Plan::RefundReject {
+                action_id: refund.action_id,
+                inbound_line_id: refund.inbound_line_id,
+            }
+        } else {
+            Plan::RefundSettle {
+                action_id: refund.action_id,
+                inbound_line_id: refund.inbound_line_id,
+                amount: refund.amount,
+            }
         }
     } else {
         let paid = u128::try_from(-line.amount).map_err(|_| ExchangeError::InvalidAmount)?;
@@ -638,16 +677,18 @@ pub async fn import_line(
         Plan::Imported => "imported",
         Plan::Unmatched => "unmatched",
         Plan::Credit { .. } | Plan::HouseCredit { .. } => "credited",
-        Plan::Settle { .. } => "settled",
+        Plan::Settle { .. } | Plan::RefundSettle { .. } => "settled",
+        Plan::RefundReject { .. } => "rejected",
         Plan::Exception { status, .. } => status,
     };
     let line_id: Uuid = sqlx::query_scalar(
         r#"
         INSERT INTO bank_statement_lines (
             venue_bank_account_id, bank_ref, amount, narrative, counterparty_account_hmac,
-            counterparty_name_hmac, reported_balance, status
+            counterparty_name_hmac, counterparty_account_ciphertext, counterparty_name_ciphertext,
+            reported_balance, status
         )
-        VALUES ($1, $2, $3::numeric, $4, $5, $6, $7::numeric, $8)
+        VALUES ($1, $2, $3::numeric, $4, $5, $6, $7, $8, $9::numeric, $10)
         RETURNING id
         "#,
     )
@@ -657,6 +698,8 @@ pub async fn import_line(
     .bind(&line.narrative)
     .bind(&counterparty_account)
     .bind(&counterparty_name)
+    .bind(&counterparty_account_ciphertext)
+    .bind(&counterparty_name_ciphertext)
     .bind(line.reported_balance.map(|value| value.to_string()))
     .bind(status)
     .fetch_one(&mut *tx)
@@ -742,6 +785,55 @@ pub async fn import_line(
                 *owner,
                 notify::event("withdrawal", *withdrawal_id, VND, *amount, "final", None),
             )
+            .await?;
+        }
+        Plan::RefundSettle {
+            action_id,
+            inbound_line_id,
+            amount,
+        } => {
+            db.post_ledger(
+                &mut tx,
+                Uuid::new_v4(),
+                Uuid::new_v4(),
+                "fiat_return",
+                &[
+                    LedgerLine::debit(LedgerAccount::Suspense, None, VND, *amount)
+                        .with_statement_line(*inbound_line_id)
+                        .with_code("fiat_return"),
+                    LedgerLine::credit(LedgerAccount::BankClient, None, VND, *amount)
+                        .with_statement_line(*inbound_line_id)
+                        .with_code("fiat_return"),
+                ],
+            )
+            .await?;
+            sqlx::query("UPDATE bank_statement_lines SET status = 'returned' WHERE id = $1")
+                .bind(inbound_line_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE fiat_unmatched_actions SET status = 'returned' WHERE id = $1")
+                .bind(action_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        Plan::RefundReject {
+            action_id,
+            inbound_line_id,
+        } => {
+            sqlx::query("UPDATE bank_statement_lines SET status = 'unmatched' WHERE id = $1")
+                .bind(inbound_line_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("UPDATE fiat_unmatched_actions SET status = 'rejected' WHERE id = $1")
+                .bind(action_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "INSERT INTO fiat_exceptions (withdrawal_id, statement_line_id, reason) VALUES (NULL, $1, $2)",
+            )
+            .bind(line_id)
+            .bind("refund_rejected")
+            .execute(&mut *tx)
             .await?;
         }
         Plan::Exception {
@@ -923,7 +1015,7 @@ pub async fn reconcile(db: &Db) -> Result<Option<BankRecon>> {
                       WHERE venue_id = $1 AND token_ticker = 'VND' AND account = 'shortfall'), 0)::TEXT AS shortfall,
             (SELECT COUNT(*) FROM bank_statement_lines l
              JOIN venue_bank_accounts v ON v.id = l.venue_bank_account_id
-             WHERE v.venue_id = $1 AND l.status = 'unmatched') AS unmatched
+             WHERE v.venue_id = $1 AND l.status IN ('unmatched', 'returning')) AS unmatched
         "#,
     )
     .bind(venue_id)

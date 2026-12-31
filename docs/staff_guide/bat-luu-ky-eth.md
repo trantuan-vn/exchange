@@ -12,12 +12,12 @@ Hướng dẫn này dành cho sổ Việt Nam local và dùng mạng Ethereum th
 
 ## 1. Trước khi bắt đầu
 
-| Việc | Giá trị |
-| --- | --- |
-| Cổng nhân sự | http://127.0.0.1:3001 |
-| Trang làm việc | **Tài sản** (`/assets`) |
-| Tài sản | `ETH` |
-| Số lẻ ETH | 18, nên `1 ETH = 1.000.000.000.000.000.000 atoms` (1 atom = 1 wei) |
+| Việc           | Giá trị                                                            |
+| -------------- | ------------------------------------------------------------------ |
+| Cổng nhân sự   | http://127.0.0.1:3001                                              |
+| Trang làm việc | **Tài sản** (`/assets`)                                            |
+| Tài sản        | `ETH`                                                              |
+| Số lẻ ETH      | 18, nên `1 ETH = 1.000.000.000.000.000.000 atoms` (1 atom = 1 wei) |
 
 Chạy stack trong thư mục gốc của dự án:
 
@@ -33,11 +33,11 @@ docker exec exchange-vn-chain-evm cast chain-id
 docker exec exchange-vn-chain-evm cast balance --ether 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
 ```
 
-| Lệnh | Ý nghĩa |
-| --- | --- |
-| `just compose-vn-chains` | Khởi động node EVM `chain-evm` và node Bitcoin regtest `chain-bitcoin`. `custodyd` cần node này để đọc chain. Thiếu node thì khách không nhận được địa chỉ nạp |
-| `cast chain-id` | Hỏi mã mạng của node. Kết quả phải là `31337` |
-| `cast balance --ether 0xf39f…2266` | Xem số dư của ví thử có sẵn trong node. Ví này đóng vai ví riêng của khách ở ngoài sàn, tách biệt với ví MPC của sàn. Lúc mới dựng, ví có 10.000 ETH thử |
+| Lệnh                               | Ý nghĩa                                                                                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `just compose-vn-chains`           | Khởi động node EVM `chain-evm` và node Bitcoin regtest `chain-bitcoin`. `custodyd` cần node này để đọc chain. Thiếu node thì khách không nhận được địa chỉ nạp |
+| `cast chain-id`                    | Hỏi mã mạng của node. Kết quả phải là `31337`                                                                                                                  |
+| `cast balance --ether 0xf39f…2266` | Xem số dư của ví thử có sẵn trong node. Ví này đóng vai ví riêng của khách ở ngoài sàn, tách biệt với ví MPC của sàn. Lúc mới dựng, ví có 10.000 ETH thử       |
 
 Trong hai lệnh sau, `docker exec exchange-vn-chain-evm` chạy lệnh bên trong container của node, còn `cast` là công cụ dòng lệnh gọi node Ethereum.
 
@@ -47,10 +47,10 @@ Nếu `cast` báo lỗi kết nối, đợi vài giây cho node khởi động r
 
 Cần hai nhân sự khác nhau, cả hai đều được duyệt:
 
-| Tên trên cổng | Địa chỉ ký local |
-| --- | --- |
-| Nhân sự một | `0x8d9d30a53a55723ef844cf60d8f497cc03411452` |
-| Nhân sự hai | `0x95e2a5aad1cbff216b494117e304e37ddc4e3847` |
+| Tên trên cổng | Địa chỉ ký local                             |
+| ------------- | -------------------------------------------- |
+| Nhân sự một   | `0x8d9d30a53a55723ef844cf60d8f497cc03411452` |
+| Nhân sự hai   | `0x95e2a5aad1cbff216b494117e304e37ddc4e3847` |
 
 Cả hai đang giữ vai `legal`, `market` và `reconciliation`.
 
@@ -60,7 +60,7 @@ Cả hai đang giữ vai `legal`, `market` và `reconciliation`.
 4. Bấm **Ký và vào**.
 5. Mở menu **Tài sản**.
 
-Người đang đăng nhập là **Chỗ 1**. Mỗi lần tạo token, chèn chính sách, thêm nguồn, hoặc thêm địa chỉ, chọn người còn lại ở **Chỗ 2**. Hai chỗ phải là hai người khác nhau.
+Người đang đăng nhập là **Chỗ 1**. Mỗi lần tạo token, chèn chính sách, thêm nguồn, hoặc thêm địa chỉ, việc chờ người thứ hai. Người đủ vai trò chỗ 2 đăng nhập rồi xác nhận. Hai chỗ phải là hai người khác nhau.
 
 Lý do bắt buộc, tối đa 200 ký tự, không chứa 9 chữ số liền nhau. Ví dụ: `Mo nap rut ETH lab`.
 
@@ -76,17 +76,17 @@ Sổ Việt Nam mới dựng có sẵn `BTC`, `ETH` và `VND`. `ETH` được t�
 
 Bước này cần người đăng nhập có vai `legal` và Chỗ 2 có vai `market`. Điền ở khối **Tạo token**:
 
-| Ô trên form | Giá trị |
-| --- | --- |
-| Mã | `ETH` |
-| Số lẻ | `18` |
-| Tên | `Ethereum` |
+| Ô trên form | Giá trị    |
+| ----------- | ---------- |
+| Mã          | `ETH`      |
+| Số lẻ       | `18`       |
+| Tên         | `Ethereum` |
 
 Ô **Số lẻ** điền sẵn `8`. Phải sửa thành `18`, vì hệ thống chỉ nhận coin gốc EVM có 18 số lẻ và cổng nhân sự không sửa được số lẻ sau khi tạo.
 
-1. Ở khối **Hai người duyệt**, chọn người còn lại.
-2. Ghi lý do, ví dụ `Tao token ETH lab`.
-3. Bấm **Tạo token**.
+1. Ghi lý do, ví dụ `Tao token ETH lab`.
+2. Bấm **Tạo token**. Việc chờ người thứ hai.
+3. Đăng xuất, đăng nhập nhân sự `market`, mở lại **Tài sản**, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: bảng tài sản có dòng `ETH`. Bấm dòng đó để mở phần cấu hình.
 
@@ -113,31 +113,31 @@ Kết quả là `18` thì bấm dòng `ETH` và sang mục 3. Kết quả khác 
 
 Chọn **Họ chain** trước. Form điền sẵn mạng, mẫu địa chỉ và phí gợi ý cho họ đó.
 
-| Họ chain | Mạng | Dùng khi |
-| --- | --- | --- |
-| `evm` | `eip155:<chain id>`, ví dụ `eip155:31337` | Coin gốc (18 số lẻ) hoặc token ERC-20 |
-| `bitcoin` | `bitcoin-regtest`, `bitcoin-signet`, `bitcoin-testnet`, `bitcoin-testnet4`, `bitcoin-mainnet` | Token có 8 số lẻ trên mạng Bitcoin |
-| `sim` | `sim` | Sổ thử, địa chỉ `sim1…` không nhận tiền thật |
-| `other` | Tên tự đặt | Họ chain chưa có adapter. Lưu được chính sách nhưng chưa bật được lưu ký |
+| Họ chain  | Mạng                                                                                          | Dùng khi                                                                 |
+| --------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `evm`     | `eip155:<chain id>`, ví dụ `eip155:31337`                                                     | Coin gốc (18 số lẻ) hoặc token ERC-20                                    |
+| `bitcoin` | `bitcoin-regtest`, `bitcoin-signet`, `bitcoin-testnet`, `bitcoin-testnet4`, `bitcoin-mainnet` | Token có 8 số lẻ trên mạng Bitcoin                                       |
+| `sim`     | `sim`                                                                                         | Sổ thử, địa chỉ `sim1…` không nhận tiền thật                             |
+| `other`   | Tên tự đặt                                                                                    | Họ chain chưa có adapter. Lưu được chính sách nhưng chưa bật được lưu ký |
 
 Với ETH local, chọn `evm`, giữ `eip155:31337`, rồi điền:
 
-| Ô trên form | Số điền | Nghĩa |
-| --- | --- | --- |
-| Hợp đồng | Để trống | ETH là coin gốc của mạng |
-| Xác nhận ghi có | `3` | Đủ 3 khối thì cộng số dư nạp |
-| Xác nhận cuối | `6` | Đủ 6 khối thì khoản được chốt |
-| Bụi (atoms) | `0` | Không bỏ khoản nhỏ |
-| Rút tối thiểu (atoms) | `10000000000000000` | `0,01 ETH` |
-| Phí mạng (atoms) | `210000000000000` | Tối đa `0,00021 ETH` mỗi giao dịch, ứng với giá gas 10 gwei |
-| Nóng mỗi lần | `1000000000000000000` | `1 ETH` |
-| Nóng mỗi ngày | `3000000000000000000` | `3 ETH` |
-| Ấm mỗi lần | `10000000000000000000` | `10 ETH` |
-| Ấm mỗi ngày | `20000000000000000000` | `20 ETH` |
-| Tài khoản mỗi lần | `100000000000000000000` | `100 ETH` |
-| Tài khoản mỗi ngày | `100000000000000000000` | `100 ETH` |
-| Dung sai đối soát | `2100000000000000` | `0,0021 ETH`, đủ cho phí của 10 lần chuyển nội bộ |
-| Mẫu địa chỉ | Giữ mẫu form điền | `^0x[0-9a-fA-F]{40}$`, địa chỉ gồm `0x` và 40 ký tự hex |
+| Ô trên form           | Số điền                 | Nghĩa                                                       |
+| --------------------- | ----------------------- | ----------------------------------------------------------- |
+| Hợp đồng              | Để trống                | ETH là coin gốc của mạng                                    |
+| Xác nhận ghi có       | `3`                     | Đủ 3 khối thì cộng số dư nạp                                |
+| Xác nhận cuối         | `6`                     | Đủ 6 khối thì khoản được chốt                               |
+| Bụi (atoms)           | `0`                     | Không bỏ khoản nhỏ                                          |
+| Rút tối thiểu (atoms) | `10000000000000000`     | `0,01 ETH`                                                  |
+| Phí mạng (atoms)      | `210000000000000`       | Tối đa `0,00021 ETH` mỗi giao dịch, ứng với giá gas 10 gwei |
+| Nóng mỗi lần          | `1000000000000000000`   | `1 ETH`                                                     |
+| Nóng mỗi ngày         | `3000000000000000000`   | `3 ETH`                                                     |
+| Ấm mỗi lần            | `10000000000000000000`  | `10 ETH`                                                    |
+| Ấm mỗi ngày           | `20000000000000000000`  | `20 ETH`                                                    |
+| Tài khoản mỗi lần     | `100000000000000000000` | `100 ETH`                                                   |
+| Tài khoản mỗi ngày    | `100000000000000000000` | `100 ETH`                                                   |
+| Dung sai đối soát     | `2100000000000000`      | `0,0021 ETH`, đủ cho phí của 10 lần chuyển nội bộ           |
+| Mẫu địa chỉ           | Giữ mẫu form điền       | `^0x[0-9a-fA-F]{40}$`, địa chỉ gồm `0x` và 40 ký tự hex     |
 
 Các hạn mức form điền sẵn quá nhỏ cho 18 số lẻ, nên phải thay hết. Muốn đổi một số ETH khác ra atoms, chạy `docker exec exchange-vn-chain-evm cast to-wei 0.5 ether` và thay `0.5` bằng số cần đổi.
 
@@ -147,9 +147,9 @@ Phí thực trả của lệnh rút được ghi sổ. Phí của lần chuyển
 
 1. Để tick **Dòng mở sổ**. Bỏ tick thì chính sách đầu tiên của token bị từ chối.
 2. Để trống **Bắt buộc memo**.
-3. Ở khối **Hai người duyệt**, chọn người còn lại.
-4. Ghi lý do, ví dụ `Chen chinh sach ETH lab`.
-5. Bấm **Chèn chính sách**.
+3. Ghi lý do, ví dụ `Chen chinh sach ETH lab`.
+4. Bấm **Chèn chính sách**. Việc chờ người thứ hai.
+5. Đăng xuất, đăng nhập nhân sự `reconciliation`, mở lại **Tài sản**, bấm dòng `ETH`, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: khối **Lưu ký chain · ETH** hiện `evm · eip155:31337`. Dòng **Còn thiếu** vẫn còn nguồn chain, nóng, lạnh, treasury.
 
@@ -159,17 +159,17 @@ Khi đã thêm địa chỉ của cụm MPC hoặc đã bật lưu ký, họ cha
 
 Sàn cần ít nhất hai nguồn với hai URL khác nhau. Tên nguồn chỉ gồm chữ, số, `.`, `_`, `-`. URL phải gọi được từ container `custodyd`, nên dùng tên `chain-evm` thay cho `localhost`.
 
-| Tên nguồn | URL RPC |
-| --- | --- |
-| `alpha` | `http://chain-evm:8545` |
-| `beta` | `http://chain-evm-b:8545` |
+| Tên nguồn | URL RPC                   |
+| --------- | ------------------------- |
+| `alpha`   | `http://chain-evm:8545`   |
+| `beta`    | `http://chain-evm-b:8545` |
 
 Hai URL local này trỏ vào cùng một node và chỉ để thử. Khi vận hành thật, dùng hai node độc lập.
 
 Làm hai lần:
 
 1. Điền **Tên nguồn** và **URL RPC**
-2. Chọn người còn lại ở Chỗ 2
+2. Bấm nút chỗ 1, rồi để người đủ vai trò chỗ 2 đăng nhập xác nhận
 3. Ghi lý do, ví dụ `Them nguon alpha ETH`
 4. Bấm **Thêm nguồn**
 
@@ -183,7 +183,7 @@ Làm ba lần, mỗi lần một tầng:
 
 1. Chọn **Tầng**
 2. Bấm vào địa chỉ ở dòng **Địa chỉ của cụm MPC cho tầng này** để điền
-3. Chọn người còn lại ở Chỗ 2
+3. Bấm nút chỗ 1, rồi để người đủ vai trò chỗ 2 đăng nhập xác nhận
 4. Ghi lý do, ví dụ `Them dia chi nong ETH`
 5. Bấm **Thêm địa chỉ**
 
@@ -306,28 +306,28 @@ Nhận tiền mainnet vẫn phải qua cổng vận hành và pháp chế. Cụm
 
 ## 10. Lỗi thường gặp
 
-| Hiện trên màn hình | Việc cần làm |
-| --- | --- |
-| `Không có quyền vào cổng này.` | Đổi đúng địa chỉ ví của nhân sự, rồi ký lại. Nếu vẫn lỗi, kiểm tra `exchange-vn-ops-proxy` có đang chạy không |
-| Nút ghi bị tắt, dòng **Chưa được duyệt trong 24 giờ đầu.** | Dùng Nhân sự một hoặc Nhân sự hai |
-| Không thấy khối **Tạo token** | Đăng nhập bằng nhân sự có vai `legal` |
-| `ASSET_EXISTS` | Mã `ETH` đã có. Kiểm tra số lẻ theo mục 2 |
-| `SELF_APPROVAL` | Chỗ 2 phải là người khác Chỗ 1 |
-| `Cần một lý do.` | Điền lý do trước khi bấm |
-| `INVALID_PARAMETER` khi chèn chính sách | Kiểm tra ETH có 18 số lẻ, mạng đúng dạng `eip155:31337`, phí mạng lớn hơn 0 và lần chèn đầu có tick **Dòng mở sổ**. Token đã có địa chỉ cụm MPC thì không đổi chain được |
-| `CUSTODY_DISABLED` khi thêm địa chỉ | Chèn chính sách trước |
-| `ADDRESS_INVALID` | Dùng đúng địa chỉ cụm MPC gợi ý cho tầng đó |
-| `COMMAND_CONFLICT` | Tên nguồn, URL RPC hoặc địa chỉ đó đã có trên token |
-| Còn thiếu **khóa công khai của cụm MPC** | Kiểm tra `docker logs exchange-vn-signer` |
-| Còn thiếu **adapter chain** | Token đang khai `other` |
-| `CUSTODY_INCOMPLETE` | Đọc dòng **Còn thiếu** |
-| `RECON_HALT` | Cửa đang ngắt. Gỡ ngắt ở trang **Đối soát** sau khi sổ sạch |
-| Khách vẫn thấy `CUSTODY_DISABLED` | Chưa bấm **Bật lưu ký**, hoặc chính sách chưa hiệu lực |
-| Trang **Tài sản** báo đã mở nhưng khách thấy `CUSTODY_INCOMPLETE` | `custodyd` chưa đọc được khối đầu tiên. Chạy `just compose-vn-chains` rồi đợi khoảng 10 giây. Nếu vẫn lỗi, xem `docker logs exchange-vn-custodyd` |
-| Log `custodyd` có `node is on eip155:…, declared eip155:…` | Mạng khai trong chính sách khác mạng của node |
-| Log `custodyd` có `is catching up` | `custodyd` đang đọc bù các khối cũ. Đợi nó đọc tới khối mới nhất |
-| Nạp không về | Kiểm tra biên nhận có `status` là `1 (success)` và đúng địa chỉ nạp, rồi xem `docker logs exchange-vn-custodyd` |
-| Lệnh rút đứng ở `requested` | Địa chỉ nhận chưa có kết quả sàng lọc `clear` |
-| Lệnh rút đứng ở `needs_liquidity` | Tổng ETH ở tầng nóng chưa đủ cho số tiền rút cộng phí mạng. Hủy lệnh và rút ít hơn |
-| Lệnh rút đứng ở `approved` | Xem `docker logs exchange-vn-signer` và chính sách cụm MPC. Cũng kiểm tra có một địa chỉ nạp đủ tiền cho cả lệnh cộng phí mạng không |
-| Lệnh rút đứng ở `signed` | Kiểm tra node còn chạy. Có thể giá gas thấp hơn phí cơ sở của mạng, hoặc địa chỉ nhận cần hơn 21.000 gas |
+| Hiện trên màn hình                                                | Việc cần làm                                                                                                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Không có quyền vào cổng này.`                                    | Đổi đúng địa chỉ ví của nhân sự, rồi ký lại. Nếu vẫn lỗi, kiểm tra `exchange-vn-ops-proxy` có đang chạy không                                                            |
+| Nút ghi bị tắt, dòng **Chưa được duyệt trong 24 giờ đầu.**        | Dùng Nhân sự một hoặc Nhân sự hai                                                                                                                                        |
+| Không thấy khối **Tạo token**                                     | Đăng nhập bằng nhân sự có vai `legal`                                                                                                                                    |
+| `ASSET_EXISTS`                                                    | Mã `ETH` đã có. Kiểm tra số lẻ theo mục 2                                                                                                                                |
+| `SELF_APPROVAL`                                                   | Chỗ 2 phải là người khác Chỗ 1                                                                                                                                           |
+| `Cần một lý do.`                                                  | Điền lý do trước khi bấm                                                                                                                                                 |
+| `INVALID_PARAMETER` khi chèn chính sách                           | Kiểm tra ETH có 18 số lẻ, mạng đúng dạng `eip155:31337`, phí mạng lớn hơn 0 và lần chèn đầu có tick **Dòng mở sổ**. Token đã có địa chỉ cụm MPC thì không đổi chain được |
+| `CUSTODY_DISABLED` khi thêm địa chỉ                               | Chèn chính sách trước                                                                                                                                                    |
+| `ADDRESS_INVALID`                                                 | Dùng đúng địa chỉ cụm MPC gợi ý cho tầng đó                                                                                                                              |
+| `COMMAND_CONFLICT`                                                | Tên nguồn, URL RPC hoặc địa chỉ đó đã có trên token                                                                                                                      |
+| Còn thiếu **khóa công khai của cụm MPC**                          | Kiểm tra `docker logs exchange-vn-signer`                                                                                                                                |
+| Còn thiếu **adapter chain**                                       | Token đang khai `other`                                                                                                                                                  |
+| `CUSTODY_INCOMPLETE`                                              | Đọc dòng **Còn thiếu**                                                                                                                                                   |
+| `RECON_HALT`                                                      | Cửa đang ngắt. Gỡ ngắt ở trang **Đối soát** sau khi sổ sạch                                                                                                              |
+| Khách vẫn thấy `CUSTODY_DISABLED`                                 | Chưa bấm **Bật lưu ký**, hoặc chính sách chưa hiệu lực                                                                                                                   |
+| Trang **Tài sản** báo đã mở nhưng khách thấy `CUSTODY_INCOMPLETE` | `custodyd` chưa đọc được khối đầu tiên. Chạy `just compose-vn-chains` rồi đợi khoảng 10 giây. Nếu vẫn lỗi, xem `docker logs exchange-vn-custodyd`                        |
+| Log `custodyd` có `node is on eip155:…, declared eip155:…`        | Mạng khai trong chính sách khác mạng của node                                                                                                                            |
+| Log `custodyd` có `is catching up`                                | `custodyd` đang đọc bù các khối cũ. Đợi nó đọc tới khối mới nhất                                                                                                         |
+| Nạp không về                                                      | Kiểm tra biên nhận có `status` là `1 (success)` và đúng địa chỉ nạp, rồi xem `docker logs exchange-vn-custodyd`                                                          |
+| Lệnh rút đứng ở `requested`                                       | Địa chỉ nhận chưa có kết quả sàng lọc `clear`                                                                                                                            |
+| Lệnh rút đứng ở `needs_liquidity`                                 | Tổng ETH ở tầng nóng chưa đủ cho số tiền rút cộng phí mạng. Hủy lệnh và rút ít hơn                                                                                       |
+| Lệnh rút đứng ở `approved`                                        | Xem `docker logs exchange-vn-signer` và chính sách cụm MPC. Cũng kiểm tra có một địa chỉ nạp đủ tiền cho cả lệnh cộng phí mạng không                                     |
+| Lệnh rút đứng ở `signed`                                          | Kiểm tra node còn chạy. Có thể giá gas thấp hơn phí cơ sở của mạng, hoặc địa chỉ nhận cần hơn 21.000 gas                                                                 |

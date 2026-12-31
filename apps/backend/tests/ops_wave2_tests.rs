@@ -36,8 +36,10 @@ struct World {
     staff_b: Uuid,
     _staff_c: Uuid,
     address_a: String,
+    address_b: String,
     address_c: String,
     secret_a: Vec<u8>,
+    secret_b: Vec<u8>,
     secret_c: Vec<u8>,
 }
 
@@ -109,8 +111,10 @@ async fn world() -> World {
         staff_b,
         _staff_c: staff_c,
         address_a,
+        address_b,
         address_c,
         secret_a,
+        secret_b,
         secret_c,
     }
 }

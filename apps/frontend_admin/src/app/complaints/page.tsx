@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Drawer, FilterBar, FilterField, Toast } from "@/components/desk";
 import { Button, EmptyRow, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
+import { UnmatchedFiat } from "@/components/UnmatchedFiat";
 import { loadStaff, opsJson } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
@@ -90,6 +91,7 @@ export default function ComplaintsPage() {
   return (
     <Shell role="support">
       <PageHeader title={t("nav.complaints")} />
+      <UnmatchedFiat canAct={false} />
       <FilterBar>
         <FilterField label={t("complaints.col.state")}>
           <select className={fieldClass} value={group} onChange={(event) => setGroup(event.target.value)}>

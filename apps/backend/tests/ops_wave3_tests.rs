@@ -214,38 +214,38 @@ async fn post(world: &World, token: &str, path: &str, body: Value) -> (u16, Valu
     (status, body)
 }
 
+async fn two(world: &World, path: &str, body: Value) -> (u16, Value) {
+    let first = login(world, &world.address_a, &world.secret_a).await;
+    let (status, reply) = post(world, &first, path, body.clone()).await;
+    assert_eq!(status, 409, "{reply}");
+    assert_eq!(reply["code"], "APPROVAL_NEEDS_SECOND", "{reply}");
+    let second = login(world, &world.address_b, &world.secret_b).await;
+    post(world, &second, path, body).await
+}
+
+async fn two_code(world: &World, path: &str, body: Value) -> String {
+    let (status, reply) = two(world, path, body).await;
+    let _ = status;
+    reply["code"].as_str().unwrap_or("").to_string()
+}
+
 #[tokio::test]
 async fn book_halt_needs_two_market_and_resume_does_not_reopen_markets() {
     let world = world().await;
     let market = login(&world, &world.address_a, &world.secret_a).await;
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/book/halt",
-        json!({
-            "customer_impact": false,
-            "reason": "ops wave 3 halt",
-            "actor_b": world.staff
-        }),
-    )
-    .await;
-    assert_ne!(status, 200, "{body}");
-    assert!(
-        body["code"] == "SELF_APPROVAL" || body["code"] == "INVALID_PARAMETER",
-        "{body}"
-    );
+    let halt = json!({
+        "customer_impact": false,
+        "reason": "ops wave 3 halt"
+    });
+    let (status, body) = post(&world, &market, "/ops/book/halt", halt.clone()).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
+    let (status, body) = post(&world, &market, "/ops/book/halt", halt.clone()).await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(body["code"], "SELF_APPROVAL");
 
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/book/halt",
-        json!({
-            "customer_impact": false,
-            "reason": "ops wave 3 halt",
-            "actor_b": world.staff_b
-        }),
-    )
-    .await;
+    let peer = login(&world, &world.address_b, &world.secret_b).await;
+    let (status, body) = post(&world, &peer, "/ops/book/halt", halt).await;
     assert_eq!(status, 200, "{body}");
 
     let (status, listed) = get(&world, &market, "/ops/markets").await;
@@ -269,23 +269,14 @@ async fn book_halt_needs_two_market_and_resume_does_not_reopen_markets() {
     .await
     .unwrap();
     let market_only = login(&world, &world.address_c, &world.secret_c).await;
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/book/resume",
-        json!({ "actor_recon": world.staff_c }),
-    )
-    .await;
+    let (status, body) = post(&world, &market, "/ops/book/resume", json!({})).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
+    let (status, body) = post(&world, &market_only, "/ops/book/resume", json!({})).await;
     assert_ne!(status, 200, "{body}");
-    let _ = market_only;
 
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/book/resume",
-        json!({ "actor_recon": world.staff_b }),
-    )
-    .await;
+    let recon = login(&world, &world.address_b, &world.secret_b).await;
+    let (status, body) = post(&world, &recon, "/ops/book/resume", json!({})).await;
     assert_eq!(status, 200, "{body}");
 
     let (status, listed) = get(&world, &market, "/ops/markets").await;
@@ -319,24 +310,21 @@ async fn cancel_open_while_trading_is_market_not_halted() {
 async fn create_market_goes_through_ops_and_detail_accepts_slash_id() {
     let world = world().await;
     let legal = login(&world, &world.address_a, &world.secret_a).await;
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &legal,
         "/ops/assets",
         json!({
             "ticker": "NEWC",
             "decimals": 8,
             "name": "New Coin",
-            "actor_b": world.staff_b,
             "reason": "list token"
         }),
     )
     .await;
     assert_eq!(status, 200, "{body}");
 
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &legal,
         "/ops/markets",
         json!({
             "base": "NEWC",
@@ -345,7 +333,6 @@ async fn create_market_goes_through_ops_and_detail_accepts_slash_id() {
             "lot_size": "1",
             "min_size": "1",
             "investor_scope": "any_verified",
-            "actor_b": world.staff_b,
             "reason": "list market"
         }),
     )
@@ -390,9 +377,8 @@ async fn staff_can_open_chain_custody_from_ops() {
     let market = login(&world, &world.address_a, &world.secret_a).await;
     let recon = login(&world, &world.address_b, &world.secret_b).await;
 
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &market,
         "/ops/assets/policies",
         json!({
             "token": "BASE",
@@ -409,7 +395,6 @@ async fn staff_can_open_chain_custody_from_ops() {
             "account_daily": "1000000000",
             "address_pattern": "^sim1[0-9a-f]{32}$",
             "opening": true,
-            "actor_b": world.staff_b,
             "reason": "open base custody"
         }),
     )
@@ -426,14 +411,12 @@ async fn staff_can_open_chain_custody_from_ops() {
         .any(|item| item == "sources"));
 
     for name in ["alpha", "beta"] {
-        let (status, body) = post(
+        let (status, body) = two(
             &world,
-            &market,
             "/ops/assets/sources",
             json!({
                 "token": "BASE",
                 "name": name,
-                "actor_b": world.staff_b,
                 "reason": "add source"
             }),
         )
@@ -446,15 +429,13 @@ async fn staff_can_open_chain_custody_from_ops() {
         ("cold", "sim1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
         ("treasury", "sim1cccccccccccccccccccccccccccccccc"),
     ] {
-        let (status, body) = post(
+        let (status, body) = two(
             &world,
-            &market,
             "/ops/assets/addresses",
             json!({
                 "token": "BASE",
                 "tier": tier,
                 "address": address,
-                "actor_b": world.staff_b,
                 "reason": "add operating address"
             }),
         )
@@ -513,7 +494,6 @@ async fn staff_declare_a_real_chain_from_ops() {
             "account_daily": "1000000000",
             "address_pattern": pattern,
             "opening": true,
-            "actor_b": world.staff_b,
             "reason": "declare chain"
         })
     };
@@ -534,7 +514,7 @@ async fn staff_declare_a_real_chain_from_ops() {
     let mut other = policy("ELSE", "^.+$");
     other["network"] = json!("other");
     other["network_id"] = json!("solana-devnet");
-    let (status, body) = post(&world, &market, "/ops/assets/policies", other).await;
+    let (status, body) = two(&world, "/ops/assets/policies", other).await;
     assert_eq!(status, 200, "{body}");
     let (_, setup) = get(&world, &market, "/ops/assets/ELSE/custody").await;
     assert!(missing(&setup, "adapter"), "{setup}");
@@ -559,7 +539,7 @@ async fn staff_declare_a_real_chain_from_ops() {
     wrong["address_pattern"] = json!("^sim1[0-9a-f]{32}$");
     let (_, body) = post(&world, &market, "/ops/assets/policies", wrong).await;
     assert_eq!(body["code"], "INVALID_PARAMETER", "{body}");
-    let (status, body) = post(&world, &market, "/ops/assets/policies", declared).await;
+    let (status, body) = two(&world, "/ops/assets/policies", declared).await;
     assert_eq!(status, 200, "{body}");
 
     let (status, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
@@ -575,35 +555,20 @@ async fn staff_declare_a_real_chain_from_ops() {
         .await
         .unwrap();
 
-    let source = |name: &str, url: Option<&str>| json!({ "token": "BASE", "name": name, "rpc_url": url, "actor_b": world.staff_b, "reason": "add source" });
+    let source = |name: &str, url: Option<&str>| json!({ "token": "BASE", "name": name, "rpc_url": url, "reason": "add source" });
     let alpha = "http://user:hidden@node-a:18443";
-    let (_, body) = post(
-        &world,
-        &market,
-        "/ops/assets/sources",
-        source("alpha", None),
-    )
-    .await;
-    assert_eq!(body["code"], "INVALID_PARAMETER", "{body}");
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/assets/sources",
-        source("alpha", Some(alpha)),
-    )
-    .await;
+    assert_eq!(
+        two_code(&world, "/ops/assets/sources", source("alpha", None)).await,
+        "INVALID_PARAMETER"
+    );
+    let (status, body) = two(&world, "/ops/assets/sources", source("alpha", Some(alpha))).await;
     assert_eq!(status, 200, "{body}");
-    let (_, body) = post(
+    assert_eq!(
+        two_code(&world, "/ops/assets/sources", source("beta", Some(alpha))).await,
+        "COMMAND_CONFLICT"
+    );
+    let (status, body) = two(
         &world,
-        &market,
-        "/ops/assets/sources",
-        source("beta", Some(alpha)),
-    )
-    .await;
-    assert_eq!(body["code"], "COMMAND_CONFLICT", "{body}");
-    let (status, body) = post(
-        &world,
-        &market,
         "/ops/assets/sources",
         source("beta", Some("http://node-b:18443")),
     )
@@ -622,7 +587,7 @@ async fn staff_declare_a_real_chain_from_ops() {
             .expect("cluster address")
             .to_string()
     };
-    let address = |tier: &str, value: &str| json!({ "token": "BASE", "tier": tier, "address": value, "actor_b": world.staff_b, "reason": "add address" });
+    let address = |tier: &str, value: &str| json!({ "token": "BASE", "tier": tier, "address": value, "reason": "add address" });
     let (_, body) = post(
         &world,
         &market,
@@ -634,13 +599,7 @@ async fn staff_declare_a_real_chain_from_ops() {
     for tier in ["hot", "cold", "treasury"] {
         let value = offered(tier);
         assert!(value.starts_with("bcrt1p"), "{value}");
-        let (status, body) = post(
-            &world,
-            &market,
-            "/ops/assets/addresses",
-            address(tier, &value),
-        )
-        .await;
+        let (status, body) = two(&world, "/ops/assets/addresses", address(tier, &value)).await;
         assert_eq!(status, 200, "{body}");
     }
     let (_, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
@@ -657,7 +616,7 @@ async fn staff_declare_a_real_chain_from_ops() {
     // A later row that leaves the declaration out keeps it.
     let mut later = policy("BASE", pattern);
     later["opening"] = json!(false);
-    let (status, body) = post(&world, &market, "/ops/assets/policies", later).await;
+    let (status, body) = two(&world, "/ops/assets/policies", later).await;
     assert_eq!(status, 200, "{body}");
     let (_, setup) = get(&world, &market, "/ops/assets/BASE/custody").await;
     assert_eq!(setup["network_id"], "bitcoin-regtest", "{setup}");
@@ -671,19 +630,18 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
     let legal = login(&world, &world.address_a, &world.secret_a).await;
     let support = login(&world, &world.address_c, &world.secret_c).await;
     let pair = |mut body: Value| {
-        body["actor_b"] = json!(world.staff_b);
         body["reason"] = json!("fix a typo");
         body
     };
     for ticker in ["TYPO", "OTHER"] {
         let body = pair(json!({ "ticker": ticker, "decimals": 6, "name": "Draft" }));
-        let (status, body) = post(&world, &legal, "/ops/assets", body).await;
+        let (status, body) = two(&world, "/ops/assets", body).await;
         assert_eq!(status, 200, "{body}");
     }
     let body = pair(json!({
         "base": "TYPO", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
     }));
-    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    let (status, body) = two(&world, "/ops/markets", body).await;
     assert_eq!(status, 200, "{body}");
     sqlx::query(
         "INSERT INTO circuit_breakers (market_id, band_bps, window_seconds, effective_at, created_by)
@@ -703,16 +661,19 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
         pair(json!({ "ticker": "TYPO", "new_ticker": "FIXED", "decimals": 18, "name": "Fixed" }));
     let (status, body) = post(&world, &support, "/ops/assets/edit", edit.clone()).await;
     assert_eq!(status, 403, "{body}");
-    let mut alone = edit.clone();
-    alone["actor_b"] = json!(world.staff);
-    let (_, body) = post(&world, &legal, "/ops/assets/edit", alone).await;
+    let taken =
+        pair(json!({ "ticker": "OTHER", "new_ticker": "TYPO", "decimals": 6, "name": "Draft" }));
+    assert_eq!(
+        two_code(&world, "/ops/assets/edit", taken).await,
+        "ASSET_EXISTS"
+    );
+    let (status, body) = post(&world, &legal, "/ops/assets/edit", edit.clone()).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "APPROVAL_NEEDS_SECOND");
+    let (_, body) = post(&world, &legal, "/ops/assets/edit", edit.clone()).await;
     assert_eq!(body["code"], "SELF_APPROVAL");
-    let mut taken = edit.clone();
-    taken["new_ticker"] = json!("OTHER");
-    let (_, body) = post(&world, &legal, "/ops/assets/edit", taken).await;
-    assert_eq!(body["code"], "ASSET_EXISTS");
-
-    let (status, body) = post(&world, &legal, "/ops/assets/edit", edit).await;
+    let peer = login(&world, &world.address_b, &world.secret_b).await;
+    let (status, body) = post(&world, &peer, "/ops/assets/edit", edit).await;
     assert_eq!(status, 200, "{body}");
     assert!(world.db.get_token("TYPO").await.is_err());
     assert_eq!(world.db.get_token("FIXED").await.unwrap().decimals, 18);
@@ -741,7 +702,7 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
         "lot_size": "1000000000000000", "min_size": "2000000000000000",
         "investor_scope": "foreign_only"
     }));
-    let (status, body) = post(&world, &legal, "/ops/markets/edit", body).await;
+    let (status, body) = two(&world, "/ops/markets/edit", body).await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["id"], "OTHER/VND");
     let (_, detail) = get(&world, &legal, "/ops/markets/OTHER/VND").await;
@@ -751,17 +712,17 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
     assert_eq!(detail["circuit"]["band_bps"], 500);
 
     let body = pair(json!({ "market_id": "OTHER/VND" }));
-    let (status, body) = post(&world, &legal, "/ops/markets/remove", body).await;
+    let (status, body) = two(&world, "/ops/markets/remove", body).await;
     assert_eq!(status, 200, "{body}");
     assert!(world.db.get_market("OTHER/VND").await.is_err());
 
     let body = pair(json!({
         "base": "FIXED", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
     }));
-    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    let (status, body) = two(&world, "/ops/markets", body).await;
     assert_eq!(status, 200, "{body}");
     let body = pair(json!({ "ticker": "FIXED" }));
-    let (status, body) = post(&world, &legal, "/ops/assets/remove", body).await;
+    let (status, body) = two(&world, "/ops/assets/remove", body).await;
     assert_eq!(status, 200, "{body}");
     assert!(world.db.get_token("FIXED").await.is_err());
     assert!(world.db.get_market("FIXED/VND").await.is_err());
@@ -771,14 +732,14 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
         let (_, draft) = get(&world, &legal, &format!("/ops/assets/{ticker}/draft")).await;
         assert!(draft["blocker"].is_string(), "{draft}");
         let body = pair(json!({ "ticker": ticker }));
-        let (status, body) = post(&world, &legal, "/ops/assets/remove", body).await;
+        let (status, body) = two(&world, "/ops/assets/remove", body).await;
         assert_eq!(status, 409, "{body}");
         assert_eq!(body["code"], "ASSET_IN_USE");
     }
     let body = pair(json!({
         "base": "OTHER", "quote": "VND", "tick_size": "1", "lot_size": "1", "min_size": "1"
     }));
-    let (status, body) = post(&world, &legal, "/ops/markets", body).await;
+    let (status, body) = two(&world, "/ops/markets", body).await;
     assert_eq!(status, 200, "{body}");
     world
         .db
@@ -787,7 +748,7 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
         .unwrap();
     for market in [world.market_id.as_str(), "OTHER/VND"] {
         let body = pair(json!({ "market_id": market }));
-        let (status, body) = post(&world, &legal, "/ops/markets/remove", body).await;
+        let (status, body) = two(&world, "/ops/markets/remove", body).await;
         assert_eq!(status, 409, "{body}");
         assert_eq!(body["code"], "MARKET_IN_USE");
     }
@@ -805,6 +766,8 @@ async fn draft_token_and_market_can_be_edited_and_removed() {
     .unwrap();
     let body =
         pair(json!({ "ticker": "HELD", "new_ticker": "HELD", "decimals": 6, "name": "Held" }));
-    let (_, body) = post(&world, &legal, "/ops/assets/edit", body).await;
-    assert_eq!(body["code"], "ASSET_IN_USE");
+    assert_eq!(
+        two_code(&world, "/ops/assets/edit", body).await,
+        "ASSET_IN_USE"
+    );
 }

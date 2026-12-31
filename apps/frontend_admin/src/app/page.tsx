@@ -17,7 +17,16 @@ import { Shell } from "@/components/Shell";
 import { BrandMark } from "@/components/BrandMark";
 import { Preferences } from "@/components/Preferences";
 import { Badge, PageHeader } from "@/components/ui";
-import { hasRole, loadStaff, opsBase, opsJson, opsSessionMessage, saveStaff, type Staff } from "@/lib/ops";
+import {
+  hasRole,
+  loadStaff,
+  opsBase,
+  opsJson,
+  opsSessionMessage,
+  saveStaff,
+  type DualPending,
+  type Staff,
+} from "@/lib/ops";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -102,10 +111,50 @@ type RiskToday = {
   go_live_blocked?: string | null;
 };
 
+function dualHref(row: DualPending) {
+  const kind = row.kind ?? "";
+  const target = row.target ?? "";
+  if (kind.startsWith("fiat_unmatched") || kind === "halt_clear" || kind === "sweep" || kind === "pool_sweep") {
+    return "/reconciliation";
+  }
+  if (kind === "kyc_decide") return `/accounts/${target.split(":")[0]}`;
+  if (kind === "account_risk") return `/accounts/${target}`;
+  if (kind.startsWith("staff_")) return "/staff";
+  if (kind === "market_create" || kind === "book_halt" || kind === "book_resume") return "/markets";
+  if (
+    kind === "market_status" ||
+    kind === "cancel_open" ||
+    kind === "go_live" ||
+    kind === "market_params" ||
+    kind === "market_edit" ||
+    kind === "market_remove"
+  ) {
+    return `/markets/${encodeURIComponent(target.split(":")[0] ?? target)}`;
+  }
+  if (
+    kind.startsWith("asset_") ||
+    kind === "chain_source" ||
+    kind === "operating_address" ||
+    kind === "venue_bank" ||
+    kind === "fiat_feed"
+  ) {
+    return "/assets";
+  }
+  if (kind === "disclosure" || kind === "procedure" || kind === "incident_drill") return "/publications";
+  if (kind.startsWith("pilot_") || kind === "house_open" || kind === "filing") return "/pilot";
+  if (kind === "venue_seal" || kind.startsWith("foreign_") || kind === "tax_policy" || kind === "liquidity_permit") {
+    return "/foreign";
+  }
+  if (kind === "param_house_limits") return "/house";
+  if (kind.startsWith("param_")) return "/risk";
+  return "/";
+}
+
 function Today({ staff }: { staff: Staff }) {
   const { t } = useI18n();
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [risk, setRisk] = useState<RiskToday>({});
+  const [waiting, setWaiting] = useState<DualPending[]>([]);
 
   useEffect(() => {
     let timer = 0;
@@ -116,6 +165,9 @@ function Today({ staff }: { staff: Staff }) {
       });
       void opsJson<RiskToday>("/ops/risk/today").then(({ ok, body }) => {
         if (ok) setRisk(body);
+      });
+      void opsJson<{ open?: DualPending[] }>("/ops/dual").then(({ ok, body }) => {
+        if (ok) setWaiting((body.open ?? []).filter((row) => row.actor_a !== staff.staff_id));
       });
     };
     load();
@@ -134,12 +186,20 @@ function Today({ staff }: { staff: Staff }) {
       : null,
     hasRole(staff, "compliance") ? (["alerts", "/surveillance?open=true", "today.alerts", Bell] as const) : null,
     hasRole(staff, "support") ? (["complaints", "/complaints", "today.complaints", MessagesSquare] as const) : null,
-    hasRole(staff, "market") ? (["markets", "/markets?status=halt", "today.markets", CandlestickChart] as const) : null,
+    hasRole(staff, "market") || hasRole(staff, "reconciliation")
+      ? (["markets", "/markets?status=halt", "today.markets", CandlestickChart] as const)
+      : null,
     hasRole(staff, "reconciliation") ? (["reconciliation", "/reconciliation", "today.recon", Scale] as const) : null,
     hasRole(staff, "legal") || hasRole(staff, "market")
       ? (["incidents", "/publications", "today.incidents", ScrollText] as const)
       : null,
-    hasRole(staff, "legal") ? (["pilot", "/pilot", "today.pilot", Landmark] as const) : null,
+    hasRole(staff, "legal") ||
+    hasRole(staff, "engineering") ||
+    hasRole(staff, "reconciliation") ||
+    hasRole(staff, "compliance") ||
+    hasRole(staff, "market")
+      ? (["pilot", "/pilot", "today.pilot", Landmark] as const)
+      : null,
   ].filter(Boolean) as [string, string, Key, LucideIcon][];
 
   const overdue =
@@ -215,6 +275,24 @@ function Today({ staff }: { staff: Staff }) {
   return (
     <Shell>
       <PageHeader title={t("nav.today")} hint={t("today.hint")} />
+      {waiting.length > 0 && (
+        <section className="mb-4">
+          <h2 className="mb-2 text-sm text-text-dim">{t("dual.queue")}</h2>
+          <ul className="space-y-2">
+            {waiting.map((row) => (
+              <li key={`${row.kind}:${row.target}`}>
+                <Link
+                  href={dualHref(row)}
+                  className="block rounded-lg border border-line bg-surface p-3 text-sm hover:bg-surface-2"
+                >
+                  {row.kind} · {row.target}
+                  {row.reason ? <span className="mt-1 block text-text-dim">{row.reason}</span> : null}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {strip.length > 0 && (
         <section className="mb-4">
           <h2 className="mb-2 text-sm text-text-dim">{t("today.risk")}</h2>

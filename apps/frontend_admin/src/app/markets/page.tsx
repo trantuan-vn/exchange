@@ -5,7 +5,17 @@ import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
 import { ConfirmDestroy, DualBlock, FilterBar, FilterField, Toast } from "@/components/desk";
 import { Button, EmptyRow, Note, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, marketHref, opsJson, reasonError } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualMessage,
+  hasRole,
+  loadStaff,
+  marketHref,
+  opsJson,
+  reasonError,
+  type DualPending,
+} from "@/lib/ops";
 import { shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -18,8 +28,6 @@ export default function MarketsPage() {
   const [halted, setHalted] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [reason, setReason] = useState("");
-  const [actorB, setActorB] = useState("");
-  const [recon, setRecon] = useState("");
   const [impact, setImpact] = useState(true);
   const [confirm, setConfirm] = useState("");
   const [base, setBase] = useState("");
@@ -27,13 +35,14 @@ export default function MarketsPage() {
   const [lot, setLot] = useState("1");
   const [min, setMin] = useState("1");
   const [scope, setScope] = useState("any_verified");
-  const [createB, setCreateB] = useState("");
   const [createReason, setCreateReason] = useState("");
   const [blocked, setBlocked] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [haltPending, setHaltPending] = useState<DualPending | null>(null);
   const staff = typeof window === "undefined" ? null : loadStaff();
   const canMarket = hasRole(staff, "market");
   const canLegal = hasRole(staff, "legal");
+  const canRecon = hasRole(staff, "reconciliation");
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<{ markets?: Market[]; trading_halted?: boolean }>("/ops/markets");
@@ -50,30 +59,52 @@ export default function MarketsPage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual?kind=market_create").then((body) => {
+      const row = body.ok ? (body.body.open ?? [])[0] : undefined;
+      if (row?.target) setBase(row.target);
+    });
   }, [load]);
 
   async function status(market: Market, next: string) {
     const problem = reasonError(reason);
     if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/markets/status", {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/markets/status", {
       method: "POST",
       body: JSON.stringify({ market_id: market.id, status: next, reason }),
     });
     setNote(
-      ok ? t("markets.recorded") : body.code === "SELF_APPROVAL" ? t("markets.self") : body.code || t("kyc.forbidden")
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("markets.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
     );
     if (ok) await load();
   }
 
-  async function haltBook() {
-    const problem = reasonError(reason);
-    if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/book/halt", {
+  async function haltBook(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(reason);
+      if (problem) return setNote(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/book/halt", {
       method: "POST",
-      body: JSON.stringify({ customer_impact: impact, reason, actor_b: actorB }),
+      body: JSON.stringify(dualBody(pending, { customer_impact: impact, reason })),
     });
     setNote(
-      ok ? t("action.recorded") : body.code === "SELF_APPROVAL" ? t("markets.self") : body.code || t("kyc.forbidden")
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
     );
     if (ok) {
       setConfirm("");
@@ -81,32 +112,55 @@ export default function MarketsPage() {
     }
   }
 
-  async function resumeBook() {
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/book/resume", {
+  async function resumeBook(pending?: DualPending | null) {
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/book/resume", {
       method: "POST",
-      body: JSON.stringify({ actor_recon: recon }),
+      body: JSON.stringify(dualBody(pending, {})),
     });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    setNote(
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
+    );
     if (ok) await load();
   }
 
-  async function createMarket() {
-    const problem = reasonError(createReason);
-    if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string; id?: string }>("/ops/markets", {
+  async function createMarket(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(createReason);
+      if (problem) return setNote(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string; id?: string }>("/ops/markets", {
       method: "POST",
-      body: JSON.stringify({
-        base,
-        quote: staff?.venue_id === "vn" ? "VND" : undefined,
-        tick_size: tick,
-        lot_size: lot,
-        min_size: min,
-        investor_scope: scope,
-        actor_b: createB,
-        reason: createReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          base,
+          quote: staff?.venue_id === "vn" ? "VND" : undefined,
+          tick_size: tick,
+          lot_size: lot,
+          min_size: min,
+          investor_scope: scope,
+          reason: createReason,
+        })
+      ),
     });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    setNote(
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
+    );
     if (ok) {
       setBase("");
       await load();
@@ -116,7 +170,7 @@ export default function MarketsPage() {
   const rows = markets.filter((market) => !statusFilter || market.status === statusFilter);
 
   return (
-    <Shell roles={["market", "legal"]}>
+    <Shell roles={["market", "legal", "reconciliation"]}>
       <PageHeader title={t("nav.markets")} />
       <div className="mb-4 flex items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3">
         <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", halted ? "bg-danger" : "bg-ok")} />
@@ -132,7 +186,7 @@ export default function MarketsPage() {
           <Note tone="warn">{t("markets.blocked.previous")}</Note>
         </div>
       )}
-      {canMarket && (
+      {(canMarket || (canRecon && halted)) && (
         <Panel className="mb-4 space-y-3 p-4">
           <ReasonBox value={reason} onChange={setReason} />
           {!halted ? (
@@ -141,29 +195,36 @@ export default function MarketsPage() {
                 <input type="checkbox" checked={impact} onChange={(event) => setImpact(event.target.checked)} />
                 {impact ? t("markets.impact") : t("markets.noImpact")}
               </label>
-              <DualBlock role="market" actorB={actorB} onActorB={setActorB} showConfirm={false} />
+              <DualBlock
+                role="market"
+                kind="book_halt"
+                target={staff?.venue_id ?? "vn"}
+                showConfirm={false}
+                onPending={setHaltPending}
+              />
               <ConfirmDestroy
                 expect="NGAT"
                 value={confirm}
                 onChange={setConfirm}
                 label={t("markets.bookHalt")}
-                disabled={!staff?.may_approve || !actorB}
-                onConfirm={() => void haltBook()}
+                disabled={!staff?.may_approve}
+                onConfirm={() => void haltBook(haltPending)}
               />
             </>
           ) : (
             <DualBlock
-              role="reconciliation"
-              actorB={recon}
-              onActorB={setRecon}
+              role="market"
+              peerRole="reconciliation"
+              kind="book_resume"
+              target={staff?.venue_id ?? "vn"}
               confirmLabel={t("markets.bookResume")}
               disabled={!staff?.may_approve}
-              onConfirm={() => void resumeBook()}
+              onConfirm={(pending) => void resumeBook(pending)}
             />
           )}
         </Panel>
       )}
-      {canLegal && (
+      {(canLegal || canMarket) && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("markets.create")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -204,16 +265,16 @@ export default function MarketsPage() {
             </label>
           </div>
           <DualBlock
-            role="market"
+            role="legal"
             peerRole="market"
-            actorB={createB}
-            onActorB={setCreateB}
+            kind="market_create"
+            target={base}
             reason={createReason}
             onReason={setCreateReason}
             needReason
             confirmLabel={t("markets.create")}
             disabled={!staff?.may_approve || !base}
-            onConfirm={() => void createMarket()}
+            onConfirm={(pending) => void createMarket(pending)}
           />
         </Panel>
       )}

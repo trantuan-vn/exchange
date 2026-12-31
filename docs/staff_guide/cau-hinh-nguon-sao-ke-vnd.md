@@ -4,12 +4,12 @@ Hướng dẫn này dành cho sổ Việt Nam. `fiatd` đọc sao kê theo đún
 
 ## 1. Trước khi bắt đầu
 
-| Việc | Giá trị |
-| --- | --- |
-| Cổng nhân sự | http://127.0.0.1:3001 |
-| Trang làm việc | **Tài sản** (`/assets`) |
-| Ngân hàng giả local | http://127.0.0.1:9093 |
-| Token ngân hàng giả | `local-mock-bank` |
+| Việc                | Giá trị                 |
+| ------------------- | ----------------------- |
+| Cổng nhân sự        | http://127.0.0.1:3001   |
+| Trang làm việc      | **Tài sản** (`/assets`) |
+| Ngân hàng giả local | http://127.0.0.1:9093   |
+| Token ngân hàng giả | `local-mock-bank`       |
 
 Cần hai nhân sự khác nhau, cả hai có vai `reconciliation`.
 
@@ -24,7 +24,7 @@ Khai đủ ba tài khoản sàn rồi **Bật cổng VND** trước khi thử n�
    - **Gọi API ngân hàng**: URL `http://mock-bank:9093`, token `local-mock-bank`
    - **Đọc file sao kê**: vào `/data/fiat/inbox`, lệnh chi `/data/fiat/outbox`, đã đọc `/data/fiat/done`
    - **Nối Napas**: cùng URL ngân hàng giả, mã thành viên `MOCK`, token `local-mock-bank`
-3. Chọn **Chỗ 2**, ghi lý do, bấm **Ghi nguồn sao kê**.
+3. Ghi lý do, bấm **Ghi nguồn sao kê**. Việc chờ người thứ hai. Đăng xuất, đăng nhập nhân sự `reconciliation` khác, mở lại **Tài sản**, bấm **Xác nhận chỗ thứ hai**.
 
 `fiatd` đọc dòng mới nhất trong khoảng 5 giây.
 

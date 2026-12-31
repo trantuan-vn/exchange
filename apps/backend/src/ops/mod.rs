@@ -1,6 +1,7 @@
 //! Operations portal: staff sessions, dual control, surveillance, and regulatory exports.
 //! The matcher does not read these tables except `circuit_check` after a committed trade.
 
+pub mod dual;
 mod export;
 mod foreign;
 mod pilot;

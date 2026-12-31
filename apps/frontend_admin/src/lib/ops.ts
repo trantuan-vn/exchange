@@ -65,6 +65,47 @@ export async function logoutStaff() {
   clearStaff();
 }
 
+export function dualWaiting(status: number, code?: string) {
+  return status === 409 || code === "APPROVAL_NEEDS_SECOND";
+}
+
+export type DualPending = {
+  actor_a: string;
+  reason: string;
+  payload?: Record<string, unknown>;
+  kind?: string;
+  target?: string;
+  peer_role?: string;
+};
+
+export function dualBody(
+  pending: DualPending | null | undefined,
+  local: Record<string, unknown>
+): Record<string, unknown> {
+  if (pending?.payload && typeof pending.payload === "object") return pending.payload;
+  return local;
+}
+
+export function confirmingSeat(pending?: DualPending | null): boolean {
+  const staff = loadStaff();
+  return Boolean(pending?.actor_a && staff && staff.staff_id !== pending.actor_a);
+}
+
+export function dualMessage(
+  ok: boolean,
+  status: number,
+  code: string | undefined,
+  recorded: string,
+  wait: string,
+  self: string,
+  fallback: string
+) {
+  if (ok) return recorded;
+  if (dualWaiting(status, code)) return wait;
+  if (code === "SELF_APPROVAL") return self;
+  return fallback;
+}
+
 export async function opsJson<T>(
   path: string,
   init: RequestInit = {}

@@ -1541,6 +1541,107 @@ async fn wal3_unmatched_bank_lines_are_not_credited() {
     vn.assert_invariants().await;
 }
 
+/// Two reconciliation officers rematch a deposit whose name and account already match,
+/// even when the narrative lacks the reference. A wrong holder name cannot be rematched.
+#[tokio::test]
+async fn unmatched_deposit_can_be_rematched_or_returned() {
+    let vn = setup_vn().await;
+    vn.enable_fiat().await;
+    grant_role(vn.db(), vn.staff, vn.staff_b, "reconciliation").await;
+    grant_role(vn.db(), vn.staff_b, vn.staff, "reconciliation").await;
+    let account = vn
+        .approve_vn_individual("rematch-bank", "001090000171")
+        .await;
+    let token = vn.session("rematch-bank").await;
+    vn.post(
+        &token,
+        "/api/fiat/bank-accounts",
+        json!({ "account_number": LINKED, "holder_name": "NGUYEN VAN A", "bank_code": "VCB" }),
+    )
+    .await
+    .ok();
+
+    let wrong_ref = vn
+        .statement(
+            50_000_000,
+            "EXTTMQVZBW6",
+            Some(LINKED),
+            Some("Tran Anh Tuan"),
+        )
+        .await;
+    // The fixture profile name is NGUYEN VAN A, so this holder name stays unmatched and cannot rematch.
+    assert_eq!(wrong_ref.status, "unmatched");
+    let refused = fiat::unmatched::rematch(
+        vn.db(),
+        wrong_ref.statement_line_id.expect("line"),
+        vn.staff,
+        vn.staff_b,
+        "sai ten chu",
+    )
+    .await;
+    assert!(refused.is_err(), "{refused:?}");
+
+    let held = vn
+        .statement(2_000_000, "thieu ma", Some(LINKED), Some("Nguyen Van A"))
+        .await;
+    assert_eq!(held.status, "unmatched");
+    let line_id = held.statement_line_id.expect("line");
+    let same =
+        fiat::unmatched::rematch(vn.db(), line_id, vn.staff, vn.staff, "cung mot nguoi").await;
+    assert!(matches!(same, Err(ExchangeError::SelfApproval)), "{same:?}");
+    fiat::unmatched::rematch(vn.db(), line_id, vn.staff, vn.staff_b, "ten va so da khop")
+        .await
+        .expect("rematch");
+    assert_eq!(vn.available(account.id, VND).await, 2_000_000);
+
+    let returning = vn
+        .statement(3_000_000, "khong khop", Some(LINKED), Some("Nguyen Van A"))
+        .await;
+    assert_eq!(returning.status, "unmatched");
+    let return_id = returning.statement_line_id.expect("line");
+    fiat::unmatched::refund(
+        vn.db(),
+        &vn.keys,
+        return_id,
+        vn.staff,
+        vn.staff_b,
+        "khach xin hoan",
+    )
+    .await
+    .expect("refund");
+    let reference: String = sqlx::query_scalar(
+        "SELECT reference_code FROM fiat_unmatched_actions WHERE statement_line_id = $1 AND kind = 'refund'",
+    )
+    .bind(return_id)
+    .fetch_one(&vn.db().postgres)
+    .await
+    .expect("reference");
+    let paid = vn
+        .statement(
+            -3_000_000,
+            &format!("chi tra {reference}"),
+            Some(LINKED),
+            None,
+        )
+        .await;
+    assert_eq!(paid.status, "settled");
+    let inbound: String =
+        sqlx::query_scalar("SELECT status FROM bank_statement_lines WHERE id = $1")
+            .bind(return_id)
+            .fetch_one(&vn.db().postgres)
+            .await
+            .expect("status");
+    assert_eq!(inbound, "returned");
+    assert_eq!(vn.available(account.id, VND).await, 2_000_000);
+    assert_eq!(net_credit(vn.db(), "suspense", VND).await, 50_000_000);
+    let recon = fiat::reconcile(vn.db())
+        .await
+        .expect("recon")
+        .expect("vnd recon");
+    assert!(recon.clean, "{recon:?}");
+    vn.assert_invariants().await;
+}
+
 /// FRN-1. A foreign customer is credited only from the dedicated account; a VND withdrawal to
 /// another account is refused before the lock.
 #[tokio::test]

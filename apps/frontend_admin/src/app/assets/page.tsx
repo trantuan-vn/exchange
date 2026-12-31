@@ -5,7 +5,16 @@ import { ReasonBox, Shell } from "@/components/Shell";
 import { DualBlock, Toast } from "@/components/desk";
 import { AssetDraftPanel } from "@/components/draft";
 import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
-import { hasRole, loadStaff, opsJson, reasonError } from "@/lib/ops";
+import {
+  confirmingSeat,
+  dualBody,
+  dualMessage,
+  hasRole,
+  loadStaff,
+  opsJson,
+  reasonError,
+  type DualPending,
+} from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -106,7 +115,13 @@ const emptyPolicy = {
 };
 
 const NETWORKS = ["sim", "bitcoin", "evm", "other"] as const;
-const BITCOIN_NETWORKS = ["bitcoin-regtest", "bitcoin-signet", "bitcoin-testnet", "bitcoin-testnet4", "bitcoin-mainnet"];
+const BITCOIN_NETWORKS = [
+  "bitcoin-regtest",
+  "bitcoin-signet",
+  "bitcoin-testnet",
+  "bitcoin-testnet4",
+  "bitcoin-mainnet",
+];
 
 function bitcoinPattern(networkId: string) {
   if (networkId === "bitcoin-mainnet") return "^(bc1[02-9ac-hj-np-z]{39,59}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$";
@@ -133,7 +148,11 @@ function defaultsForNetwork(network: string) {
       gas_atoms: "2000000000000000",
     };
   }
-  const base = { contract: "", min_withdrawal_atoms: emptyPolicy.min_withdrawal_atoms, gas_atoms: emptyPolicy.gas_atoms };
+  const base = {
+    contract: "",
+    min_withdrawal_atoms: emptyPolicy.min_withdrawal_atoms,
+    gas_atoms: emptyPolicy.gas_atoms,
+  };
   if (network === "sim") return { ...base, network_id: "sim", address_pattern: "^sim1[0-9a-f]{32}$" };
   return { ...base, network_id: "", address_pattern: "" };
 }
@@ -190,18 +209,15 @@ export default function AssetsPage() {
   const [ticker, setTicker] = useState("");
   const [decimals, setDecimals] = useState("8");
   const [name, setName] = useState("");
-  const [createB, setCreateB] = useState("");
   const [createReason, setCreateReason] = useState("");
   const [policy, setPolicy] = useState(emptyPolicy);
   const [opening, setOpening] = useState(true);
   const [memo, setMemo] = useState(false);
-  const [policyB, setPolicyB] = useState("");
   const [policyReason, setPolicyReason] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [banks, setBanks] = useState<VenueBanks | null>(null);
   const [bankPurpose, setBankPurpose] = useState<(typeof BANK_PURPOSES)[number]>("client");
   const [bankNumber, setBankNumber] = useState("");
-  const [bankB, setBankB] = useState("");
   const [bankReason, setBankReason] = useState("");
   const [fiatReason, setFiatReason] = useState("");
   const [feed, setFeed] = useState<FiatFeed | null>(null);
@@ -212,16 +228,13 @@ export default function AssetsPage() {
   const [feedDone, setFeedDone] = useState("/data/fiat/done");
   const [feedParticipant, setFeedParticipant] = useState("MOCK");
   const [feedCredential, setFeedCredential] = useState("");
-  const [feedB, setFeedB] = useState("");
   const [feedReason, setFeedReason] = useState("");
   const [custody, setCustody] = useState<CustodySetup | null>(null);
   const [sourceName, setSourceName] = useState("");
   const [sourceRpc, setSourceRpc] = useState("");
-  const [sourceB, setSourceB] = useState("");
   const [sourceReason, setSourceReason] = useState("");
   const [addrTier, setAddrTier] = useState<(typeof CUSTODY_TIERS)[number]>("hot");
   const [addrValue, setAddrValue] = useState("");
-  const [addrB, setAddrB] = useState("");
   const [addrReason, setAddrReason] = useState("");
   const [custodyReason, setCustodyReason] = useState("");
   const vn = staff?.venue_id === "vn";
@@ -264,6 +277,24 @@ export default function AssetsPage() {
 
   useEffect(() => {
     void load();
+    void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
+      const waiting = body.ok ? (body.body.open ?? []) : [];
+      const created = waiting.find((item) => item.kind === "asset_create");
+      if (created?.target) setTicker(created.target);
+      const policy = waiting.find(
+        (item) => item.kind === "asset_policy" || item.kind === "chain_source" || item.kind === "operating_address"
+      );
+      const openTicker = policy?.target?.split(":")[0];
+      if (openTicker) void show(openTicker);
+      const source = waiting.find((item) => item.kind === "chain_source");
+      const sourceLabel = source?.target?.split(":")[1];
+      if (sourceLabel) setSourceName(sourceLabel);
+      const address = waiting.find((item) => item.kind === "operating_address");
+      const tier = address?.target?.split(":")[1];
+      if (tier === "hot" || tier === "warm" || tier === "cold" || tier === "treasury") setAddrTier(tier);
+      const bank = waiting.find((item) => item.kind === "venue_bank");
+      if (bank?.target) setBankPurpose(bank.target as (typeof BANK_PURPOSES)[number]);
+    });
   }, [load]);
 
   async function show(next: string) {
@@ -297,20 +328,33 @@ export default function AssetsPage() {
     }
   }
 
-  async function create() {
-    const problem = reasonError(createReason);
-    if (problem) return setNote(t(problem));
-    const { ok, body } = await opsJson<{ code?: string }>("/ops/assets", {
+  async function create(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(createReason);
+      if (problem) return setNote(t(problem));
+    }
+    const { ok, status, body } = await opsJson<{ code?: string }>("/ops/assets", {
       method: "POST",
-      body: JSON.stringify({
-        ticker,
-        decimals: Number(decimals),
-        name,
-        actor_b: createB,
-        reason: createReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          ticker,
+          decimals: Number(decimals),
+          name,
+          reason: createReason,
+        })
+      ),
     });
-    setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
+    setNote(
+      dualMessage(
+        ok,
+        status,
+        body.code,
+        t("action.recorded"),
+        t("dual.wait"),
+        t("markets.self"),
+        body.code || t("kyc.forbidden")
+      )
+    );
     if (ok) {
       setTicker("");
       setName("");
@@ -318,76 +362,85 @@ export default function AssetsPage() {
     }
   }
 
-  async function insertPolicy() {
-    if (!open) return;
-    const problem = reasonError(policyReason);
-    if (problem) return setNote(t(problem));
+  async function insertPolicy(pending?: DualPending | null) {
+    if (!open && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(policyReason);
+      if (problem) return setNote(t(problem));
+    }
     const { ok, body } = await opsJson<{ code?: string; error?: string }>("/ops/assets/policies", {
       method: "POST",
-      body: JSON.stringify({
-        token: open,
-        ...policy,
-        confirmations_credit: Number(policy.confirmations_credit),
-        confirmations_final: Number(policy.confirmations_final),
-        network: policy.network,
-        network_id: policy.network_id.trim(),
-        contract: policy.contract.trim() || null,
-        requires_memo: memo && !memoBlocked,
-        opening,
-        actor_b: policyB,
-        reason: policyReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          token: open,
+          ...policy,
+          confirmations_credit: Number(policy.confirmations_credit),
+          confirmations_final: Number(policy.confirmations_final),
+          network: policy.network,
+          network_id: policy.network_id.trim(),
+          contract: policy.contract.trim() || null,
+          requires_memo: memo && !memoBlocked,
+          opening,
+          reason: policyReason,
+        })
+      ),
     });
     const detail = body.error && body.error !== body.code ? ` · ${body.error}` : "";
     setNote(ok ? t("action.recorded") : body.code ? `${body.code}${detail}` : t("kyc.forbidden"));
-    if (ok) {
+    if (ok && open) {
       await show(open);
       await load();
     }
   }
 
-  async function addSource() {
-    if (!open) return;
-    const problem = reasonError(sourceReason);
-    if (problem) return setNote(t(problem));
+  async function addSource(pending?: DualPending | null) {
+    if (!open && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(sourceReason);
+      if (problem) return setNote(t(problem));
+    }
     const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/sources", {
       method: "POST",
-      body: JSON.stringify({
-        token: open,
-        name: sourceName,
-        rpc_url: sourceRpc.trim() || null,
-        actor_b: sourceB,
-        reason: sourceReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          token: open,
+          name: sourceName,
+          rpc_url: sourceRpc.trim() || null,
+          reason: sourceReason,
+        })
+      ),
     });
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
       setSourceName("");
       setSourceRpc("");
       setSourceReason("");
-      await show(open);
+      if (open) await show(open);
     }
   }
 
-  async function addAddress() {
-    if (!open) return;
-    const problem = reasonError(addrReason);
-    if (problem) return setNote(t(problem));
+  async function addAddress(pending?: DualPending | null) {
+    if (!open && !pending?.payload) return;
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(addrReason);
+      if (problem) return setNote(t(problem));
+    }
     const { ok, body } = await opsJson<{ code?: string }>("/ops/assets/addresses", {
       method: "POST",
-      body: JSON.stringify({
-        token: open,
-        tier: addrTier,
-        address: addrValue,
-        actor_b: addrB,
-        reason: addrReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          token: open,
+          tier: addrTier,
+          address: addrValue,
+          reason: addrReason,
+        })
+      ),
     });
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
       setAddrValue("");
       setAddrReason("");
-      await show(open);
+      if (open) await show(open);
     }
   }
 
@@ -407,21 +460,24 @@ export default function AssetsPage() {
     }
   }
 
-  async function declareBank() {
-    const problem = reasonError(bankReason);
-    if (problem) return setNote(t(problem));
+  async function declareBank(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(bankReason);
+      if (problem) return setNote(t(problem));
+    }
     const digits = digitsOnly(bankNumber);
-    if (digits.length < 6 || digits.length > 20) return setNote(t("banks.digits"));
+    if (!pending?.payload && (digits.length < 6 || digits.length > 20)) return setNote(t("banks.digits"));
     const purpose = selectedBankPurpose;
-    if (!purpose) return;
+    if (!purpose && !pending?.payload) return;
     const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/banks", {
       method: "POST",
-      body: JSON.stringify({
-        purpose,
-        account_number: digits,
-        actor_b: bankB,
-        reason: bankReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          purpose,
+          account_number: digits,
+          reason: bankReason,
+        })
+      ),
     });
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
@@ -431,22 +487,25 @@ export default function AssetsPage() {
     }
   }
 
-  async function saveFeed() {
-    const problem = reasonError(feedReason);
-    if (problem) return setNote(t(problem));
+  async function saveFeed(pending?: DualPending | null) {
+    if (!confirmingSeat(pending)) {
+      const problem = reasonError(feedReason);
+      if (problem) return setNote(t(problem));
+    }
     const { ok, body } = await opsJson<{ code?: string }>("/ops/venue/fiat-feed", {
       method: "POST",
-      body: JSON.stringify({
-        kind: feedKind,
-        base_url: feedKind === "file" ? null : feedUrl,
-        file_inbox: feedKind === "file" ? feedInbox : null,
-        file_outbox: feedKind === "file" ? feedOutbox : null,
-        file_done: feedKind === "file" ? feedDone : null,
-        participant_id: feedKind === "napas" ? feedParticipant : null,
-        credential: feedCredential || null,
-        actor_b: feedB,
-        reason: feedReason,
-      }),
+      body: JSON.stringify(
+        dualBody(pending, {
+          kind: feedKind,
+          base_url: feedKind === "file" ? null : feedUrl,
+          file_inbox: feedKind === "file" ? feedInbox : null,
+          file_outbox: feedKind === "file" ? feedOutbox : null,
+          file_done: feedKind === "file" ? feedDone : null,
+          participant_id: feedKind === "napas" ? feedParticipant : null,
+          credential: feedCredential || null,
+          reason: feedReason,
+        })
+      ),
     });
     setNote(ok ? t("action.recorded") : body.code || t("kyc.forbidden"));
     if (ok) {
@@ -526,15 +585,14 @@ export default function AssetsPage() {
               </div>
               <DualBlock
                 role="legal"
-                peerRole="legal"
-                actorB={bankB}
-                onActorB={setBankB}
+                kind="venue_bank"
+                target={selectedBankPurpose ?? ""}
                 reason={bankReason}
                 onReason={setBankReason}
                 needReason
                 confirmLabel={t("banks.declare")}
                 disabled={!staff?.may_approve || digitsOnly(bankNumber).length < 6}
-                onConfirm={() => void declareBank()}
+                onConfirm={(pending) => void declareBank(pending)}
               />
             </>
           )}
@@ -559,7 +617,8 @@ export default function AssetsPage() {
           <p className="text-sm text-text-dim">{t("feed.mockHint")}</p>
           {feed.kind ? (
             <p className="text-sm text-ok">
-              {t("feed.current")}: {feed.kind === "bank_api" ? t("feed.bankApi") : feed.kind === "file" ? t("feed.file") : t("feed.napas")}
+              {t("feed.current")}:{" "}
+              {feed.kind === "bank_api" ? t("feed.bankApi") : feed.kind === "file" ? t("feed.file") : t("feed.napas")}
             </p>
           ) : (
             <p className="text-sm text-text-dim">{t("feed.none")}</p>
@@ -581,7 +640,11 @@ export default function AssetsPage() {
               {feedKind !== "file" && (
                 <label className="text-xs text-text-dim">
                   {t("feed.baseUrl")}
-                  <input className={cn(fieldClass, "mt-1")} value={feedUrl} onChange={(event) => setFeedUrl(event.target.value)} />
+                  <input
+                    className={cn(fieldClass, "mt-1")}
+                    value={feedUrl}
+                    onChange={(event) => setFeedUrl(event.target.value)}
+                  />
                 </label>
               )}
               {feedKind === "napas" && (
@@ -598,15 +661,27 @@ export default function AssetsPage() {
                 <div className="grid gap-2 sm:grid-cols-3">
                   <label className="text-xs text-text-dim">
                     {t("feed.inbox")}
-                    <input className={cn(fieldClass, "mt-1")} value={feedInbox} onChange={(event) => setFeedInbox(event.target.value)} />
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={feedInbox}
+                      onChange={(event) => setFeedInbox(event.target.value)}
+                    />
                   </label>
                   <label className="text-xs text-text-dim">
                     {t("feed.outbox")}
-                    <input className={cn(fieldClass, "mt-1")} value={feedOutbox} onChange={(event) => setFeedOutbox(event.target.value)} />
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={feedOutbox}
+                      onChange={(event) => setFeedOutbox(event.target.value)}
+                    />
                   </label>
                   <label className="text-xs text-text-dim">
                     {t("feed.done")}
-                    <input className={cn(fieldClass, "mt-1")} value={feedDone} onChange={(event) => setFeedDone(event.target.value)} />
+                    <input
+                      className={cn(fieldClass, "mt-1")}
+                      value={feedDone}
+                      onChange={(event) => setFeedDone(event.target.value)}
+                    />
                   </label>
                 </div>
               )}
@@ -625,21 +700,20 @@ export default function AssetsPage() {
               )}
               <DualBlock
                 role="reconciliation"
-                peerRole="reconciliation"
-                actorB={feedB}
-                onActorB={setFeedB}
+                kind="fiat_feed"
+                target="venue"
                 reason={feedReason}
                 onReason={setFeedReason}
                 needReason
                 confirmLabel={t("feed.save")}
                 disabled={!staff?.may_approve}
-                onConfirm={() => void saveFeed()}
+                onConfirm={(pending) => void saveFeed(pending)}
               />
             </>
           )}
         </Panel>
       )}
-      {canLegal && (
+      {(canLegal || canMarket) && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("assets.create")}</p>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -669,16 +743,16 @@ export default function AssetsPage() {
             </label>
           </div>
           <DualBlock
-            role="market"
+            role="legal"
             peerRole="market"
-            actorB={createB}
-            onActorB={setCreateB}
+            kind="asset_create"
+            target={ticker}
             reason={createReason}
             onReason={setCreateReason}
             needReason
             confirmLabel={t("assets.create")}
             disabled={!staff?.may_approve || !ticker || !name}
-            onConfirm={() => void create()}
+            onConfirm={(pending) => void create(pending)}
           />
         </Panel>
       )}
@@ -715,7 +789,7 @@ export default function AssetsPage() {
           </tbody>
         </table>
       </Panel>
-      {canLegal && opened && (
+      {(canLegal || canMarket) && opened && (
         <AssetDraftPanel
           key={opened.ticker}
           asset={opened}
@@ -760,7 +834,7 @@ export default function AssetsPage() {
               ))}
             </tbody>
           </table>
-          {canMarket && (
+          {(canMarket || canRecon) && (
             <>
               <p className="text-sm font-medium">{t("assets.policy")}</p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -864,16 +938,16 @@ export default function AssetsPage() {
                 {t("assets.memo")}
               </label>
               <DualBlock
-                role="reconciliation"
+                role="market"
                 peerRole="reconciliation"
-                actorB={policyB}
-                onActorB={setPolicyB}
+                kind="asset_policy"
+                target={open ?? ""}
                 reason={policyReason}
                 onReason={setPolicyReason}
                 needReason
                 confirmLabel={t("assets.policy")}
                 disabled={!staff?.may_approve || !policy.network || !policy.network_id.trim()}
-                onConfirm={() => void insertPolicy()}
+                onConfirm={(pending) => void insertPolicy(pending)}
               />
             </>
           )}
@@ -922,7 +996,7 @@ export default function AssetsPage() {
                 ))}
               </tbody>
             </table>
-            {canMarket && (
+            {(canMarket || canRecon) && (
               <div className="mt-3 space-y-3">
                 <label className="text-xs text-text-dim">
                   {t("custody.sourceName")}
@@ -945,10 +1019,10 @@ export default function AssetsPage() {
                   </label>
                 )}
                 <DualBlock
-                  role="reconciliation"
+                  role="market"
                   peerRole="reconciliation"
-                  actorB={sourceB}
-                  onActorB={setSourceB}
+                  kind="chain_source"
+                  target={`${open ?? ""}:${sourceName.trim()}`}
                   reason={sourceReason}
                   onReason={setSourceReason}
                   needReason
@@ -956,7 +1030,7 @@ export default function AssetsPage() {
                   disabled={
                     !staff?.may_approve || !sourceName.trim() || (isRealChain(custody.network) && !sourceRpc.trim())
                   }
-                  onConfirm={() => void addSource()}
+                  onConfirm={(pending) => void addSource(pending)}
                 />
               </div>
             )}
@@ -980,7 +1054,7 @@ export default function AssetsPage() {
                 ))}
               </tbody>
             </table>
-            {canMarket && (
+            {(canMarket || canRecon) && (
               <div className="mt-3 space-y-3">
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="text-xs text-text-dim">
@@ -1019,16 +1093,16 @@ export default function AssetsPage() {
                   </p>
                 )}
                 <DualBlock
-                  role="reconciliation"
+                  role="market"
                   peerRole="reconciliation"
-                  actorB={addrB}
-                  onActorB={setAddrB}
+                  kind="operating_address"
+                  target={`${open ?? ""}:${addrTier}`}
                   reason={addrReason}
                   onReason={setAddrReason}
                   needReason
                   confirmLabel={t("custody.addAddress")}
                   disabled={!staff?.may_approve || !addrValue.trim()}
-                  onConfirm={() => void addAddress()}
+                  onConfirm={(pending) => void addAddress(pending)}
                 />
               </div>
             )}

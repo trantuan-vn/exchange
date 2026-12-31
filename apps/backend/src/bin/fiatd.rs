@@ -50,6 +50,11 @@ async fn main() -> Result<()> {
             Ok(count) => log::info!("submitted {count} VND payout(s)"),
             Err(error) => log::error!("fiat payout failed: {error}"),
         }
+        match backend::fiat::unmatched::submit_ready(&db, &keys).await {
+            Ok(0) => {}
+            Ok(count) => log::info!("submitted {count} VND refund(s)"),
+            Err(error) => log::error!("fiat refund failed: {error}"),
+        }
         tokio::time::sleep(every).await;
     }
 }

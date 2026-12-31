@@ -33,7 +33,7 @@ import { Preferences } from "./Preferences";
 const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentType<{ className?: string }> }[] = [
   { href: "/", label: "nav.today", roles: [], icon: LayoutDashboard },
   { href: "/kyc", label: "nav.kyc", roles: ["kyc"], icon: IdCard },
-  { href: "/markets", label: "nav.markets", roles: ["market", "legal"], icon: Candles },
+  { href: "/markets", label: "nav.markets", roles: ["market", "legal", "reconciliation"], icon: Candles },
   { href: "/assets", label: "nav.assets", roles: ["market", "reconciliation", "legal"], icon: Coins },
   { href: "/fees", label: "nav.fees", roles: ["market"], icon: Percent },
   { href: "/house", label: "nav.house", roles: ["market", "reconciliation", "legal"], icon: Landmark },
@@ -41,7 +41,7 @@ const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentTyp
   { href: "/reconciliation", label: "nav.recon", roles: ["reconciliation"], icon: Scale },
   { href: "/surveillance", label: "nav.alerts", roles: ["compliance"], icon: Bell },
   { href: "/complaints", label: "nav.complaints", roles: ["support"], icon: MessagesSquare },
-  { href: "/publications", label: "nav.publications", roles: ["legal"], icon: ScrollText },
+  { href: "/publications", label: "nav.publications", roles: ["legal", "market"], icon: ScrollText },
   { href: "/staff", label: "nav.staff", roles: ["legal"], icon: Users },
   { href: "/reports", label: "nav.reports", roles: ["legal"], icon: FileBarChart },
   {

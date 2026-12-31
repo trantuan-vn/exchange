@@ -11,12 +11,12 @@ Hướng dẫn này dành cho sổ Việt Nam local và dùng mạng thử `bitc
 
 ## 1. Trước khi bắt đầu
 
-| Việc | Giá trị |
-| --- | --- |
-| Cổng nhân sự | http://127.0.0.1:3001 |
-| Trang làm việc | **Tài sản** (`/assets`) |
-| Tài sản | `BTC` |
-| Số lẻ BTC | 8, nên `1 BTC = 100.000.000 atoms` |
+| Việc           | Giá trị                            |
+| -------------- | ---------------------------------- |
+| Cổng nhân sự   | http://127.0.0.1:3001              |
+| Trang làm việc | **Tài sản** (`/assets`)            |
+| Tài sản        | `BTC`                              |
+| Số lẻ BTC      | 8, nên `1 BTC = 100.000.000 atoms` |
 
 Chạy stack trong thư mục gốc của dự án:
 
@@ -32,11 +32,11 @@ docker exec exchange-vn-chain-bitcoin bitcoin-cli -regtest -rpcuser=local -rpcpa
 docker exec exchange-vn-chain-bitcoin bitcoin-cli -regtest -rpcuser=local -rpcpassword=local -generate 101
 ```
 
-| Lệnh | Ý nghĩa |
-| --- | --- |
-| `just compose-vn-chains` | Khởi động node Bitcoin regtest `chain-bitcoin` và node EVM `chain-evm`. `custodyd` cần node này để đọc chain. Thiếu node thì khách không nhận được địa chỉ nạp |
-| `createwallet thu` | Tạo ví tên `thu` trong node. Ví này đóng vai ví riêng của khách ở ngoài sàn, tách biệt với ví MPC của sàn |
-| `-generate 101` | Đào 101 khối và trả phần thưởng vào ví `thu`. Phần thưởng phải chờ thêm 100 khối mới tiêu được, nên sau lệnh này ví có 50 BTC thử. Danh sách in ra là mã băm của các khối |
+| Lệnh                     | Ý nghĩa                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `just compose-vn-chains` | Khởi động node Bitcoin regtest `chain-bitcoin` và node EVM `chain-evm`. `custodyd` cần node này để đọc chain. Thiếu node thì khách không nhận được địa chỉ nạp            |
+| `createwallet thu`       | Tạo ví tên `thu` trong node. Ví này đóng vai ví riêng của khách ở ngoài sàn, tách biệt với ví MPC của sàn                                                                 |
+| `-generate 101`          | Đào 101 khối và trả phần thưởng vào ví `thu`. Phần thưởng phải chờ thêm 100 khối mới tiêu được, nên sau lệnh này ví có 50 BTC thử. Danh sách in ra là mã băm của các khối |
 
 Trong hai lệnh sau, `docker exec exchange-vn-chain-bitcoin` chạy lệnh bên trong container của node, `bitcoin-cli -regtest` gọi Bitcoin Core trên mạng regtest, còn `-rpcuser` và `-rpcpassword` là thông tin đăng nhập RPC của node local.
 
@@ -46,10 +46,10 @@ Nếu `createwallet` báo lỗi kết nối, đợi vài giây cho node khởi �
 
 Cần hai nhân sự khác nhau, cả hai đều được duyệt:
 
-| Tên trên cổng | Địa chỉ ký local |
-| --- | --- |
-| Nhân sự một | `0x8d9d30a53a55723ef844cf60d8f497cc03411452` |
-| Nhân sự hai | `0x95e2a5aad1cbff216b494117e304e37ddc4e3847` |
+| Tên trên cổng | Địa chỉ ký local                             |
+| ------------- | -------------------------------------------- |
+| Nhân sự một   | `0x8d9d30a53a55723ef844cf60d8f497cc03411452` |
+| Nhân sự hai   | `0x95e2a5aad1cbff216b494117e304e37ddc4e3847` |
 
 Cả hai đang giữ vai `market` và `reconciliation`.
 
@@ -60,7 +60,7 @@ Cả hai đang giữ vai `market` và `reconciliation`.
 5. Mở menu **Tài sản**.
 6. Bấm dòng `BTC`.
 
-Người đang đăng nhập là **Chỗ 1**. Mỗi lần chèn chính sách, thêm nguồn, hoặc thêm địa chỉ, chọn người còn lại ở **Chỗ 2**. Hai chỗ phải là hai người khác nhau.
+Người đang đăng nhập là **Chỗ 1**. Mỗi lần chèn chính sách, thêm nguồn, hoặc thêm địa chỉ, việc chờ người thứ hai. Người `reconciliation` khác đăng nhập rồi xác nhận. Hai chỗ phải là hai người khác nhau.
 
 Lý do bắt buộc, tối đa 200 ký tự, không chứa 9 chữ số liền nhau. Ví dụ: `Mo nap rut BTC lab`.
 
@@ -72,38 +72,38 @@ VND không đi đường này. VND mở bằng tài khoản ngân hàng sàn r�
 
 Chọn **Họ chain** trước. Form điền sẵn mạng, mẫu địa chỉ và phí gợi ý cho họ đó.
 
-| Họ chain | Mạng | Dùng khi |
-| --- | --- | --- |
-| `bitcoin` | `bitcoin-regtest`, `bitcoin-signet`, `bitcoin-testnet`, `bitcoin-testnet4`, `bitcoin-mainnet` | Token có 8 số lẻ trên mạng Bitcoin |
-| `evm` | `eip155:<chain id>`, ví dụ `eip155:31337` | Coin gốc (18 số lẻ) hoặc token ERC-20 |
-| `sim` | `sim` | Sổ thử, địa chỉ `sim1…` không nhận tiền thật |
-| `other` | Tên tự đặt | Họ chain chưa có adapter. Lưu được chính sách nhưng chưa bật được lưu ký |
+| Họ chain  | Mạng                                                                                          | Dùng khi                                                                 |
+| --------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `bitcoin` | `bitcoin-regtest`, `bitcoin-signet`, `bitcoin-testnet`, `bitcoin-testnet4`, `bitcoin-mainnet` | Token có 8 số lẻ trên mạng Bitcoin                                       |
+| `evm`     | `eip155:<chain id>`, ví dụ `eip155:31337`                                                     | Coin gốc (18 số lẻ) hoặc token ERC-20                                    |
+| `sim`     | `sim`                                                                                         | Sổ thử, địa chỉ `sim1…` không nhận tiền thật                             |
+| `other`   | Tên tự đặt                                                                                    | Họ chain chưa có adapter. Lưu được chính sách nhưng chưa bật được lưu ký |
 
 Với BTC local, chọn `bitcoin` và `bitcoin-regtest`, rồi điền:
 
-| Ô trên form | Số điền | Nghĩa |
-| --- | --- | --- |
-| Xác nhận ghi có | `3` | Đủ 3 khối thì cộng số dư nạp |
-| Xác nhận cuối | `6` | Đủ 6 khối thì khoản được chốt |
-| Bụi (atoms) | `0` | Không bỏ khoản nhỏ |
-| Rút tối thiểu (atoms) | `10000` | Bitcoin không cho rút dưới 546 satoshi |
-| Phí mạng (atoms) | `2000` | Phí cố định mỗi giao dịch, tính bằng satoshi |
-| Nóng mỗi lần | `1000000` | `0,01 BTC` |
-| Nóng mỗi ngày | `3000000` | `0,03 BTC` |
-| Ấm mỗi lần | `10000000` | `0,1 BTC` |
-| Ấm mỗi ngày | `20000000` | `0,2 BTC` |
-| Tài khoản mỗi lần | `1000000000` | `10 BTC` |
-| Tài khoản mỗi ngày | `1000000000` | `10 BTC` |
-| Dung sai đối soát | `20000` | Đủ cho phí của 10 lần chuyển nội bộ |
-| Mẫu địa chỉ | Giữ mẫu form điền | Địa chỉ regtest `bcrt1…`, `m…`, `n…`, `2…` |
+| Ô trên form           | Số điền           | Nghĩa                                        |
+| --------------------- | ----------------- | -------------------------------------------- |
+| Xác nhận ghi có       | `3`               | Đủ 3 khối thì cộng số dư nạp                 |
+| Xác nhận cuối         | `6`               | Đủ 6 khối thì khoản được chốt                |
+| Bụi (atoms)           | `0`               | Không bỏ khoản nhỏ                           |
+| Rút tối thiểu (atoms) | `10000`           | Bitcoin không cho rút dưới 546 satoshi       |
+| Phí mạng (atoms)      | `2000`            | Phí cố định mỗi giao dịch, tính bằng satoshi |
+| Nóng mỗi lần          | `1000000`         | `0,01 BTC`                                   |
+| Nóng mỗi ngày         | `3000000`         | `0,03 BTC`                                   |
+| Ấm mỗi lần            | `10000000`        | `0,1 BTC`                                    |
+| Ấm mỗi ngày           | `20000000`        | `0,2 BTC`                                    |
+| Tài khoản mỗi lần     | `1000000000`      | `10 BTC`                                     |
+| Tài khoản mỗi ngày    | `1000000000`      | `10 BTC`                                     |
+| Dung sai đối soát     | `20000`           | Đủ cho phí của 10 lần chuyển nội bộ          |
+| Mẫu địa chỉ           | Giữ mẫu form điền | Địa chỉ regtest `bcrt1…`, `m…`, `n…`, `2…`   |
 
 Phí của lệnh rút được ghi sổ. Phí của lần chuyển giữa các ví của sàn thì không, nên **Dung sai đối soát** phải đủ cho tổng phí các lần chuyển đó. Vượt dung sai thì rút bị ngắt.
 
 1. Để tick **Dòng mở sổ**. Bỏ tick thì chính sách chưa hiệu lực ngay, các bước sau sẽ báo thiếu chính sách.
 2. Để trống **Bắt buộc memo**.
-3. Ở khối **Hai người duyệt**, chọn nhân sự còn lại.
-4. Ghi lý do, ví dụ `Chen chinh sach BTC lab`.
-5. Bấm **Chèn chính sách**.
+3. Ghi lý do, ví dụ `Chen chinh sach BTC lab`.
+4. Bấm **Chèn chính sách**. Việc chờ người thứ hai.
+5. Đăng xuất, đăng nhập nhân sự `reconciliation`, mở lại **Tài sản**, bấm dòng `BTC`, bấm **Xác nhận chỗ thứ hai**.
 
 Kiểm tra: khối **Lưu ký chain · BTC** hiện `bitcoin · bitcoin-regtest`. Dòng **Còn thiếu** vẫn còn nguồn chain, nóng, lạnh, treasury.
 
@@ -113,17 +113,17 @@ Khi đã thêm địa chỉ của cụm MPC hoặc đã bật lưu ký, họ cha
 
 Sàn cần ít nhất hai nguồn với hai URL khác nhau. Tên nguồn chỉ gồm chữ, số, `.`, `_`, `-`. URL phải gọi được từ container `custodyd`.
 
-| Tên nguồn | URL RPC |
-| --- | --- |
-| `alpha` | `http://local:local@chain-bitcoin:18443` |
-| `beta` | `http://local:local@chain-bitcoin-b:18443` |
+| Tên nguồn | URL RPC                                    |
+| --------- | ------------------------------------------ |
+| `alpha`   | `http://local:local@chain-bitcoin:18443`   |
+| `beta`    | `http://local:local@chain-bitcoin-b:18443` |
 
 Hai URL local này trỏ vào cùng một node và chỉ để thử. Khi vận hành thật, dùng hai node độc lập.
 
 Làm hai lần:
 
 1. Điền **Tên nguồn** và **URL RPC**
-2. Chọn người còn lại ở Chỗ 2
+2. Bấm nút chỗ 1, rồi để người `reconciliation` khác đăng nhập xác nhận
 3. Ghi lý do, ví dụ `Them nguon alpha BTC`
 4. Bấm **Thêm nguồn**
 
@@ -137,7 +137,7 @@ Làm ba lần, mỗi lần một tầng:
 
 1. Chọn **Tầng**
 2. Bấm vào địa chỉ ở dòng **Địa chỉ của cụm MPC cho tầng này** để điền
-3. Chọn người còn lại ở Chỗ 2
+3. Bấm nút chỗ 1, rồi để người `reconciliation` khác đăng nhập xác nhận
 4. Ghi lý do, ví dụ `Them dia chi nong BTC`
 5. Bấm **Thêm địa chỉ**
 
@@ -256,22 +256,22 @@ Nhận tiền mainnet vẫn phải qua cổng vận hành và pháp chế. Cụm
 
 ## 9. Lỗi thường gặp
 
-| Hiện trên màn hình | Việc cần làm |
-| --- | --- |
-| `Không có quyền vào cổng này.` | Đổi đúng địa chỉ ví của nhân sự, rồi ký lại |
-| Nút ghi bị tắt, dòng **Chưa được duyệt trong 24 giờ đầu.** | Dùng Nhân sự một hoặc Nhân sự hai |
-| `SELF_APPROVAL` | Chỗ 2 phải là người khác Chỗ 1 |
-| `Cần một lý do.` | Điền lý do trước khi bấm |
-| `INVALID_PARAMETER` khi chèn chính sách | Kiểm tra số lẻ của token, tên mạng, hợp đồng, phí mạng lớn hơn 0, và mẫu địa chỉ có nhận địa chỉ của mạng đó không. Token đã có địa chỉ cụm MPC thì không đổi chain được |
-| `CUSTODY_DISABLED` khi thêm địa chỉ | Chèn chính sách trước, và giữ tick **Dòng mở sổ** |
-| `ADDRESS_INVALID` | Dùng đúng địa chỉ cụm MPC gợi ý cho tầng đó |
-| `COMMAND_CONFLICT` | Tên nguồn, URL RPC hoặc địa chỉ đó đã có trên token |
-| Còn thiếu **khóa công khai của cụm MPC** | Kiểm tra `docker logs exchange-vn-signer` |
-| Còn thiếu **adapter chain** | Token đang khai `other` |
-| `CUSTODY_INCOMPLETE` | Đọc dòng **Còn thiếu** |
-| `RECON_HALT` | Cửa đang ngắt. Gỡ ngắt ở trang **Đối soát** sau khi sổ sạch |
-| Khách vẫn thấy `CUSTODY_DISABLED` | Chưa bấm **Bật lưu ký**, hoặc chính sách chưa hiệu lực |
-| Trang **Tài sản** báo đã mở nhưng khách thấy `CUSTODY_INCOMPLETE` | `custodyd` chưa đọc được khối đầu tiên. Chạy `just compose-vn-chains` rồi đợi khoảng 10 giây. Nếu vẫn lỗi, xem `docker logs exchange-vn-custodyd` |
-| Log `exchange-vn-chain-bitcoin` có `not serving RPC` | Node không dựng lại đủ các khối đã ghi nhận nên tạm ngừng phục vụ để sàn không đảo khoản nạp. Giữ nguyên volume `chain_bitcoin` và báo kỹ thuật |
-| Nạp không về | Kiểm tra đã đào khối sau `sendtoaddress` chưa, rồi xem `docker logs exchange-vn-custodyd` |
-| Lệnh rút đứng ở `approved` | Xem `docker logs exchange-vn-signer` và chính sách cụm MPC |
+| Hiện trên màn hình                                                | Việc cần làm                                                                                                                                                             |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Không có quyền vào cổng này.`                                    | Đổi đúng địa chỉ ví của nhân sự, rồi ký lại                                                                                                                              |
+| Nút ghi bị tắt, dòng **Chưa được duyệt trong 24 giờ đầu.**        | Dùng Nhân sự một hoặc Nhân sự hai                                                                                                                                        |
+| `SELF_APPROVAL`                                                   | Chỗ 2 phải là người khác Chỗ 1                                                                                                                                           |
+| `Cần một lý do.`                                                  | Điền lý do trước khi bấm                                                                                                                                                 |
+| `INVALID_PARAMETER` khi chèn chính sách                           | Kiểm tra số lẻ của token, tên mạng, hợp đồng, phí mạng lớn hơn 0, và mẫu địa chỉ có nhận địa chỉ của mạng đó không. Token đã có địa chỉ cụm MPC thì không đổi chain được |
+| `CUSTODY_DISABLED` khi thêm địa chỉ                               | Chèn chính sách trước, và giữ tick **Dòng mở sổ**                                                                                                                        |
+| `ADDRESS_INVALID`                                                 | Dùng đúng địa chỉ cụm MPC gợi ý cho tầng đó                                                                                                                              |
+| `COMMAND_CONFLICT`                                                | Tên nguồn, URL RPC hoặc địa chỉ đó đã có trên token                                                                                                                      |
+| Còn thiếu **khóa công khai của cụm MPC**                          | Kiểm tra `docker logs exchange-vn-signer`                                                                                                                                |
+| Còn thiếu **adapter chain**                                       | Token đang khai `other`                                                                                                                                                  |
+| `CUSTODY_INCOMPLETE`                                              | Đọc dòng **Còn thiếu**                                                                                                                                                   |
+| `RECON_HALT`                                                      | Cửa đang ngắt. Gỡ ngắt ở trang **Đối soát** sau khi sổ sạch                                                                                                              |
+| Khách vẫn thấy `CUSTODY_DISABLED`                                 | Chưa bấm **Bật lưu ký**, hoặc chính sách chưa hiệu lực                                                                                                                   |
+| Trang **Tài sản** báo đã mở nhưng khách thấy `CUSTODY_INCOMPLETE` | `custodyd` chưa đọc được khối đầu tiên. Chạy `just compose-vn-chains` rồi đợi khoảng 10 giây. Nếu vẫn lỗi, xem `docker logs exchange-vn-custodyd`                        |
+| Log `exchange-vn-chain-bitcoin` có `not serving RPC`              | Node không dựng lại đủ các khối đã ghi nhận nên tạm ngừng phục vụ để sàn không đảo khoản nạp. Giữ nguyên volume `chain_bitcoin` và báo kỹ thuật                          |
+| Nạp không về                                                      | Kiểm tra đã đào khối sau `sendtoaddress` chưa, rồi xem `docker logs exchange-vn-custodyd`                                                                                |
+| Lệnh rút đứng ở `approved`                                        | Xem `docker logs exchange-vn-signer` và chính sách cụm MPC                                                                                                               |

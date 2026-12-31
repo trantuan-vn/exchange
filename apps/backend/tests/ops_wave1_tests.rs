@@ -37,8 +37,10 @@ struct World {
     staff_b: Uuid,
     staff_c: Uuid,
     address_a: String,
+    address_b: String,
     address_c: String,
     secret_a: Vec<u8>,
+    secret_b: Vec<u8>,
     secret_c: Vec<u8>,
 }
 
@@ -136,8 +138,10 @@ async fn world() -> World {
         staff_b,
         staff_c,
         address_a,
+        address_b,
         address_c,
         secret_a,
+        secret_b,
         secret_c,
     }
 }
@@ -206,6 +210,15 @@ async fn post(world: &World, token: &str, path: &str, body: Value) -> (u16, Valu
     (status, body)
 }
 
+async fn two(world: &World, path: &str, body: Value) -> (u16, Value) {
+    let first = login(world, &world.address_a, &world.secret_a).await;
+    let (status, reply) = post(world, &first, path, body.clone()).await;
+    assert_eq!(status, 409, "{reply}");
+    assert_eq!(reply["code"], "APPROVAL_NEEDS_SECOND", "{reply}");
+    let second = login(world, &world.address_b, &world.secret_b).await;
+    post(world, &second, path, body).await
+}
+
 fn surveillance_body(actor_b: Uuid, cancel_min_count: i32) -> Value {
     json!({
         "enabled": true,
@@ -246,34 +259,30 @@ async fn missing_role_is_403_and_self_approval_is_rejected() {
     assert_eq!(body["code"], "ROLE_FORBIDDEN");
 
     let market = login(&world, &world.address_a, &world.secret_a).await;
-    let (status, body) = post(
-        &world,
-        &market,
-        "/ops/parameters/risk-caps",
-        json!({
-            "max_order_quote": "100000000",
-            "max_open_orders": 50,
-            "max_orders_per_minute": 30,
-            "max_daily_loss_quote": "10000000",
-            "price_band_bps": 500,
-            "api_read_per_10s": 200,
-            "api_trade_per_10s": 100,
-            "actor_b": world.staff,
-            "reason": "same person"
-        }),
-    )
-    .await;
-    assert_eq!(status, 403, "{body}");
-    assert_eq!(body["code"], "SELF_APPROVAL");
+    let body = json!({
+        "max_order_quote": "100000000",
+        "max_open_orders": 50,
+        "max_orders_per_minute": 30,
+        "max_daily_loss_quote": "10000000",
+        "price_band_bps": 500,
+        "api_read_per_10s": 200,
+        "api_trade_per_10s": 100,
+        "reason": "same person"
+    });
+    let (status, reply) = post(&world, &market, "/ops/parameters/risk-caps", body.clone()).await;
+    assert_eq!(status, 409, "{reply}");
+    assert_eq!(reply["code"], "APPROVAL_NEEDS_SECOND");
+    let (status, reply) = post(&world, &market, "/ops/parameters/risk-caps", body).await;
+    assert_eq!(status, 403, "{reply}");
+    assert_eq!(reply["code"], "SELF_APPROVAL");
 }
 
 #[tokio::test]
 async fn parameter_history_is_readable_after_insert() {
     let world = world().await;
     let compliance = login(&world, &world.address_a, &world.secret_a).await;
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &compliance,
         "/ops/parameters/surveillance",
         surveillance_body(world.staff_b, 11),
     )
@@ -318,9 +327,8 @@ async fn venue_risk_caps_insert_keeps_old_row() {
             .fetch_one(&world.db.postgres)
             .await
             .unwrap();
-    let (status, body) = post(
+    let (status, body) = two(
         &world,
-        &market,
         "/ops/parameters/risk-caps",
         json!({
             "max_order_quote": "90000000",
@@ -330,7 +338,6 @@ async fn venue_risk_caps_insert_keeps_old_row() {
             "price_band_bps": 400,
             "api_read_per_10s": 150,
             "api_trade_per_10s": 80,
-            "actor_b": world.staff_b,
             "reason": "tighten caps"
         }),
     )
