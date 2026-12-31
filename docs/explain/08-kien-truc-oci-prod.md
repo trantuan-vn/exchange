@@ -4,7 +4,7 @@ Tài liệu này là bức tranh cụm đang chạy: OKE trả phí `exchange-vn
 
 Spec chịu tải nằm ở [scale](../spec/12-scale-k8s.md). Cách overlay prod lắp workload nằm ở [kiến trúc Kubernetes](07-kien-truc-k8s.md). Vai từng process nằm ở [tiến trình](06-tien-trinh.md). File này nói cụm OCI này đang nối với nhau thế nào, và giải thích đủ để người mới lần đầu mở cụm đọc được.
 
-Đọc theo thứ tự: mục 1 bức tranh, mục 2 từ điển, mục 3 hai đường vào, rồi các mục sau theo nhu cầu. Mục 9 là ảnh chụp cụm. Mục 10 là những trạng thái trông như lỗi nhưng đúng thiết kế.
+Đọc theo thứ tự: mục 1 bức tranh, mục 2 từ điển, mục 3 hai đường vào, rồi các mục sau theo nhu cầu. Mục 6.1 map từng pod với ảnh container và mã nguồn. Mục 7.1 lần từng kết nối: Redis, NATS, Postgres, ClickHouse, MinIO, Vault. Mục 7.2 là sơ đồ từng luồng trên cụm này. Mục 9 là ảnh chụp cụm. Mục 10 là những trạng thái trông như lỗi nhưng đúng thiết kế.
 
 ## 1. Một câu
 
@@ -96,6 +96,8 @@ Ba ý cần nhớ trước khi vào chi tiết:
 | Fence              | Khóa trên Postgres để chắc chỉ một sequencer được ghi sổ.                                      |
 | mTLS               | TLS hai chiều. Client và server đều trình chứng chỉ. `edge-api` gọi sequencer bằng cách này.   |
 | PgBouncer          | Bộ gom kết nối Postgres. `edge-api` đi qua đây, tên Service `postgres-pool`.                   |
+| Redis              | Cache phiên và hạn mức khóa API. Postgres vẫn giữ phiên. Redis không giữ sổ cái.               |
+| NATS               | Bus sự kiện sau commit. Sequencer phát. `edge-ws` nghe để đẩy WebSocket.                       |
 | Vault              | Kho bí mật. Mật khẩu DB, khóa PII, token. Pod không đọc file `.env` trên đĩa máy.              |
 | OCIR               | Oracle Cloud Infrastructure Registry. Kho ảnh container `ap-singapore-1.ocir.io/axjvsfsg1srv`. |
 | Cloudflare Tunnel  | Kết nối đi ra từ trong cụm tới Cloudflare. Cụm không cần mở cổng 443 cho khách.                |
@@ -125,6 +127,26 @@ Người dùng gọi tên miền. HTTPS dừng ở Cloudflare. Trong cụm, hai 
 | `https://api.unitoken.trade` | `edge-api:8888`                                            | REST tách host, cùng process `edge-api` |
 | `https://ops.unitoken.trade` | `frontend-admin:3001`. Pod đó chuyển `/ops` tới `ops:8002` | Cổng nhân sự                            |
 | `wss://unitoken.trade/ws`    | `edge-ws:8888`                                             | Sổ lệnh, lệnh, số dư đẩy realtime       |
+
+```mermaid
+flowchart LR
+  Browser["Trình duyệt"]
+  CF["Cloudflare"]
+  CFD["cloudflared"]
+  Ing["ingress-nginx"]
+  FE["frontend :3000"]
+  API["edge-api :8888"]
+  WS["edge-ws :8888"]
+  Admin["frontend-admin :3001"]
+  Ops["ops :8002"]
+
+  Browser --> CF --> CFD --> Ing
+  Ing -->|"unitoken.trade /"| FE
+  Ing -->|"unitoken.trade /api<br/>api.unitoken.trade"| API
+  Ing -->|"unitoken.trade /ws"| WS
+  Ing -->|"ops.unitoken.trade"| Admin
+  Admin -->|"chỉ pod admin"| Ops
+```
 
 Load balancer OCI `129.221.159.71` vẫn đứng trước ingress, cổng 80 và 443. Đó là cửa của Service `ingress-nginx-controller`. Đường khách đang dùng là Tunnel. Bản ghi DNS public của `unitoken.trade` trỏ CNAME tới Tunnel Cloudflare, không trỏ A vào IP load balancer.
 
@@ -203,6 +225,24 @@ Một VCN `10.20.0.0/16`, tách khỏi VCN demo. Tách VCN nghĩa là cụm prod
 | `10.20.2.0/24`  | Load balancer ingress        | Load balancer cần subnet riêng, có đường ra public                |
 | `10.20.16.0/20` | Worker. Ra internet qua NAT  | Node không có IP public. `/20` đủ chỗ cho 14 node và pod network  |
 
+```mermaid
+flowchart TB
+  Inet["Internet"]
+  IGW["Internet Gateway"]
+  NAT["NAT Gateway"]
+  Bastion["Bastion<br/>10.20.0.0/24"]
+  API["API Kubernetes<br/>10.20.1.0/28"]
+  LB["Load balancer ingress<br/>10.20.2.0/24"]
+  Worker["Worker 14 node<br/>10.20.16.0/20"]
+  OCIR["OCIR / registry"]
+
+  Inet --> IGW --> Bastion
+  Inet --> LB
+  Bastion -->|"6443"| API
+  Worker --> NAT --> OCIR
+  Worker --> API
+```
+
 Worker không có IP public. Ảnh kéo từ OCIR `ap-singapore-1.ocir.io` và các registry công khai đi qua NAT. NAT cho phép node đi ra để kéo ảnh, chặn chiều internet đi vào node.
 
 Ổ dữ liệu là Block Volume, StorageClass `exchange-data`, CSI `blockvolume.csi.oraclecloud.com`, giữ volume khi xoá PVC. Xoá pod không xoá sổ. Xoá PVC cũng chưa xoá ổ, vì StorageClass đặt reclaim giữ volume. Muốn xoá ổ phải làm thêm bước có chủ đích.
@@ -219,6 +259,45 @@ Shape `VM.Standard.E4.Flex`. Nhãn `pool` và `exchange.vn/region=vn`. Kubernete
 | `trade`   | 2       | 8 OCPU / 16 GB | `pool=trade`   | Chỉ sequencer                                                         |
 | `data`    | 3       | 8 OCPU / 64 GB | không          | Postgres, Redis, NATS, ClickHouse, MinIO, Vault, ingest, surveillance |
 | `custody` | 3       | 2 OCPU / 8 GB  | `pool=custody` | Signer, MPC, custodyd, fiatd                                          |
+
+```mermaid
+flowchart TB
+  subgraph Edge["pool edge · 6 node · không taint"]
+    FE["frontend"]
+    Admin["frontend-admin"]
+    API["edge-api"]
+    WS["edge-ws"]
+    Ops["ops"]
+    Strat["strategy"]
+    Pause["edge-overprovisioning"]
+  end
+
+  subgraph Trade["pool trade · 2 node · taint pool=trade"]
+    SeqH["sequencer holder"]
+    SeqS["sequencer standby"]
+  end
+
+  subgraph Data["pool data · 3 node · không taint"]
+    PG["postgres-1 / postgres-2"]
+    Pool["postgres-pool"]
+    Redis["redis-0 / redis-1"]
+    NATS["nats-0..2"]
+    CH["clickhouse"]
+    MinIO["object-storage"]
+    Vault["vault"]
+    In["ingest"]
+    Surv["surveillance"]
+    Renewer["vault-token-renewer"]
+  end
+
+  subgraph Custody["pool custody · 3 node · taint pool=custody"]
+    Sign["signer"]
+    Coord["mpc-coordinator"]
+    P["mpc-1 mpc-2 mpc-3"]
+    CD["custodyd"]
+    FD["fiatd"]
+  end
+```
 
 Vì sao tách nhóm:
 
@@ -237,7 +316,7 @@ Một pod sequencer là holder và Ready. Pod còn lại là standby, probe `/re
 
 ## 6. Từng process làm gì
 
-Cùng image `exchange-backend`, khác đối số. Đổi đối số là đổi vai.
+Cùng image `exchange-backend`, khác đối số. Đổi đối số là đổi vai. Ảnh đó build từ `apps/backend`. Các pod còn lại lấy ảnh khác: giao diện từ `apps/frontend` và `apps/frontend_admin`, ký rút từ ảnh MPC, hạ tầng từ registry công khai. Bảng nguồn nằm ở mục 6.1.
 
 | Process                        | Vai                   | Việc trên cụm này                                                     |
 | ------------------------------ | --------------------- | --------------------------------------------------------------------- |
@@ -252,8 +331,8 @@ Cùng image `exchange-backend`, khác đối số. Đổi đối số là đổi
 | `surveillance`                 | Giám sát              | Đọc sổ ngoài vòng khớp                                                |
 | `postgres-1` / `postgres-2`    | CloudNativePG         | Primary ghi. Replica đọc                                              |
 | `postgres-pool`                | PgBouncer             | Gom kết nối cho `edge-api` và `strategy`                              |
-| `redis`                        | Cache / phiên         | `redis-0` ghi, `redis-1` chờ                                          |
-| `nats`                         | Bus sự kiện           | Sequencer phát. Các process khác nghe                                 |
+| `redis`                        | Cache / phiên         | `redis-0` ghi. Cache hash phiên 5 giây và cửa sổ hạn mức khóa API 10 giây. Mất Redis thì đọc lại Postgres, hạn mức siết |
+| `nats`                         | Bus sự kiện           | Sequencer phát sau commit. `edge-ws` nghe `market.>` và `account.>`   |
 | `clickhouse`                   | Kho nến               | Biểu đồ và thống kê                                                   |
 | `object-storage`               | MinIO                 | Ảnh KYC và backup WAL                                                 |
 | `vault`                        | Kho bí mật            | Mật khẩu, khóa, token                                                 |
@@ -277,20 +356,643 @@ Ba việc của một lần rút, để thấy vì sao custody tách nhóm:
 
 API không ký. Signer không phát sóng. `custodyd` không giữ mảnh khóa.
 
+```mermaid
+flowchart LR
+  API["edge-api<br/>khóa số dư, tạo yêu cầu"] --> Staff["ops duyệt"]
+  Staff --> PG["Postgres approved"]
+  PG --> Signer["signer"]
+  Signer --> MPC["MPC 2-of-3"]
+  MPC --> Signer
+  Signer --> PG2["Postgres đã ký"]
+  PG2 --> CD["custodyd phát chain"]
+```
+
+### 6.1 Pod được build từ nguồn nào
+
+Mỗi pod kéo một ảnh container đã build sẵn. Ảnh sàn build từ repo này, đẩy lên OCIR `ap-singapore-1.ocir.io/axjvsfsg1srv`. Ảnh hạ tầng kéo từ registry công khai, hoặc từ bản sao MinIO trên cùng OCIR.
+
+Manifest overlay ghi tên ngắn, ví dụ `exchange-backend:vn`. Lúc `oke-prod-up.sh` apply, script đổi tên đó thành đường OCIR. Backend trên cụm đang chạy tag `vn-demo3`. MPC, frontend, frontend-admin và bots dùng tag `vn`.
+
+Năm ảnh sàn, context build là gốc repo `.`:
+
+| Ảnh trên cụm | Dockerfile | Mã nguồn chính | Binary / process trong ảnh |
+| --- | --- | --- | --- |
+| `exchange-backend:vn-demo3` | `apps/backend/Dockerfile` | `apps/backend`, kèm workspace `apps/bots`, `packages/sdk-rust`, `packages/test-utils`, `scripts/postgres/ledger_invariants.sql` | `backend`, `init_exchange`, `vault_token_renewer`, `custodyd`, `fiatd` |
+| `exchange-mpc:vn` | `apps/backend/Dockerfile.mpc` | Cùng cây Rust, feature `hot-signer` | `signer`, `mpc-coordinator`, `mpc-participant`, `mpc-keygen` |
+| `exchange-frontend:vn` | `apps/frontend/Dockerfile` | `apps/frontend`, `packages/sdk-typescript`, `packages/shared` | Next.js khách, cổng 3000 |
+| `exchange-frontend-admin:vn` | `apps/frontend_admin/Dockerfile` | `apps/frontend_admin` | Next.js nhân sự, cổng 3001 |
+| `exchange-bots:vn` | `apps/bots/Dockerfile` | `apps/bots`, phụ thuộc crate `backend` | binary `bots` |
+
+Ảnh backend sổ `vn` truyền `BACKEND_CONFIG=config.vn.toml`, nên file `apps/backend/config.vn.toml` được nướng vào ảnh. `CARGO_FEATURES` để trống: ảnh API chứa logic sàn, đọc chain và cổng VND. Binary ký nằm trong ảnh MPC. Lệnh build lab nằm ở `deploy/k8s/vn/README.md`. Overlay prod thêm:
+
+```bash
+docker build -f apps/backend/Dockerfile.mpc -t exchange-mpc:vn .
+```
+
+Cùng một ảnh, nhiều pod. Kubernetes chọn binary bằng `command` trong manifest.
+
+| Pod / Job | Ảnh trên cụm | Lệnh container | Nguồn mã |
+| --- | --- | --- | --- |
+| `frontend` | `…/exchange-frontend:vn` | mặc định của ảnh | `apps/frontend` |
+| `frontend-admin` | `…/exchange-frontend-admin:vn` | mặc định của ảnh | `apps/frontend_admin`. Overlay đặt `OPS_UPSTREAM=http://ops:8002` |
+| `edge-api` | `…/exchange-backend:vn-demo3` | `backend edge-api` | `apps/backend`, vai trong `process` |
+| `edge-ws` | cùng ảnh backend | `backend edge-ws` | cùng binary `backend` |
+| `ops` | cùng ảnh backend | `backend ops` | cùng binary `backend` |
+| `strategy` | cùng ảnh backend | `backend strategy` | `apps/backend/src/strategy` |
+| `sequencer` | cùng ảnh backend | `backend sequencer` | cùng binary `backend` |
+| `ingest` | cùng ảnh backend | `backend ingest` | `apps/backend/src/ingest` |
+| `surveillance` | cùng ảnh backend | `backend surveillance` | cùng binary `backend` |
+| `backend` | cùng ảnh backend | mặc định `backend`, vai `all` | cùng binary. Prod để `replicas: 0` |
+| `init-exchange` | cùng ảnh backend | `init_exchange` | `apps/backend/src/bin/init_exchange.rs` |
+| `vault-token-renewer` | cùng ảnh backend | `vault_token_renewer` | `apps/backend/src/bin/vault_token_renewer.rs` |
+| `custodyd` | cùng ảnh backend | `custodyd` | `apps/backend/src/bin/custodyd.rs` |
+| `fiatd` | cùng ảnh backend | `fiatd` | `apps/backend/src/bin/fiatd.rs` |
+| `sequencer-promote` | cùng ảnh backend | `backend promote` | cùng binary `backend`. Job đang Suspended |
+| `bots` | `…/exchange-bots:vn` | mặc định `bots` | `apps/bots`. Prod để `replicas: 0` |
+| `signer` | `…/exchange-mpc:vn` | `signer` | `apps/backend/src/bin/signer.rs` |
+| `mpc-coordinator` | cùng ảnh MPC | `mpc-coordinator` | `apps/backend/src/bin/mpc_coordinator.rs` |
+| `mpc-1`, `mpc-2`, `mpc-3` | cùng ảnh MPC | `mpc-participant` | `apps/backend/src/bin/mpc_participant.rs`. Mỗi pod một `MPC_INDEX` |
+
+Frontend đọc `NEXT_PUBLIC_API_URL` và `NEXT_PUBLIC_WS_URL` từ ConfigMap lúc pod chạy. Policy MPC gắn từ `deploy/mpc/policy.toml` và `deploy/mpc/whitelist` vào ConfigMap `mpc-policy`. Hai thứ đó là cấu hình runtime, tách khỏi lần build ảnh.
+
+Pod hạ tầng lấy ảnh upstream. Repo chỉ khai báo phiên bản trong manifest:
+
+| Pod / Job | Ảnh | Nguồn |
+| --- | --- | --- |
+| `postgres-1`, `postgres-2` | `ghcr.io/cloudnative-pg/postgresql:17` | CloudNativePG. Operator cài từ `cnpg-1.25.1.yaml`, namespace `cnpg-system` |
+| `postgres-pool` | `ghcr.io/cloudnative-pg/pgbouncer:1.24.1` | PgBouncer do CloudNativePG chạy |
+| `redis` | `docker.io/library/redis:7` | Redis upstream |
+| `nats` | `docker.io/library/nats:2.10` | NATS upstream, bật JetStream |
+| `nats-stream` | `docker.io/natsio/nats-box:0.14.5` | CLI `nats` tạo stream `EVENTS` |
+| `clickhouse` | `docker.io/clickhouse/clickhouse-server:24.8` | ClickHouse upstream |
+| `object-storage` | `…/minio:demo` | Bản sao `minio/minio:RELEASE.2024-12-18T13-15-44Z` trên OCIR |
+| `object-buckets` | `…/mc:demo` | Bản sao `minio/mc:RELEASE.2024-11-21T17-21-54Z` trên OCIR |
+| `vault` | `docker.io/hashicorp/vault:1.18.5` | Vault upstream. Entrypoint prod nằm trong ConfigMap `vault-prod` của overlay |
+| `edge-overprovisioning` | `registry.k8s.io/pause:3.10` | Ảnh pause của Kubernetes, chỉ giữ chỗ node `edge` |
+| `ingress-nginx-controller` | manifest `ingress-nginx` `controller-v1.12.1` | Namespace `ingress-nginx`. `oke-prod-up.sh` apply bản cloud |
+| `cloudflared` | connector Cloudflare Tunnel | Namespace `ingress-nginx`. `deploy/bind-domain.sh` tạo Tunnel |
+
+Muốn biết một pod đang chạy ảnh nào:
+
+```bash
+kubectl -n exchange-vn get pod <tên-pod> -o jsonpath='{.spec.containers[*].image}{"\n"}{.spec.containers[*].command}{"\n"}'
+```
+
+Cột `image` là ảnh đã kéo. Cột `command` là binary được chọn trong ảnh đó.
+
 ## 7. Một lệnh đi đâu
 
 1. Trình duyệt mở `https://unitoken.trade`. Cloudflare đưa request vào Tunnel.
 2. Ingress đưa trang cho `frontend`. Trang đọc `NEXT_PUBLIC_API_URL=https://unitoken.trade` và `NEXT_PUBLIC_WS_URL=wss://unitoken.trade/ws` từ ConfigMap lúc pod chạy.
-3. REST `/api` vào `edge-api`. Process này nối Postgres qua PgBouncer `postgres-pool`, timeout câu lệnh 2 giây. `edge-api` đọc và xác thực. Nó không khớp lệnh.
+3. REST `/api` vào `edge-api`. Process này nối Postgres qua PgBouncer `postgres-pool`, timeout câu lệnh 2 giây. Mỗi request có phiên thì `edge-api` hỏi Redis trước: khóa `sess:<hash token>`. Trúng cache thì khỏi đọc Postgres. Trượt thì đọc phiên trên primary, ghi lại Redis với hạn 5 giây. `edge-api` đọc và xác thực. Nó không khớp lệnh.
 4. Lệnh giao dịch đi tiếp. `edge-api` gọi `https://sequencer:9101` bằng mTLS. Chỉ ServiceAccount `edge-api` được vào cổng đó. Sequencer từ chối client khác.
 5. Sequencer holder ghi sổ trên primary `postgres-rw`, timeout 5 giây, rồi phát sự kiện lên NATS. Hết 2 giây mà `edge-api` chưa thấy kết cục đã lưu thì trả `OUTCOME_UNKNOWN`. Client hỏi lại, không tự đoán lệnh đã khớp.
-6. `edge-ws` chỉ đọc replica `postgres-ro`. Nó không mở primary. Đọc realtime không tranh khóa với đường ghi.
-7. `ingest` đứng ngoài vòng khớp, kéo lịch sử sang ClickHouse. Biểu đồ đọc ClickHouse, không đọc đường khớp.
+6. `edge-ws` nghe NATS để đẩy sổ lệnh, lệnh và số dư. Khi socket gửi token, `edge-ws` hỏi Redis cache phiên, trượt thì đọc replica. Lịch sử và snapshot đọc replica `postgres-ro`. Đọc realtime không tranh khóa với đường ghi.
+7. `ingest` đứng ngoài vòng khớp, kéo lịch sử sang ClickHouse. Biểu đồ gọi `edge-api`, `edge-api` đọc ClickHouse.
 8. Ảnh hồ sơ KYC nằm trên MinIO trong cụm, bucket `kyc-vn`. Đây là MinIO, không phải OCI Object Storage. Vùng chữ ký SigV4 là `vn`.
 
 Ops đi đường riêng: `https://ops.unitoken.trade` vào `frontend-admin`, rồi `ops:8002`. Cổng 8002 không có Ingress riêng. NetworkPolicy chỉ cho pod `frontend-admin` vào cổng đó. Hai nhân sự đầu đã được `staff_bootstrap` trên sổ `vn`: Admin1 và Admin2. Lần sau hàm đó trả `STAFF_BOOTSTRAPPED` và không tạo thêm.
 
 `strategy` đặt lệnh nội bộ qua `http://edge-api-door:9102/internal/strategy/commands`. Cửa 9102 không nằm trên Ingress khách.
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant FE as frontend
+  participant API as edge-api
+  participant R as redis-0
+  participant Pool as postgres-pool
+  participant Seq as sequencer holder
+  participant RW as postgres-rw
+  participant NATS as nats
+  participant WS as edge-ws
+
+  Khach->>FE: GET unitoken.trade
+  FE-->>Khach: HTML/JS
+  Khach->>API: POST /api/trade + Bearer
+  API->>R: GET sess:hash
+  alt cache trượt
+    API->>Pool: đọc phiên
+  end
+  API->>Seq: mTLS lệnh
+  Seq->>RW: commit khớp + sổ cái
+  Seq->>NATS: PUB market.* / account.*
+  Seq-->>API: kết cục đã lưu
+  API-->>Khach: JSON lệnh
+  NATS-->>WS: sự kiện
+  WS-->>Khach: sổ lệnh / số dư
+```
+
+### 7.1 Các thành phần nối với nhau
+
+Pod gọi nhau bằng tên Service trong namespace `exchange-vn`. Trình duyệt chỉ thấy Cloudflare. Redis, NATS, Postgres, ClickHouse, MinIO, Vault không có Ingress.
+
+```mermaid
+flowchart LR
+  FE["frontend"]
+  API["edge-api"]
+  WS["edge-ws"]
+  Seq["sequencer"]
+  Pool["postgres-pool"]
+  RW["postgres-rw"]
+  RO["postgres-ro"]
+  Redis["redis-0"]
+  NATS["nats"]
+  CH["clickhouse"]
+  MinIO["object-storage"]
+  Vault["vault"]
+
+  FE -.->|"trình duyệt gọi /api và /ws"| API
+  API --> Pool
+  API --> Redis
+  API -->|"mTLS :9101"| Seq
+  API --> CH
+  API --> MinIO
+  API --> Vault
+  WS --> RO
+  WS --> Redis
+  WS --> NATS
+  Seq --> RW
+  Seq --> NATS
+  Seq --> Vault
+```
+
+Bốn đường dữ liệu tách nhau:
+
+| Đường | Đi qua | Giữ gì |
+| --- | --- | --- |
+| Sổ cái | Postgres primary | Lệnh, giao dịch, số dư, phiên, khóa API |
+| Cache nóng | Redis | Bản sao phiên vài giây, bộ đếm hạn mức |
+| Sự kiện sống | NATS | Khớp, hủy, đổi số dư vừa commit |
+| Nến | ClickHouse | OHLCV cho biểu đồ |
+
+Mất Redis hay NATS không mất sổ. Mất Postgres primary mới là mất đường ghi.
+
+#### Redis làm gì
+
+Redis trên cụm này có đúng hai việc: cache phiên, và hạn mức khóa API dùng chung giữa các pod `edge-api`. Khớp lệnh, số dư và đẩy WebSocket đi đường khác: Postgres, sequencer, NATS.
+
+ConfigMap đặt `REDIS_URL=redis://redis-0.redis:6379`. Mọi client ghi và đọc `redis-0`. `redis-1` chạy `--replicaof redis-0.redis 6379`. Ổ Redis là `emptyDir`, `appendonly no`: restart pod là mất cache, process dựng lại từ Postgres.
+
+NetworkPolicy chỉ cho `edge-api`, `edge-ws`, `ops`, `strategy` vào cổng 6379. Sequencer không nằm trong danh sách đó. Đường khớp lệnh không gọi Redis.
+
+**Cache phiên.** Phiên nằm bảng `sessions` trên Postgres. Mỗi request mang `Authorization: Bearer …` thì process băm token rồi:
+
+1. Tìm trong bộ nhớ process, hạn 5 giây.
+2. Trượt thì `GET sess:<hash>` trên Redis.
+3. Trượt tiếp thì một query Postgres. Các request cùng hash đang chờ dùng chung kết quả đó, không mỗi request một query.
+4. Có tài khoản thì `SET sess:<hash>` JSON tài khoản, `EX 5`.
+
+Đăng xuất xóa hàng Postgres rồi `DEL` khóa Redis. Đổi trạng thái tài khoản, bật close-only, hoặc ghi có nạp thì `forget_account_sessions` xóa cache các phiên của tài khoản đó. Request sau đọc lại Postgres.
+
+`edge-api` đọc phiên trên primary qua pool. `edge-ws` xác thực token trên replica. Cả hai cùng nhìn một Redis, nên pod này vừa xác thực xong thì pod kia có thể trúng cache.
+
+**Hạn mức khóa API.** Khách gọi bằng khóa API thì `edge-api` đếm trên Redis, cửa sổ 10 giây, khóa `rl:<key_id>:<loại>`. `INCR` lần đầu thì `PEXPIRE 10000`. Cùng `command_id` gửi lại thì khóa `rlcmd:<key_id>:<command_id>` cho qua, không tính thêm một lần. Nhiều pod `edge-api` cùng một bộ đếm, nên HPA thêm pod không nới hạn mức.
+
+Redis chết: log `redis unavailable`, hạn mức siết về `RATE_SAFE_LIMIT=2` trong process, phiên đọc Postgres. Đặt lệnh vẫn chạy.
+
+```mermaid
+sequenceDiagram
+  participant C as Trình duyệt
+  participant API as edge-api
+  participant R as redis-0
+  participant PG as postgres-pool
+
+  C->>API: REST kèm Bearer token
+  API->>R: GET sess:hash
+  alt cache trúng
+    R-->>API: JSON tài khoản
+  else cache trượt
+    API->>PG: SELECT sessions + accounts
+    PG-->>API: hàng phiên
+    API->>R: SET sess:hash EX 5
+  end
+  API-->>C: JSON nghiệp vụ
+```
+
+Xem Redis đang sống:
+
+```bash
+kubectl -n exchange-vn exec redis-0 -- redis-cli ping
+kubectl -n exchange-vn exec redis-0 -- redis-cli info replication
+kubectl -n exchange-vn exec redis-1 -- redis-cli info replication
+```
+
+`redis-0` phải `role:master`. `redis-1` phải `role:slave` và `master_host:redis-0.redis`.
+
+#### NATS làm gì
+
+NATS là ống sự kiện sau commit. Sequencer ghi Postgres xong mới `PUB`. `edge-ws` `SUB market.>` và `account.>`, rồi đẩy đúng kênh xuống socket khách. `edge-api` và `surveillance` cũng nghe bus để giữ ảnh sổ trong process. `ingest` đọc giao dịch từ Postgres.
+
+Subject công khai theo thị trường: `market.BTC_VND`. Subject riêng theo tài khoản: `account.<uuid>`. Số dư của tài khoản A không đi kênh của tài khoản B.
+
+Ba pod NATS, JetStream bật, cluster cổng 6222. Job `nats-stream` tạo stream `EVENTS`, subject `market.>` và `account.>`, giữ 60 giây. Bus không phải nhật ký phục hồi. Phát lỗi thì ghi metric, không hoàn tác commit. Mất bus: khớp vẫn chạy, WebSocket báo lệch, khách lấy snapshot lại.
+
+Sự kiện giá và số dư đi NATS. Redis giữ cache phiên và hạn mức.
+
+```mermaid
+sequenceDiagram
+  participant Seq as sequencer
+  participant RW as postgres-rw
+  participant NATS as nats
+  participant WS as edge-ws
+  participant API as edge-api
+  participant Surv as surveillance
+  actor Khach as Trình duyệt
+
+  Seq->>RW: commit lệnh / trade / số dư
+  Seq->>NATS: PUB market.BTC_VND
+  Seq->>NATS: PUB account.uuid
+  NATS-->>WS: SUB market.> account.>
+  NATS-->>API: ảnh sổ trong process
+  NATS-->>Surv: giám sát ngoài vòng khớp
+  WS-->>Khach: đẩy đúng kênh đã subscribe
+```
+
+#### Postgres: mỗi vai một cửa
+
+| Process | Service | Việc |
+| --- | --- | --- |
+| `edge-api`, `strategy` | `postgres-pool` | Nhiều kết nối ngắn. `edge-api` bị từ chối nếu trỏ primary thẳng |
+| `sequencer`, `ops`, `ingest`, `surveillance` | `postgres-rw` | Ghi sổ, migration, đọc primary |
+| `edge-ws` | `postgres-ro` | Chỉ đọc replica. Không mở primary |
+| `signer`, `custodyd`, `fiatd` | `postgres-rw` | Yêu cầu rút, ghi có nạp, đối soát |
+
+PgBouncer đứng trước primary, chế độ transaction. Sequencer không đi pool vì một lệnh khớp cần transaction dài hơn và role `sequencer`.
+
+```mermaid
+flowchart LR
+  API["edge-api"] --> Pool["postgres-pool"]
+  Strat["strategy"] --> Pool
+  Pool --> Primary["postgres-1 primary"]
+  Seq["sequencer"] --> RW["postgres-rw"]
+  Ops["ops"] --> RW
+  In["ingest"] --> RW
+  Surv["surveillance"] --> RW
+  Sign["signer / custodyd / fiatd"] --> RW
+  RW --> Primary
+  Primary -->|"streaming"| Replica["postgres-2 replica"]
+  WS["edge-ws"] --> RO["postgres-ro"]
+  RO --> Replica
+  Primary -->|"WAL"| MinIO["MinIO exchange-vn-backup"]
+```
+
+#### ClickHouse làm gì
+
+`ingest` đọc giao dịch đã commit trên `postgres-rw`, chèn ClickHouse, rồi nhích `ingest_cursor`. Lỗi chèn không hoàn tác khớp. `edge-api` đọc nến cổng 8123 khi biểu đồ hỏi. Frontend không gọi ClickHouse. Số dư không đọc từ ClickHouse.
+
+```mermaid
+sequenceDiagram
+  participant Seq as sequencer
+  participant RW as postgres-rw
+  participant In as ingest
+  participant CH as clickhouse
+  participant API as edge-api
+  actor Khach as Trình duyệt
+
+  Seq->>RW: commit trade
+  In->>RW: đọc trade sau ingest_cursor
+  In->>CH: chèn OHLCV
+  In->>RW: nhích ingest_cursor
+  Khach->>API: GET nến / POST /api/candles
+  API->>CH: Query OHLCV :8123
+  CH-->>API: các cây nến
+  API-->>Khach: JSON nến
+```
+
+#### MinIO làm gì
+
+`object-storage:9000` giữ hai bucket: `kyc-vn` cho ảnh hồ sơ, `exchange-vn-backup` cho WAL Postgres. `edge-api` và `ops` ghi/đọc ảnh KYC. Metadata hồ sơ vẫn ở Postgres. Cụm Postgres đẩy WAL sang bucket backup. Đây là MinIO trong cụm, không phải OCI Object Storage.
+
+```mermaid
+flowchart LR
+  API["edge-api"] -->|"PUT/GET ảnh KYC"| MinIO["object-storage :9000"]
+  Ops["ops"] -->|"đọc ảnh KYC"| MinIO
+  PG["Postgres CNPG"] -->|"WAL 30 ngày"| MinIO
+  MinIO --> KYC["bucket kyc-vn"]
+  MinIO --> Bak["bucket exchange-vn-backup"]
+```
+
+#### Vault làm gì
+
+Lúc khởi động, process đọc token trong Secret `backend-vault-token`, gọi `vault:8200`, lấy mật khẩu Postgres và khóa PII. `vault-token-renewer` là process duy nhất login Vault bằng ServiceAccount. Đường khớp lệnh không gọi Vault sau khi đã có mật khẩu DB.
+
+```mermaid
+sequenceDiagram
+  participant Vault as vault
+  participant Renewer as vault-token-renewer
+  participant Sec as Secret backend-vault-token
+  participant Pod as edge-api / sequencer / ops / ...
+  participant PG as Postgres
+
+  Vault->>Vault: unseal từ file trên PVC
+  Renewer->>Vault: login Kubernetes SA backend
+  Vault-->>Renewer: token TTL 1h
+  Renewer->>Sec: ghi token
+  Pod->>Sec: mount /vault/tokens
+  Pod->>Vault: đọc mật khẩu DB, khóa PII
+  Vault-->>Pod: secret
+  Pod->>PG: kết nối
+```
+
+### 7.2 Sơ đồ từng luồng trên cụm này
+
+Các sơ đồ dưới đây bám process đã tách trên prod. Stack local gộp nhiều bước vào một process `backend` vai `all`; sơ đồ local nằm ở [các luồng chính](02-luong-chinh.md).
+
+#### Đăng nhập passkey
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant FE as frontend
+  participant API as edge-api
+  participant Pool as postgres-pool
+
+  Khach->>FE: GET unitoken.trade
+  FE-->>Khach: HTML/JS
+  Khach->>API: POST /api/passkey/login/options
+  API->>Pool: đọc credential passkey
+  API-->>Khach: challenge WebAuthn
+  Khach->>Khach: ký bằng passkey trên máy
+  Khach->>API: POST /api/passkey/login
+  API->>API: xác minh assertion
+  API->>Pool: ghi sessions
+  API-->>Khach: token phiên
+  Note over Khach,API: request sau gửi Authorization Bearer, edge-api hỏi Redis
+```
+
+Passkey gắn `PASSKEY_RP_ID=unitoken.trade`. Frontend không gọi Vault.
+
+#### Đặt lệnh và khớp
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant API as edge-api
+  participant Seq as sequencer holder
+  participant RW as postgres-rw
+  participant Mem as sổ nhớ holder
+  participant NATS as nats
+
+  Khach->>API: POST /api/trade
+  API->>API: phiên, hạn mức, cửa HTTP
+  alt cửa từ chối
+    API-->>Khach: lỗi, chưa sang sequencer
+  else cửa cho qua
+    API->>Seq: mTLS :9101
+    Seq->>RW: commit received
+    Seq->>Seq: lập khớp trên bản sao sổ nhớ
+    alt từ chối nghiệp vụ
+      Seq->>RW: ghi rejected
+      Seq-->>API: lỗi
+    else khớp được
+      Seq->>RW: một transaction lệnh, trade, sổ cái, committed
+      Seq->>Mem: sửa sổ nhớ sau commit
+      Seq->>NATS: PUB sự kiện
+      Seq-->>API: kết cục
+    end
+    API-->>Khach: JSON
+  end
+  Note over API: quá 2 giây chưa thấy kết cục thì OUTCOME_UNKNOWN
+```
+
+Standby không nhận lệnh. Service `sequencer` chỉ chọn pod Ready, tức holder.
+
+#### Holder và standby
+
+```mermaid
+flowchart LR
+  API["edge-api"] -->|"chỉ pod Ready"| Svc["Service sequencer :9101"]
+  Svc --> Holder["pod holder<br/>/ready 200"]
+  Standby["pod standby<br/>/ready 503"] -.->|"không vào Service"| Svc
+  Holder --> Fence["sequencer_fence trên Postgres"]
+  Standby --> Fence
+  Holder --> RW["postgres-rw"]
+```
+
+Hai pod, hai node `trade`. Fence giữ đúng một holder được ghi sổ.
+
+#### WebSocket
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant WS as edge-ws
+  participant R as redis-0
+  participant RO as postgres-ro
+  participant NATS as nats
+
+  Khach->>WS: WSS /ws
+  Khach->>WS: Auth token
+  WS->>R: GET sess:hash
+  alt cache trượt
+    WS->>RO: đọc phiên trên replica
+  end
+  Khach->>WS: subscribe sổ lệnh / số dư / lệnh
+  WS->>RO: snapshot ban đầu
+  WS-->>Khach: ảnh chụp
+  NATS-->>WS: sự kiện sau commit
+  WS-->>Khach: cập nhật realtime
+```
+
+REST lấy ảnh chụp. WebSocket giữ UI sống. `edge-ws` không mở primary.
+
+#### Nến biểu đồ
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant FE as frontend
+  participant API as edge-api
+  participant CH as clickhouse
+  participant WS as edge-ws
+
+  Khach->>FE: mở chart
+  FE->>API: POST /api/candles
+  API->>CH: OHLCV
+  CH-->>API: nến đã lưu
+  API-->>FE: JSON
+  FE-->>Khach: vẽ chart
+  WS-->>FE: trade mới
+  FE-->>Khach: cập nhật nến đang chạy
+```
+
+#### Cổng nhân sự
+
+```mermaid
+sequenceDiagram
+  actor Staff as Trình duyệt nhân sự
+  participant Admin as frontend-admin
+  participant Ops as ops :8002
+  participant RW as postgres-rw
+
+  Staff->>Admin: GET ops.unitoken.trade
+  Admin-->>Staff: UI
+  Staff->>Admin: POST /ops/session cùng origin
+  Admin->>Ops: chuyển /ops
+  Ops->>RW: kiểm nhân sự, ghi phiên staff
+  Ops-->>Admin: token staff
+  Admin-->>Staff: phiên ops
+  Staff->>Admin: GET /ops/kyc/queue, /ops/withdrawals
+  Admin->>Ops: /ops/*
+  Ops->>RW: hàng đợi vận hành
+  Ops-->>Staff: JSON
+```
+
+Cổng 8002 không có Ingress. NetworkPolicy chỉ cho pod `frontend-admin` vào.
+
+#### Bot lưới / DCA của khách
+
+```mermaid
+sequenceDiagram
+  participant Strat as strategy
+  participant Pool as postgres-pool
+  participant Door as edge-api-door :9102
+  participant API as edge-api
+  participant Seq as sequencer
+
+  Strat->>Pool: đọc bot đang chạy
+  Strat->>Door: POST /internal/strategy/commands
+  Door->>API: cùng process edge-api
+  API->>Seq: mTLS đặt hoặc hủy
+  Seq-->>API: kết cục
+  API-->>Strat: kết quả
+```
+
+Cửa 9102 không nằm trên Ingress khách. Lệnh bot đi cùng sequencer với lệnh tay.
+
+#### Rút coin
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant API as edge-api
+  participant Pool as postgres-pool
+  actor Staff as Nhân sự
+  participant Ops as ops
+  participant RW as postgres-rw
+  participant Signer as signer
+  participant Coord as mpc-coordinator
+  participant P as mpc-1..3
+  participant CD as custodyd
+
+  Khach->>API: POST /api/withdrawals
+  API->>Pool: khóa số dư, tạo yêu cầu
+  API-->>Khach: chờ duyệt
+  Staff->>Ops: POST /ops/withdrawals/approve
+  Ops->>RW: đủ hai người thì approved
+  Signer->>RW: đọc hàng approved
+  Signer->>Coord: nhờ ký
+  Coord->>P: partial sign, cần 2 mảnh
+  P-->>Coord: phần chữ ký
+  Coord-->>Signer: chữ ký ngưỡng
+  Signer->>RW: ghi thân đã ký
+  CD->>RW: lấy thân đã ký
+  CD->>CD: phát lên chain
+```
+
+Policy MPC trong ConfigMap đang tạm dừng thì coordinator trả lời health và từ chối ký.
+
+#### Nạp coin
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant API as edge-api
+  participant Pool as postgres-pool
+  participant CD as custodyd
+  participant RW as postgres-rw
+  participant Chain as chain RPC
+
+  Khach->>API: POST /api/deposits/address
+  API->>Pool: địa chỉ custody của tài khoản
+  API-->>Khach: địa chỉ
+  Khach->>Chain: chuyển coin
+  CD->>Chain: đọc khối
+  CD->>RW: đủ xác nhận thì ghi có, cộng số dư
+```
+
+`custodyd` không ký. Nó chỉ nhìn chain và ghi sổ.
+
+#### Nạp / rút VND
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant API as edge-api
+  participant Pool as postgres-pool
+  participant FD as fiatd
+  participant RW as postgres-rw
+
+  Khach->>API: GET /api/fiat/reference
+  API->>Pool: mã tham chiếu của tài khoản
+  API-->>Khach: mã chuyển khoản
+  FD->>FD: đọc sao kê
+  FD->>RW: khớp mã, ghi có VND
+  Khach->>API: yêu cầu rút VND
+  API->>Pool: khóa số dư VND
+  Note over FD,RW: fiatd đối soát tiền đồng, không ký chain
+```
+
+`fiatd` chỉ chạy sổ `vn`. Trong mã hiện tại feed sao kê là `Scripted`.
+
+#### KYC
+
+```mermaid
+sequenceDiagram
+  actor Khach as Trình duyệt
+  participant API as edge-api
+  participant MinIO as object-storage
+  participant Pool as postgres-pool
+  actor Staff as Nhân sự
+  participant Ops as ops
+  participant RW as postgres-rw
+
+  Khach->>API: POST /api/kyc/documents
+  API->>MinIO: PUT bucket kyc-vn
+  API->>Pool: metadata, không lưu byte trên Postgres
+  Khach->>API: POST /api/kyc/applications
+  API->>Pool: đơn in_review
+  Staff->>Ops: GET /ops/kyc/queue
+  Ops->>RW: hàng chờ
+  Staff->>Ops: POST /ops/kyc/decide
+  Ops->>MinIO: đọc ảnh khi duyệt
+  Ops->>RW: approved hoặc từ chối
+```
+
+#### Khởi động cụm, thứ tự phụ thuộc
+
+```mermaid
+flowchart TD
+  Vault["vault unseal"] --> Renewer["vault-token-renewer ghi Secret"]
+  PG["postgres primary + replica"] --> Pool["postgres-pool"]
+  MinIO["object-storage"] --> Buckets["Job object-buckets"]
+  NATS["nats x3"] --> Stream["Job nats-stream"]
+  Vault --> Init["Job init-exchange niêm sổ"]
+  PG --> Init
+  Renewer --> Seq["sequencer holder"]
+  Pool --> API["edge-api"]
+  Seq --> API
+  API --> WS["edge-ws"]
+  Renewer --> Sign["signer"]
+  Coord["mpc-coordinator"] --> Sign
+  P["mpc participant"] --> Coord
+```
+
+Job `init-exchange` đọc AppRole trên PVC Vault, không dùng Secret token ngắn hạn. `sequencer-promote` không nằm trong chuỗi này vì đang Suspended.
+
+#### Redis primary và standby
+
+```mermaid
+flowchart LR
+  API["edge-api"] --> R0["redis-0 master"]
+  WS["edge-ws"] --> R0
+  Ops["ops"] --> R0
+  Strat["strategy"] --> R0
+  R0 -->|"replicaof"| R1["redis-1 slave"]
+```
+
+Client chỉ trỏ `redis-0`. `redis-1` chưa phải đường đọc của ứng dụng.
 
 ## 8. Dữ liệu và bí mật
 
@@ -302,7 +1004,7 @@ Tất cả PVC dưới đây bind StorageClass `exchange-data`.
 | --------------- | -------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
 | Postgres        | 1 primary, 1 replica | 1 TiB mỗi instance                 | CloudNativePG 17. Database `exchange`. Archive 10 năm nằm cùng database |
 | PgBouncer       | 2                    |                                    | Transaction pool. `edge-api` bắt buộc đi pool                           |
-| Redis           | primary + standby    |                                    | `redis-0` ghi, `redis-1` chờ                                            |
+| Redis           | primary + standby    | `emptyDir`, không AOF              | Cache phiên và hạn mức. Mất pod thì dựng lại từ Postgres                |
 | NATS            | 3                    | 50 GiB mỗi pod                     | JetStream, một pod một node `data`                                      |
 | ClickHouse      | 1                    | 500 GiB                            | Nến và thống kê                                                         |
 | MinIO           | 1                    | 1 TiB                              | Bucket `kyc-vn` và `exchange-vn-backup`                                 |
@@ -324,6 +1026,15 @@ Role Postgres `edge`, `sequencer`, `report`, `replica_reader` lấy mật khẩu
 
 WAL Postgres đẩy về `s3://exchange-vn-backup/postgres` trên MinIO, giữ 30 ngày. WAL là nhật ký thay đổi của Postgres. Mất primary thì còn replica và bản WAL để dựng lại.
 
+```mermaid
+flowchart LR
+  Primary["postgres-1 primary"] -->|"streaming replica"| Replica["postgres-2"]
+  Primary -->|"barman WAL"| MinIO["s3://exchange-vn-backup/postgres"]
+  Replica -->|"edge-ws đọc"| RO["postgres-ro"]
+  Primary -->|"ghi sổ"| RW["postgres-rw"]
+  Primary --> Pool["PgBouncer postgres-pool"]
+```
+
 ### 8.2 Vault
 
 Vault nghe HTTP `vault:8200`, file storage trên PVC. Pod tự init và tự unseal. Unseal key nằm trên chính ổ đó. Trước khi giữ tiền khách, unseal phải chuyển sang KMS. Hiện tại ai đọc được PVC Vault thì mở được Vault.
@@ -332,7 +1043,7 @@ Vault nghe HTTP `vault:8200`, file storage trên PVC. Pod tự init và tự uns
 
 Job `init-exchange` là ngoại lệ. Nó ngồi cùng node với Vault, đọc file AppRole trên PVC `vault-tokens`, và đã niêm sổ `vn` với thị trường BTC/VND và BP/VND. Niêm sổ nghĩa là process `vn` chịu lắng nghe chỉ khi bảng `venues` đã có dòng đã niêm, đúng vùng.
 
-Ảnh backend trên cụm là `ap-singapore-1.ocir.io/axjvsfsg1srv/exchange-backend:vn-demo3`. MPC, frontend và frontend-admin lấy từ cùng namespace OCIR, tag `vn`. MinIO và `mc` là ảnh `minio:demo` và `mc:demo` trong OCIR đó. Node kéo ảnh qua NAT, dùng quyền OCIR của cụm.
+Ảnh sàn và bản sao MinIO nằm trên OCIR `ap-singapore-1.ocir.io/axjvsfsg1srv`. Backend đang chạy tag `vn-demo3`. MPC, frontend, frontend-admin và bots dùng tag `vn`. MinIO và `mc` là `minio:demo` và `mc:demo`. Bảng nguồn từng pod nằm ở mục 6.1. Node kéo ảnh qua NAT, dùng quyền OCIR của cụm.
 
 ## 9. Cụm đang chạy, nhìn qua bastion
 
@@ -412,7 +1123,8 @@ Service trong `exchange-vn` đều là ClusterIP. Namespace này không có Serv
 | `ops`                                                       | 8002       | Chỉ `frontend-admin`                            |
 | `sequencer`                                                 | 9101       | Chỉ `edge-api`, mTLS                            |
 | `postgres-rw`, `postgres-ro`, `postgres-r`, `postgres-pool` | 5432       | Các process sàn, theo bảng mục 8                |
-| `nats`                                                      | 4222       | Sequencer và các process nghe sự kiện           |
+| `redis`                                                     | 6379       | `edge-api`, `edge-ws`, `ops`, `strategy`. Headless, client trỏ `redis-0.redis` |
+| `nats`                                                      | 4222       | Sequencer phát. `edge-ws`, `edge-api`, `surveillance` nghe |
 | `object-storage`                                            | 9000       | KYC và backup                                   |
 | `clickhouse`                                                | 8123, 9000 | Ingest và đọc nến                               |
 | `vault`                                                     | 8200       | Renewer và các process lấy secret lúc khởi động |
@@ -449,7 +1161,7 @@ Làm lần lượt, không apply gì:
 3. `kubectl -n exchange-vn get pods`. Đối chiếu bảng mục 9.3.
 4. `kubectl -n ingress-nginx get pods`. Đủ 3 ingress và 2 cloudflared.
 5. Mở `https://unitoken.trade` và `https://ops.unitoken.trade`. Trang lên thì đường khách thông.
-6. Đọc tiếp [tiến trình](06-tien-trinh.md) nếu cần biết binary làm gì, [dữ liệu](05-du-lieu.md) nếu cần biết lệnh nằm bảng nào.
+6. Đọc mục 7.1 và 7.2 nếu cần lần Redis, NATS và từng luồng trên sơ đồ. Đọc tiếp [tiến trình](06-tien-trinh.md) nếu cần biết binary làm gì, [dữ liệu](05-du-lieu.md) nếu cần biết lệnh nằm bảng nào.
 
 Chưa làm trên cụm này nếu chưa được giao: `oke-prod-down.sh`, xoá PVC, unsuspend `sequencer-promote`, scale `backend` lên, sửa Secret, đổi domain.
 

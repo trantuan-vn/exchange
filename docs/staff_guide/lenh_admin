@@ -1,4 +1,6 @@
 docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --force-recreate --no-deps ops-proxy
+just compose-vn-chains
+docker compose -p exchange-vn --env-file .env --env-file deploy/local/vn.env -f docker-compose.yaml -f docker-compose.vn.yaml --profile mpc up -d --build --no-deps signer
 
 docker exec -i exchange-internal-postgres psql -U postgres -d exchange <<'SQL'
 SELECT * FROM staff_bootstrap(
