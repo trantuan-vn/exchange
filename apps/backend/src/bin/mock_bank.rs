@@ -1,8 +1,14 @@
-//! Local stand-in for a Vietnamese partner bank. Speaks the three rails `fiatd` understands:
-//! bank API, statement files, and a Napas-shaped inquiry/payment pair.
+//! Local stand-in for the Vietnam lab rails: partner bank for VND, plus the
+//! outside-the-venue wallets used to try BTC and ETH deposits and withdrawals.
+//!
+//! Speaks the three rails `fiatd` understands: bank API, statement files, and a
+//! Napas-shaped inquiry/payment pair. Chain actions call the local regtest and
+//! Anvil nodes.
 //!
 //! Not for production. `MOCK_BANK_ADDR` (default `0.0.0.0:9093`), `MOCK_BANK_TOKEN`
-//! (default `local-mock-bank`), `MOCK_BANK_DATA`, `FIAT_FILE_INBOX`, `FIAT_FILE_OUTBOX`.
+//! (default `local-mock-bank`), `MOCK_BANK_DATA`, `FIAT_FILE_INBOX`, `FIAT_FILE_OUTBOX`,
+//! `BITCOIN_RPC_URL`, `BITCOIN_RPC_USER`, `BITCOIN_RPC_PASSWORD`, `BITCOIN_WALLET`,
+//! `EVM_RPC_URL`, `EVM_FAUCET`.
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -16,7 +22,11 @@ use axum::response::{Html, IntoResponse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tokio::sync::Mutex;
+
+const UI: &str = include_str!("mock_bank_ui.html");
+const ETH_PAYEE: &str = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
 
 #[derive(Clone)]
 struct App {
@@ -25,6 +35,13 @@ struct App {
     data_path: PathBuf,
     inbox: Option<PathBuf>,
     outbox: Option<PathBuf>,
+    http: reqwest::Client,
+    bitcoin_rpc: String,
+    bitcoin_user: String,
+    bitcoin_password: String,
+    bitcoin_wallet: String,
+    evm_rpc: String,
+    evm_from: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,6 +129,22 @@ struct Deposit {
     purpose: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct ChainSend {
+    to: String,
+    amount: String,
+}
+
+#[derive(Deserialize)]
+struct ChainGenerate {
+    blocks: u32,
+}
+
+#[derive(Deserialize)]
+struct ChainAddress {
+    address: String,
+}
+
 #[tokio::main]
 async fn main() {
     let addr: SocketAddr = std::env::var("MOCK_BANK_ADDR")
@@ -128,12 +161,27 @@ async fn main() {
         let _ = std::fs::create_dir_all(parent);
     }
     let ledger = load_ledger(&data_path).unwrap_or_default();
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("http client");
     let app = App {
         token,
         inner: Arc::new(Mutex::new(ledger)),
         data_path,
         inbox: inbox.clone(),
         outbox: outbox.clone(),
+        http,
+        bitcoin_rpc: std::env::var("BITCOIN_RPC_URL")
+            .unwrap_or_else(|_| "http://chain-bitcoin:18443".into()),
+        bitcoin_user: std::env::var("BITCOIN_RPC_USER").unwrap_or_else(|_| "local".into()),
+        bitcoin_password: std::env::var("BITCOIN_RPC_PASSWORD").unwrap_or_else(|_| "local".into()),
+        bitcoin_wallet: std::env::var("BITCOIN_WALLET").unwrap_or_else(|_| "thu".into()),
+        evm_rpc: std::env::var("EVM_RPC_URL").unwrap_or_else(|_| "http://chain-evm:8545".into()),
+        evm_from: std::env::var("EVM_FAUCET")
+            .unwrap_or_else(|_| "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266".into()),
     };
     if let Some(dir) = inbox {
         let _ = std::fs::create_dir_all(dir);
@@ -160,6 +208,16 @@ async fn main() {
         .route("/ui/accounts", post(ui_open))
         .route("/ui/deposit", post(ui_deposit))
         .route("/ui/state", get(ui_state))
+        .route("/ui/assets", get(ui_assets))
+        .route("/ui/btc/status", get(ui_btc_status))
+        .route("/ui/btc/setup", post(ui_btc_setup))
+        .route("/ui/btc/send", post(ui_btc_send))
+        .route("/ui/btc/generate", post(ui_btc_generate))
+        .route("/ui/btc/balance", post(ui_btc_balance))
+        .route("/ui/btc/address", post(ui_btc_address))
+        .route("/ui/eth/status", get(ui_eth_status))
+        .route("/ui/eth/send", post(ui_eth_send))
+        .route("/ui/eth/balance", post(ui_eth_balance))
         .with_state(app);
     println!("mock bank listening on {addr}");
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind");
@@ -177,6 +235,35 @@ async fn ui_state(State(app): State<App>) -> Json<serde_json::Value> {
         "customers": ledger.customers,
         "lines": ledger.lines,
     }))
+}
+
+async fn ui_assets() -> Json<Value> {
+    Json(json!([
+        {
+            "id": "VND",
+            "name": "Đồng Việt Nam",
+            "family": "fiat",
+            "group": "Tiền pháp định",
+            "network": "ngân hàng đối tác",
+            "ready": true
+        },
+        {
+            "id": "BTC",
+            "name": "Bitcoin",
+            "family": "bitcoin",
+            "group": "Bitcoin",
+            "network": "bitcoin-regtest",
+            "ready": true
+        },
+        {
+            "id": "ETH",
+            "name": "Ethereum",
+            "family": "evm",
+            "group": "EVM",
+            "network": "eip155:31337",
+            "ready": true
+        }
+    ]))
 }
 
 async fn ui_open(State(app): State<App>, Json(body): Json<OpenAccount>) -> impl IntoResponse {
@@ -207,6 +294,81 @@ async fn ui_deposit(State(app): State<App>, Json(body): Json<Deposit>) -> impl I
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(message) => (StatusCode::BAD_REQUEST, message).into_response(),
     }
+}
+
+async fn ui_btc_status(State(app): State<App>) -> impl IntoResponse {
+    Json(btc_status(&app).await)
+}
+
+async fn ui_btc_setup(State(app): State<App>) -> impl IntoResponse {
+    match btc_setup(&app).await {
+        Ok(status) => Json(status).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_btc_send(State(app): State<App>, Json(body): Json<ChainSend>) -> impl IntoResponse {
+    match btc_send(&app, &body.to, &body.amount).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_btc_generate(
+    State(app): State<App>,
+    Json(body): Json<ChainGenerate>,
+) -> impl IntoResponse {
+    match btc_generate(&app, body.blocks).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_btc_balance(
+    State(app): State<App>,
+    Json(body): Json<ChainAddress>,
+) -> impl IntoResponse {
+    match btc_address_balance(&app, &body.address).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_btc_address(State(app): State<App>) -> impl IntoResponse {
+    match btc_new_address(&app).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_eth_status(State(app): State<App>) -> impl IntoResponse {
+    Json(eth_status(&app).await)
+}
+
+async fn ui_eth_send(State(app): State<App>, Json(body): Json<ChainSend>) -> impl IntoResponse {
+    match eth_send(&app, &body.to, &body.amount).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+async fn ui_eth_balance(
+    State(app): State<App>,
+    Json(body): Json<ChainAddress>,
+) -> impl IntoResponse {
+    match eth_address_balance(&app, &body.address).await {
+        Ok(result) => Json(result).into_response(),
+        Err(message) => chain_error(message),
+    }
+}
+
+fn chain_error(message: String) -> axum::response::Response {
+    let status = if message.contains("chưa chạy") || message.contains("không gọi được") {
+        StatusCode::SERVICE_UNAVAILABLE
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    (status, Json(json!({ "error": message }))).into_response()
 }
 
 async fn bank_statements(
@@ -479,56 +641,436 @@ fn digits(raw: &str) -> String {
     raw.chars().filter(|c| c.is_ascii_digit()).collect()
 }
 
-const UI: &str = r#"<!doctype html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8"/>
-  <title>Ngân hàng giả</title>
-  <style>
-    body { font-family: sans-serif; max-width: 720px; margin: 2rem auto; color: #111; background: #fff; }
-    label { display: block; margin: .6rem 0 .2rem; }
-    input { width: 100%; padding: .4rem; }
-    button { margin-top: .8rem; padding: .4rem .8rem; }
-    pre { background: #f4f4f4; padding: 1rem; overflow: auto; }
-  </style>
-</head>
-<body>
-  <h1>Ngân hàng giả</h1>
-  <p>Dùng để thử nạp và rút VND. Token API mặc định: <code>local-mock-bank</code>.</p>
-  <h2>Mở tài khoản khách</h2>
-  <label>Số tài khoản <input id="openNumber" value="0123456789"/></label>
-  <label>Tên chủ <input id="openName" value="NGUYEN VAN A"/></label>
-  <label>Số dư <input id="openBalance" value="50000000"/></label>
-  <button onclick="openAccount()">Lưu tài khoản</button>
-  <h2>Chuyển vào sàn</h2>
-  <label>Từ tài khoản <input id="from" value="0123456789"/></label>
-  <label>Số tiền <input id="amount" value="1000000"/></label>
-  <label>Nội dung (dán mã EX…) <input id="memo" placeholder="EX.........."/></label>
-  <button onclick="deposit()">Chuyển vào tài khoản tiền khách</button>
-  <p id="note"></p>
-  <h2>Sổ ngân hàng</h2>
-  <pre id="state">đang đọc…</pre>
-  <script>
-    async function refresh() {
-      const res = await fetch('/ui/state');
-      document.getElementById('state').textContent = JSON.stringify(await res.json(), null, 2);
+async fn rpc(
+    app: &App,
+    url: &str,
+    user: Option<(&str, &str)>,
+    method: &str,
+    params: Value,
+) -> Result<Value, String> {
+    let mut request = app.http.post(url).json(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": method,
+        "params": params
+    }));
+    if let Some((name, password)) = user {
+        request = request.basic_auth(name, Some(password));
     }
-    async function openAccount() {
-      await fetch('/ui/accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        account_number: openNumber.value, name: openName.value, balance: openBalance.value
-      })});
-      await refresh();
+    let response = request.send().await.map_err(|_| {
+        format!("Node {method} không gọi được. Chạy just compose-vn-chains rồi thử lại.")
+    })?;
+    let status = response.status();
+    let mut body: Value = response
+        .json()
+        .await
+        .map_err(|_| format!("Node trả lời không đọc được (HTTP {}).", status.as_u16()))?;
+    if let Some(error) = body.get("error").filter(|error| !error.is_null()) {
+        let message = error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("rpc error");
+        return Err(format!("{method}: {message}"));
     }
-    async function deposit() {
-      const res = await fetch('/ui/deposit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        from_account: from.value, amount: amount.value, narrative: memo.value, purpose: 'client'
-      })});
-      document.getElementById('note').textContent = res.ok ? 'Đã ghi sao kê. fiatd sẽ đọc trong vài giây.' : await res.text();
-      await refresh();
+    if !status.is_success() {
+        return Err(format!("{method}: HTTP {}", status.as_u16()));
     }
-    refresh();
-    setInterval(refresh, 3000);
-  </script>
-</body>
-</html>
-"#;
+    body.get_mut("result")
+        .map(Value::take)
+        .ok_or_else(|| format!("{method}: thiếu result"))
+}
+
+fn bitcoin_wallet_url(app: &App) -> String {
+    format!(
+        "{}/wallet/{}",
+        app.bitcoin_rpc.trim_end_matches('/'),
+        app.bitcoin_wallet
+    )
+}
+
+async fn btc(app: &App, wallet: bool, method: &str, params: Value) -> Result<Value, String> {
+    let url = if wallet {
+        bitcoin_wallet_url(app)
+    } else {
+        app.bitcoin_rpc.clone()
+    };
+    rpc(
+        app,
+        &url,
+        Some((&app.bitcoin_user, &app.bitcoin_password)),
+        method,
+        params,
+    )
+    .await
+}
+
+async fn evm(app: &App, method: &str, params: Value) -> Result<Value, String> {
+    rpc(app, &app.evm_rpc, None, method, params).await
+}
+
+fn json_f64(value: &Value) -> Option<f64> {
+    value
+        .as_f64()
+        .or_else(|| value.as_i64().map(|n| n as f64))
+        .or_else(|| value.as_u64().map(|n| n as f64))
+        .or_else(|| value.as_str()?.parse().ok())
+}
+
+fn format_btc(amount: f64) -> String {
+    format!("{amount:.8}")
+}
+
+fn parse_btc(raw: &str) -> Result<String, String> {
+    let normalized = raw.trim().replace(',', ".");
+    let amount: f64 = normalized
+        .parse()
+        .map_err(|_| "Số BTC không hợp lệ.".to_string())?;
+    if !(amount.is_finite() && amount > 0.0 && amount <= 21_000_000.0) {
+        return Err("Số BTC phải lớn hơn 0.".into());
+    }
+    Ok(format_btc(amount))
+}
+
+fn parse_units(raw: &str, decimals: u32) -> Result<u128, String> {
+    let normalized = raw.trim().replace(',', ".");
+    if normalized.is_empty() {
+        return Err("Thiếu số lượng.".into());
+    }
+    let (whole, frac) = match normalized.split_once('.') {
+        Some((whole, frac)) => (whole, frac),
+        None => (normalized.as_str(), ""),
+    };
+    if whole.starts_with('-') || frac.len() > decimals as usize {
+        return Err("Số lượng không hợp lệ.".into());
+    }
+    if !whole.chars().all(|c| c.is_ascii_digit()) || !frac.chars().all(|c| c.is_ascii_digit()) {
+        return Err("Số lượng không hợp lệ.".into());
+    }
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let mut digits = String::from(whole);
+    digits.push_str(frac);
+    digits.extend(std::iter::repeat('0').take(decimals as usize - frac.len()));
+    let value = digits
+        .parse::<u128>()
+        .map_err(|_| "Số lượng quá lớn.".to_string())?;
+    if value == 0 {
+        return Err("Số lượng phải lớn hơn 0.".into());
+    }
+    Ok(value)
+}
+
+fn format_units(value: u128, decimals: u32) -> String {
+    let base = 10u128.pow(decimals);
+    let whole = value / base;
+    let frac = value % base;
+    if frac == 0 {
+        return whole.to_string();
+    }
+    let mut frac_text = format!("{frac:0width$}", width = decimals as usize);
+    while frac_text.ends_with('0') {
+        frac_text.pop();
+    }
+    format!("{whole}.{frac_text}")
+}
+
+fn hex_u128(value: u128) -> String {
+    format!("0x{value:x}")
+}
+
+fn parse_hex_u128(raw: &str) -> Result<u128, String> {
+    let digits = raw
+        .strip_prefix("0x")
+        .ok_or_else(|| "Số hex không hợp lệ.".to_string())?
+        .trim_start_matches('0');
+    if digits.is_empty() {
+        return Ok(0);
+    }
+    u128::from_str_radix(digits, 16).map_err(|_| "Số hex không hợp lệ.".into())
+}
+
+fn clean_btc_address(raw: &str) -> Result<String, String> {
+    let address = raw.trim().to_string();
+    if address.len() < 14 || address.contains(char::is_whitespace) {
+        return Err("Địa chỉ Bitcoin không hợp lệ.".into());
+    }
+    Ok(address)
+}
+
+fn clean_eth_address(raw: &str) -> Result<String, String> {
+    let address = raw.trim().to_ascii_lowercase();
+    let hex = address
+        .strip_prefix("0x")
+        .ok_or_else(|| "Địa chỉ ETH phải bắt đầu bằng 0x.".to_string())?;
+    if hex.len() != 40 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Địa chỉ ETH phải gồm 0x và 40 ký tự hex.".into());
+    }
+    Ok(address)
+}
+
+async fn btc_status(app: &App) -> Value {
+    match btc_status_inner(app).await {
+        Ok(status) => status,
+        Err(error) => json!({
+            "online": false,
+            "wallet": app.bitcoin_wallet,
+            "error": error
+        }),
+    }
+}
+
+async fn btc_status_inner(app: &App) -> Result<Value, String> {
+    let height = btc(app, false, "getblockcount", json!([]))
+        .await?
+        .as_u64()
+        .ok_or_else(|| "getblockcount".to_string())?;
+    let wallets = btc(app, false, "listwallets", json!([]))
+        .await
+        .unwrap_or(json!([]));
+    let loaded = wallets
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .any(|item| item.as_str() == Some(app.bitcoin_wallet.as_str()))
+        })
+        .unwrap_or(false);
+    let (trusted, immature) = if loaded {
+        let balances = btc(app, true, "getbalances", json!([])).await.ok();
+        let trusted = balances
+            .as_ref()
+            .and_then(|value| value.pointer("/mine/trusted"))
+            .and_then(json_f64)
+            .unwrap_or(0.0);
+        let immature = balances
+            .as_ref()
+            .and_then(|value| value.pointer("/mine/immature"))
+            .and_then(json_f64)
+            .unwrap_or(0.0);
+        (trusted, immature)
+    } else {
+        (0.0, 0.0)
+    };
+    Ok(json!({
+        "online": true,
+        "height": height,
+        "wallet": app.bitcoin_wallet,
+        "wallet_loaded": loaded,
+        "trusted": format_btc(trusted),
+        "immature": format_btc(immature),
+        "ready": loaded && trusted > 0.0
+    }))
+}
+
+async fn ensure_btc_wallet(app: &App) -> Result<(), String> {
+    let wallets = btc(app, false, "listwallets", json!([])).await?;
+    let loaded = wallets
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .any(|item| item.as_str() == Some(app.bitcoin_wallet.as_str()))
+        })
+        .unwrap_or(false);
+    if loaded {
+        return Ok(());
+    }
+    if btc(app, false, "loadwallet", json!([app.bitcoin_wallet]))
+        .await
+        .is_ok()
+    {
+        return Ok(());
+    }
+    btc(app, false, "createwallet", json!([app.bitcoin_wallet])).await?;
+    Ok(())
+}
+
+async fn btc_setup(app: &App) -> Result<Value, String> {
+    ensure_btc_wallet(app).await?;
+    let status = btc_status_inner(app).await?;
+    let trusted = status
+        .get("trusted")
+        .and_then(Value::as_str)
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let immature = status
+        .get("immature")
+        .and_then(Value::as_str)
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    if trusted == 0.0 && immature == 0.0 {
+        btc_generate(app, 101).await?;
+    } else if trusted == 0.0 && immature > 0.0 {
+        let height = status.get("height").and_then(Value::as_u64).unwrap_or(0);
+        if height < 101 {
+            btc_generate(app, (101 - height) as u32).await?;
+        }
+    }
+    btc_status_inner(app).await
+}
+
+async fn btc_mine_address(app: &App) -> Result<String, String> {
+    ensure_btc_wallet(app).await?;
+    btc(app, true, "getnewaddress", json!(["mine", "bech32"]))
+        .await?
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "Không lấy được địa chỉ đào.".into())
+}
+
+async fn btc_generate(app: &App, blocks: u32) -> Result<Value, String> {
+    if blocks == 0 || blocks > 200 {
+        return Err("Số khối phải từ 1 đến 200.".into());
+    }
+    let address = btc_mine_address(app).await?;
+    let hashes = btc(app, false, "generatetoaddress", json!([blocks, address])).await?;
+    let height = btc(app, false, "getblockcount", json!([]))
+        .await?
+        .as_u64()
+        .unwrap_or(0);
+    Ok(json!({
+        "blocks": blocks,
+        "height": height,
+        "hashes": hashes
+    }))
+}
+
+async fn btc_send(app: &App, to: &str, amount: &str) -> Result<Value, String> {
+    let address = clean_btc_address(to)?;
+    let amount = parse_btc(amount)?;
+    ensure_btc_wallet(app).await?;
+    let txid = btc(app, true, "sendtoaddress", json!([address, amount]))
+        .await?
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "sendtoaddress không trả mã giao dịch.".to_string())?;
+    Ok(json!({
+        "txid": txid,
+        "to": address,
+        "amount": amount
+    }))
+}
+
+async fn btc_new_address(app: &App) -> Result<Value, String> {
+    ensure_btc_wallet(app).await?;
+    let address = btc(app, true, "getnewaddress", json!(["rut", "bech32"]))
+        .await?
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "Không tạo được địa chỉ nhận.".to_string())?;
+    Ok(json!({ "address": address }))
+}
+
+async fn btc_address_balance(app: &App, address: &str) -> Result<Value, String> {
+    let address = clean_btc_address(address)?;
+    let scan = btc(
+        app,
+        false,
+        "scantxoutset",
+        json!(["start", [format!("addr({address})")]]),
+    )
+    .await?;
+    let total = scan.get("total_amount").and_then(json_f64).unwrap_or(0.0);
+    Ok(json!({
+        "address": address,
+        "balance": format_btc(total)
+    }))
+}
+
+async fn eth_status(app: &App) -> Value {
+    match eth_status_inner(app).await {
+        Ok(status) => status,
+        Err(error) => json!({
+            "online": false,
+            "from": app.evm_from,
+            "payee": ETH_PAYEE,
+            "error": error
+        }),
+    }
+}
+
+async fn eth_status_inner(app: &App) -> Result<Value, String> {
+    let chain_id = parse_hex_u128(
+        evm(app, "eth_chainId", json!([]))
+            .await?
+            .as_str()
+            .ok_or_else(|| "eth_chainId".to_string())?,
+    )?;
+    let height = parse_hex_u128(
+        evm(app, "eth_blockNumber", json!([]))
+            .await?
+            .as_str()
+            .ok_or_else(|| "eth_blockNumber".to_string())?,
+    )?;
+    let from = clean_eth_address(&app.evm_from)?;
+    let balance = parse_hex_u128(
+        evm(app, "eth_getBalance", json!([from, "latest"]))
+            .await?
+            .as_str()
+            .ok_or_else(|| "eth_getBalance".to_string())?,
+    )?;
+    Ok(json!({
+        "online": true,
+        "chain_id": chain_id,
+        "height": height,
+        "from": from,
+        "payee": ETH_PAYEE,
+        "balance": format_units(balance, 18),
+        "ready": chain_id == 31337
+    }))
+}
+
+async fn eth_send(app: &App, to: &str, amount: &str) -> Result<Value, String> {
+    let to = clean_eth_address(to)?;
+    let from = clean_eth_address(&app.evm_from)?;
+    let wei = parse_units(amount, 18)?;
+    let txid = evm(
+        app,
+        "eth_sendTransaction",
+        json!([{
+            "from": from,
+            "to": to,
+            "value": hex_u128(wei)
+        }]),
+    )
+    .await?
+    .as_str()
+    .map(str::to_string)
+    .ok_or_else(|| "eth_sendTransaction không trả mã giao dịch.".to_string())?;
+    let mut receipt = Value::Null;
+    for _ in 0..40 {
+        if let Ok(value) = evm(app, "eth_getTransactionReceipt", json!([txid.clone()])).await {
+            if !value.is_null() {
+                receipt = value;
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let status = receipt
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("pending");
+    if status == "0x0" {
+        return Err(format!("Giao dịch {txid} bị revert."));
+    }
+    Ok(json!({
+        "txid": txid,
+        "to": to,
+        "amount": format_units(wei, 18),
+        "status": if status == "0x1" { "success" } else { "pending" }
+    }))
+}
+
+async fn eth_address_balance(app: &App, address: &str) -> Result<Value, String> {
+    let address = clean_eth_address(address)?;
+    let balance = parse_hex_u128(
+        evm(app, "eth_getBalance", json!([address, "latest"]))
+            .await?
+            .as_str()
+            .ok_or_else(|| "eth_getBalance".to_string())?,
+    )?;
+    Ok(json!({
+        "address": address,
+        "balance": format_units(balance, 18)
+    }))
+}

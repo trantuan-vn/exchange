@@ -14,10 +14,20 @@ struct TokenState {
     dead: bool,
 }
 
+/// How this process obtains a Vault token. Periodic tokens die when a renew is
+/// missed; AppRole and a token file can open a new session without a restart.
+enum Session {
+    None,
+    AppRole { workload: Workload, dir: PathBuf },
+    TokenFile { path: PathBuf },
+}
+
 pub(crate) struct VaultClient {
     http: reqwest::Client,
     addr: String,
     state: Mutex<TokenState>,
+    session: Session,
+    gate: tokio::sync::Mutex<()>,
 }
 
 impl VaultClient {
@@ -37,7 +47,7 @@ impl VaultClient {
                 reason: "VAULT_ADDR is not set",
             });
         }
-        let client = Self {
+        let mut client = Self {
             http,
             addr,
             state: Mutex::new(TokenState {
@@ -45,6 +55,8 @@ impl VaultClient {
                 renew_at: Instant::now(),
                 dead: true,
             }),
+            session: Session::None,
+            gate: tokio::sync::Mutex::new(()),
         };
         if session_source(&std::env::var("VAULT_AUTH").unwrap_or_default())
             == SessionSource::ProjectedToken
@@ -59,8 +71,11 @@ impl VaultClient {
                     reason: "missing-file",
                 });
             }
+            client.session = Session::TokenFile {
+                path: PathBuf::from(path.trim()),
+            };
             loop {
-                if let Some(token) = peek_token_file(&path) {
+                if let Some(token) = peek_token_file(path.trim()) {
                     client.install_token(token, 60);
                     if client.lookup_self().await.is_ok() {
                         return Ok(client);
@@ -69,12 +84,23 @@ impl VaultClient {
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
         }
-        if let Some(token) = read_token_file("VAULT_TOKEN_FILE", workload)? {
-            client.install_token(token, 60);
-            client.lookup_self().await?;
-            return Ok(client);
+        if let Ok(path) = std::env::var("VAULT_TOKEN_FILE") {
+            if !path.trim().is_empty() {
+                let token = read_token_file("VAULT_TOKEN_FILE", workload)?.ok_or(Error::Login {
+                    workload: workload.as_str().to_string(),
+                    reason: "missing-file",
+                })?;
+                client.session = Session::TokenFile {
+                    path: PathBuf::from(path.trim()),
+                };
+                client.install_token(token, 60);
+                client.lookup_self().await?;
+                return Ok(client);
+            }
         }
-        let (role_id, secret_id) = approle_identity(workload)?;
+        let dir = token_dir();
+        let (role_id, secret_id) = approle_identity_at(&dir, workload)?;
+        client.session = Session::AppRole { workload, dir };
         client.login_approle(workload, &role_id, &secret_id).await?;
         Ok(client)
     }
@@ -157,9 +183,17 @@ impl VaultClient {
     }
 
     async fn renew(&self) -> Result<(), Error> {
-        let token = self.state.lock().expect("vault token").token.clone();
-        if token.is_empty() {
-            return Err(Error::Expired);
+        let _gate = self.gate.lock().await;
+        self.renew_held().await
+    }
+
+    async fn renew_held(&self) -> Result<(), Error> {
+        let (token, dead) = {
+            let state = self.state.lock().expect("vault token");
+            (state.token.clone(), state.dead)
+        };
+        if dead || token.is_empty() {
+            return self.reauthenticate().await;
         }
         let response = self
             .http
@@ -168,20 +202,52 @@ impl VaultClient {
             .send()
             .await
             .map_err(|_| Error::Unavailable)?;
-        if !response.status().is_success() {
-            self.state.lock().expect("vault token").dead = true;
-            return Err(Error::Expired);
-        }
-        let bytes = response.bytes().await.map_err(|_| Error::Unavailable)?;
-        if let Some((next, ttl)) = parse_auth(&bytes) {
-            self.install_token(next, ttl);
-        } else if let Some(ttl) = parse_ttl(&bytes) {
-            self.install_token(token, ttl);
+        if response.status().is_success() {
+            let bytes = response.bytes().await.map_err(|_| Error::Unavailable)?;
+            if let Some((next, ttl)) = parse_auth(&bytes) {
+                self.install_token(next, ttl);
+                return Ok(());
+            }
+            if let Some(ttl) = parse_ttl(&bytes) {
+                self.install_token(token, ttl);
+                return Ok(());
+            }
         } else {
-            self.state.lock().expect("vault token").dead = true;
-            return Err(Error::Expired);
+            let _ = response.bytes().await;
         }
-        Ok(())
+        // The periodic token is gone. A process that still has AppRole or a
+        // token file opens a new session; otherwise the next read fails closed.
+        match self.reauthenticate().await {
+            Ok(()) => {
+                log::info!("vault session restored");
+                Ok(())
+            }
+            Err(err) => {
+                self.state.lock().expect("vault token").dead = true;
+                if matches!(err, Error::Unavailable) {
+                    Err(err)
+                } else {
+                    Err(Error::Expired)
+                }
+            }
+        }
+    }
+
+    async fn reauthenticate(&self) -> Result<(), Error> {
+        match &self.session {
+            Session::None => Err(Error::Expired),
+            Session::AppRole { workload, dir } => {
+                let (role_id, secret_id) = approle_identity_at(dir, *workload)?;
+                self.login_approle(*workload, &role_id, &secret_id).await
+            }
+            Session::TokenFile { path } => {
+                let Some(token) = peek_token_file(&path.to_string_lossy()) else {
+                    return Err(Error::Expired);
+                };
+                self.install_token(token, 60);
+                self.lookup_self().await
+            }
+        }
     }
 
     fn install_token(&self, token: String, ttl_secs: u64) {
@@ -197,12 +263,13 @@ impl VaultClient {
             let state = self.state.lock().expect("vault token");
             (state.token.clone(), state.renew_at, state.dead)
         };
-        if dead || token.is_empty() {
-            return Err(Error::Expired);
-        }
-        if Instant::now() + Duration::from_secs(30) >= renew_at {
+        if dead || token.is_empty() || Instant::now() + Duration::from_secs(30) >= renew_at {
             self.renew().await?;
-            return Ok(self.state.lock().expect("vault token").token.clone());
+            let state = self.state.lock().expect("vault token");
+            if state.dead || state.token.is_empty() {
+                return Err(Error::Expired);
+            }
+            return Ok(state.token.clone());
         }
         Ok(token)
     }
@@ -217,6 +284,8 @@ impl VaultClient {
                 renew_at: Instant::now() + Duration::from_secs(3600),
                 dead: false,
             }),
+            session: Session::None,
+            gate: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -361,6 +430,14 @@ impl std::fmt::Debug for VaultClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VaultClient")
             .field("addr", &self.addr)
+            .field(
+                "session",
+                &match self.session {
+                    Session::None => "none",
+                    Session::AppRole { .. } => "approle",
+                    Session::TokenFile { .. } => "token-file",
+                },
+            )
             .finish_non_exhaustive()
     }
 }
@@ -427,17 +504,19 @@ fn read_token_file(name: &str, workload: Workload) -> Result<Option<String>, Err
     Ok(Some(token))
 }
 
-fn approle_identity(workload: Workload) -> Result<(String, String), Error> {
-    let dir = std::env::var("VAULT_TOKEN_DIR").unwrap_or_else(|_| "data/vault/tokens".to_string());
+fn token_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var("VAULT_TOKEN_DIR").unwrap_or_else(|_| "data/vault/tokens".to_string()),
+    )
+}
+
+fn approle_identity_at(
+    dir: &std::path::Path,
+    workload: Workload,
+) -> Result<(String, String), Error> {
     let name = workload.as_str();
-    let role = read_identity(
-        &PathBuf::from(&dir).join(format!("{name}.role_id")),
-        workload,
-    )?;
-    let secret = read_identity(
-        &PathBuf::from(&dir).join(format!("{name}.secret_id")),
-        workload,
-    )?;
+    let role = read_identity(&dir.join(format!("{name}.role_id")), workload)?;
+    let secret = read_identity(&dir.join(format!("{name}.secret_id")), workload)?;
     Ok((role, secret))
 }
 
@@ -590,6 +669,8 @@ mod tests {
                 renew_at: Instant::now(),
                 dead: false,
             }),
+            session: Session::None,
+            gate: tokio::sync::Mutex::new(()),
         };
         let rendered = format!("{client:?}");
         assert!(!rendered.contains("hvs.unit-test-token"));
@@ -620,6 +701,8 @@ mod tests {
                 renew_at: Instant::now() + Duration::from_secs(3600),
                 dead: false,
             }),
+            session: Session::None,
+            gate: tokio::sync::Mutex::new(()),
         };
         let err = SecretRead::read(&client, "kv/data/cex/infrastructure/postgres")
             .await
@@ -654,6 +737,8 @@ mod tests {
                 renew_at: Instant::now() + Duration::from_secs(3600),
                 dead: false,
             }),
+            session: Session::None,
+            gate: tokio::sync::Mutex::new(()),
         };
         let err = SecretRead::read(&client, "database/creds/backend")
             .await
@@ -671,5 +756,111 @@ mod tests {
         assert_eq!(session_source("approle"), SessionSource::Login);
         assert_eq!(shared_token_action(true), SharedTokenAction::Renew);
         assert_eq!(shared_token_action(false), SharedTokenAction::Login);
+    }
+
+    async fn spawn_vault(
+        handler: impl Fn(&str) -> (u16, String) + Send + Sync + 'static,
+    ) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handler = std::sync::Arc::new(handler);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let handler = std::sync::Arc::clone(&handler);
+                tokio::spawn(async move {
+                    let mut buf = vec![0_u8; 4096];
+                    let n = tokio::io::AsyncReadExt::read(&mut socket, &mut buf)
+                        .await
+                        .unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let start = req.split("\r\n").next().unwrap_or("");
+                    let (status, body) = handler(start);
+                    let reason = if status == 200 { "OK" } else { "Forbidden" };
+                    let header = format!(
+                        "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ =
+                        tokio::io::AsyncWriteExt::write_all(&mut socket, header.as_bytes()).await;
+                    let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, body.as_bytes()).await;
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    fn dead_client(addr: String, session: Session) -> VaultClient {
+        VaultClient {
+            http: reqwest::Client::new(),
+            addr,
+            state: Mutex::new(TokenState {
+                token: "hvs.expired-token".to_string(),
+                renew_at: Instant::now(),
+                dead: true,
+            }),
+            session,
+            gate: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    #[tokio::test]
+    async fn expired_approle_token_logs_in_again() {
+        let dir = std::env::temp_dir().join(format!("vault-approle-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(dir.join("backend.role_id"), "role-fixture").unwrap();
+        std::fs::write(dir.join("backend.secret_id"), "secret-fixture").unwrap();
+        let addr = spawn_vault(|start| {
+            if start.contains("/v1/auth/approle/login") {
+                (
+                    200,
+                    r#"{"auth":{"client_token":"hvs.fresh-token","lease_duration":3600}}"#
+                        .to_string(),
+                )
+            } else {
+                (403, r#"{"errors":["permission denied"]}"#.to_string())
+            }
+        })
+        .await;
+        let client = dead_client(
+            addr,
+            Session::AppRole {
+                workload: Workload::Backend,
+                dir: dir.clone(),
+            },
+        );
+        let token = client.ensure_token().await.expect("relogin");
+        assert_eq!(token, "hvs.fresh-token");
+        let rendered = format!("{client:?}");
+        assert!(!rendered.contains("hvs.fresh-token"));
+        assert!(!rendered.contains("secret-fixture"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn expired_token_file_is_read_again() {
+        let path = std::env::temp_dir().join(format!("vault-token-{}", std::process::id()));
+        std::fs::write(&path, "hvs.file-token\n").unwrap();
+        let addr = spawn_vault(|start| {
+            if start.contains("/v1/auth/token/lookup-self") {
+                (200, r#"{"data":{"ttl":1800}}"#.to_string())
+            } else {
+                (403, r#"{"errors":["permission denied"]}"#.to_string())
+            }
+        })
+        .await;
+        let client = dead_client(addr, Session::TokenFile { path: path.clone() });
+        let token = client.ensure_token().await.expect("reread");
+        assert_eq!(token, "hvs.file-token");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn expired_token_without_a_session_stays_closed() {
+        let client = dead_client("http://127.0.0.1:1".to_string(), Session::None);
+        let err = client.ensure_token().await.expect_err("closed");
+        assert_eq!(err, Error::Expired);
     }
 }

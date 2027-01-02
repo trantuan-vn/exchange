@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lab ngoài sàn</title>
+    <style>
+      :root {
+        --bg: #eef2f4;
+        --panel: #ffffff;
+        --ink: #142027;
+        --muted: #5b6b73;
+        --line: #d7e0e4;
+        --brand: #0f6e6b;
+        --brand-2: #134e4a;
+        --brand-soft: #e6f4f3;
+        --warn: #9a3412;
+        --warn-soft: #ffedd5;
+        --bad: #9f1239;
+        --bad-soft: #ffe4e6;
+        --ok: #166534;
+        --ok-soft: #dcfce7;
+        --shadow: 0 10px 30px rgba(20, 32, 39, 0.06);
+        --radius: 16px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        font-family: "Segoe UI", "Be Vietnam Pro", system-ui, sans-serif;
+        color: var(--ink);
+        background: radial-gradient(1200px 500px at 10% -10%, #d9efee 0%, transparent 55%), var(--bg);
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      .rail {
+        background: linear-gradient(180deg, #113c3a 0%, #0d2c2b 100%);
+        color: #e8f4f3;
+        padding: 22px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .brand {
+        padding: 4px 8px 8px;
+      }
+      .brand small {
+        display: block;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #9ec9c6;
+        font-size: 11px;
+      }
+      .brand h1 {
+        margin: 6px 0 0;
+        font-size: 22px;
+        font-weight: 650;
+      }
+      .brand p {
+        margin: 8px 0 0;
+        color: #b7d4d2;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+      .brand .mono {
+        color: #e8f4f3;
+      }
+      .tree {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .group-label {
+        padding: 0 10px;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #8fb8b5;
+      }
+      .leaf {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px;
+        border-radius: 12px;
+        cursor: pointer;
+        text-align: left;
+      }
+      .leaf:hover {
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .leaf.active {
+        background: rgba(255, 255, 255, 0.12);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      .ticker {
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 12px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .leaf.active .ticker {
+        background: #f4fffe;
+        color: #0f6e6b;
+      }
+      .leaf > div:last-child {
+        min-width: 0;
+      }
+      .leaf b {
+        display: block;
+        font-size: 14px;
+      }
+      .leaf span {
+        display: block;
+        color: #b7d4d2;
+        font-size: 12px;
+        margin-top: 2px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .add-token {
+        margin-top: auto;
+        border: 1px dashed rgba(255, 255, 255, 0.2);
+        background: transparent;
+        color: #d5ecea;
+        border-radius: 12px;
+        padding: 10px 12px;
+        cursor: pointer;
+      }
+      .workspace {
+        padding: 28px;
+      }
+      .hero {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: flex-start;
+        margin-bottom: 18px;
+      }
+      .hero h2 {
+        margin: 0;
+        font-size: 28px;
+      }
+      .hero p {
+        margin: 6px 0 0;
+        color: var(--muted);
+      }
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .pill {
+        border-radius: 999px;
+        padding: 6px 10px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .pill.ok {
+        background: var(--ok-soft);
+        color: var(--ok);
+        border-color: transparent;
+      }
+      .pill.bad {
+        background: var(--bad-soft);
+        color: var(--bad);
+        border-color: transparent;
+      }
+      .pill.warn {
+        background: var(--warn-soft);
+        color: var(--warn);
+        border-color: transparent;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+      }
+      .cards {
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      }
+      .split {
+        grid-template-columns: 1.1fr 0.9fr;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 18px;
+      }
+      .card h3 {
+        margin: 0 0 12px;
+        font-size: 16px;
+      }
+      .stat .k {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .stat .v {
+        margin-top: 6px;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        overflow-wrap: anywhere;
+      }
+      label {
+        display: block;
+        margin: 10px 0 6px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      input,
+      select {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+        background: #fbfcfc;
+      }
+      input:focus,
+      select:focus {
+        outline: 2px solid #99d5d2;
+        border-color: var(--brand);
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .btn {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        background: var(--brand);
+        color: white;
+        cursor: pointer;
+      }
+      .btn.secondary {
+        background: #e8eef0;
+        color: var(--ink);
+      }
+      .btn.ghost {
+        background: transparent;
+        color: var(--brand-2);
+        border: 1px solid var(--line);
+      }
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 9px 8px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 12px;
+      }
+      tr.clickable {
+        cursor: pointer;
+      }
+      tr.clickable:hover,
+      tr.selected {
+        background: var(--brand-soft);
+      }
+      .money-in {
+        color: var(--ok);
+        font-weight: 650;
+      }
+      .money-out {
+        color: var(--bad);
+        font-weight: 650;
+      }
+      .note {
+        min-height: 1.4em;
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .note.ok {
+        color: var(--ok);
+      }
+      .note.bad {
+        color: var(--bad);
+      }
+      .hint {
+        background: #f7fbfb;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        word-break: break-all;
+      }
+      .copy {
+        border: 0;
+        background: transparent;
+        color: var(--brand);
+        cursor: pointer;
+        padding: 0;
+      }
+      .log {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 240px;
+        overflow: auto;
+      }
+      .log div {
+        font-size: 13px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--line);
+      }
+      .empty {
+        color: var(--muted);
+        padding: 18px 0;
+      }
+      dialog {
+        border: 0;
+        border-radius: 16px;
+        padding: 20px;
+        width: min(420px, calc(100vw - 32px));
+        box-shadow: var(--shadow);
+      }
+      dialog::backdrop {
+        background: rgba(15, 30, 32, 0.45);
+      }
+      @media (max-width: 760px) {
+        .app {
+          grid-template-columns: 1fr;
+        }
+        .rail {
+          min-height: auto;
+        }
+        .cards,
+        .split {
+          grid-template-columns: 1fr;
+        }
+        .workspace {
+          padding: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="rail">
+        <div class="brand">
+          <small>Sổ Việt Nam local</small>
+          <h1>Lab ngoài sàn</h1>
+          <p>Đóng vai ngân hàng và ví khách để thử nạp rút. Token API: <span class="mono">local-mock-bank</span></p>
+        </div>
+        <nav class="tree" id="tree"></nav>
+        <button class="add-token" id="addToken" type="button">Thêm token vào cây</button>
+      </aside>
+      <main class="workspace" id="workspace"></main>
+    </div>
+    <dialog id="tokenDialog">
+      <form method="dialog" id="tokenForm">
+        <h3>Token mới</h3>
+        <label>Mã <input id="newTicker" maxlength="12" placeholder="USDT" /></label>
+        <label>Tên <input id="newName" placeholder="Tether" /></label>
+        <label
+          >Họ
+          <select id="newFamily">
+            <option value="bitcoin">Bitcoin</option>
+            <option value="evm">EVM</option>
+            <option value="fiat">Tiền pháp định</option>
+            <option value="other">Khác</option>
+          </select>
+        </label>
+        <div class="row">
+          <button class="btn" value="ok">Thêm vào cây</button>
+          <button class="btn secondary" value="cancel">Hủy</button>
+        </div>
+      </form>
+    </dialog>
+    <script>
+      const EXTRA_KEY = "lab.extraAssets";
+      const state = {
+        assets: [],
+        selected: location.hash.replace("#", "").toUpperCase() || "VND",
+        bank: null,
+        btc: null,
+        eth: null,
+        logs: { BTC: [], ETH: [] },
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const vnd = (n) => Number(n || 0).toLocaleString("vi-VN") + " ₫";
+      function shortAmt(value, digits) {
+        const text = String(value || "0");
+        const [whole, frac] = text.split(".");
+        if (!frac) return whole;
+        const cut = frac.slice(0, digits).replace(/0+$/, "");
+        return cut ? `${whole}.${cut}` : whole;
+      }
+      const purposeName = { client: "Tiền khách", fee_tax: "Phí thuế", house: "Nhà" };
+
+      function extraAssets() {
+        try {
+          return JSON.parse(localStorage.getItem(EXTRA_KEY) || "[]");
+        } catch {
+          return [];
+        }
+      }
+      function saveExtra(items) {
+        localStorage.setItem(EXTRA_KEY, JSON.stringify(items));
+      }
+
+      function familyGroup(family) {
+        return { fiat: "Tiền pháp định", bitcoin: "Bitcoin", evm: "EVM", other: "Token khác" }[family] || "Token khác";
+      }
+
+      async function api(path, options) {
+        const res = await fetch(path, options);
+        const text = await res.text();
+        let data = null;
+        try {
+          data = text ? JSON.parse(text) : null;
+        } catch {
+          data = { error: text };
+        }
+        if (!res.ok) throw new Error((data && data.error) || text || res.statusText);
+        return data;
+      }
+
+      function note(id, text, kind) {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = text || "";
+        el.className = "note" + (kind ? " " + kind : "");
+      }
+
+      function pushLog(asset, text) {
+        state.logs[asset] = [{ at: new Date().toLocaleTimeString("vi-VN"), text }, ...(state.logs[asset] || [])].slice(
+          0,
+          12
+        );
+      }
+
+      async function copyText(value) {
+        await navigator.clipboard.writeText(value);
+      }
+
+      function renderTree() {
+        const groups = [];
+        for (const asset of state.assets) {
+          let group = groups.find((item) => item.name === asset.group);
+          if (!group) {
+            group = { name: asset.group, items: [] };
+            groups.push(group);
+          }
+          group.items.push(asset);
+        }
+        $("tree").innerHTML = groups
+          .map(
+            (group) => `
+        <div>
+          <div class="group-label">${group.name}</div>
+          ${group.items
+            .map(
+              (asset) => `
+            <button class="leaf ${asset.id === state.selected ? "active" : ""}" data-id="${asset.id}">
+              <div class="ticker">${asset.id.slice(0, 4)}</div>
+              <div><b>${asset.id}</b><span>${asset.name} · ${asset.network || asset.family}</span></div>
+            </button>
+          `
+            )
+            .join("")}
+        </div>
+      `
+          )
+          .join("");
+        $("tree")
+          .querySelectorAll(".leaf")
+          .forEach((button) => {
+            button.onclick = () => selectAsset(button.dataset.id);
+          });
+      }
+
+      function selectAsset(id) {
+        state.selected = id;
+        location.hash = id.toLowerCase();
+        renderTree();
+        renderWorkspace();
+      }
+
+      function currentAsset() {
+        return state.assets.find((asset) => asset.id === state.selected) || state.assets[0];
+      }
+
+      function renderWorkspace() {
+        const asset = currentAsset();
+        if (!asset) return;
+        if (asset.family === "fiat" && asset.id === "VND") return renderVnd();
+        if (asset.family === "bitcoin") return renderBtc(asset);
+        if (asset.family === "evm") return renderEth(asset);
+        renderFuture(asset);
+      }
+
+      function renderVnd() {
+        const bank = state.bank || { venue: {}, customers: {}, lines: [] };
+        const customers = Object.entries(bank.customers || {});
+        const lines = [...(bank.lines || [])].reverse();
+        $("workspace").innerHTML = `
+        <div class="hero">
+          <div>
+            <h2>VND · Ngân hàng đối tác</h2>
+            <p>Mở tài khoản khách, chuyển vào sàn với mã EX…, rồi theo dõi sao kê fiatd sẽ đọc.</p>
+          </div>
+          <div class="pills"><span class="pill ok">Sổ đang mở</span></div>
+        </div>
+        <div class="grid cards">
+          ${["client", "fee_tax", "house"]
+            .map(
+              (key) => `
+            <div class="card stat"><div class="k">${purposeName[key]}</div><div class="v">${vnd(bank.venue[key])}</div></div>
+          `
+            )
+            .join("")}
+        </div>
+        <div class="grid split" style="margin-top:16px">
+          <div class="card">
+            <h3>Tài khoản khách</h3>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Số tài khoản</th><th>Chủ tài khoản</th><th>Số dư</th></tr></thead>
+              <tbody>
+                ${
+                  customers
+                    .map(
+                      ([number, account]) => `
+                  <tr class="clickable" data-number="${number}" data-name="${account.name}">
+                    <td class="mono">${number}</td><td>${account.name}</td><td>${vnd(account.balance)}</td>
+                  </tr>
+                `
+                    )
+                    .join("") || `<tr><td colspan="3" class="empty">Chưa có tài khoản.</td></tr>`
+                }
+              </tbody>
+            </table></div>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <h3>Mở hoặc cập nhật tài khoản</h3>
+              <label>Số tài khoản <input id="openNumber" value="0123456789"/></label>
+              <label>Tên chủ, đúng hồ sơ đã duyệt <input id="openName" value="NGUYEN VAN A"/></label>
+              <label>Số dư <input id="openBalance" value="50000000"/></label>
+              <div class="row"><button class="btn" id="openBtn">Lưu tài khoản</button></div>
+              <p class="note" id="openNote"></p>
+            </div>
+            <div class="card">
+              <h3>Chuyển vào sàn</h3>
+              <label>Từ tài khoản <input id="from" value="0123456789"/></label>
+              <label>Số tiền <input id="amount" value="1000000"/></label>
+              <label>Nội dung, dán mã EX… <input id="memo" placeholder="EX.........."/></label>
+              <label>Tài khoản sàn
+                <select id="purpose">
+                  <option value="client">Tiền khách</option>
+                  <option value="fee_tax">Phí thuế</option>
+                  <option value="house">Nhà</option>
+                </select>
+              </label>
+              <div class="row"><button class="btn" id="depositBtn">Chuyển vào tài khoản tiền khách</button></div>
+              <p class="note" id="depositNote"></p>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Sao kê</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Mã</th><th>Số tiền</th><th>Nội dung</th><th>Đối tác</th><th>Số dư sổ</th><th>Kết quả</th></tr></thead>
+            <tbody>
+              ${
+                lines
+                  .map(
+                    (line) => `
+                <tr>
+                  <td class="mono">${line.bank_ref}</td>
+                  <td class="${line.amount < 0 ? "money-out" : "money-in"}">${vnd(line.amount)}</td>
+                  <td>${line.narrative || ""}</td>
+                  <td>${line.counterparty_name || ""}<div class="mono">${line.counterparty_account || ""}</div></td>
+                  <td>${vnd(line.reported_balance)}</td>
+                  <td>${line.outcome || (line.amount > 0 ? "tiền vào" : "")}</td>
+                </tr>
+              `
+                  )
+                  .join("") || `<tr><td colspan="6" class="empty">Chưa có dòng sao kê.</td></tr>`
+              }
+            </tbody>
+          </table></div>
+        </div>
+      `;
+        $("workspace")
+          .querySelectorAll("tr.clickable")
+          .forEach((row) => {
+            row.onclick = () => {
+              $("from").value = row.dataset.number;
+              $("openNumber").value = row.dataset.number;
+              $("openName").value = row.dataset.name;
+            };
+          });
+        $("openBtn").onclick = openAccount;
+        $("depositBtn").onclick = deposit;
+      }
+
+      function renderBtc(asset) {
+        const btc = state.btc || {};
+        const online = !!btc.online;
+        $("workspace").innerHTML = `
+        <div class="hero">
+          <div>
+            <h2>${asset.id} · Ví thử regtest</h2>
+            <p>Gửi từ ví <b>thu</b>, đào khối, nạp treasury, rồi theo dõi số dư địa chỉ. Ghi có sau 3 xác nhận, chốt sau 6.</p>
+          </div>
+          <div class="pills">
+            <span class="pill ${online ? "ok" : "bad"}">${online ? "Node đang chạy" : "Node chưa sẵn sàng"}</span>
+            <span class="pill">Khối ${btc.height ?? "—"}</span>
+            <span class="pill ${btc.ready ? "ok" : "warn"}">${btc.ready ? "Ví thu đã có tiền" : "Cần chuẩn bị ví thu"}</span>
+          </div>
+        </div>
+        ${online ? "" : `<div class="card hint hint-offline">${btc.error || "Chạy just compose-vn-chains để bật node Bitcoin thử."}</div>`}
+        <div class="grid cards" style="margin-top:16px">
+          <div class="card stat"><div class="k">Ví thu tiêu được</div><div class="v">${btc.trusted || "0.00000000"} BTC</div></div>
+          <div class="card stat"><div class="k">Chưa chín</div><div class="v">${btc.immature || "0.00000000"} BTC</div></div>
+          <div class="card stat"><div class="k">Mạng</div><div class="v" style="font-size:18px">${asset.network || "bitcoin-regtest"}</div></div>
+        </div>
+        <div class="grid split" style="margin-top:16px">
+          <div class="grid">
+            <div class="card">
+              <h3>1. Chuẩn bị ví thu</h3>
+              <p class="hint">Tạo ví <span class="mono">thu</span> nếu chưa có. Nếu ví chưa có tiền, đào 101 khối để phần thưởng đầu tiên tiêu được, khoảng 50 BTC thử.</p>
+              <div class="row"><button class="btn" id="btcSetup">Chuẩn bị ví và khối</button></div>
+              <p class="note" id="btcSetupNote"></p>
+            </div>
+            <div class="card">
+              <h3>2. Thử nạp</h3>
+              <label>Địa chỉ nạp trên trang ví, dạng bcrt1p… <input id="btcDepositTo" placeholder="bcrt1p…"/></label>
+              <label>Số BTC <input id="btcDepositAmt" value="0.05"/></label>
+              <div class="row">
+                <button class="btn" id="btcDeposit">Gửi vào địa chỉ nạp</button>
+                <button class="btn secondary" id="btcMine1">Đào 1 khối</button>
+                <button class="btn secondary" id="btcMine5">Đào thêm 5 khối</button>
+                <button class="btn ghost" id="btcMine6">Đào 6 khối</button>
+              </div>
+              <p class="hint" style="margin-top:12px">Đào 1 khối: khoản nạp hiện <b>Đã thấy, chờ đủ xác nhận</b>. Đào đủ 6 khối: chuyển <b>Đã ghi có</b>.</p>
+              <p class="note" id="btcDepositNote"></p>
+            </div>
+            <div class="card">
+              <h3>3. Nạp tiền trả phí cho sàn</h3>
+              <label>Địa chỉ treasury trong khối Lưu ký chain <input id="btcTreasury" placeholder="bcrt1…"/></label>
+              <label>Số BTC <input id="btcTreasuryAmt" value="0.01"/></label>
+              <div class="row">
+                <button class="btn" id="btcFundTreasury">Gửi treasury rồi đào 6 khối</button>
+              </div>
+              <p class="hint" style="margin-top:12px">Chỉ gửi tiền của sàn vào treasury. Tiền gửi từ ngoài vào địa chỉ nóng hoặc lạnh bị giữ lại.</p>
+              <p class="note" id="btcTreasuryNote"></p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <h3>Đào khối</h3>
+              <label>Số khối <input id="btcBlocks" value="1"/></label>
+              <div class="row"><button class="btn secondary" id="btcMine">Đào</button></div>
+              <p class="note" id="btcMineNote"></p>
+            </div>
+            <div class="card">
+              <h3>Tra cứu địa chỉ</h3>
+              <label>Địa chỉ <input id="btcLookup" placeholder="bcrt1…"/></label>
+              <div class="row"><button class="btn secondary" id="btcLookupBtn">Xem số dư trên chain</button></div>
+              <p class="note" id="btcLookupNote"></p>
+            </div>
+            <div class="card">
+              <h3>Chuẩn bị thử rút</h3>
+              <p class="hint">Tạo địa chỉ nhận từ ví thu. Địa chỉ đó vẫn cần sàng lọc <span class="mono">clear</span> và nằm trong danh sách cho phép của cụm MPC trước khi khách rút. Sau khi lệnh rút lên chain, đào thêm khối cho đủ xác nhận.</p>
+              <div class="row">
+                <button class="btn secondary" id="btcNewAddr">Tạo địa chỉ nhận thử</button>
+                <button class="btn ghost" id="btcMineWithdraw">Đào 6 khối sau khi rút</button>
+              </div>
+              <p class="note mono" id="btcAddrNote"></p>
+            </div>
+            <div class="card">
+              <h3>Nhật ký</h3>
+              <div class="log">${(state.logs.BTC || []).map((item) => `<div><b>${item.at}</b> · ${item.text}</div>`).join("") || `<div class="empty">Chưa có thao tác.</div>`}</div>
+            </div>
+          </div>
+        </div>
+      `;
+        $("btcSetup").onclick = btcSetup;
+        $("btcDeposit").onclick = btcDeposit;
+        $("btcMine1").onclick = () => btcGenerate(1, "btcDepositNote");
+        $("btcMine5").onclick = () => btcGenerate(5, "btcDepositNote");
+        $("btcMine6").onclick = () => btcGenerate(6, "btcDepositNote");
+        $("btcFundTreasury").onclick = btcFundTreasury;
+        $("btcMine").onclick = () => btcGenerate(Number($("btcBlocks").value || 1), "btcMineNote");
+        $("btcLookupBtn").onclick = btcLookup;
+        $("btcNewAddr").onclick = btcNewAddr;
+        $("btcMineWithdraw").onclick = () => btcGenerate(6, "btcAddrNote");
+      }
+
+      function renderEth(asset) {
+        const eth = state.eth || {};
+        const online = !!eth.online;
+        $("workspace").innerHTML = `
+        <div class="hero">
+          <div>
+            <h2>${asset.id} · Ví thử Ethereum</h2>
+            <p>Gửi từ ví thử của node, đợi khối tự sinh mỗi 2 giây, nạp treasury, rồi tra số dư. Ghi có sau 3 xác nhận, chốt sau 6.</p>
+          </div>
+          <div class="pills">
+            <span class="pill ${online ? "ok" : "bad"}">${online ? "Node đang chạy" : "Node chưa sẵn sàng"}</span>
+            <span class="pill">Chain ${eth.chain_id ?? "—"}</span>
+            <span class="pill">Khối ${eth.height ?? "—"}</span>
+          </div>
+        </div>
+        ${online ? "" : `<div class="card hint hint-offline">${eth.error || "Chạy just compose-vn-chains để bật node EVM thử."}</div>`}
+        ${asset.contract ? `<div class="card hint" style="margin-top:16px">Token ${asset.id} khai hợp đồng. Lab hiện gửi coin gốc. Gửi ERC-20 sẽ gắn khi token đó được mở trên sổ.</div>` : ""}
+        <div class="grid cards" style="margin-top:16px">
+          <div class="card stat"><div class="k">Ví thử</div><div class="v">${shortAmt(eth.balance, 6)} ETH</div></div>
+          <div class="card stat"><div class="k">Mạng</div><div class="v" style="font-size:18px">${asset.network || "eip155:31337"}</div></div>
+          <div class="card stat"><div class="k">Tự sinh khối</div><div class="v" style="font-size:18px">2 giây</div></div>
+        </div>
+        <div class="grid split" style="margin-top:16px">
+          <div class="grid">
+            <div class="card">
+              <h3>1. Thử nạp</h3>
+              <p class="hint">Ví gửi: <span class="mono">${eth.from || "0xf39f…2266"}</span></p>
+              <label>Địa chỉ nạp trên trang ví, dạng 0x… <input id="ethDepositTo" placeholder="0x…"/></label>
+              <label>Số ETH <input id="ethDepositAmt" value="2"/></label>
+              <div class="row"><button class="btn" id="ethDeposit">Gửi vào địa chỉ nạp</button></div>
+              <p class="hint" style="margin-top:12px">Đợi khoảng 15 giây rồi xem trang ví. Khoản nạp có thể hiện chờ xác nhận trong vài giây đầu, rồi chuyển <b>Đã ghi có</b>.</p>
+              <p class="note" id="ethDepositNote"></p>
+            </div>
+            <div class="card">
+              <h3>2. Nạp tiền trả phí cho sàn</h3>
+              <label>Địa chỉ treasury trong khối Lưu ký chain <input id="ethTreasury" placeholder="0x…"/></label>
+              <label>Số ETH <input id="ethTreasuryAmt" value="0.1"/></label>
+              <div class="row"><button class="btn" id="ethFundTreasury">Gửi vào treasury</button></div>
+              <p class="hint" style="margin-top:12px">Chỉ gửi tiền của sàn vào treasury. Tiền gửi từ ngoài vào địa chỉ nóng hoặc lạnh bị giữ lại.</p>
+              <p class="note" id="ethTreasuryNote"></p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="card">
+              <h3>Tra cứu địa chỉ</h3>
+              <label>Địa chỉ <input id="ethLookup" placeholder="0x…"/></label>
+              <div class="row"><button class="btn secondary" id="ethLookupBtn">Xem số dư trên chain</button></div>
+              <p class="note" id="ethLookupNote"></p>
+            </div>
+            <div class="card">
+              <h3>Chuẩn bị thử rút</h3>
+              <p class="hint">Địa chỉ nhận mẫu của node: <button class="copy mono" id="copyPayee">${eth.payee || "0x7099…79c8"}</button>. Địa chỉ đó vẫn cần sàng lọc <span class="mono">clear</span> và nằm trong whitelist MPC. Trên trang ví, rút khoảng 0.5 ETH. Lệnh hoàn tất sau 6 xác nhận.</p>
+              <div class="row"><button class="btn secondary" id="ethCheckPayee">Xem số dư địa chỉ nhận mẫu</button></div>
+              <p class="note" id="ethPayeeNote"></p>
+            </div>
+            <div class="card">
+              <h3>Nhật ký</h3>
+              <div class="log">${(state.logs.ETH || []).map((item) => `<div><b>${item.at}</b> · ${item.text}</div>`).join("") || `<div class="empty">Chưa có thao tác.</div>`}</div>
+            </div>
+          </div>
+        </div>
+      `;
+        $("ethDeposit").onclick = ethDeposit;
+        $("ethFundTreasury").onclick = ethFundTreasury;
+        $("ethLookupBtn").onclick = ethLookup;
+        $("ethCheckPayee").onclick = ethCheckPayee;
+        $("copyPayee").onclick = () => copyText($("copyPayee").textContent);
+      }
+
+      function renderFuture(asset) {
+        $("workspace").innerHTML = `
+        <div class="hero">
+          <div>
+            <h2>${asset.id} · ${asset.name}</h2>
+            <p>Token đã có trên cây. Lab sẽ dùng cùng họ chain khi adapter của token này được mở.</p>
+          </div>
+        </div>
+        <div class="card hint">Họ ${asset.family}. Mạng ${asset.network || "chưa khai"}. Chọn VND, BTC hoặc ETH để thử nạp rút ngay trên sổ hiện tại.</div>
+      `;
+      }
+
+      function workspaceBusy() {
+        const active = document.activeElement;
+        return active && $("workspace").contains(active) && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+      }
+
+      function patchVnd() {
+        if (!$("from") || workspaceBusy()) return;
+        const bank = state.bank || { venue: {}, customers: {}, lines: [] };
+        const stats = $("workspace").querySelectorAll(".cards .stat .v");
+        ["client", "fee_tax", "house"].forEach((key, index) => {
+          if (stats[index]) stats[index].textContent = vnd(bank.venue[key]);
+        });
+        const customerBody = $("workspace").querySelector(".split table tbody");
+        if (customerBody) {
+          const customers = Object.entries(bank.customers || {});
+          customerBody.innerHTML =
+            customers
+              .map(
+                ([number, account]) => `
+          <tr class="clickable" data-number="${number}" data-name="${account.name}">
+            <td class="mono">${number}</td><td>${account.name}</td><td>${vnd(account.balance)}</td>
+          </tr>
+        `
+              )
+              .join("") || `<tr><td colspan="3" class="empty">Chưa có tài khoản.</td></tr>`;
+          customerBody.querySelectorAll("tr.clickable").forEach((row) => {
+            row.onclick = () => {
+              $("from").value = row.dataset.number;
+              $("openNumber").value = row.dataset.number;
+              $("openName").value = row.dataset.name;
+            };
+          });
+        }
+        const lineBody = $("workspace").querySelectorAll("table tbody")[1];
+        if (lineBody) {
+          const lines = [...(bank.lines || [])].reverse();
+          lineBody.innerHTML =
+            lines
+              .map(
+                (line) => `
+          <tr>
+            <td class="mono">${line.bank_ref}</td>
+            <td class="${line.amount < 0 ? "money-out" : "money-in"}">${vnd(line.amount)}</td>
+            <td>${line.narrative || ""}</td>
+            <td>${line.counterparty_name || ""}<div class="mono">${line.counterparty_account || ""}</div></td>
+            <td>${vnd(line.reported_balance)}</td>
+            <td>${line.outcome || (line.amount > 0 ? "tiền vào" : "")}</td>
+          </tr>
+        `
+              )
+              .join("") || `<tr><td colspan="6" class="empty">Chưa có dòng sao kê.</td></tr>`;
+        }
+      }
+
+      function patchLog(asset) {
+        const log = $("workspace").querySelector(".log");
+        if (!log) return;
+        log.innerHTML =
+          (state.logs[asset] || []).map((item) => `<div><b>${item.at}</b> · ${item.text}</div>`).join("") ||
+          `<div class="empty">Chưa có thao tác.</div>`;
+      }
+
+      function patchBtc() {
+        if (!$("btcDepositTo") || workspaceBusy()) return;
+        const btc = state.btc || {};
+        const hint = $("workspace").querySelector(".hint-offline");
+        if (!!btc.online === !!hint) {
+          renderBtc(currentAsset());
+          return;
+        }
+        patchLog("BTC");
+        const stats = $("workspace").querySelectorAll(".cards .stat .v");
+        if (stats[0]) stats[0].textContent = `${btc.trusted || "0.00000000"} BTC`;
+        if (stats[1]) stats[1].textContent = `${btc.immature || "0.00000000"} BTC`;
+        const pills = $("workspace").querySelectorAll(".hero .pill");
+        if (pills[0]) {
+          pills[0].className = "pill " + (btc.online ? "ok" : "bad");
+          pills[0].textContent = btc.online ? "Node đang chạy" : "Node chưa sẵn sàng";
+        }
+        if (pills[1]) pills[1].textContent = `Khối ${btc.height ?? "—"}`;
+        if (pills[2]) {
+          pills[2].className = "pill " + (btc.ready ? "ok" : "warn");
+          pills[2].textContent = btc.ready ? "Ví thu đã có tiền" : "Cần chuẩn bị ví thu";
+        }
+      }
+
+      function patchEth() {
+        if (!$("ethDepositTo") || workspaceBusy()) return;
+        const eth = state.eth || {};
+        const hint = $("workspace").querySelector(".hint-offline");
+        if (!!eth.online === !!hint) {
+          renderEth(currentAsset());
+          return;
+        }
+        patchLog("ETH");
+        const stats = $("workspace").querySelectorAll(".cards .stat .v");
+        if (stats[0]) stats[0].textContent = `${shortAmt(eth.balance, 6)} ETH`;
+        const pills = $("workspace").querySelectorAll(".hero .pill");
+        if (pills[0]) {
+          pills[0].className = "pill " + (eth.online ? "ok" : "bad");
+          pills[0].textContent = eth.online ? "Node đang chạy" : "Node chưa sẵn sàng";
+        }
+        if (pills[1]) pills[1].textContent = `Chain ${eth.chain_id ?? "—"}`;
+        if (pills[2]) pills[2].textContent = `Khối ${eth.height ?? "—"}`;
+      }
+
+      async function refreshBank() {
+        state.bank = await api("/ui/state");
+        if (currentAsset()?.id !== "VND") return;
+        if ($("from")) patchVnd();
+        else renderVnd();
+      }
+
+      async function refreshBtc() {
+        state.btc = await api("/ui/btc/status");
+        if (currentAsset()?.family !== "bitcoin") return;
+        if ($("btcDepositTo")) patchBtc();
+        else renderBtc(currentAsset());
+      }
+
+      async function refreshEth() {
+        state.eth = await api("/ui/eth/status");
+        if (currentAsset()?.family !== "evm") return;
+        if ($("ethDepositTo")) patchEth();
+        else renderEth(currentAsset());
+      }
+
+      async function openAccount() {
+        try {
+          const res = await fetch("/ui/accounts", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              account_number: $("openNumber").value,
+              name: $("openName").value,
+              balance: $("openBalance").value,
+            }),
+          });
+          if (!res.ok) throw new Error((await res.text()) || "Không lưu được tài khoản.");
+          note("openNote", "Đã lưu tài khoản.", "ok");
+          await refreshBank();
+        } catch (error) {
+          note("openNote", error.message, "bad");
+        }
+      }
+
+      async function deposit() {
+        try {
+          const res = await fetch("/ui/deposit", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              from_account: $("from").value,
+              amount: $("amount").value,
+              narrative: $("memo").value,
+              purpose: $("purpose").value,
+            }),
+          });
+          if (!res.ok) {
+            const text = await res.text();
+            const mapped =
+              {
+                amount: "Số tiền không hợp lệ.",
+                "unknown customer account": "Không thấy tài khoản khách.",
+                "insufficient customer balance": "Số dư tài khoản khách không đủ.",
+              }[text] || text;
+            throw new Error(mapped);
+          }
+          await refreshBank();
+          note("depositNote", "Đã ghi sao kê. fiatd sẽ đọc trong vài giây.", "ok");
+        } catch (error) {
+          note("depositNote", error.message, "bad");
+        }
+      }
+
+      async function btcSetup() {
+        try {
+          state.btc = await api("/ui/btc/setup", { method: "POST" });
+          pushLog("BTC", "Đã chuẩn bị ví thu.");
+          renderBtc(currentAsset());
+          note("btcSetupNote", "Ví thu đã sẵn sàng.", "ok");
+        } catch (error) {
+          note("btcSetupNote", error.message, "bad");
+        }
+      }
+
+      async function btcDeposit() {
+        try {
+          const result = await api("/ui/btc/send", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: $("btcDepositTo").value, amount: $("btcDepositAmt").value }),
+          });
+          pushLog("BTC", `Nạp ${result.amount} BTC · ${result.txid}`);
+          await refreshBtc();
+          patchLog("BTC");
+          note("btcDepositNote", `Đã gửi ${result.txid}. Đào khối để đưa giao dịch vào chain.`, "ok");
+        } catch (error) {
+          note("btcDepositNote", error.message, "bad");
+        }
+      }
+
+      async function btcFundTreasury() {
+        try {
+          const result = await api("/ui/btc/send", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: $("btcTreasury").value, amount: $("btcTreasuryAmt").value }),
+          });
+          await api("/ui/btc/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ blocks: 6 }),
+          });
+          pushLog("BTC", `Treasury ${result.amount} BTC · ${result.txid}`);
+          await refreshBtc();
+          patchLog("BTC");
+          note("btcTreasuryNote", `Đã gửi treasury ${result.txid} và đào 6 khối.`, "ok");
+        } catch (error) {
+          note("btcTreasuryNote", error.message, "bad");
+        }
+      }
+
+      async function btcGenerate(blocks, noteId) {
+        try {
+          const result = await api("/ui/btc/generate", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ blocks }),
+          });
+          pushLog("BTC", `Đào ${result.blocks} khối, chiều cao ${result.height}`);
+          await refreshBtc();
+          patchLog("BTC");
+          note(noteId, `Đã đào ${result.blocks} khối. Chiều cao hiện tại ${result.height}.`, "ok");
+        } catch (error) {
+          note(noteId, error.message, "bad");
+        }
+      }
+
+      async function btcLookup() {
+        try {
+          const result = await api("/ui/btc/balance", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ address: $("btcLookup").value }),
+          });
+          note("btcLookupNote", `${result.address} đang có ${result.balance} BTC.`, "ok");
+        } catch (error) {
+          note("btcLookupNote", error.message, "bad");
+        }
+      }
+
+      async function btcNewAddr() {
+        try {
+          const result = await api("/ui/btc/address", { method: "POST" });
+          $("btcLookup").value = result.address;
+          note("btcAddrNote", result.address, "ok");
+          pushLog("BTC", `Địa chỉ nhận thử ${result.address}`);
+          patchLog("BTC");
+        } catch (error) {
+          note("btcAddrNote", error.message, "bad");
+        }
+      }
+
+      async function ethDeposit() {
+        try {
+          const result = await api("/ui/eth/send", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: $("ethDepositTo").value, amount: $("ethDepositAmt").value }),
+          });
+          pushLog("ETH", `Nạp ${result.amount} ETH · ${result.txid}`);
+          await refreshEth();
+          patchLog("ETH");
+          note(
+            "ethDepositNote",
+            `Giao dịch ${result.txid} · ${result.status}. Đợi khoảng 15 giây rồi xem trang ví.`,
+            "ok"
+          );
+        } catch (error) {
+          note("ethDepositNote", error.message, "bad");
+        }
+      }
+
+      async function ethFundTreasury() {
+        try {
+          const result = await api("/ui/eth/send", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ to: $("ethTreasury").value, amount: $("ethTreasuryAmt").value }),
+          });
+          pushLog("ETH", `Treasury ${result.amount} ETH · ${result.txid}`);
+          await refreshEth();
+          patchLog("ETH");
+          note("ethTreasuryNote", `Đã gửi treasury ${result.txid} · ${result.status}.`, "ok");
+        } catch (error) {
+          note("ethTreasuryNote", error.message, "bad");
+        }
+      }
+
+      async function ethLookup() {
+        try {
+          const result = await api("/ui/eth/balance", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ address: $("ethLookup").value }),
+          });
+          note("ethLookupNote", `${result.address} đang có ${result.balance} ETH.`, "ok");
+        } catch (error) {
+          note("ethLookupNote", error.message, "bad");
+        }
+      }
+
+      async function ethCheckPayee() {
+        try {
+          const payee = (state.eth && state.eth.payee) || "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
+          const result = await api("/ui/eth/balance", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ address: payee }),
+          });
+          note("ethPayeeNote", `${result.address} đang có ${result.balance} ETH.`, "ok");
+        } catch (error) {
+          note("ethPayeeNote", error.message, "bad");
+        }
+      }
+
+      $("addToken").onclick = () => $("tokenDialog").showModal();
+      $("tokenForm").onsubmit = (event) => {
+        if (event.submitter && event.submitter.value === "cancel") return;
+        const id = $("newTicker").value.trim().toUpperCase();
+        const name = $("newName").value.trim() || id;
+        const family = $("newFamily").value;
+        if (!id) return;
+        const extras = extraAssets().filter((item) => item.id !== id);
+        extras.push({
+          id,
+          name,
+          family,
+          group: familyGroup(family),
+          network:
+            family === "bitcoin"
+              ? "bitcoin-regtest"
+              : family === "evm"
+                ? "eip155:31337"
+                : family === "fiat"
+                  ? "ngân hàng"
+                  : "chưa khai",
+          ready: family === "bitcoin" || family === "evm",
+        });
+        saveExtra(extras);
+        boot();
+      };
+
+      async function boot() {
+        const catalog = await api("/ui/assets");
+        const extras = extraAssets().filter((item) => !catalog.some((asset) => asset.id === item.id));
+        state.assets = [...catalog, ...extras];
+        if (!state.assets.some((asset) => asset.id === state.selected)) state.selected = "VND";
+        renderTree();
+        await Promise.allSettled([
+          api("/ui/state").then((bank) => {
+            state.bank = bank;
+          }),
+          api("/ui/btc/status").then((btc) => {
+            state.btc = btc;
+          }),
+          api("/ui/eth/status").then((eth) => {
+            state.eth = eth;
+          }),
+        ]);
+        renderWorkspace();
+        refreshBank().catch(() => {});
+        refreshBtc().catch(() => {});
+        refreshEth().catch(() => {});
+      }
+
+      boot();
+      setInterval(() => {
+        refreshBank().catch(() => {});
+      }, 3000);
+      setInterval(() => {
+        refreshBtc().catch(() => {});
+        refreshEth().catch(() => {});
+      }, 5000);
+      window.addEventListener("hashchange", () => {
+        const id = location.hash.replace("#", "").toUpperCase();
+        if (id) selectAsset(id);
+      });
+    </script>
+  </body>
+</html>
