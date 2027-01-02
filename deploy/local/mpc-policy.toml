@@ -1,0 +1,6 @@
+# Local pause flag for the Vietnam stack. Ceilings and destinations come from
+# the staff book: asset_policies and address_screenings. paused = false lets
+# the coordinator sign when those rows allow it.
+region = "vn"
+paused = false
+venue_id = "vn"

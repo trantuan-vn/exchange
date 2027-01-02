@@ -98,7 +98,7 @@ data:
     fi
 
     mkdir -p /vault/tokens
-    for name in backend signer custodyd fiatd staff init migrate; do
+    for name in backend signer coordinator custodyd fiatd staff init migrate; do
       policy="/vault/config/policies/${name}.hcl"
       if [ ! -f "$policy" ]; then
         continue
@@ -176,6 +176,24 @@ data:
     }
 
     path "database/creds/signer" {
+      capabilities = ["read"]
+    }
+
+    path "auth/token/renew-self" {
+      capabilities = ["update"]
+    }
+
+    path "auth/token/lookup-self" {
+      capabilities = ["read"]
+    }
+  coordinator.hcl: |
+    # MPC coordinator. Reads the staff book. Does not sign ledger rows and does not read PII.
+
+    path "kv/data/cex/infrastructure/postgres" {
+      capabilities = ["read"]
+    }
+
+    path "database/creds/coordinator" {
       capabilities = ["read"]
     }
 

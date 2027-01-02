@@ -90,7 +90,7 @@ if ! vault auth list -format=json | grep -q '"approle/"'; then
   vault auth enable approle >/dev/null
 fi
 
-for name in backend signer custodyd fiatd staff init migrate; do
+for name in backend signer coordinator custodyd fiatd staff init migrate; do
   vault policy write "$name" "/vault/config/policies/${name}.hcl" >/dev/null
   vault write "auth/approle/role/${name}" \
     token_policies="$name" \

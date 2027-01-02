@@ -96,7 +96,7 @@ data:
     fi
 
     mkdir -p /vault/tokens
-    for name in backend signer custodyd fiatd staff init migrate; do
+    for name in backend signer coordinator custodyd fiatd staff init migrate; do
       policy="/vault/config/policies/${name}.hcl"
       if [ ! -f "$policy" ]; then
         continue
@@ -122,7 +122,7 @@ data:
     vault write auth/kubernetes/role/exchange-backend \
       bound_service_account_names=backend \
       bound_service_account_namespaces=exchange-vn \
-      policies=backend,signer,custodyd,fiatd,staff,init,migrate \
+      policies=backend,signer,coordinator,custodyd,fiatd,staff,init,migrate \
       ttl=1h >/dev/null
 
     wait "$pid"

@@ -29,6 +29,33 @@ pub async fn create_history_pool(primary_url: &str) -> anyhow::Result<PgPool> {
     connect(&history_target(primary_url), 5, true, true).await
 }
 
+/// Pool that does not run migrations. Every session runs as `exchange_mpc`.
+pub async fn connect_mpc(url: &str, max: u32) -> anyhow::Result<PgPool> {
+    let timeout = statement_timeout().map(str::to_string);
+    PgPoolOptions::new()
+        .max_connections(max)
+        .after_connect(move |conn, _| {
+            let timeout = timeout.clone();
+            Box::pin(async move {
+                become_mpc(conn).await?;
+                if let Some(timeout) = timeout.as_deref() {
+                    sqlx::query(&format!("SET statement_timeout = '{timeout}'"))
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                Ok(())
+            })
+        })
+        .connect(url)
+        .await
+        .map_err(|err| {
+            anyhow::anyhow!(
+                "Failed to connect to PostgreSQL: {}",
+                crate::secrets::scrub_url(&err.to_string())
+            )
+        })
+}
+
 /// Read-only sessions on the replica. No migrations and no write role.
 pub async fn connect_reader(url: &str, max: u32) -> anyhow::Result<PgPool> {
     connect(url, max, true, true).await
@@ -111,6 +138,27 @@ async fn connect(
                 crate::secrets::scrub_url(&err.to_string())
             )
         })
+}
+
+async fn become_mpc(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    let user: String = sqlx::query_scalar("SELECT current_user")
+        .fetch_one(&mut *conn)
+        .await?;
+    if user != "exchange_mpc" {
+        if sqlx::query("SET SESSION AUTHORIZATION exchange_mpc")
+            .execute(&mut *conn)
+            .await
+            .is_err()
+        {
+            sqlx::query("SET ROLE exchange_mpc")
+                .execute(&mut *conn)
+                .await?;
+        }
+    }
+    sqlx::query("SET default_transaction_read_only = on")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 async fn become_reader(conn: &mut PgConnection) -> Result<(), sqlx::Error> {

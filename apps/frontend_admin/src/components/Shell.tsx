@@ -37,7 +37,7 @@ const NAV: { href: string; label: Key; roles: string[]; icon: React.ComponentTyp
   { href: "/assets", label: "nav.assets", roles: ["market", "reconciliation", "legal"], icon: Coins },
   { href: "/fees", label: "nav.fees", roles: ["market"], icon: Percent },
   { href: "/house", label: "nav.house", roles: ["market", "reconciliation", "legal"], icon: Landmark },
-  { href: "/withdrawals", label: "nav.withdrawals", roles: ["withdrawals"], icon: ArrowUpFromLine },
+  { href: "/withdrawals", label: "nav.withdrawals", roles: ["withdrawals", "compliance"], icon: ArrowUpFromLine },
   { href: "/reconciliation", label: "nav.recon", roles: ["reconciliation"], icon: Scale },
   { href: "/surveillance", label: "nav.alerts", roles: ["compliance"], icon: Bell },
   { href: "/complaints", label: "nav.complaints", roles: ["support"], icon: MessagesSquare },

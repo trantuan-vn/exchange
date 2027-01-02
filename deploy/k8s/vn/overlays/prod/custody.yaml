@@ -189,6 +189,9 @@ spec:
           ports:
             - name: http
               containerPort: 8090
+          envFrom:
+            - configMapRef:
+                name: exchange-vn
           env:
             - name: MPC_REGION
               value: vn
@@ -200,8 +203,6 @@ spec:
               value: /mpc/public
             - name: MPC_POLICY_FILE
               value: /etc/mpc/policy.toml
-            - name: MPC_WHITELIST_FILE
-              value: /etc/mpc/whitelist
             - name: MPC_CLIENT_TOKEN_FILE
               value: /mpc/client-token
             - name: MPC_PEER_TOKEN_FILE
@@ -228,6 +229,9 @@ spec:
               readOnly: true
             - name: state
               mountPath: /var/lib/mpc
+            - name: vault-token
+              mountPath: /vault/tokens
+              readOnly: true
       volumes:
         - name: mpc-keys
           secret:
@@ -245,6 +249,9 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: mpc-coordinator
+        - name: vault-token
+          secret:
+            secretName: backend-vault-token
 ---
 apiVersion: apps/v1
 kind: Deployment

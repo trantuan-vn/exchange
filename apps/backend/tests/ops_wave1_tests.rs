@@ -510,3 +510,50 @@ async fn engineering_cannot_open_account_page() {
     let (status, body) = get(&world, &engineering, &format!("/ops/accounts/{account}")).await;
     assert_eq!(status, 403, "{body}");
 }
+
+#[tokio::test]
+async fn compliance_records_address_screening_on_ops() {
+    let world = world().await;
+    world
+        .db
+        .create_token("ETH".into(), 18, "Ether".into())
+        .await
+        .expect("eth");
+    let token = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, body) = post(
+        &world,
+        &token,
+        "/ops/addresses/screen",
+        json!({
+            "token": "ETH",
+            "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "outcome": "clear",
+            "list_name": "sanctions",
+            "list_version": "2026-12"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["outcome"], "clear");
+    let (status, listed) = get(
+        &world,
+        &token,
+        "/ops/addresses/screen?token=ETH&address=0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    )
+    .await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(listed["screenings"][0]["outcome"], "clear");
+    let support = login(&world, &world.address_c, &world.secret_c).await;
+    let (status, denied) = post(
+        &world,
+        &support,
+        "/ops/addresses/screen",
+        json!({
+            "token": "ETH",
+            "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "outcome": "clear"
+        }),
+    )
+    .await;
+    assert_eq!(status, 403, "{denied}");
+}

@@ -98,6 +98,7 @@ pub fn scrub_url(text: &str) -> String {
 pub enum Workload {
     Backend,
     Signer,
+    Coordinator,
     Custodyd,
     Fiatd,
     Staff,
@@ -110,6 +111,7 @@ impl Workload {
         match self {
             Self::Backend => "backend",
             Self::Signer => "signer",
+            Self::Coordinator => "coordinator",
             Self::Custodyd => "custodyd",
             Self::Fiatd => "fiatd",
             Self::Staff => "staff",
@@ -668,6 +670,7 @@ mod tests {
         for workload in [
             Workload::Backend,
             Workload::Signer,
+            Workload::Coordinator,
             Workload::Custodyd,
             Workload::Fiatd,
             Workload::Staff,
@@ -692,5 +695,9 @@ mod tests {
         assert!(!custodyd.contains(PII));
         assert!(!signer.contains("database/creds/backend"));
         assert!(signer.contains("database/creds/signer"));
+        let coordinator = std::fs::read_to_string(root.join("coordinator.hcl")).unwrap();
+        assert!(!coordinator.contains(PII));
+        assert!(!coordinator.contains("database/creds/signer"));
+        assert!(coordinator.contains("database/creds/coordinator"));
     }
 }

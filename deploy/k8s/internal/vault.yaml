@@ -106,6 +106,8 @@ spec:
                 path: policies/backend.hcl
               - key: signer.hcl
                 path: policies/signer.hcl
+              - key: coordinator.hcl
+                path: policies/coordinator.hcl
               - key: custodyd.hcl
                 path: policies/custodyd.hcl
               - key: fiatd.hcl

@@ -132,7 +132,7 @@ services:
   mpc-coordinator:
     volumes:
       - ${MPC_POLICY_LOCAL:-./deploy/mpc/policy.toml}:/policy/policy.toml:ro
-      - ${MPC_WHITELIST_LOCAL:-./deploy/mpc/whitelist}:/policy/whitelist:ro
+      - ${DATA_ROOT:-./data/vn}/vault/tokens:/vault/tokens:ro
 
   # Optional local test chains (`just compose-vn-chains`). Nothing reads them until staff
   # paste their URLs as chain sources. The second alias gives a local stand-in for the

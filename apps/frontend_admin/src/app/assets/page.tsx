@@ -16,6 +16,7 @@ import {
   type DualPending,
 } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
+import { formatTokenAmount } from "@/lib/money";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -37,10 +38,30 @@ type Policy = {
   confirmations_final: number;
   dust_atoms: string;
   min_withdrawal_atoms: string;
+  gas_atoms: string;
+  hot_per_tx: string;
+  hot_daily: string;
+  warm_per_tx: string;
+  warm_daily: string;
+  account_per_tx: string;
+  account_daily: string;
   announced_at: string;
   effective_at: string;
   opening: boolean;
 };
+
+const ATOM_POLICY_KEYS = new Set([
+  "dust_atoms",
+  "min_withdrawal_atoms",
+  "gas_atoms",
+  "hot_per_tx",
+  "hot_daily",
+  "warm_per_tx",
+  "warm_daily",
+  "account_per_tx",
+  "account_daily",
+  "recon_tolerance_atoms",
+]);
 type VenueBank = {
   purpose: "client" | "fee_tax" | "house";
   last4: string | null;
@@ -161,6 +182,16 @@ function isRealChain(network?: string | null) {
   return network === "bitcoin" || network === "evm";
 }
 
+function tokenAmount(atoms: string | null | undefined, decimals: number, ticker: string) {
+  const shown = formatTokenAmount(atoms, decimals, ticker);
+  if (!shown) return atoms ?? "—";
+  return `${atoms} · ${shown}`;
+}
+
+function convertedAmount(atoms: string | null | undefined, decimals: number, ticker: string) {
+  return formatTokenAmount(atoms, decimals, ticker) ?? atoms ?? "—";
+}
+
 function missingLabel(
   code: string,
   t: (
@@ -273,36 +304,42 @@ export default function AssetsPage() {
           current: opened.withdrawals_enabled ? t("assets.on") : t("assets.off"),
           when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
         },
-        {
-          id: "policy",
-          label: t("assets.confirmCredit"),
-          current: opened.confirmations_credit == null ? "—" : String(opened.confirmations_credit),
-          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
-        },
-        {
-          id: "policy",
-          label: t("assets.confirmFinal"),
-          current: opened.confirmations_final == null ? "—" : String(opened.confirmations_final),
-          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
-        },
-        {
-          id: "policy",
-          label: t("assets.dust"),
-          current: opened.dust_atoms ?? "—",
-          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
-        },
-        {
-          id: "policy",
-          label: t("assets.minWd"),
-          current: opened.min_withdrawal_atoms ?? "—",
-          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
-        },
-        {
-          id: "policy",
-          label: t("assets.network"),
-          current: custody?.network ? `${custody.network}${custody.network_id ? ` · ${custody.network_id}` : ""}` : "—",
-          when: "—",
-        },
+        ...(opened.ticker === "VND"
+          ? []
+          : [
+              {
+                id: "policy",
+                label: t("assets.confirmCredit"),
+                current: opened.confirmations_credit == null ? "—" : String(opened.confirmations_credit),
+                when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+              },
+              {
+                id: "policy",
+                label: t("assets.confirmFinal"),
+                current: opened.confirmations_final == null ? "—" : String(opened.confirmations_final),
+                when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+              },
+              {
+                id: "policy",
+                label: t("assets.dust"),
+                current: tokenAmount(opened.dust_atoms, opened.decimals, opened.ticker),
+                when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+              },
+              {
+                id: "policy",
+                label: t("assets.minWd"),
+                current: tokenAmount(opened.min_withdrawal_atoms, opened.decimals, opened.ticker),
+                when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+              },
+              {
+                id: "policy",
+                label: t("assets.network"),
+                current: custody?.network
+                  ? `${custody.network}${custody.network_id ? ` · ${custody.network_id}` : ""}`
+                  : "—",
+                when: "—",
+              },
+            ]),
         {
           id: "sources",
           label: t("custody.sources"),
@@ -910,7 +947,11 @@ export default function AssetsPage() {
                     <td className={`${td} num text-right`}>{row.decimals}</td>
                     <td className={td}>{row.credits_enabled ? t("assets.on") : t("assets.off")}</td>
                     <td className={td}>{row.withdrawals_enabled ? t("assets.on") : t("assets.off")}</td>
-                    <td className={`${td} num text-right`}>{row.dust_atoms ?? "—"}</td>
+                    <td className={`${td} num text-right`}>
+                      {row.ticker === "VND"
+                        ? t("assets.notApplicable")
+                        : tokenAmount(row.dust_atoms, row.decimals, row.ticker)}
+                    </td>
                     <td className={td}>{formatWhen(row.effective_at, locale)}</td>
                   </tr>
                 ))}
@@ -1000,27 +1041,58 @@ export default function AssetsPage() {
               )}
             </div>
           )}
-          {open && detailTab === "policy" && (
+          {open && detailTab === "policy" && open === "VND" && (
+            <Panel className="mb-4 space-y-3 p-4">
+              <p className="text-sm font-medium">
+                {t("assets.policyGroup")} · {open}
+              </p>
+              <p className="text-sm text-text-dim">{t("assets.fiatPolicy")}</p>
+              {vn && (
+                <div className="flex flex-wrap gap-3 text-sm">
+                  <button type="button" className="text-brand" onClick={() => setTab("banks")}>
+                    {t("assets.fiatBanks")}
+                  </button>
+                  <button type="button" className="text-brand" onClick={() => setTab("feed")}>
+                    {t("assets.fiatFeed")}
+                  </button>
+                </div>
+              )}
+            </Panel>
+          )}
+          {open && detailTab === "policy" && open !== "VND" && opened && (
             <Panel className="mb-4 space-y-3 p-4">
               <p className="text-sm font-medium">
                 {t("assets.history")} · {open}
               </p>
+              <p className="text-xs text-text-dim">{t("assets.hintAtoms")}</p>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-line">
                     <th className={th}>{t("assets.confirmCredit")}</th>
                     <th className={th}>{t("assets.confirmFinal")}</th>
                     <th className={th}>{t("assets.dust")}</th>
+                    <th className={th}>{t("assets.minWd")}</th>
                     <th className={th}>{t("fees.effective")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {history.length === 0 && <EmptyRow colSpan={4}>{t("assets.empty")}</EmptyRow>}
+                  {history.length === 0 && <EmptyRow colSpan={5}>{t("assets.empty")}</EmptyRow>}
                   {history.map((row) => (
                     <tr key={row.id} className="border-b border-line last:border-0">
                       <td className={`${td} num`}>{row.confirmations_credit}</td>
                       <td className={`${td} num`}>{row.confirmations_final}</td>
-                      <td className={`${td} num`}>{row.dust_atoms}</td>
+                      <td className={`${td} num`}>
+                        <div>{row.dust_atoms}</div>
+                        <div className="text-xs text-text-dim">
+                          {convertedAmount(row.dust_atoms, opened.decimals, opened.ticker)}
+                        </div>
+                      </td>
+                      <td className={`${td} num`}>
+                        <div>{row.min_withdrawal_atoms}</div>
+                        <div className="text-xs text-text-dim">
+                          {convertedAmount(row.min_withdrawal_atoms, opened.decimals, opened.ticker)}
+                        </div>
+                      </td>
                       <td className={td}>{formatWhen(row.effective_at, locale)}</td>
                     </tr>
                   ))}
@@ -1029,6 +1101,7 @@ export default function AssetsPage() {
               {(canMarket || canRecon) && (
                 <>
                   <p className="text-sm font-medium">{t("assets.policy")}</p>
+                  <p className="text-xs text-text-dim">{t("assets.hintAtoms")}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <label className="text-xs text-text-dim">
                       {t("assets.network")}
@@ -1114,6 +1187,11 @@ export default function AssetsPage() {
                           value={policy[key]}
                           onChange={(event) => setPolicy((current) => ({ ...current, [key]: event.target.value }))}
                         />
+                        {ATOM_POLICY_KEYS.has(key) ? (
+                          <span className="mt-1 block text-xs text-text">
+                            {t("assets.equalsToken")} {convertedAmount(policy[key], opened.decimals, opened.ticker)}
+                          </span>
+                        ) : null}
                       </label>
                     ))}
                   </div>

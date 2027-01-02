@@ -4,6 +4,7 @@
 //! matching engine does not call it. The `signer` process is the only client of the coordinator.
 //! Participants are reached by the coordinator. Key shares stay on the participant that holds them.
 
+mod book;
 mod boot;
 mod ceremony;
 mod cluster;

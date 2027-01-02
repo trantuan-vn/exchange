@@ -316,25 +316,33 @@ services:
       MPC_CLIENT_TOKEN_FILE: /client/client.token
       MPC_PEER_TOKEN_FILE: /peer/peer.token
       MPC_POLICY_FILE: /policy/policy.toml
-      MPC_WHITELIST_FILE: /policy/whitelist
       MPC_STATE_FILE: /state/state.jsonl
       MPC_AUDIT_FILE: /state/audit.jsonl
       MPC_PAUSE_FILE: /state/pause
       MPC_PARTICIPANTS: 1=http://mpc-han:8091,2=http://mpc-hcm:8091,3=http://mpc-sgn:8091
+      VENUE_ID: vn
+      VAULT_ADDR: http://vault:8200
+      VAULT_TOKEN_DIR: /vault/tokens
+      PG_HOST: postgres
+      PG_PORT: "5432"
     volumes:
       - mpc_public:/public:ro
       - mpc_client:/client:ro
       - mpc_peer:/peer:ro
       - mpc_state:/state
       - ./deploy/mpc/policy.toml:/policy/policy.toml:ro
-      - ./deploy/mpc/whitelist:/policy/whitelist:ro
+      - ${DATA_ROOT:-./data/internal}/vault/tokens:/vault/tokens:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8090/health"]
       interval: 5s
       timeout: 3s
-      retries: 20
-      start_period: 5s
+      retries: 40
+      start_period: 15s
     depends_on:
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
       mpc-han:
         condition: service_healthy
       mpc-hcm:

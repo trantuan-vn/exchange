@@ -141,16 +141,18 @@ pub async fn coordinator_main() -> anyhow::Result<()> {
     boot(require_bind(&bind, private_network))?;
     let public_key = boot(read_public(&env_path("MPC_PUBLIC_FILE")?))?;
     let policy_text = std::fs::read_to_string(env_path("MPC_POLICY_FILE")?)?;
-    let mut policy = boot(cluster::load_policy_text(&policy_text))?;
-    let whitelist =
-        cluster::load_whitelist_text(&std::fs::read_to_string(env_path("MPC_WHITELIST_FILE")?)?);
-    policy.whitelist = whitelist;
+    let policy = boot(cluster::load_pause_text(&policy_text))?;
     let mut runtime = Runtime::new(policy);
+    runtime.use_book();
     if let Ok(path) = std::env::var("MPC_PAUSE_FILE") {
         let path = PathBuf::from(path);
         boot(refuse_worktree(&path))?;
         runtime.set_pause_path(path);
     }
+    let material = crate::secrets::open(crate::secrets::Workload::Coordinator)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let book = book_with_retry(&material.postgres_url()).await?;
     let state_path = env_path("MPC_STATE_FILE")?;
     let audit_path = env_path("MPC_AUDIT_FILE")?;
     if state_path.exists() {
@@ -176,6 +178,7 @@ pub async fn coordinator_main() -> anyhow::Result<()> {
         http: http_client,
         state_path: Some(state_path),
         audit_path: Some(audit_path),
+        book: Some(book),
     };
     log::info!("mpc coordinator 2-of-3");
     let app = http::coordinator_app(std::sync::Arc::new(tokio::sync::Mutex::new(coordinator)));
@@ -235,6 +238,20 @@ fn read_share(path: &Path, expected: u8) -> anyhow::Result<ShareBytes> {
         index: expected,
         bytes: out,
     })
+}
+
+async fn book_with_retry(url: &str) -> anyhow::Result<super::book::LiveBook> {
+    let mut last = None;
+    for _ in 0..90 {
+        match super::book::LiveBook::connect(url).await {
+            Ok(book) => return Ok(book),
+            Err(error) => {
+                last = Some(error);
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+        }
+    }
+    Err(last.unwrap_or_else(|| anyhow::anyhow!("mpc book is unavailable")))
 }
 
 fn env_path(name: &str) -> anyhow::Result<PathBuf> {

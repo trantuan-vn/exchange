@@ -1,0 +1,31 @@
+# One destination per line. A line starting with # is ignored.
+# An empty list means the coordinator signs nothing.
+# Internal transfers also need the receiving custody address on this list.
+
+# Địa chỉ MetaMask của khách, đích lệnh rút ETH 1 trên sổ local.
+# Cùng địa chỉ này cũng là ví ký của Nhân sự hai trên cổng staff.
+0x95e2a5Aad1cbff216b494117e304E37ddc4e3847
+
+# ETH · ví nóng. Địa chỉ nạp của khách trên sổ này; lệnh rút 1 ETH gửi từ đây.
+0x2ef0abb77ce68c74bfd528fb7b5e1d7e436a2248
+
+# ETH · ví nóng thứ hai của cụm MPC.
+0x0d45613a9500eea637a883491b57e9c79269e53e
+
+# ETH · ví lạnh.
+0x8035d3c75d8cd8c2cd32fc5232fa085ba68db258
+
+# ETH · treasury, nhận tiền trả phí mạng của sàn.
+0x964e96319fbd14e76a0439b7cfc5e0ab9fc58e58
+
+# BTC · ví nóng thứ nhất của cụm MPC.
+bcrt1pq7u88wvy3f9e7e5c92nv94tuwszlnh0n32e6e66uge44tuergcssywg7da
+
+# BTC · ví nóng. Địa chỉ nạp BTC của khách trên sổ này.
+bcrt1pe9f7gmjuw49cm59zwwwc7afm6gsy0mkhtg7kxfzaeuh8r89es2ysyv0f9n
+
+# BTC · ví lạnh.
+bcrt1pkdasuhjg324gd9x5wkhtud0r8svnhspl2mefl0f420atheg6p9dqjqkcte
+
+# BTC · treasury, nhận tiền trả phí mạng của sàn.
+bcrt1pysmj3yefahe6wjjzawx5c7n7heltrhp0g886vtd4sdmemnjyrtkqh33fjm

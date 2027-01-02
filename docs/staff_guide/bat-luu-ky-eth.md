@@ -243,30 +243,16 @@ Chỉ gửi tiền của sàn vào địa chỉ treasury. Tiền gửi từ ngo�
 
 Để rút được, cần thêm ba việc:
 
-1. Địa chỉ nhận đã được sàng lọc với kết quả `clear`: `address_screen --actor <staff_uuid> --asset ETH --address <dia-chi> --list sanctions --version 2026-12 --outcome clear`.
-2. Địa chỉ nhận nằm trong danh sách cho phép của cụm MPC, mỗi dòng một địa chỉ. Chuyển nội bộ cũng cần địa chỉ nhận trong danh sách này.
-3. Chính sách của cụm MPC khai cùng chain với chính sách tài sản.
-
-Chính sách MPC đi kèm repo đang tạm dừng. Chép `deploy/mpc/policy.toml` và `deploy/mpc/whitelist` ra chỗ khác, sửa bản chép, rồi đặt `MPC_POLICY_LOCAL` và `MPC_WHITELIST_LOCAL` trỏ tới hai file đó trước khi chạy `just compose-vn-up`.
+1. Địa chỉ nhận đã được sàng lọc với kết quả `clear`. Trên cổng nhân sự, mở **Hàng rút**, điền địa chỉ ở khung **Sàng lọc địa chỉ**, chọn `ETH` và kết quả **sạch**, rồi bấm **Ghi sàng lọc**. Cũng ghi được từ ngăn chi tiết của lệnh rút đang chờ. Coordinator đọc cùng dòng này lúc ký.
+2. Cụm MPC không còn tạm dừng. Chi tiết nằm ở [Hướng dẫn cụm MPC](huong-dan-mpc.md). File đi kèm repo đang `paused = true`. Chép `deploy/mpc/policy.toml` ra bản local, đặt `paused = false`, rồi đặt `MPC_POLICY_LOCAL` trỏ tới bản chép trước khi chạy `just compose-vn-up`.
 
 ```toml
 region = "vn"
 paused = false
 venue_id = "vn"
-
-[[assets]]
-token = "ETH"
-network = "evm"
-network_id = "eip155:31337"
-# contract = "0x..."   # chỉ cho token ERC-20
-hot_per_tx = "1000000000000000000"
-hot_daily = "3000000000000000000"
-warm_per_tx = "10000000000000000000"
-warm_daily = "20000000000000000000"
-max_gas = "210000000000000"
 ```
 
-Nếu đang thử cả BTC, giữ khối `[[assets]]` của BTC và thêm khối của ETH vào cùng file.
+Hạn mức và phí mạng lấy từ dòng chính sách ETH đang hiệu lực trên trang **Tài sản**. Không chép các số đó sang file MPC.
 
 Cụm MPC chỉ ký từ ví nóng, ví ấm và địa chỉ nạp. Ví lạnh và treasury không ký qua cụm này.
 

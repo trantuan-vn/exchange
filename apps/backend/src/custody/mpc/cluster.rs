@@ -49,6 +49,7 @@ pub enum Hold {
     Venue,
     Tier,
     Gas,
+    Book,
 }
 
 impl Hold {
@@ -63,6 +64,7 @@ impl Hold {
             Self::Venue => "venue",
             Self::Tier => "tier",
             Self::Gas => "gas",
+            Self::Book => "book",
         }
     }
 }
@@ -86,6 +88,7 @@ pub struct Runtime {
     audit: Vec<String>,
     pause_path: Option<std::path::PathBuf>,
     public: Vec<u8>,
+    book_backed: bool,
 }
 
 pub enum Gate {
@@ -104,6 +107,24 @@ impl Runtime {
             audit: Vec::new(),
             pause_path: None,
             public: Vec::new(),
+            book_backed: false,
+        }
+    }
+
+    pub fn use_book(&mut self) {
+        self.book_backed = true;
+    }
+
+    pub fn set_ceiling(&mut self, ceiling: AssetCeiling) {
+        if let Some(existing) = self
+            .policy
+            .assets
+            .iter_mut()
+            .find(|asset| asset.token == ceiling.token)
+        {
+            *existing = ceiling;
+        } else {
+            self.policy.assets.push(ceiling);
         }
     }
 
@@ -351,17 +372,19 @@ impl Runtime {
                 return Err(Hold::Body);
             }
         }
-        let listed = self.policy.whitelist.contains(&request.destination)
-            || declared.is_some_and(|declaration| {
-                declaration.ignores_case(&request.destination)
-                    && self
-                        .policy
-                        .whitelist
-                        .iter()
-                        .any(|entry| entry.eq_ignore_ascii_case(&request.destination))
-            });
-        if !listed {
-            return Err(Hold::Whitelist);
+        if !self.book_backed {
+            let listed = self.policy.whitelist.contains(&request.destination)
+                || declared.is_some_and(|declaration| {
+                    declaration.ignores_case(&request.destination)
+                        && self
+                            .policy
+                            .whitelist
+                            .iter()
+                            .any(|entry| entry.eq_ignore_ascii_case(&request.destination))
+                });
+            if !listed {
+                return Err(Hold::Whitelist);
+            }
         }
         let ceiling = self
             .policy
@@ -598,6 +621,7 @@ pub fn hold_error(hold: Hold) -> ExchangeError {
     ExchangeError::MpcUnavailable
 }
 
+#[cfg(any(test, feature = "mpc-test"))]
 pub fn load_policy_text(text: &str) -> std::result::Result<ClusterPolicy, String> {
     let file: PolicyFile = toml::from_str(text).map_err(|error| format!("mpc policy: {error}"))?;
     super::require_onshore_region(&file.region).map_err(|error| error.to_string())?;
@@ -607,6 +631,27 @@ pub fn load_policy_text(text: &str) -> std::result::Result<ClusterPolicy, String
     if file.assets.is_empty() {
         return Err("mpc policy has no asset ceiling".to_string());
     }
+    cluster_policy(file)
+}
+
+/// Pause flags for a coordinator that reads ceilings from the staff book.
+pub fn load_pause_text(text: &str) -> std::result::Result<ClusterPolicy, String> {
+    let file: PauseFile = toml::from_str(text).map_err(|error| format!("mpc policy: {error}"))?;
+    super::require_onshore_region(&file.region).map_err(|error| error.to_string())?;
+    if file.venue_id != "vn" {
+        return Err("mpc policy venue is not vn".to_string());
+    }
+    Ok(ClusterPolicy {
+        region: file.region,
+        paused: file.paused,
+        venue_id: file.venue_id,
+        assets: Vec::new(),
+        whitelist: BTreeSet::new(),
+    })
+}
+
+#[cfg(any(test, feature = "mpc-test"))]
+fn cluster_policy(file: PolicyFile) -> std::result::Result<ClusterPolicy, String> {
     let mut assets = Vec::new();
     for asset in file.assets {
         let hot_per_tx = parse_atoms(&asset.hot_per_tx)?;
@@ -653,6 +698,7 @@ pub fn load_policy_text(text: &str) -> std::result::Result<ClusterPolicy, String
     })
 }
 
+#[cfg(any(test, feature = "mpc-test"))]
 pub fn load_whitelist_text(text: &str) -> BTreeSet<String> {
     text.lines()
         .map(str::trim)
@@ -669,6 +715,7 @@ fn parse_atoms(text: &str) -> std::result::Result<u128, String> {
         .map_err(|_| "mpc amount is not a decimal integer".to_string())
 }
 
+#[cfg(any(test, feature = "mpc-test"))]
 #[derive(serde::Deserialize)]
 struct PolicyFile {
     region: String,
@@ -678,6 +725,15 @@ struct PolicyFile {
     assets: Vec<AssetFile>,
 }
 
+#[derive(serde::Deserialize)]
+struct PauseFile {
+    region: String,
+    paused: bool,
+    #[serde(default = "vn_venue")]
+    venue_id: String,
+}
+
+#[cfg(any(test, feature = "mpc-test"))]
 #[derive(serde::Deserialize)]
 struct AssetFile {
     token: String,
@@ -961,12 +1017,11 @@ pub(crate) mod tests {
     #[test]
     fn shipped_policy_is_paused_with_a_one_atom_ceiling() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/mpc");
-        let policy = load_policy_text(&std::fs::read_to_string(root.join("policy.toml")).unwrap())
+        let policy = load_pause_text(&std::fs::read_to_string(root.join("policy.toml")).unwrap())
             .expect("policy");
         assert!(policy.paused);
         assert_eq!(policy.venue_id, "vn");
-        assert_eq!(policy.assets[0].token, "BASE");
-        assert_eq!(policy.assets[0].hot_per_tx, 1);
+        assert!(policy.assets.is_empty());
         assert!(
             load_whitelist_text(&std::fs::read_to_string(root.join("whitelist")).unwrap())
                 .is_empty()

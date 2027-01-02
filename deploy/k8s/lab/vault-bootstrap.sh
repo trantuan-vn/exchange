@@ -89,7 +89,7 @@ if [ -n "${PII_KEY:-}" ] && [ -n "${PII_HMAC_KEY:-}" ]; then
 fi
 
 mkdir -p /vault/tokens
-for name in backend signer custodyd fiatd staff init migrate; do
+for name in backend signer coordinator custodyd fiatd staff init migrate; do
   policy="/vault/config/policies/${name}.hcl"
   if [ ! -f "$policy" ]; then
     continue

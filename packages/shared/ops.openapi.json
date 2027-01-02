@@ -80,6 +80,40 @@
         }
       }
     },
+    "/ops/addresses/screen": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "list_address_screenings",
+        "responses": {
+          "200": {
+            "description": "Address screening history"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ops"
+        ],
+        "operationId": "address_screen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressScreenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Address screening recorded"
+          }
+        }
+      }
+    },
     "/ops/assets": {
       "get": {
         "tags": [
@@ -2803,6 +2837,37 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "AddressScreenRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "address",
+          "outcome"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "list_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
           }
         }
       },

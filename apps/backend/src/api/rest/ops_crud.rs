@@ -381,7 +381,12 @@ pub async fn list_assets(
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>> {
     let session = bearer(&state, &headers).await?;
-    if !has(&session, "market") && !has(&session, "reconciliation") && !has(&session, "legal") {
+    if !has(&session, "market")
+        && !has(&session, "reconciliation")
+        && !has(&session, "legal")
+        && !has(&session, "compliance")
+        && !has(&session, "withdrawals")
+    {
         return Err(ExchangeError::RoleForbidden);
     }
     let rows = sqlx::query(

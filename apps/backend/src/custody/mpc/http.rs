@@ -35,6 +35,7 @@ pub struct Coordinator {
     pub http: reqwest::Client,
     pub state_path: Option<std::path::PathBuf>,
     pub audit_path: Option<std::path::PathBuf>,
+    pub book: Option<super::book::LiveBook>,
 }
 
 pub struct MpcSigner {
@@ -363,6 +364,28 @@ async fn sign(
     let earlier = coordinator.runtime.signed_before(&request);
     if let Some(body) = &earlier {
         request.body = body.clone();
+    }
+    if earlier.is_none() {
+        let live = if let Some(book) = coordinator.book.as_ref() {
+            match book.ceiling(&request.venue_id, &request.token).await {
+                Ok(ceiling) => match book.destination_ok(&request).await {
+                    Ok(()) => Ok(Some(ceiling)),
+                    Err(hold) => Err(hold),
+                },
+                Err(hold) => Err(hold),
+            }
+        } else {
+            Ok(None)
+        };
+        match live {
+            Ok(Some(ceiling)) => coordinator.runtime.set_ceiling(ceiling),
+            Ok(None) => {}
+            Err(hold) => {
+                coordinator.runtime.hold(&request, hold, &[]);
+                coordinator.audit_or_refuse()?;
+                return Err(refuse(StatusCode::CONFLICT, hold.reason()));
+            }
+        }
     }
     match coordinator.runtime.gate(&request) {
         Ok(cluster::Gate::Replay {
@@ -797,6 +820,7 @@ mod tests {
                 .unwrap(),
             state_path: None,
             audit_path: Some(audit_path.clone()),
+            book: None,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -879,6 +903,7 @@ mod tests {
             http: reqwest::Client::new(),
             state_path: None,
             audit_path: None,
+            book: None,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -909,6 +934,7 @@ mod tests {
             http: reqwest::Client::new(),
             state_path: None,
             audit_path: Some(dir.clone()),
+            book: None,
         };
         assert!(!coordinator.persist_audit());
         let _ = std::fs::remove_dir_all(&dir);

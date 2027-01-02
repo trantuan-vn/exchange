@@ -37,6 +37,10 @@ pub fn router() -> Router<AppState> {
             get(super::ops_crud::withdrawal_detail),
         )
         .route(
+            "/ops/addresses/screen",
+            get(list_address_screenings).post(address_screen),
+        )
+        .route(
             "/ops/markets",
             get(list_markets).post(super::ops_crud::create_market),
         )
@@ -695,6 +699,163 @@ pub async fn approve_withdrawal(
     let status =
         crate::custody::withdrawals::approve(&state.db, request.id, session.staff_id).await?;
     Ok(Json(serde_json::json!({ "status": status })))
+}
+
+fn can_screen_address(session: &StaffSession) -> bool {
+    session
+        .roles
+        .iter()
+        .any(|name| name == "compliance" || name == "withdrawals")
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AddressScreenRequest {
+    pub token: String,
+    pub address: String,
+    pub outcome: String,
+    pub list_name: Option<String>,
+    pub list_version: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AddressScreenQuery {
+    pub token: Option<String>,
+    pub address: Option<String>,
+    pub limit: Option<i64>,
+}
+
+#[utoipa::path(post, path = "/ops/addresses/screen", request_body = AddressScreenRequest, responses((status = 200, description = "Address screening recorded")), tag = "ops")]
+pub async fn address_screen(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<AddressScreenRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !can_screen_address(&session) {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let token = request.token.trim();
+    let address = request.address.trim();
+    let outcome = request.outcome.trim();
+    if token.is_empty() || address.is_empty() {
+        return Err(ExchangeError::InvalidParameter {
+            message: "token and address are required".to_string(),
+        });
+    }
+    if token == "VND" {
+        return Err(ExchangeError::InvalidParameter {
+            message: "VND has no chain address to screen".to_string(),
+        });
+    }
+    if !matches!(
+        outcome,
+        "clear" | "hit_sanctions" | "hit_pep" | "inconclusive"
+    ) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "outcome must be clear, hit_sanctions, hit_pep, or inconclusive".to_string(),
+        });
+    }
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM tokens WHERE ticker = $1)")
+        .bind(token)
+        .fetch_one(&state.db.postgres)
+        .await
+        .map_err(raised)?;
+    if !exists {
+        return Err(ExchangeError::NotFound);
+    }
+    let list_name = request
+        .list_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("sanctions");
+    let default_version = Utc::now().format("%Y-%m-%d").to_string();
+    let list_version = request
+        .list_version
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(default_version.as_str());
+    let id = crate::custody::withdrawals::screen_address(
+        &state.db,
+        session.staff_id,
+        token,
+        address,
+        list_name,
+        list_version,
+        outcome,
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO audit_log (actor_staff_id, action, detail) VALUES ($1, 'address_screen', $2)",
+    )
+    .bind(session.staff_id)
+    .bind(serde_json::json!({
+        "token": token,
+        "address": address,
+        "outcome": outcome,
+        "list_name": list_name,
+        "list_version": list_version,
+    }))
+    .execute(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({
+        "id": id,
+        "token": token,
+        "address": address,
+        "outcome": outcome,
+    })))
+}
+
+#[utoipa::path(get, path = "/ops/addresses/screen", responses((status = 200, description = "Address screening history")), tag = "ops")]
+pub async fn list_address_screenings(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AddressScreenQuery>,
+) -> Result<Json<serde_json::Value>> {
+    let session = bearer(&state, &headers).await?;
+    if !can_screen_address(&session) {
+        return Err(ExchangeError::RoleForbidden);
+    }
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let token = query
+        .token
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let address = query
+        .address
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let rows = sqlx::query(
+        "SELECT id, token_ticker, address, outcome::text AS outcome, list_name, list_version, at
+         FROM address_screenings
+         WHERE venue_id = $1
+           AND ($2::text IS NULL OR token_ticker = $2)
+           AND ($3::text IS NULL OR address = $3 OR lower(address) = lower($3))
+         ORDER BY at DESC, id DESC
+         LIMIT $4",
+    )
+    .bind(crate::venue::id())
+    .bind(token)
+    .bind(address)
+    .bind(limit)
+    .fetch_all(&state.db.postgres)
+    .await
+    .map_err(raised)?;
+    Ok(Json(serde_json::json!({
+        "screenings": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<Uuid, _>("id"),
+            "token": row.get::<String, _>("token_ticker"),
+            "address": row.get::<String, _>("address"),
+            "outcome": row.get::<String, _>("outcome"),
+            "list_name": row.get::<String, _>("list_name"),
+            "list_version": row.get::<String, _>("list_version"),
+            "at": row.get::<DateTime<Utc>, _>("at"),
+        })).collect::<Vec<_>>()
+    })))
 }
 
 #[utoipa::path(get, path = "/ops/markets", responses((status = 200, description = "Markets")), tag = "ops")]
@@ -2914,7 +3075,7 @@ pub async fn book_stats(
     info(title = "Exchange operations", version = "0.1.0", description = "Staff portal"),
     paths(
         open_session, close_session, session_profile, kyc_queue, kyc_view, kyc_screen, kyc_decide,
-        list_withdrawals, approve_withdrawal, list_markets, market_status, cancel_open,
+        list_withdrawals, approve_withdrawal, address_screen, list_address_screenings, list_markets, market_status, cancel_open,
         book_halt, book_resume, halt_clear, list_fees, fee_propose, fee_approve, sweep,
         list_sweeps, list_alerts, dispose_alert, close_only, list_complaints, assign_complaint,
         resolve_complaint, insert_procedure, list_procedures, publish_disclosure, list_disclosures,
@@ -2949,7 +3110,7 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::edit_market, crate::api::rest::ops_crud::remove_market
     ),
     components(schemas(
-        SessionRequest, AccountRequest, ScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
+        SessionRequest, AccountRequest, ScreenRequest, AddressScreenRequest, DecideRequest, IdRequest, MarketStatusRequest,
         CancelRequest, BookHaltRequest, BookResumeRequest, HaltClearRequest, FeeProposeRequest,
         SweepRequest, DispositionRequest, CloseOnlyRequest, ResolveRequest, ProcedureRequest,
         DisclosureRequest, IncidentRequest, IncidentNoteRequest, MonthlyRequest, RetentionRequest,
