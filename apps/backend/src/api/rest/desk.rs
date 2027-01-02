@@ -39,6 +39,17 @@ pub async fn parameters(db: &crate::db::Db, session: &StaffSession) -> Result<Va
         body.insert("surveillance".into(), surveillance_row(db).await?);
         body.insert("travel_rule".into(), travel_row(db).await?);
     }
+    if has(session, "legal") || has(session, "compliance") {
+        body.insert("fx_rate".into(), fx_row(db).await?);
+    }
+    if has(session, "legal")
+        || has(session, "compliance")
+        || has(session, "market")
+        || has(session, "reconciliation")
+    {
+        body.insert("price_marks".into(), price_mark_current(db).await?);
+        body.insert("tokens".into(), Value::Array(token_rows(db).await?));
+    }
     if has(session, "market") {
         body.insert("risk_caps".into(), risk_row(db).await?);
         body.insert("markets".into(), Value::Array(market_rows(db).await?));
@@ -232,6 +243,26 @@ async fn travel_row(db: &crate::db::Db) -> Result<Value> {
     })
 }
 
+async fn fx_row(db: &crate::db::Db) -> Result<Value> {
+    let row = sqlx::query(
+        "SELECT vnd_per_usd_numerator::TEXT AS numerator, vnd_per_usd_denominator::TEXT AS denominator, \
+                effective_at FROM fx_rates \
+         WHERE venue_id = $1 AND pair = 'USDVND' AND effective_at <= NOW() \
+         ORDER BY effective_at DESC LIMIT 1",
+    )
+    .bind(venue::id())
+    .fetch_optional(&db.postgres)
+    .await?;
+    Ok(match row {
+        None => Value::Null,
+        Some(row) => serde_json::json!({
+            "vnd_per_usd_numerator": row.get::<String, _>("numerator"),
+            "vnd_per_usd_denominator": row.get::<String, _>("denominator"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+        }),
+    })
+}
+
 async fn risk_row(db: &crate::db::Db) -> Result<Value> {
     let row = sqlx::query(
         "SELECT max_order_quote::text AS max_order_quote, max_open_orders, max_orders_per_minute, \
@@ -305,6 +336,16 @@ pub async fn parameters_history(db: &crate::db::Db, session: &StaffSession) -> R
     if has(session, "compliance") {
         body.insert("surveillance".into(), surveillance_history(db).await?);
         body.insert("travel_rule".into(), travel_history(db).await?);
+    }
+    if has(session, "legal") || has(session, "compliance") {
+        body.insert("fx_rate".into(), fx_history(db).await?);
+    }
+    if has(session, "legal")
+        || has(session, "compliance")
+        || has(session, "market")
+        || has(session, "reconciliation")
+    {
+        body.insert("price_marks".into(), price_mark_history(db).await?);
     }
     if has(session, "market") {
         body.insert("risk_caps".into(), risk_history(db).await?);
@@ -519,6 +560,93 @@ async fn travel_history(db: &crate::db::Db) -> Result<Value> {
             .map(|row| {
                 serde_json::json!({
                     "travel_rule_usd_cents": row.get::<i32, _>("travel_rule_usd_cents"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn token_rows(db: &crate::db::Db) -> Result<Vec<Value>> {
+    let rows = sqlx::query("SELECT ticker, name, decimals FROM tokens ORDER BY ticker")
+        .fetch_all(&db.postgres)
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            serde_json::json!({
+                "ticker": row.get::<String, _>("ticker"),
+                "name": row.get::<String, _>("name"),
+                "decimals": row.get::<i32, _>("decimals"),
+            })
+        })
+        .collect())
+}
+
+async fn price_mark_current(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT DISTINCT ON (token_ticker) token_ticker, \
+                vnd_numerator::TEXT AS numerator, vnd_denominator::TEXT AS denominator, effective_at \
+         FROM price_marks \
+         WHERE venue_id = $1 AND effective_at <= NOW() \
+         ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "vnd_numerator": row.get::<String, _>("numerator"),
+                    "vnd_denominator": row.get::<String, _>("denominator"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn price_mark_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT token_ticker, vnd_numerator::TEXT AS numerator, vnd_denominator::TEXT AS denominator, \
+                effective_at, created_by \
+         FROM price_marks WHERE venue_id = $1 ORDER BY token_ticker, effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "token": row.get::<String, _>("token_ticker"),
+                    "vnd_numerator": row.get::<String, _>("numerator"),
+                    "vnd_denominator": row.get::<String, _>("denominator"),
+                    "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+                    "created_by": row.get::<uuid::Uuid, _>("created_by"),
+                })
+            })
+            .collect(),
+    ))
+}
+
+async fn fx_history(db: &crate::db::Db) -> Result<Value> {
+    let rows = sqlx::query(
+        "SELECT vnd_per_usd_numerator::TEXT AS numerator, vnd_per_usd_denominator::TEXT AS denominator, \
+                effective_at FROM fx_rates \
+         WHERE venue_id = $1 AND pair = 'USDVND' ORDER BY effective_at DESC",
+    )
+    .bind(venue::id())
+    .fetch_all(&db.postgres)
+    .await?;
+    Ok(Value::Array(
+        rows.iter()
+            .map(|row| {
+                serde_json::json!({
+                    "vnd_per_usd_numerator": row.get::<String, _>("numerator"),
+                    "vnd_per_usd_denominator": row.get::<String, _>("denominator"),
                     "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
                 })
             })

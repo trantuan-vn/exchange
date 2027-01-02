@@ -4,9 +4,98 @@ import { useEffect, useState } from "react";
 import { ReasonBox } from "@/components/Shell";
 import { Button, fieldClass } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, type DualPending } from "@/lib/ops";
-import { roleKey } from "@/lib/labels";
-import { useI18n } from "@/lib/i18n";
+import { formatWhen, roleKey } from "@/lib/labels";
+import { isKey, useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+
+const HIDDEN_PAYLOAD = new Set(["reason", "credential", "credential_sealed", "credential_set"]);
+
+const FIELD_LABEL: Record<string, Key> = {
+  vnd_per_usd_numerator: "params.fx.num",
+  vnd_per_usd_denominator: "params.fx.den",
+  vnd_numerator: "params.price.num",
+  vnd_denominator: "params.price.den",
+  token: "assets.ticker",
+  travel_rule_usd_cents: "params.travel.cents",
+  withholding_bps: "params.tax.bps",
+  rounding: "params.tax.rounding",
+  effective_at: "params.effective",
+  enabled: "params.risk.bots",
+  max_order_quote: "params.risk.order",
+  max_open_orders: "params.risk.open",
+  max_orders_per_minute: "params.risk.perMinute",
+  max_daily_loss_quote: "params.risk.dailyLoss",
+  price_band_bps: "params.risk.band",
+};
+
+function payloadText(value: unknown, locale: string, t: (key: Key) => string): string {
+  if (typeof value === "boolean") return value ? t("params.on") : t("params.off");
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") {
+    if (/^\d{4}-\d{2}-\d{2}T/.test(value)) return formatWhen(value, locale === "en" ? "en" : "vi");
+    return value;
+  }
+  if (value == null) return "—";
+  return JSON.stringify(value);
+}
+
+export function dualKindLabel(kind: string | undefined, t: (key: Key) => string): string {
+  if (!kind) return t("dual.queue");
+  const key = `dual.kind.${kind}`;
+  return isKey(key) ? t(key) : kind;
+}
+
+export function DualPayload({ payload }: { payload?: Record<string, unknown> | null }) {
+  const { t, locale } = useI18n();
+  if (!payload) return null;
+  const rows = Object.entries(payload).filter(
+    ([key, value]) => !HIDDEN_PAYLOAD.has(key) && value !== null && value !== undefined && value !== ""
+  );
+  if (rows.length === 0) return null;
+  return (
+    <dl className="space-y-1 rounded-md border border-line bg-surface px-3 py-2 text-sm">
+      <p className="text-xs text-text-dim">{t("dual.proposed")}</p>
+      {rows.map(([key, value]) => {
+        const labelKey = FIELD_LABEL[key] ?? (`dual.field.${key}` as Key);
+        const label = FIELD_LABEL[key] ? t(FIELD_LABEL[key]) : isKey(labelKey) ? t(labelKey) : key;
+        return (
+          <div key={key} className="flex justify-between gap-3">
+            <dt className="text-text-dim">{label}</dt>
+            <dd className="num text-right">{payloadText(value, locale, t)}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function TabBar({
+  tabs,
+  value,
+  onChange,
+}: {
+  tabs: { id: string; label: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="mb-4 flex flex-wrap gap-1 border-b border-line pb-2">
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          className={cn(
+            "rounded-md px-3 py-1.5 text-sm",
+            value === tab.id ? "bg-surface-2 text-text" : "text-text-dim hover:bg-surface-2 hover:text-text"
+          )}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function FilterBar({ children }: { children: React.ReactNode }) {
   return <div className="mb-3 flex flex-wrap items-end gap-2">{children}</div>;
@@ -140,6 +229,7 @@ export function DualBlock({
         </div>
       </div>
       {mine && <p className="text-sm text-warn">{t("markets.stood")}</p>}
+      {pending ? <DualPayload payload={pending.payload} /> : null}
       {pending?.reason ? <p className="text-sm text-text-dim">{pending.reason}</p> : null}
       {needReason && reason !== undefined && onReason && <ReasonBox value={reason} onChange={onReason} />}
       {showConfirm && (

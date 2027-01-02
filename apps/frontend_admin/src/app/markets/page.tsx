@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { ConfirmDestroy, DualBlock, FilterBar, FilterField, Toast } from "@/components/desk";
+import { ConfirmDestroy, DualBlock, FilterBar, FilterField, TabBar, Toast } from "@/components/desk";
 import { Button, EmptyRow, Note, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
 import {
   confirmingSeat,
@@ -39,6 +39,7 @@ export default function MarketsPage() {
   const [blocked, setBlocked] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [haltPending, setHaltPending] = useState<DualPending | null>(null);
+  const [tab, setTab] = useState("list");
   const staff = typeof window === "undefined" ? null : loadStaff();
   const canMarket = hasRole(staff, "market");
   const canLegal = hasRole(staff, "legal");
@@ -186,7 +187,16 @@ export default function MarketsPage() {
           <Note tone="warn">{t("markets.blocked.previous")}</Note>
         </div>
       )}
-      {(canMarket || (canRecon && halted)) && (
+      <TabBar
+        tabs={[
+          { id: "list", label: t("desk.list") },
+          ...(canMarket || (canRecon && halted) ? [{ id: "halt", label: t("desk.halt") }] : []),
+          ...(canLegal || canMarket ? [{ id: "create", label: t("desk.create") }] : []),
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "halt" && (canMarket || (canRecon && halted)) && (
         <Panel className="mb-4 space-y-3 p-4">
           <ReasonBox value={reason} onChange={setReason} />
           {!halted ? (
@@ -224,7 +234,7 @@ export default function MarketsPage() {
           )}
         </Panel>
       )}
-      {(canLegal || canMarket) && (
+      {tab === "create" && (canLegal || canMarket) && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("markets.create")}</p>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -278,71 +288,81 @@ export default function MarketsPage() {
           />
         </Panel>
       )}
-      <FilterBar>
-        <FilterField label={t("markets.filter")}>
-          <select className={fieldClass} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="">{t("list.all")}</option>
-            {["pending_notice", "trading", "post_only", "halt", "withdraw_only", "delisted"].map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
-        </FilterField>
-      </FilterBar>
-      <Panel>
-        <table className="w-full min-w-[760px] text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>{t("markets.col.pair")}</th>
-              <th className={th}>{t("markets.col.status")}</th>
-              <th className={th}>{t("markets.col.scope")}</th>
-              <th className={`${th} text-right`}>{t("markets.col.orders")}</th>
-              <th className={th}>{t("markets.col.haltedBy")}</th>
-              <th className={th} />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={6}>{t("markets.empty")}</EmptyRow>}
-            {rows.map((market) => {
-              const mine = market.halted_by === staff?.staff_id;
-              return (
-                <tr key={market.id} className="border-b border-line last:border-0">
-                  <td className={`${td} num font-medium`}>
-                    <Link href={marketHref(market.id)} className="text-brand">
-                      {market.id}
-                    </Link>
-                  </td>
-                  <td className={td}>
-                    <StatusBadge code={market.status} empty="markets.empty" />
-                  </td>
-                  <td className={td}>
-                    <StatusBadge code={market.investor_scope} empty="kyc.party.unknown" />
-                  </td>
-                  <td className={`${td} num text-right`}>{market.open_orders}</td>
-                  <td className={`${td} num text-text-dim`}>{market.halted_by ? shortId(market.halted_by) : "—"}</td>
-                  <td className={td}>
-                    {canMarket && market.status === "trading" && (
-                      <Button type="button" variant="danger" onClick={() => void status(market, "halt")}>
-                        {t("markets.halt")}
-                      </Button>
-                    )}
-                    {canMarket && market.status === "halt" && (
-                      <Button
-                        type="button"
-                        disabled={mine || !staff?.may_approve}
-                        onClick={() => void status(market, "trading")}
-                      >
-                        {mine ? t("markets.stood") : t("markets.resume")}
-                      </Button>
-                    )}
-                  </td>
+      {tab === "list" && (
+        <>
+          <FilterBar>
+            <FilterField label={t("markets.filter")}>
+              <select
+                className={fieldClass}
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="">{t("list.all")}</option>
+                {["pending_notice", "trading", "post_only", "halt", "withdraw_only", "delisted"].map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </FilterField>
+          </FilterBar>
+          <Panel>
+            <table className="w-full min-w-[760px] text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("markets.col.pair")}</th>
+                  <th className={th}>{t("markets.col.status")}</th>
+                  <th className={th}>{t("markets.col.scope")}</th>
+                  <th className={`${th} text-right`}>{t("markets.col.orders")}</th>
+                  <th className={th}>{t("markets.col.haltedBy")}</th>
+                  <th className={th} />
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Panel>
+              </thead>
+              <tbody>
+                {rows.length === 0 && <EmptyRow colSpan={6}>{t("markets.empty")}</EmptyRow>}
+                {rows.map((market) => {
+                  const mine = market.halted_by === staff?.staff_id;
+                  return (
+                    <tr key={market.id} className="border-b border-line last:border-0">
+                      <td className={`${td} num font-medium`}>
+                        <Link href={marketHref(market.id)} className="text-brand">
+                          {market.id}
+                        </Link>
+                      </td>
+                      <td className={td}>
+                        <StatusBadge code={market.status} empty="markets.empty" />
+                      </td>
+                      <td className={td}>
+                        <StatusBadge code={market.investor_scope} empty="kyc.party.unknown" />
+                      </td>
+                      <td className={`${td} num text-right`}>{market.open_orders}</td>
+                      <td className={`${td} num text-text-dim`}>
+                        {market.halted_by ? shortId(market.halted_by) : "—"}
+                      </td>
+                      <td className={td}>
+                        {canMarket && market.status === "trading" && (
+                          <Button type="button" variant="danger" onClick={() => void status(market, "halt")}>
+                            {t("markets.halt")}
+                          </Button>
+                        )}
+                        {canMarket && market.status === "halt" && (
+                          <Button
+                            type="button"
+                            disabled={mine || !staff?.may_approve}
+                            onClick={() => void status(market, "trading")}
+                          >
+                            {mine ? t("markets.stood") : t("markets.resume")}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Panel>
+        </>
+      )}
       <Toast text={note} />
     </Shell>
   );

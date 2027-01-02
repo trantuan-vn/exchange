@@ -13,6 +13,7 @@ import {
   ScrollText,
   type LucideIcon,
 } from "lucide-react";
+import { DualPayload, dualKindLabel } from "@/components/desk";
 import { Shell } from "@/components/Shell";
 import { BrandMark } from "@/components/BrandMark";
 import { Preferences } from "@/components/Preferences";
@@ -146,6 +147,13 @@ function dualHref(row: DualPending) {
     return "/foreign";
   }
   if (kind === "param_house_limits") return "/house";
+  if (kind === "param_tax") return "/risk?tab=tax";
+  if (kind === "param_complaints") return "/risk?tab=complaints";
+  if (kind === "param_surveillance") return "/risk?tab=surveillance";
+  if (kind === "param_fx_rate") return "/risk?tab=fx_rate";
+  if (kind === "param_price_mark") return "/risk?tab=price_marks";
+  if (kind === "param_compliance") return "/risk?tab=travel_rule";
+  if (kind === "param_risk_caps" || kind === "param_user_bots") return "/risk?tab=risk_caps";
   if (kind.startsWith("param_")) return "/risk";
   return "/";
 }
@@ -285,7 +293,11 @@ function Today({ staff }: { staff: Staff }) {
                   href={dualHref(row)}
                   className="block rounded-lg border border-line bg-surface p-3 text-sm hover:bg-surface-2"
                 >
-                  {row.kind} · {row.target}
+                  <span className="font-medium">{dualKindLabel(row.kind, t)}</span>
+                  {row.target && row.target !== "venue" ? <span className="text-text-dim"> · {row.target}</span> : null}
+                  <span className="mt-2 block">
+                    <DualPayload payload={row.payload} />
+                  </span>
                   {row.reason ? <span className="mt-1 block text-text-dim">{row.reason}</span> : null}
                 </Link>
               </li>

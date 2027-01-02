@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { DualBlock, Toast } from "@/components/desk";
+import { DualBlock, TabBar, Toast } from "@/components/desk";
 import { EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import {
   confirmingSeat,
@@ -38,6 +38,7 @@ export default function HousePage() {
   const [reason, setReason] = useState("");
   const [effective, setEffective] = useState(localInputValue());
   const [message, setMessage] = useState<string | null>(null);
+  const [tab, setTab] = useState("limits");
 
   const load = useCallback(async () => {
     const { ok, status, body: next } = await opsJson<House>("/ops/house");
@@ -110,79 +111,97 @@ export default function HousePage() {
               {t("house.dominance")} <span className="num">{body.house_dominance_open}</span>
             </p>
           )}
-          <section>
-            <h2 className="mb-2 text-sm">{t("house.limits")}</h2>
-            <Panel>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line">
-                    <th className={th}>{t("assets.ticker")}</th>
-                    <th className={th}>{t("risk.house.ops")}</th>
-                    <th className={`${th} text-right`}>{t("risk.house.max")}</th>
-                    <th className={th}>{t("params.effective")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(body?.limits ?? []).length === 0 && <EmptyRow colSpan={4}>—</EmptyRow>}
-                  {(body?.limits ?? []).map((row) => (
-                    <tr key={row.token} className="border-b border-line last:border-0">
-                      <td className={td}>{row.token}</td>
-                      <td className={`${td} num`}>{row.orders_per_second}</td>
-                      <td className={`${td} num text-right`}>{row.max_atoms}</td>
-                      <td className={`${td} num text-text-dim`}>{formatWhen(row.effective_at, locale)}</td>
+          <TabBar
+            tabs={[
+              { id: "limits", label: t("house.limits") },
+              { id: "positions", label: t("house.positions") },
+              { id: "pool", label: t("house.pool") },
+              ...(hasRole(staff, "market") || hasRole(staff, "reconciliation")
+                ? [{ id: "insert", label: t("house.insert") }]
+                : []),
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab === "limits" && (
+            <section>
+              <h2 className="mb-2 text-sm">{t("house.limits")}</h2>
+              <Panel>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("assets.ticker")}</th>
+                      <th className={th}>{t("risk.house.ops")}</th>
+                      <th className={`${th} text-right`}>{t("risk.house.max")}</th>
+                      <th className={th}>{t("params.effective")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Panel>
-          </section>
-          <section>
-            <h2 className="mb-2 text-sm">{t("house.positions")}</h2>
-            <Panel>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line">
-                    <th className={th}>{t("assets.ticker")}</th>
-                    <th className={`${th} text-right`}>{t("house.available")}</th>
-                    <th className={`${th} text-right`}>{t("house.locked")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(body?.positions ?? []).length === 0 && <EmptyRow colSpan={3}>—</EmptyRow>}
-                  {(body?.positions ?? []).map((row) => (
-                    <tr key={row.token} className="border-b border-line last:border-0">
-                      <td className={td}>{row.token}</td>
-                      <td className={`${td} num text-right`}>{row.available}</td>
-                      <td className={`${td} num text-right`}>{row.locked}</td>
+                  </thead>
+                  <tbody>
+                    {(body?.limits ?? []).length === 0 && <EmptyRow colSpan={4}>—</EmptyRow>}
+                    {(body?.limits ?? []).map((row) => (
+                      <tr key={row.token} className="border-b border-line last:border-0">
+                        <td className={td}>{row.token}</td>
+                        <td className={`${td} num`}>{row.orders_per_second}</td>
+                        <td className={`${td} num text-right`}>{row.max_atoms}</td>
+                        <td className={`${td} num text-text-dim`}>{formatWhen(row.effective_at, locale)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+            </section>
+          )}
+          {tab === "positions" && (
+            <section>
+              <h2 className="mb-2 text-sm">{t("house.positions")}</h2>
+              <Panel>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("assets.ticker")}</th>
+                      <th className={`${th} text-right`}>{t("house.available")}</th>
+                      <th className={`${th} text-right`}>{t("house.locked")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Panel>
-          </section>
-          <section>
-            <h2 className="mb-2 text-sm">{t("house.pool")}</h2>
-            <Panel>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-line">
-                    <th className={th}>{t("assets.ticker")}</th>
-                    <th className={`${th} text-right`}>pool_owed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(body?.pool_owed ?? []).length === 0 && <EmptyRow colSpan={2}>—</EmptyRow>}
-                  {(body?.pool_owed ?? []).map((row) => (
-                    <tr key={row.token} className="border-b border-line last:border-0">
-                      <td className={td}>{row.token}</td>
-                      <td className={`${td} num text-right`}>{row.owed_to_house}</td>
+                  </thead>
+                  <tbody>
+                    {(body?.positions ?? []).length === 0 && <EmptyRow colSpan={3}>—</EmptyRow>}
+                    {(body?.positions ?? []).map((row) => (
+                      <tr key={row.token} className="border-b border-line last:border-0">
+                        <td className={td}>{row.token}</td>
+                        <td className={`${td} num text-right`}>{row.available}</td>
+                        <td className={`${td} num text-right`}>{row.locked}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+            </section>
+          )}
+          {tab === "pool" && (
+            <section>
+              <h2 className="mb-2 text-sm">{t("house.pool")}</h2>
+              <Panel>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("assets.ticker")}</th>
+                      <th className={`${th} text-right`}>pool_owed</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Panel>
-          </section>
-          {(hasRole(staff, "market") || hasRole(staff, "reconciliation")) && (
+                  </thead>
+                  <tbody>
+                    {(body?.pool_owed ?? []).length === 0 && <EmptyRow colSpan={2}>—</EmptyRow>}
+                    {(body?.pool_owed ?? []).map((row) => (
+                      <tr key={row.token} className="border-b border-line last:border-0">
+                        <td className={td}>{row.token}</td>
+                        <td className={`${td} num text-right`}>{row.owed_to_house}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+            </section>
+          )}
+          {tab === "insert" && (hasRole(staff, "market") || hasRole(staff, "reconciliation")) && (
             <Panel className="space-y-3 p-4">
               <h2 className="text-sm">{t("house.insert")}</h2>
               <div className="grid gap-2 sm:grid-cols-3">

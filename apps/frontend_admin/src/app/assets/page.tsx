@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { DualBlock, Toast } from "@/components/desk";
+import { DualBlock, TabBar, Toast } from "@/components/desk";
 import { AssetDraftPanel } from "@/components/draft";
 import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import {
@@ -237,6 +237,7 @@ export default function AssetsPage() {
   const [addrValue, setAddrValue] = useState("");
   const [addrReason, setAddrReason] = useState("");
   const [custodyReason, setCustodyReason] = useState("");
+  const [tab, setTab] = useState("catalog");
   const vn = staff?.venue_id === "vn";
   const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
   const opened = rows.find((row) => row.ticker === open);
@@ -532,7 +533,21 @@ export default function AssetsPage() {
   return (
     <Shell roles={["market", "reconciliation", "legal"]}>
       <PageHeader title={t("nav.assets")} />
-      {vn && banks && (
+      <TabBar
+        tabs={[
+          { id: "catalog", label: t("desk.catalog") },
+          ...(canLegal || canMarket ? [{ id: "create", label: t("desk.create") }] : []),
+          ...(vn
+            ? [
+                { id: "banks", label: t("desk.banks") },
+                { id: "feed", label: t("desk.feed") },
+              ]
+            : []),
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "banks" && vn && banks && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("banks.title")}</p>
           <p className="text-sm text-text-dim">{t("banks.lead")}</p>
@@ -610,7 +625,7 @@ export default function AssetsPage() {
           ) : null}
         </Panel>
       )}
-      {vn && feed && (
+      {tab === "feed" && vn && feed && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("feed.title")}</p>
           <p className="text-sm text-text-dim">{t("feed.lead")}</p>
@@ -713,7 +728,7 @@ export default function AssetsPage() {
           )}
         </Panel>
       )}
-      {(canLegal || canMarket) && (
+      {tab === "create" && (canLegal || canMarket) && (
         <Panel className="mb-4 space-y-3 p-4">
           <p className="text-sm font-medium">{t("assets.create")}</p>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -756,381 +771,389 @@ export default function AssetsPage() {
           />
         </Panel>
       )}
-      <Panel className="mb-4">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>{t("assets.ticker")}</th>
-              <th className={th}>{t("assets.name")}</th>
-              <th className={`${th} text-right`}>{t("assets.decimals")}</th>
-              <th className={th}>{t("assets.credits")}</th>
-              <th className={th}>{t("assets.withdrawals")}</th>
-              <th className={`${th} text-right`}>{t("assets.dust")}</th>
-              <th className={th}>{t("fees.effective")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={7}>{t("assets.empty")}</EmptyRow>}
-            {rows.map((row) => (
-              <tr
-                key={row.ticker}
-                className="cursor-pointer border-b border-line last:border-0"
-                onClick={() => void show(row.ticker)}
-              >
-                <td className={`${td} font-medium`}>{row.ticker}</td>
-                <td className={td}>{row.name}</td>
-                <td className={`${td} num text-right`}>{row.decimals}</td>
-                <td className={td}>{row.credits_enabled ? t("assets.on") : t("assets.off")}</td>
-                <td className={td}>{row.withdrawals_enabled ? t("assets.on") : t("assets.off")}</td>
-                <td className={`${td} num text-right`}>{row.dust_atoms ?? "—"}</td>
-                <td className={td}>{formatWhen(row.effective_at, locale)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-      {(canLegal || canMarket) && opened && (
-        <AssetDraftPanel
-          key={opened.ticker}
-          asset={opened}
-          revision={rows}
-          onSaved={async (next) => {
-            await load();
-            await show(next);
-            setNote(t("draft.saved"));
-          }}
-          onRemoved={async () => {
-            setOpen(null);
-            setHistory([]);
-            setCustody(null);
-            await load();
-            setNote(t("draft.removed"));
-          }}
-        />
-      )}
-      {open && (
-        <Panel className="mb-4 space-y-3 p-4">
-          <p className="text-sm font-medium">
-            {t("assets.history")} · {open}
-          </p>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line">
-                <th className={th}>{t("assets.confirmCredit")}</th>
-                <th className={th}>{t("assets.confirmFinal")}</th>
-                <th className={th}>{t("assets.dust")}</th>
-                <th className={th}>{t("fees.effective")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.length === 0 && <EmptyRow colSpan={4}>{t("assets.empty")}</EmptyRow>}
-              {history.map((row) => (
-                <tr key={row.id} className="border-b border-line last:border-0">
-                  <td className={`${td} num`}>{row.confirmations_credit}</td>
-                  <td className={`${td} num`}>{row.confirmations_final}</td>
-                  <td className={`${td} num`}>{row.dust_atoms}</td>
-                  <td className={td}>{formatWhen(row.effective_at, locale)}</td>
+      {tab === "catalog" && (
+        <>
+          <Panel className="mb-4">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("assets.ticker")}</th>
+                  <th className={th}>{t("assets.name")}</th>
+                  <th className={`${th} text-right`}>{t("assets.decimals")}</th>
+                  <th className={th}>{t("assets.credits")}</th>
+                  <th className={th}>{t("assets.withdrawals")}</th>
+                  <th className={`${th} text-right`}>{t("assets.dust")}</th>
+                  <th className={th}>{t("fees.effective")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {(canMarket || canRecon) && (
-            <>
-              <p className="text-sm font-medium">{t("assets.policy")}</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label className="text-xs text-text-dim">
-                  {t("assets.network")}
-                  <select
-                    className={cn(fieldClass, "mt-1")}
-                    value={policy.network}
-                    onChange={(event) => {
-                      const network = event.target.value;
-                      setPolicy((current) => ({ ...current, network, ...defaultsForNetwork(network) }));
-                    }}
+              </thead>
+              <tbody>
+                {rows.length === 0 && <EmptyRow colSpan={7}>{t("assets.empty")}</EmptyRow>}
+                {rows.map((row) => (
+                  <tr
+                    key={row.ticker}
+                    className="cursor-pointer border-b border-line last:border-0"
+                    onClick={() => void show(row.ticker)}
                   >
-                    <option value="" disabled>
-                      {t("assets.networkPick")}
-                    </option>
-                    {NETWORKS.map((network) => (
-                      <option key={network} value={network}>
-                        {network}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-xs text-text-dim">
-                  {t("assets.networkId")}
-                  {policy.network === "bitcoin" ? (
-                    <select
-                      className={cn(fieldClass, "mt-1")}
-                      value={policy.network_id}
-                      onChange={(event) => {
-                        const id = event.target.value;
-                        setPolicy((current) => ({ ...current, network_id: id, address_pattern: bitcoinPattern(id) }));
-                      }}
-                    >
-                      {BITCOIN_NETWORKS.map((id) => (
-                        <option key={id} value={id}>
-                          {id}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      className={cn(fieldClass, "mt-1")}
-                      value={policy.network_id}
-                      disabled={!policy.network || policy.network === "sim"}
-                      onChange={(event) => setPolicy((current) => ({ ...current, network_id: event.target.value }))}
-                    />
-                  )}
-                </label>
-                {(policy.network === "evm" || policy.network === "other") && (
-                  <label className="text-xs text-text-dim">
-                    {t("assets.contract")}
-                    <input
-                      className={cn(fieldClass, "mt-1")}
-                      value={policy.contract}
-                      onChange={(event) => setPolicy((current) => ({ ...current, contract: event.target.value }))}
-                    />
-                  </label>
-                )}
-                {(
-                  [
-                    ["confirmations_credit", "assets.confirmCredit"],
-                    ["confirmations_final", "assets.confirmFinal"],
-                    ["dust_atoms", "assets.dust"],
-                    ["min_withdrawal_atoms", "assets.minWd"],
-                    ["gas_atoms", "assets.gas"],
-                    ["hot_per_tx", "assets.hotTx"],
-                    ["hot_daily", "assets.hotDaily"],
-                    ["warm_per_tx", "assets.warmTx"],
-                    ["warm_daily", "assets.warmDaily"],
-                    ["account_per_tx", "assets.acctTx"],
-                    ["account_daily", "assets.acctDaily"],
-                    ["recon_tolerance_atoms", "assets.tolerance"],
-                    ["address_pattern", "assets.pattern"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label key={key} className="text-xs text-text-dim">
-                    {t(label)}
-                    <input
-                      className={cn(fieldClass, "mt-1")}
-                      value={policy[key]}
-                      onChange={(event) => setPolicy((current) => ({ ...current, [key]: event.target.value }))}
-                    />
-                  </label>
-                ))}
-              </div>
-              {policy.network === "bitcoin" && <p className="text-xs text-text-dim">{t("assets.hintBitcoin")}</p>}
-              {policy.network === "evm" && <p className="text-xs text-text-dim">{t("assets.hintEvm")}</p>}
-              {policy.network === "other" && <p className="text-xs text-text-dim">{t("assets.hintOther")}</p>}
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={opening} onChange={(event) => setOpening(event.target.checked)} />
-                {t("assets.opening")}
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={memo && !memoBlocked}
-                  disabled={memoBlocked}
-                  onChange={(event) => setMemo(event.target.checked)}
-                />
-                {t("assets.memo")}
-              </label>
-              <DualBlock
-                role="market"
-                peerRole="reconciliation"
-                kind="asset_policy"
-                target={open ?? ""}
-                reason={policyReason}
-                onReason={setPolicyReason}
-                needReason
-                confirmLabel={t("assets.policy")}
-                disabled={!staff?.may_approve || !policy.network || !policy.network_id.trim()}
-                onConfirm={(pending) => void insertPolicy(pending)}
-              />
-            </>
-          )}
-        </Panel>
-      )}
-      {open && open !== "VND" && custody && (
-        <Panel className="mb-4 space-y-4 p-4">
-          <div>
-            <p className="text-sm font-medium">
-              {t("custody.title")} · {open}
-            </p>
-            <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
-            {custody.network && (
-              <p className="mt-1 text-xs text-text-dim">
-                {t("assets.network")}: <span className="num">{custody.network}</span>
-                {custody.network_id ? ` · ${custody.network_id}` : ""}
-              </p>
-            )}
-            {custody.contract && (
-              <p className="mt-1 text-xs text-text-dim">
-                {t("assets.contract")}: <span className="num">{custody.contract}</span>
-              </p>
-            )}
-            {custody.address_pattern && (
-              <p className="mt-1 text-xs text-text-dim">
-                {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
-              </p>
-            )}
-          </div>
-          <div>
-            <p className="text-sm font-medium">{t("custody.sources")}</p>
-            <table className="mt-2 w-full text-sm">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className={th}>{t("custody.sourceName")}</th>
-                  <th className={th}>{t("custody.rpcUrl")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {custody.sources.length === 0 && <EmptyRow colSpan={2}>{t("custody.sourcesEmpty")}</EmptyRow>}
-                {custody.sources.map((row) => (
-                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className={`${td} font-medium`}>{row.ticker}</td>
                     <td className={td}>{row.name}</td>
-                    <td className={`${td} num`}>{row.rpc_url || "—"}</td>
+                    <td className={`${td} num text-right`}>{row.decimals}</td>
+                    <td className={td}>{row.credits_enabled ? t("assets.on") : t("assets.off")}</td>
+                    <td className={td}>{row.withdrawals_enabled ? t("assets.on") : t("assets.off")}</td>
+                    <td className={`${td} num text-right`}>{row.dust_atoms ?? "—"}</td>
+                    <td className={td}>{formatWhen(row.effective_at, locale)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {(canMarket || canRecon) && (
-              <div className="mt-3 space-y-3">
-                <label className="text-xs text-text-dim">
-                  {t("custody.sourceName")}
-                  <input
-                    className={cn(fieldClass, "mt-1")}
-                    value={sourceName}
-                    onChange={(event) => setSourceName(event.target.value)}
-                  />
-                </label>
-                {custody.network !== "sim" && (
-                  <label className="block text-xs text-text-dim">
-                    {t("custody.rpcUrl")}
-                    <input
-                      className={cn(fieldClass, "mt-1")}
-                      value={sourceRpc}
-                      autoComplete="off"
-                      placeholder="http://"
-                      onChange={(event) => setSourceRpc(event.target.value)}
-                    />
-                  </label>
-                )}
-                <DualBlock
-                  role="market"
-                  peerRole="reconciliation"
-                  kind="chain_source"
-                  target={`${open ?? ""}:${sourceName.trim()}`}
-                  reason={sourceReason}
-                  onReason={setSourceReason}
-                  needReason
-                  confirmLabel={t("custody.addSource")}
-                  disabled={
-                    !staff?.may_approve || !sourceName.trim() || (isRealChain(custody.network) && !sourceRpc.trim())
-                  }
-                  onConfirm={(pending) => void addSource(pending)}
-                />
-              </div>
-            )}
-          </div>
-          <div>
-            <p className="text-sm font-medium">{t("custody.addresses")}</p>
-            <table className="mt-2 w-full text-sm">
-              <thead>
-                <tr className="border-b border-line">
-                  <th className={th}>{t("custody.tier")}</th>
-                  <th className={th}>{t("custody.address")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {custody.addresses.length === 0 && <EmptyRow colSpan={2}>{t("custody.addressesEmpty")}</EmptyRow>}
-                {custody.addresses.map((row) => (
-                  <tr key={row.id} className="border-b border-line last:border-0">
-                    <td className={td}>{tierLabel(row.tier, t)}</td>
-                    <td className={`${td} num`}>{row.address}</td>
+          </Panel>
+          {(canLegal || canMarket) && opened && (
+            <AssetDraftPanel
+              key={opened.ticker}
+              asset={opened}
+              revision={rows}
+              onSaved={async (next) => {
+                await load();
+                await show(next);
+                setNote(t("draft.saved"));
+              }}
+              onRemoved={async () => {
+                setOpen(null);
+                setHistory([]);
+                setCustody(null);
+                await load();
+                setNote(t("draft.removed"));
+              }}
+            />
+          )}
+          {open && (
+            <Panel className="mb-4 space-y-3 p-4">
+              <p className="text-sm font-medium">
+                {t("assets.history")} · {open}
+              </p>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line">
+                    <th className={th}>{t("assets.confirmCredit")}</th>
+                    <th className={th}>{t("assets.confirmFinal")}</th>
+                    <th className={th}>{t("assets.dust")}</th>
+                    <th className={th}>{t("fees.effective")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {(canMarket || canRecon) && (
-              <div className="mt-3 space-y-3">
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <label className="text-xs text-text-dim">
-                    {t("custody.tier")}
-                    <select
-                      className={cn(fieldClass, "mt-1")}
-                      value={addrTier}
-                      onChange={(event) => setAddrTier(event.target.value as (typeof CUSTODY_TIERS)[number])}
-                    >
-                      {CUSTODY_TIERS.map((tier) => (
-                        <option key={tier} value={tier}>
-                          {tierLabel(tier, t)}
+                </thead>
+                <tbody>
+                  {history.length === 0 && <EmptyRow colSpan={4}>{t("assets.empty")}</EmptyRow>}
+                  {history.map((row) => (
+                    <tr key={row.id} className="border-b border-line last:border-0">
+                      <td className={`${td} num`}>{row.confirmations_credit}</td>
+                      <td className={`${td} num`}>{row.confirmations_final}</td>
+                      <td className={`${td} num`}>{row.dust_atoms}</td>
+                      <td className={td}>{formatWhen(row.effective_at, locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {(canMarket || canRecon) && (
+                <>
+                  <p className="text-sm font-medium">{t("assets.policy")}</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="text-xs text-text-dim">
+                      {t("assets.network")}
+                      <select
+                        className={cn(fieldClass, "mt-1")}
+                        value={policy.network}
+                        onChange={(event) => {
+                          const network = event.target.value;
+                          setPolicy((current) => ({ ...current, network, ...defaultsForNetwork(network) }));
+                        }}
+                      >
+                        <option value="" disabled>
+                          {t("assets.networkPick")}
                         </option>
-                      ))}
-                    </select>
+                        {NETWORKS.map((network) => (
+                          <option key={network} value={network}>
+                            {network}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-xs text-text-dim">
+                      {t("assets.networkId")}
+                      {policy.network === "bitcoin" ? (
+                        <select
+                          className={cn(fieldClass, "mt-1")}
+                          value={policy.network_id}
+                          onChange={(event) => {
+                            const id = event.target.value;
+                            setPolicy((current) => ({
+                              ...current,
+                              network_id: id,
+                              address_pattern: bitcoinPattern(id),
+                            }));
+                          }}
+                        >
+                          {BITCOIN_NETWORKS.map((id) => (
+                            <option key={id} value={id}>
+                              {id}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          className={cn(fieldClass, "mt-1")}
+                          value={policy.network_id}
+                          disabled={!policy.network || policy.network === "sim"}
+                          onChange={(event) => setPolicy((current) => ({ ...current, network_id: event.target.value }))}
+                        />
+                      )}
+                    </label>
+                    {(policy.network === "evm" || policy.network === "other") && (
+                      <label className="text-xs text-text-dim">
+                        {t("assets.contract")}
+                        <input
+                          className={cn(fieldClass, "mt-1")}
+                          value={policy.contract}
+                          onChange={(event) => setPolicy((current) => ({ ...current, contract: event.target.value }))}
+                        />
+                      </label>
+                    )}
+                    {(
+                      [
+                        ["confirmations_credit", "assets.confirmCredit"],
+                        ["confirmations_final", "assets.confirmFinal"],
+                        ["dust_atoms", "assets.dust"],
+                        ["min_withdrawal_atoms", "assets.minWd"],
+                        ["gas_atoms", "assets.gas"],
+                        ["hot_per_tx", "assets.hotTx"],
+                        ["hot_daily", "assets.hotDaily"],
+                        ["warm_per_tx", "assets.warmTx"],
+                        ["warm_daily", "assets.warmDaily"],
+                        ["account_per_tx", "assets.acctTx"],
+                        ["account_daily", "assets.acctDaily"],
+                        ["recon_tolerance_atoms", "assets.tolerance"],
+                        ["address_pattern", "assets.pattern"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label key={key} className="text-xs text-text-dim">
+                        {t(label)}
+                        <input
+                          className={cn(fieldClass, "mt-1")}
+                          value={policy[key]}
+                          onChange={(event) => setPolicy((current) => ({ ...current, [key]: event.target.value }))}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {policy.network === "bitcoin" && <p className="text-xs text-text-dim">{t("assets.hintBitcoin")}</p>}
+                  {policy.network === "evm" && <p className="text-xs text-text-dim">{t("assets.hintEvm")}</p>}
+                  {policy.network === "other" && <p className="text-xs text-text-dim">{t("assets.hintOther")}</p>}
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={opening} onChange={(event) => setOpening(event.target.checked)} />
+                    {t("assets.opening")}
                   </label>
-                  <label className="text-xs text-text-dim">
-                    {t("custody.address")}
+                  <label className="flex items-center gap-2 text-sm">
                     <input
-                      className={cn(fieldClass, "mt-1")}
-                      value={addrValue}
-                      onChange={(event) => setAddrValue(event.target.value)}
+                      type="checkbox"
+                      checked={memo && !memoBlocked}
+                      disabled={memoBlocked}
+                      onChange={(event) => setMemo(event.target.checked)}
                     />
+                    {t("assets.memo")}
                   </label>
-                </div>
-                {clusterAddress && (
-                  <p className="break-all text-xs text-text-dim">
-                    {t("custody.clusterAddress")}:{" "}
-                    <button
-                      type="button"
-                      className="num text-left underline"
-                      onClick={() => setAddrValue(clusterAddress)}
-                    >
-                      {clusterAddress}
-                    </button>
+                  <DualBlock
+                    role="market"
+                    peerRole="reconciliation"
+                    kind="asset_policy"
+                    target={open ?? ""}
+                    reason={policyReason}
+                    onReason={setPolicyReason}
+                    needReason
+                    confirmLabel={t("assets.policy")}
+                    disabled={!staff?.may_approve || !policy.network || !policy.network_id.trim()}
+                    onConfirm={(pending) => void insertPolicy(pending)}
+                  />
+                </>
+              )}
+            </Panel>
+          )}
+          {open && open !== "VND" && custody && (
+            <Panel className="mb-4 space-y-4 p-4">
+              <div>
+                <p className="text-sm font-medium">
+                  {t("custody.title")} · {open}
+                </p>
+                <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
+                {custody.network && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.network")}: <span className="num">{custody.network}</span>
+                    {custody.network_id ? ` · ${custody.network_id}` : ""}
                   </p>
                 )}
-                <DualBlock
-                  role="market"
-                  peerRole="reconciliation"
-                  kind="operating_address"
-                  target={`${open ?? ""}:${addrTier}`}
-                  reason={addrReason}
-                  onReason={setAddrReason}
-                  needReason
-                  confirmLabel={t("custody.addAddress")}
-                  disabled={!staff?.may_approve || !addrValue.trim()}
-                  onConfirm={(pending) => void addAddress(pending)}
-                />
+                {custody.contract && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.contract")}: <span className="num">{custody.contract}</span>
+                  </p>
+                )}
+                {custody.address_pattern && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
+                  </p>
+                )}
               </div>
-            )}
-          </div>
-          {custody.credits_enabled && custody.withdrawals_enabled ? (
-            <p className="text-sm text-ok">{t("custody.enabled")}</p>
-          ) : custody.halted ? (
-            <p className="text-sm text-warn">{t("custody.halted")}</p>
-          ) : custody.ready ? (
-            <p className="text-sm text-ok">{t("custody.ready")}</p>
-          ) : (
-            <p className="text-sm text-text-dim">
-              {t("custody.missing")}: {custody.missing.map((code) => missingLabel(code, t)).join(", ")}
-            </p>
+              <div>
+                <p className="text-sm font-medium">{t("custody.sources")}</p>
+                <table className="mt-2 w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("custody.sourceName")}</th>
+                      <th className={th}>{t("custody.rpcUrl")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {custody.sources.length === 0 && <EmptyRow colSpan={2}>{t("custody.sourcesEmpty")}</EmptyRow>}
+                    {custody.sources.map((row) => (
+                      <tr key={row.id} className="border-b border-line last:border-0">
+                        <td className={td}>{row.name}</td>
+                        <td className={`${td} num`}>{row.rpc_url || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(canMarket || canRecon) && (
+                  <div className="mt-3 space-y-3">
+                    <label className="text-xs text-text-dim">
+                      {t("custody.sourceName")}
+                      <input
+                        className={cn(fieldClass, "mt-1")}
+                        value={sourceName}
+                        onChange={(event) => setSourceName(event.target.value)}
+                      />
+                    </label>
+                    {custody.network !== "sim" && (
+                      <label className="block text-xs text-text-dim">
+                        {t("custody.rpcUrl")}
+                        <input
+                          className={cn(fieldClass, "mt-1")}
+                          value={sourceRpc}
+                          autoComplete="off"
+                          placeholder="http://"
+                          onChange={(event) => setSourceRpc(event.target.value)}
+                        />
+                      </label>
+                    )}
+                    <DualBlock
+                      role="market"
+                      peerRole="reconciliation"
+                      kind="chain_source"
+                      target={`${open ?? ""}:${sourceName.trim()}`}
+                      reason={sourceReason}
+                      onReason={setSourceReason}
+                      needReason
+                      confirmLabel={t("custody.addSource")}
+                      disabled={
+                        !staff?.may_approve || !sourceName.trim() || (isRealChain(custody.network) && !sourceRpc.trim())
+                      }
+                      onConfirm={(pending) => void addSource(pending)}
+                    />
+                  </div>
+                )}
+              </div>
+              <div>
+                <p className="text-sm font-medium">{t("custody.addresses")}</p>
+                <table className="mt-2 w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("custody.tier")}</th>
+                      <th className={th}>{t("custody.address")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {custody.addresses.length === 0 && <EmptyRow colSpan={2}>{t("custody.addressesEmpty")}</EmptyRow>}
+                    {custody.addresses.map((row) => (
+                      <tr key={row.id} className="border-b border-line last:border-0">
+                        <td className={td}>{tierLabel(row.tier, t)}</td>
+                        <td className={`${td} num`}>{row.address}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(canMarket || canRecon) && (
+                  <div className="mt-3 space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="text-xs text-text-dim">
+                        {t("custody.tier")}
+                        <select
+                          className={cn(fieldClass, "mt-1")}
+                          value={addrTier}
+                          onChange={(event) => setAddrTier(event.target.value as (typeof CUSTODY_TIERS)[number])}
+                        >
+                          {CUSTODY_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              {tierLabel(tier, t)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-xs text-text-dim">
+                        {t("custody.address")}
+                        <input
+                          className={cn(fieldClass, "mt-1")}
+                          value={addrValue}
+                          onChange={(event) => setAddrValue(event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    {clusterAddress && (
+                      <p className="break-all text-xs text-text-dim">
+                        {t("custody.clusterAddress")}:{" "}
+                        <button
+                          type="button"
+                          className="num text-left underline"
+                          onClick={() => setAddrValue(clusterAddress)}
+                        >
+                          {clusterAddress}
+                        </button>
+                      </p>
+                    )}
+                    <DualBlock
+                      role="market"
+                      peerRole="reconciliation"
+                      kind="operating_address"
+                      target={`${open ?? ""}:${addrTier}`}
+                      reason={addrReason}
+                      onReason={setAddrReason}
+                      needReason
+                      confirmLabel={t("custody.addAddress")}
+                      disabled={!staff?.may_approve || !addrValue.trim()}
+                      onConfirm={(pending) => void addAddress(pending)}
+                    />
+                  </div>
+                )}
+              </div>
+              {custody.credits_enabled && custody.withdrawals_enabled ? (
+                <p className="text-sm text-ok">{t("custody.enabled")}</p>
+              ) : custody.halted ? (
+                <p className="text-sm text-warn">{t("custody.halted")}</p>
+              ) : custody.ready ? (
+                <p className="text-sm text-ok">{t("custody.ready")}</p>
+              ) : (
+                <p className="text-sm text-text-dim">
+                  {t("custody.missing")}: {custody.missing.map((code) => missingLabel(code, t)).join(", ")}
+                </p>
+              )}
+              {canRecon && !custody.credits_enabled && !custody.halted && (
+                <div className="space-y-3">
+                  <ReasonBox value={custodyReason} onChange={setCustodyReason} />
+                  <Button
+                    type="button"
+                    disabled={!staff?.may_approve || !custody.ready}
+                    onClick={() => void enableCustody()}
+                  >
+                    {t("custody.enable")}
+                  </Button>
+                </div>
+              )}
+            </Panel>
           )}
-          {canRecon && !custody.credits_enabled && !custody.halted && (
-            <div className="space-y-3">
-              <ReasonBox value={custodyReason} onChange={setCustodyReason} />
-              <Button
-                type="button"
-                disabled={!staff?.may_approve || !custody.ready}
-                onClick={() => void enableCustody()}
-              >
-                {t("custody.enable")}
-              </Button>
-            </div>
-          )}
-        </Panel>
+        </>
       )}
       <Toast text={note} />
     </Shell>

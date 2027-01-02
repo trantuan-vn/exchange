@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { ConfirmDestroy, DualBlock, Toast } from "@/components/desk";
+import { ConfirmDestroy, DualBlock, TabBar, Toast } from "@/components/desk";
 import { Badge, Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import { UnmatchedFiat } from "@/components/UnmatchedFiat";
 import { confirmingSeat, dualBody, dualMessage, loadStaff, opsJson, type DualPending } from "@/lib/ops";
@@ -36,6 +36,7 @@ export default function ReconciliationPage() {
   const [poolDir, setPoolDir] = useState("to_house");
   const [message, setMessage] = useState<string | null>(null);
   const [clearPending, setClearPending] = useState<DualPending | null>(null);
+  const [tab, setTab] = useState("book");
   const staff = typeof window === "undefined" ? null : loadStaff();
 
   async function load() {
@@ -57,12 +58,16 @@ export default function ReconciliationPage() {
     void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
       const waiting = body.ok ? (body.body.open ?? []) : [];
       const clear = waiting.find((item) => item.kind === "halt_clear");
-      if (clear?.target) setToken(clear.target);
+      if (clear?.target) {
+        setToken(clear.target);
+        setTab("book");
+      }
       const sweep = waiting.find((item) => item.kind === "sweep");
       if (sweep?.target) {
         const [nextKind, nextAmount] = sweep.target.split(":");
         if (nextKind) setKind(nextKind);
         if (nextAmount) setAmount(nextAmount);
+        setTab("sweeps");
       }
       const poolSweep = waiting.find((item) => item.kind === "pool_sweep");
       if (poolSweep?.target) {
@@ -70,6 +75,7 @@ export default function ReconciliationPage() {
         if (nextToken) setPoolToken(nextToken);
         if (nextAmount) setPoolAmount(nextAmount);
         if (nextDir) setPoolDir(nextDir);
+        setTab("pool");
       }
     });
   }, []);
@@ -127,110 +133,128 @@ export default function ReconciliationPage() {
   return (
     <Shell role="reconciliation">
       <PageHeader title={t("nav.recon")} />
-      <Panel>
-        <table className="w-full min-w-[640px] text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>{t("recon.col.token")}</th>
-              <th className={`${th} text-right`}>{t("recon.col.book")}</th>
-              <th className={`${th} text-right`}>{t("recon.col.external")}</th>
-              <th className={`${th} text-right`}>{t("recon.col.gap")}</th>
-              <th className={th}>{t("recon.col.state")}</th>
-              <th className={th}>{t("recon.col.withdrawals")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && <EmptyRow colSpan={6}>{t("recon.empty")}</EmptyRow>}
-            {rows.map((row) => (
-              <tr
-                key={row.token}
-                className={cn("cursor-pointer border-b border-line last:border-0", !row.clean && "bg-danger/10")}
-                onClick={() => setToken(row.token)}
-              >
-                <td className={`${td} font-medium`}>{row.token}</td>
-                <td className={`${td} num text-right`}>{row.book}</td>
-                <td className={`${td} num text-right`}>{row.chain_or_bank}</td>
-                <td className={cn(td, "num text-right", !row.clean && "text-danger")}>{row.gap}</td>
-                <td className={td}>
-                  <Badge tone={row.clean ? "ok" : "danger"}>{row.clean ? t("recon.clean") : t("recon.gap")}</Badge>
-                </td>
-                <td className={td}>
-                  <Badge tone={row.withdrawals_enabled ? "ok" : "danger"}>
-                    {row.withdrawals_enabled ? t("recon.on") : t("recon.off")}
-                  </Badge>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-      <UnmatchedFiat canAct onDone={setMessage} />
-      <div className="mt-4 max-w-lg space-y-3">
-        <p className="text-sm font-medium">{t("recon.clear")}</p>
-        {blockReason && <p className="text-sm text-warn">{blockReason}</p>}
-        <DualBlock
-          role="reconciliation"
-          kind="halt_clear"
-          target={selected?.token ?? ""}
-          disabled={!canClear}
-          showConfirm={false}
-          onPending={setClearPending}
-        />
-        <ConfirmDestroy
-          expect={selected?.token ?? "NGAT"}
-          value={confirm}
-          onChange={setConfirm}
-          label={t("recon.clear")}
-          disabled={!canClear}
-          onConfirm={() => void clearHalt(clearPending)}
-        />
-      </div>
-      <h2 className="mb-1 mt-6 text-lg font-medium tracking-tight">{t("recon.sweeps")}</h2>
-      <p className="mb-3 text-sm text-text-dim">{t("recon.sweepsHint")}</p>
-      <Panel>
-        <table className="w-full min-w-[640px] text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>{t("recon.col.kind")}</th>
-              <th className={`${th} text-right`}>{t("recon.col.amount")}</th>
-              <th className={th}>{t("recon.col.status")}</th>
-              <th className={th}>{t("recon.col.ref")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sweeps.length === 0 && <EmptyRow colSpan={4}>{t("recon.sweepsEmpty")}</EmptyRow>}
-            {sweeps.map((row) => (
-              <tr key={row.id} className="border-b border-line last:border-0">
-                <td className={td}>{row.kind}</td>
-                <td className={`${td} num text-right`}>{row.amount}</td>
-                <td className={td}>{row.status}</td>
-                <td className={`${td} num text-text-dim`}>{row.reference}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-      <div className="mt-4 max-w-lg space-y-3">
-        <select className={fieldClass} value={kind} onChange={(event) => setKind(event.target.value)}>
-          <option value="fee">fee</option>
-          <option value="tax">tax</option>
-        </select>
-        <input
-          className={fieldClass}
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-          placeholder={t("recon.col.amount")}
-        />
-        <DualBlock
-          role="reconciliation"
-          kind="sweep"
-          target={`${kind}:${amount}`}
-          disabled={!staff?.may_approve}
-          onConfirm={(pending) => void askSweep(pending)}
-          confirmLabel={t("recon.sweepAsk")}
-        />
-      </div>
-      {house && (
+      <TabBar
+        tabs={[
+          { id: "book", label: t("nav.recon") },
+          { id: "unmatched", label: t("desk.unmatched") },
+          { id: "sweeps", label: t("desk.sweeps") },
+          ...(house ? [{ id: "pool", label: t("desk.pool") }] : []),
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "book" && (
+        <>
+          <Panel>
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("recon.col.token")}</th>
+                  <th className={`${th} text-right`}>{t("recon.col.book")}</th>
+                  <th className={`${th} text-right`}>{t("recon.col.external")}</th>
+                  <th className={`${th} text-right`}>{t("recon.col.gap")}</th>
+                  <th className={th}>{t("recon.col.state")}</th>
+                  <th className={th}>{t("recon.col.withdrawals")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 && <EmptyRow colSpan={6}>{t("recon.empty")}</EmptyRow>}
+                {rows.map((row) => (
+                  <tr
+                    key={row.token}
+                    className={cn("cursor-pointer border-b border-line last:border-0", !row.clean && "bg-danger/10")}
+                    onClick={() => setToken(row.token)}
+                  >
+                    <td className={`${td} font-medium`}>{row.token}</td>
+                    <td className={`${td} num text-right`}>{row.book}</td>
+                    <td className={`${td} num text-right`}>{row.chain_or_bank}</td>
+                    <td className={cn(td, "num text-right", !row.clean && "text-danger")}>{row.gap}</td>
+                    <td className={td}>
+                      <Badge tone={row.clean ? "ok" : "danger"}>{row.clean ? t("recon.clean") : t("recon.gap")}</Badge>
+                    </td>
+                    <td className={td}>
+                      <Badge tone={row.withdrawals_enabled ? "ok" : "danger"}>
+                        {row.withdrawals_enabled ? t("recon.on") : t("recon.off")}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+          <div className="mt-4 max-w-lg space-y-3">
+            <p className="text-sm font-medium">{t("recon.clear")}</p>
+            {blockReason && <p className="text-sm text-warn">{blockReason}</p>}
+            <DualBlock
+              role="reconciliation"
+              kind="halt_clear"
+              target={selected?.token ?? ""}
+              disabled={!canClear}
+              showConfirm={false}
+              onPending={setClearPending}
+            />
+            <ConfirmDestroy
+              expect={selected?.token ?? "NGAT"}
+              value={confirm}
+              onChange={setConfirm}
+              label={t("recon.clear")}
+              disabled={!canClear}
+              onConfirm={() => void clearHalt(clearPending)}
+            />
+          </div>
+        </>
+      )}
+      {tab === "unmatched" && <UnmatchedFiat canAct onDone={setMessage} />}
+      {tab === "sweeps" && (
+        <>
+          <h2 className="mb-1 text-lg font-medium tracking-tight">{t("recon.sweeps")}</h2>
+          <p className="mb-3 text-sm text-text-dim">{t("recon.sweepsHint")}</p>
+          <Panel>
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("recon.col.kind")}</th>
+                  <th className={`${th} text-right`}>{t("recon.col.amount")}</th>
+                  <th className={th}>{t("recon.col.status")}</th>
+                  <th className={th}>{t("recon.col.ref")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sweeps.length === 0 && <EmptyRow colSpan={4}>{t("recon.sweepsEmpty")}</EmptyRow>}
+                {sweeps.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className={td}>{row.kind}</td>
+                    <td className={`${td} num text-right`}>{row.amount}</td>
+                    <td className={td}>{row.status}</td>
+                    <td className={`${td} num text-text-dim`}>{row.reference}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+          <div className="mt-4 max-w-lg space-y-3">
+            <select className={fieldClass} value={kind} onChange={(event) => setKind(event.target.value)}>
+              <option value="fee">fee</option>
+              <option value="tax">tax</option>
+            </select>
+            <input
+              className={fieldClass}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder={t("recon.col.amount")}
+            />
+            <DualBlock
+              role="reconciliation"
+              kind="sweep"
+              target={`${kind}:${amount}`}
+              disabled={!staff?.may_approve}
+              onConfirm={(pending) => void askSweep(pending)}
+              confirmLabel={t("recon.sweepAsk")}
+            />
+          </div>
+        </>
+      )}
+      {tab === "pool" && house && (
         <div className="mt-6 max-w-lg space-y-3">
           <h2 className="text-lg font-medium">{t("recon.pool")}</h2>
           <ul className="text-sm">

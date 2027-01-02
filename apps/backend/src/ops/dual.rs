@@ -112,7 +112,7 @@ pub async fn open_list(db: &Db, session: &StaffSession, kind: Option<&str>) -> R
 pub async fn pending(db: &Db, kind: &str, target: &str) -> Result<Option<Value>> {
     let row = sqlx::query(
         r#"
-        SELECT id, actor_a, reason, payload, created_at
+        SELECT id, kind, target_key, actor_a, reason, payload, created_at
         FROM staff_dual_requests
         WHERE venue_id = $1 AND kind = $2 AND target_key = $3 AND status = 'awaiting_second'
         "#,
@@ -125,6 +125,8 @@ pub async fn pending(db: &Db, kind: &str, target: &str) -> Result<Option<Value>>
     Ok(row.map(|row| {
         serde_json::json!({
             "id": row.get::<Uuid, _>("id"),
+            "kind": row.get::<String, _>("kind"),
+            "target": row.get::<String, _>("target_key"),
             "actor_a": row.get::<Uuid, _>("actor_a"),
             "reason": row.get::<String, _>("reason"),
             "payload": redact(row.get::<Value, _>("payload")),

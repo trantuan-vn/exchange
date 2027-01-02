@@ -309,6 +309,131 @@ async fn parameter_history_is_readable_after_insert() {
 }
 
 #[tokio::test]
+async fn legal_inserts_usdvnd_rate_and_support_cannot_read_it() {
+    let world = world().await;
+    let legal = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, current) = get(&world, &legal, "/ops/parameters").await;
+    assert_eq!(status, 200, "{current}");
+    assert!(current.get("fx_rate").is_some(), "{current}");
+    assert!(current["fx_rate"].is_null(), "{current}");
+
+    let support = login(&world, &world.address_c, &world.secret_c).await;
+    let (status, hidden) = get(&world, &support, "/ops/parameters").await;
+    assert_eq!(status, 200, "{hidden}");
+    assert!(hidden.get("fx_rate").is_none(), "{hidden}");
+    let (status, denied) = post(
+        &world,
+        &support,
+        "/ops/parameters/fx-rate",
+        json!({
+            "vnd_per_usd_numerator": "25000",
+            "vnd_per_usd_denominator": "1",
+            "reason": "support cannot write fx"
+        }),
+    )
+    .await;
+    assert_eq!(status, 403, "{denied}");
+    assert_eq!(denied["code"], "ROLE_FORBIDDEN");
+
+    let (status, body) = two(
+        &world,
+        "/ops/parameters/fx-rate",
+        json!({
+            "vnd_per_usd_numerator": "25000",
+            "vnd_per_usd_denominator": "1",
+            "reason": "legal locks usdvnd"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, current) = get(&world, &legal, "/ops/parameters").await;
+    assert_eq!(status, 200, "{current}");
+    assert_eq!(current["fx_rate"]["vnd_per_usd_numerator"], "25000");
+    assert_eq!(current["fx_rate"]["vnd_per_usd_denominator"], "1");
+
+    let compliance = login(&world, &world.address_b, &world.secret_b).await;
+    let (status, seen) = get(&world, &compliance, "/ops/parameters").await;
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(seen["fx_rate"]["vnd_per_usd_numerator"], "25000");
+
+    let (status, history) = get(&world, &legal, "/ops/parameters/history").await;
+    assert_eq!(status, 200, "{history}");
+    let rows = history["fx_rate"].as_array().expect("fx history");
+    assert_eq!(rows.len(), 1, "{history}");
+    assert_eq!(rows[0]["vnd_per_usd_numerator"], "25000");
+
+    let (status, bad) = post(
+        &world,
+        &legal,
+        "/ops/parameters/fx-rate",
+        json!({
+            "vnd_per_usd_numerator": "0",
+            "vnd_per_usd_denominator": "1",
+            "reason": "zero is not a rate"
+        }),
+    )
+    .await;
+    assert_eq!(status, 400, "{bad}");
+}
+
+#[tokio::test]
+async fn legal_inserts_price_mark_and_support_cannot_read_it() {
+    let world = world().await;
+    let legal = login(&world, &world.address_a, &world.secret_a).await;
+    let (status, current) = get(&world, &legal, "/ops/parameters").await;
+    assert_eq!(status, 200, "{current}");
+    assert!(current.get("price_marks").is_some(), "{current}");
+    assert_eq!(current["price_marks"].as_array().map(Vec::len), Some(0));
+
+    let support = login(&world, &world.address_c, &world.secret_c).await;
+    let (status, hidden) = get(&world, &support, "/ops/parameters").await;
+    assert_eq!(status, 200, "{hidden}");
+    assert!(hidden.get("price_marks").is_none(), "{hidden}");
+    let (status, denied) = post(
+        &world,
+        &support,
+        "/ops/parameters/price-mark",
+        json!({
+            "token": "BASE",
+            "vnd_numerator": "1000",
+            "vnd_denominator": "1",
+            "reason": "support cannot write marks"
+        }),
+    )
+    .await;
+    assert_eq!(status, 403, "{denied}");
+    assert_eq!(denied["code"], "ROLE_FORBIDDEN");
+
+    let (status, body) = two(
+        &world,
+        "/ops/parameters/price-mark",
+        json!({
+            "token": "BASE",
+            "vnd_numerator": "1000",
+            "vnd_denominator": "1",
+            "reason": "legal locks token mark"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+
+    let (status, current) = get(&world, &legal, "/ops/parameters").await;
+    assert_eq!(status, 200, "{current}");
+    let marks = current["price_marks"].as_array().expect("marks");
+    assert_eq!(marks.len(), 1, "{current}");
+    assert_eq!(marks[0]["token"], "BASE");
+    assert_eq!(marks[0]["vnd_numerator"], "1000");
+    assert_eq!(marks[0]["vnd_denominator"], "1");
+
+    let (status, history) = get(&world, &legal, "/ops/parameters/history").await;
+    assert_eq!(status, 200, "{history}");
+    let rows = history["price_marks"].as_array().expect("mark history");
+    assert_eq!(rows.len(), 1, "{history}");
+    assert_eq!(rows[0]["vnd_numerator"], "1000");
+}
+
+#[tokio::test]
 async fn support_cannot_read_surveillance_history() {
     let world = world().await;
     let support = login(&world, &world.address_c, &world.secret_c).await;

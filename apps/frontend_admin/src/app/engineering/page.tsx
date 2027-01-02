@@ -1,24 +1,69 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { EmptyRow, PageHeader, Panel, td, th } from "@/components/ui";
-import { opsFetch } from "@/lib/ops";
+import { FilterBar, FilterField, MoreButton } from "@/components/desk";
+import { EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
+import { opsJson, queryString, toRfc3339 } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
+type Event = { id: number; action: string; at: string };
+
 export default function EngineeringPage() {
   const { t, locale } = useI18n();
-  const [rows, setRows] = useState<Array<{ action: string; at: string }>>([]);
+  const [rows, setRows] = useState<Event[]>([]);
+  const [action, setAction] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [more, setMore] = useState(false);
+
+  const load = useCallback(
+    async (cursor?: number) => {
+      const { ok, body } = await opsJson<{ events?: Event[] }>(
+        `/ops/engineering${queryString({
+          action: action.trim() || undefined,
+          from: from ? toRfc3339(from) : undefined,
+          to: to ? toRfc3339(to) : undefined,
+          limit: 50,
+          cursor,
+        })}`
+      );
+      const next = ok ? (body.events ?? []) : [];
+      setRows((current) => (cursor ? [...current, ...next] : next));
+      setMore(next.length === 50);
+    },
+    [action, from, to]
+  );
+
   useEffect(() => {
-    opsFetch("/ops/engineering")
-      .then((response) => response.json())
-      .then((body) => setRows(body.events ?? []))
-      .catch(() => setRows([]));
-  }, []);
+    void load();
+  }, [load]);
+
   return (
     <Shell role="engineering">
       <PageHeader title={t("nav.engineering")} />
+      <FilterBar>
+        <FilterField label={t("eng.col.action")}>
+          <input className={fieldClass} value={action} onChange={(event) => setAction(event.target.value)} />
+        </FilterField>
+        <FilterField label={t("list.from")}>
+          <input
+            className={fieldClass}
+            type="datetime-local"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+        </FilterField>
+        <FilterField label={t("list.to")}>
+          <input
+            className={fieldClass}
+            type="datetime-local"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+        </FilterField>
+      </FilterBar>
       <Panel>
         <table className="w-full text-sm">
           <thead>
@@ -29,8 +74,8 @@ export default function EngineeringPage() {
           </thead>
           <tbody>
             {rows.length === 0 && <EmptyRow colSpan={2}>{t("eng.empty")}</EmptyRow>}
-            {rows.map((row, index) => (
-              <tr key={index} className="border-b border-line last:border-0">
+            {rows.map((row) => (
+              <tr key={row.id} className="border-b border-line last:border-0">
                 <td className={`${td} num`}>{row.action}</td>
                 <td className={`${td} num text-text-dim`}>{formatWhen(row.at, locale)}</td>
               </tr>
@@ -38,6 +83,7 @@ export default function EngineeringPage() {
           </tbody>
         </table>
       </Panel>
+      <MoreButton show={more} onClick={() => void load(rows[rows.length - 1]?.id)} />
     </Shell>
   );
 }

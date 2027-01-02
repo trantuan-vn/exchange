@@ -1237,6 +1237,151 @@ pub async fn insert_compliance(
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct FxRateRequest {
+    pub vnd_per_usd_numerator: String,
+    pub vnd_per_usd_denominator: String,
+    pub effective_at: Option<String>,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
+    pub reason: String,
+}
+
+fn positive_integer(value: &str) -> Result<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(ExchangeError::InvalidParameter {
+            message: "numerator and denominator must be positive integers".into(),
+        });
+    }
+    let parsed: u128 = trimmed
+        .parse()
+        .map_err(|_| ExchangeError::InvalidParameter {
+            message: "numerator and denominator must be positive integers".into(),
+        })?;
+    if parsed == 0 {
+        return Err(ExchangeError::InvalidParameter {
+            message: "numerator and denominator must be positive integers".into(),
+        });
+    }
+    Ok(parsed.to_string())
+}
+
+#[utoipa::path(post, path = "/ops/parameters/fx-rate", request_body = FxRateRequest, responses((status = 200, description = "Row inserted")), tag = "ops")]
+pub async fn insert_fx_rate(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<FxRateRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let db = state.db.clone();
+    let numerator = positive_integer(&request.vnd_per_usd_numerator)?;
+    let denominator = positive_integer(&request.vnd_per_usd_denominator)?;
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "vnd_per_usd_numerator": numerator,
+        "vnd_per_usd_denominator": denominator,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_fx_rate",
+        "venue",
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT fx_rates_insert($1, $2::numeric, $3::numeric, $4, $5, $6, $7)",
+            )
+            .bind(crate::venue::id())
+            .bind(&numerator)
+            .bind(&denominator)
+            .bind(effective)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&request.reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PriceMarkRequest {
+    pub token: String,
+    pub vnd_numerator: String,
+    pub vnd_denominator: String,
+    pub effective_at: Option<String>,
+    #[serde(default)]
+    pub actor_b: Option<Uuid>,
+    pub reason: String,
+}
+
+#[utoipa::path(post, path = "/ops/parameters/price-mark", request_body = PriceMarkRequest, responses((status = 200, description = "Row inserted")), tag = "ops")]
+pub async fn insert_price_mark(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<PriceMarkRequest>,
+) -> Result<Json<serde_json::Value>> {
+    let session = role(&state, &headers, "legal").await?;
+    let db = state.db.clone();
+    let token = request.token.trim().to_uppercase();
+    if token.is_empty() {
+        return Err(ExchangeError::InvalidParameter {
+            message: "token is required".into(),
+        });
+    }
+    let numerator = positive_integer(&request.vnd_numerator)?;
+    let denominator = positive_integer(&request.vnd_denominator)?;
+    let effective = parse_time(request.effective_at.as_deref())?;
+    let payload = serde_json::json!({
+        "token": token,
+        "vnd_numerator": numerator,
+        "vnd_denominator": denominator,
+        "effective_at": request.effective_at,
+        "reason": request.reason,
+    });
+    let insert_token = token.clone();
+    let insert_numerator = numerator.clone();
+    let insert_denominator = denominator.clone();
+    let insert_reason = request.reason.clone();
+    let id: Uuid = ops::dual::run(
+        &db,
+        &session,
+        "param_price_mark",
+        &token,
+        "legal",
+        "legal",
+        &payload,
+        request.reason.trim().to_string(),
+        move |pair, db| async move {
+            sqlx::query_scalar(
+                "SELECT price_marks_insert($1, $2, $3::numeric, $4::numeric, $5, $6, $7, $8)",
+            )
+            .bind(crate::venue::id())
+            .bind(&insert_token)
+            .bind(&insert_numerator)
+            .bind(&insert_denominator)
+            .bind(effective)
+            .bind(pair.actor_a)
+            .bind(pair.actor_b)
+            .bind(&insert_reason)
+            .fetch_one(&db.postgres)
+            .await
+            .map_err(raised)
+        },
+    )
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct RiskCapRequest {
     pub max_order_quote: String,
     pub max_open_orders: i32,

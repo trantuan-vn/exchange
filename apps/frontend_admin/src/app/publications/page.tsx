@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { DualBlock, Toast } from "@/components/desk";
+import { DualBlock, TabBar, Toast } from "@/components/desk";
 import { Button, EmptyRow, Note, PageHeader, Panel, StatusBadge, fieldClass, td, th } from "@/components/ui";
 import { dualBody, dualMessage, hasRole, loadStaff, opsJson, reasonError, type DualPending } from "@/lib/ops";
 import { formatWhen } from "@/lib/labels";
@@ -49,6 +49,7 @@ export default function PublicationsPage() {
   const [noteId, setNoteId] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [tab, setTab] = useState("procedures");
   const staff = typeof window === "undefined" ? null : loadStaff();
 
   async function load() {
@@ -77,7 +78,10 @@ export default function PublicationsPage() {
       const waiting = body.ok ? (body.body.open ?? []) : [];
       const disclosure = waiting.find((item) => item.kind === "disclosure");
       const pendingKind = disclosure?.payload?.kind;
-      if (typeof pendingKind === "string") setKind(pendingKind);
+      if (typeof pendingKind === "string") {
+        setKind(pendingKind);
+        setTab("disclosures");
+      }
       const procedure = waiting.find((item) => item.kind === "procedure");
       if (procedure?.target) {
         const [nextCode, nextStatus] = procedure.target.split(":");
@@ -144,7 +148,16 @@ export default function PublicationsPage() {
     <Shell roles={["legal", "market"]}>
       <PageHeader title={t("nav.publications")} />
       {due && <Note tone={late ? "danger" : "warn"}>{late ? t("pub.late") : t("pub.due")}</Note>}
-      {(hasRole(staff, "legal") || hasRole(staff, "market")) && (
+      <TabBar
+        tabs={[
+          { id: "procedures", label: t("desk.procedures") },
+          { id: "disclosures", label: t("desk.disclosures") },
+          { id: "incidents", label: t("desk.incidents") },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === "procedures" && (hasRole(staff, "legal") || hasRole(staff, "market")) && (
         <>
           <Panel className={due ? "mt-4" : undefined}>
             <table className="w-full text-sm">
@@ -194,7 +207,11 @@ export default function PublicationsPage() {
               confirmLabel={t("pub.insert")}
             />
           </div>
-          <h2 className="mb-2 mt-6 text-lg font-medium">{t("pub.disclosures")}</h2>
+        </>
+      )}
+      {tab === "disclosures" && (hasRole(staff, "legal") || hasRole(staff, "market")) && (
+        <>
+          <h2 className="mb-2 text-lg font-medium">{t("pub.disclosures")}</h2>
           <Panel>
             <table className="w-full text-sm">
               <thead>
@@ -253,61 +270,65 @@ export default function PublicationsPage() {
           </div>
         </>
       )}
-      <h2 className="mb-2 mt-6 text-lg font-medium">{t("pub.incidents")}</h2>
-      <Panel>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-line">
-              <th className={th}>{t("pub.level")}</th>
-              <th className={th}>{t("pub.impact")}</th>
-              <th className={th}>{t("wd.col.time")}</th>
-              <th className={th}>{t("reason.label")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {incidents.length === 0 && <EmptyRow colSpan={4}>{t("pub.empty")}</EmptyRow>}
-            {incidents.map((row) => (
-              <tr key={row.id} className="border-b border-line last:border-0">
-                <td className={td}>{row.level}</td>
-                <td className={td}>{row.customer_impact ? t("params.on") : t("params.off")}</td>
-                <td className={`${td} num text-text-dim`}>{formatWhen(row.opened_at, locale)}</td>
-                <td className={td}>{row.reason}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Panel>
-      {hasRole(staff, "market") && (
-        <div className="mt-4 max-w-lg space-y-3">
-          <select className={fieldClass} value={level} onChange={(event) => setLevel(event.target.value)}>
-            <option value="S1">S1</option>
-            <option value="S2">S2</option>
-            <option value="S3">S3</option>
-          </select>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={impact} onChange={(event) => setImpact(event.target.checked)} />
-            {t("pub.impact")}
-          </label>
-          <ReasonBox value={reason} onChange={setReason} />
-          <Button type="button" onClick={() => void openIncident()}>
-            {t("pub.openIncident")}
-          </Button>
-          <input
-            className={fieldClass}
-            value={noteId}
-            onChange={(event) => setNoteId(event.target.value)}
-            placeholder="id"
-          />
-          <input
-            className={fieldClass}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder={t("pub.note")}
-          />
-          <Button type="button" onClick={() => void addNote()}>
-            {t("pub.note")}
-          </Button>
-        </div>
+      {tab === "incidents" && (
+        <>
+          <h2 className="mb-2 text-lg font-medium">{t("pub.incidents")}</h2>
+          <Panel>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-line">
+                  <th className={th}>{t("pub.level")}</th>
+                  <th className={th}>{t("pub.impact")}</th>
+                  <th className={th}>{t("wd.col.time")}</th>
+                  <th className={th}>{t("reason.label")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {incidents.length === 0 && <EmptyRow colSpan={4}>{t("pub.empty")}</EmptyRow>}
+                {incidents.map((row) => (
+                  <tr key={row.id} className="border-b border-line last:border-0">
+                    <td className={td}>{row.level}</td>
+                    <td className={td}>{row.customer_impact ? t("params.on") : t("params.off")}</td>
+                    <td className={`${td} num text-text-dim`}>{formatWhen(row.opened_at, locale)}</td>
+                    <td className={td}>{row.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Panel>
+          {hasRole(staff, "market") && (
+            <div className="mt-4 max-w-lg space-y-3">
+              <select className={fieldClass} value={level} onChange={(event) => setLevel(event.target.value)}>
+                <option value="S1">S1</option>
+                <option value="S2">S2</option>
+                <option value="S3">S3</option>
+              </select>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={impact} onChange={(event) => setImpact(event.target.checked)} />
+                {t("pub.impact")}
+              </label>
+              <ReasonBox value={reason} onChange={setReason} />
+              <Button type="button" onClick={() => void openIncident()}>
+                {t("pub.openIncident")}
+              </Button>
+              <input
+                className={fieldClass}
+                value={noteId}
+                onChange={(event) => setNoteId(event.target.value)}
+                placeholder="id"
+              />
+              <input
+                className={fieldClass}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder={t("pub.note")}
+              />
+              <Button type="button" onClick={() => void addNote()}>
+                {t("pub.note")}
+              </Button>
+            </div>
+          )}
+        </>
       )}
       <Toast text={message} />
     </Shell>

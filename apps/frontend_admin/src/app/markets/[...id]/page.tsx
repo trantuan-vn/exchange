@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { ConfirmDestroy, DualBlock, Toast } from "@/components/desk";
+import { ConfirmDestroy, DualBlock, TabBar, Toast } from "@/components/desk";
 import { MarketDraftPanel } from "@/components/draft";
 import { Button, Note, PageHeader, Panel, StatusBadge, fieldClass } from "@/components/ui";
 import {
@@ -65,6 +65,7 @@ export default function MarketDetailPage() {
   const [slip, setSlip] = useState("500");
   const [note, setNote] = useState<string | null>(null);
   const [statusPending, setStatusPending] = useState<DualPending | null>(null);
+  const [tab, setTab] = useState("status");
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<Detail>(marketApiPath(id));
@@ -288,7 +289,15 @@ export default function MarketDetailPage() {
               onStale={load}
             />
           )}
-          {canMarket && detail.status !== "delisted" && (
+          <TabBar
+            tabs={[
+              { id: "status", label: t("desk.status") },
+              ...(canMarket ? [{ id: "params", label: t("desk.params") }] : []),
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab === "status" && canMarket && detail.status !== "delisted" && (
             <Panel className="space-y-3 p-4">
               <ReasonBox value={reason} onChange={setReason} />
               {detail.status === "trading" && (
@@ -371,7 +380,7 @@ export default function MarketDetailPage() {
               </div>
             </Panel>
           )}
-          {canMarket && (
+          {tab === "params" && canMarket && (
             <Panel className="space-y-3 p-4">
               <p className="text-sm font-medium">{t("markets.params")}</p>
               <div className="grid gap-2 sm:grid-cols-2">

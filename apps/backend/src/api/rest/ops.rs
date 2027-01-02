@@ -176,6 +176,14 @@ pub fn router() -> Router<AppState> {
             post(super::ops_crud::insert_compliance),
         )
         .route(
+            "/ops/parameters/fx-rate",
+            post(super::ops_crud::insert_fx_rate),
+        )
+        .route(
+            "/ops/parameters/price-mark",
+            post(super::ops_crud::insert_price_mark),
+        )
+        .route(
             "/ops/parameters/risk-caps",
             post(super::ops_crud::insert_risk_caps),
         )
@@ -2132,19 +2140,58 @@ pub async fn today(
     Ok(Json(serde_json::Value::Object(body)))
 }
 
-#[utoipa::path(get, path = "/ops/engineering", responses((status = 200, description = "Technical log")), tag = "ops")]
+#[utoipa::path(get, path = "/ops/engineering", params(super::ops_crud::ListQuery), responses((status = 200, description = "Technical log")), tag = "ops")]
 pub async fn engineering(
     State(state): State<AppState>,
     headers: HeaderMap,
+    Query(query): Query<super::ops_crud::ListQuery>,
 ) -> Result<Json<serde_json::Value>> {
     role(&state, &headers, "engineering").await?;
+    let from = match query.from.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(
+            DateTime::parse_from_rfc3339(value)
+                .map_err(|_| ExchangeError::InvalidParameter {
+                    message: "from must be RFC3339".into(),
+                })?
+                .with_timezone(&Utc),
+        ),
+    };
+    let to = match query.to.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(
+            DateTime::parse_from_rfc3339(value)
+                .map_err(|_| ExchangeError::InvalidParameter {
+                    message: "to must be RFC3339".into(),
+                })?
+                .with_timezone(&Utc),
+        ),
+    };
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query(
-        "SELECT action, at FROM audit_log WHERE actor_staff_id IS NOT NULL ORDER BY id DESC LIMIT 50",
+        "SELECT id, action, at FROM audit_log
+         WHERE actor_staff_id IS NOT NULL
+           AND ($1::text IS NULL OR action = $1)
+           AND ($2::timestamptz IS NULL OR at >= $2)
+           AND ($3::timestamptz IS NULL OR at <= $3)
+           AND ($4::bigint IS NULL OR id < $4)
+         ORDER BY id DESC LIMIT $5",
     )
+    .bind(query.action.as_deref().filter(|value| !value.is_empty()))
+    .bind(from)
+    .bind(to)
+    .bind(
+        query
+            .cursor
+            .as_ref()
+            .and_then(|value| value.parse::<i64>().ok()),
+    )
+    .bind(limit)
     .fetch_all(&state.db.postgres)
     .await?;
     Ok(Json(serde_json::json!({
         "events": rows.iter().map(|row| serde_json::json!({
+            "id": row.get::<i64, _>("id"),
             "action": row.get::<String, _>("action"),
             "at": row.get::<DateTime<Utc>, _>("at"),
         })).collect::<Vec<_>>()
@@ -2886,6 +2933,8 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::staff_disable, crate::api::rest::ops_crud::staff_subject,
         crate::api::rest::ops_crud::insert_surveillance, crate::api::rest::ops_crud::insert_complaints,
         crate::api::rest::ops_crud::insert_tax, crate::api::rest::ops_crud::insert_compliance,
+        crate::api::rest::ops_crud::insert_fx_rate,
+        crate::api::rest::ops_crud::insert_price_mark,
         crate::api::rest::ops_crud::insert_risk_caps, crate::api::rest::ops_crud::insert_circuit,
         crate::api::rest::ops_crud::insert_market_risk, crate::api::rest::ops_crud::insert_house_limits,
         crate::api::rest::ops_crud::insert_user_bots, crate::api::rest::ops_crud::insert_asset_policy,
@@ -2911,6 +2960,8 @@ pub async fn book_stats(
         crate::api::rest::ops_crud::StaffDisableRequest, crate::api::rest::ops_crud::StaffSubjectRequest,
         crate::api::rest::ops_crud::SurveillanceParamRequest, crate::api::rest::ops_crud::ComplaintParamRequest,
         crate::api::rest::ops_crud::TaxParamRequest, crate::api::rest::ops_crud::ComplianceParamRequest,
+        crate::api::rest::ops_crud::FxRateRequest,
+        crate::api::rest::ops_crud::PriceMarkRequest,
         crate::api::rest::ops_crud::RiskCapRequest, crate::api::rest::ops_crud::CircuitParamRequest,
         crate::api::rest::ops_crud::MarketRiskRequest, crate::api::rest::ops_crud::HouseLimitRequest,
         crate::api::rest::ops_crud::UserBotsRequest, crate::api::rest::ops_crud::AssetPolicyRequest,

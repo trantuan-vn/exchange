@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ReasonBox, Shell } from "@/components/Shell";
-import { DualBlock, Toast } from "@/components/desk";
+import { DualBlock, FilterBar, FilterField, TabBar, Toast } from "@/components/desk";
 import { Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import {
   confirmingSeat,
@@ -23,6 +23,11 @@ import { cn } from "@/lib/utils";
 type Tax = { withholding_bps: number; rounding: string; effective_at: string };
 type Complaints = { deadline_days: number; effective_at: string };
 type Travel = { travel_rule_usd_cents: number; effective_at: string };
+type FxRate = {
+  vnd_per_usd_numerator: string;
+  vnd_per_usd_denominator: string;
+  effective_at: string;
+};
 type Surveillance = {
   enabled: boolean;
   wash_window_seconds: number;
@@ -81,11 +86,22 @@ type AssetPolicy = {
   opening?: boolean;
   created_by?: string;
 };
+type PriceMark = {
+  token: string;
+  vnd_numerator: string;
+  vnd_denominator: string;
+  effective_at: string;
+  created_by?: string;
+};
+type TokenRow = { ticker: string; name: string; decimals: number };
 type Current = {
   tax?: Tax | null;
   complaints?: Complaints | null;
   surveillance?: Surveillance | null;
   travel_rule?: Travel | null;
+  fx_rate?: FxRate | null;
+  price_marks?: PriceMark[];
+  tokens?: TokenRow[];
   risk_caps?: RiskCaps | null;
   circuit_breakers?: Circuit[];
   market_risk?: MarketRisk[];
@@ -98,6 +114,8 @@ type History = {
   complaints?: Complaints[];
   surveillance?: Surveillance[];
   travel_rule?: Travel[];
+  fx_rate?: FxRate[];
+  price_marks?: PriceMark[];
   risk_caps?: (RiskCaps & { actor_a?: string | null; actor_b?: string | null; reason?: string | null })[];
   circuit_breakers?: Circuit[];
   market_risk?: MarketRisk[];
@@ -132,6 +150,27 @@ function amount(value: string | number, locale: string): string {
     return new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US").format(BigInt(value));
   } catch {
     return String(value);
+  }
+}
+
+function rateLabel(row: FxRate, locale: string): string {
+  if (row.vnd_per_usd_denominator === "1") return amount(row.vnd_per_usd_numerator, locale);
+  return `${amount(row.vnd_per_usd_numerator, locale)} / ${amount(row.vnd_per_usd_denominator, locale)}`;
+}
+
+function markLabel(row: PriceMark, locale: string): string {
+  if (row.vnd_denominator === "1") return amount(row.vnd_numerator, locale);
+  return `${amount(row.vnd_numerator, locale)} / ${amount(row.vnd_denominator, locale)}`;
+}
+
+function thresholdVnd(cents: number, numerator: string, denominator: string): string | null {
+  try {
+    const top = BigInt(cents) * BigInt(numerator);
+    const bottom = BigInt(100) * BigInt(denominator);
+    if (bottom <= BigInt(0)) return null;
+    return ((top + bottom - BigInt(1)) / bottom).toString();
+  } catch {
+    return null;
   }
 }
 
@@ -180,11 +219,23 @@ export default function RiskPage() {
   const [note, setNote] = useState<string | null>(null);
   const [effective, setEffective] = useState(localInputValue());
   const [reason, setReason] = useState("");
+  const [tab, setTab] = useState("overview");
+  const [query, setQuery] = useState("");
+  const [rowQuery, setRowQuery] = useState("");
 
   const [taxBps, setTaxBps] = useState("");
   const [taxRound, setTaxRound] = useState("down");
   const [deadline, setDeadline] = useState("");
   const [travel, setTravel] = useState("");
+  const [fxNum, setFxNum] = useState("");
+  const [fxDen, setFxDen] = useState("1");
+  const [fxPending, setFxPending] = useState<DualPending | null>(null);
+  const fxLocked = confirmingSeat(fxPending);
+  const [markToken, setMarkToken] = useState("");
+  const [markNum, setMarkNum] = useState("");
+  const [markDen, setMarkDen] = useState("1");
+  const [markPending, setMarkPending] = useState<DualPending | null>(null);
+  const markLocked = confirmingSeat(markPending);
   const [surv, setSurv] = useState<Record<string, string>>({});
   const [survOn, setSurvOn] = useState(true);
   const [caps, setCaps] = useState({
@@ -240,6 +291,10 @@ export default function RiskPage() {
     }
     if (now.body.complaints) setDeadline(String(now.body.complaints.deadline_days));
     if (now.body.travel_rule) setTravel(String(now.body.travel_rule.travel_rule_usd_cents));
+    if (now.body.fx_rate) {
+      setFxNum(now.body.fx_rate.vnd_per_usd_numerator);
+      setFxDen(now.body.fx_rate.vnd_per_usd_denominator);
+    }
     if (now.body.surveillance) {
       const row = now.body.surveillance;
       setSurvOn(row.enabled);
@@ -291,11 +346,24 @@ export default function RiskPage() {
         min_withdrawal_atoms: asset.min_withdrawal_atoms,
       }));
     }
+    const firstToken =
+      now.body.price_marks?.[0]?.token ?? now.body.tokens?.find((row) => row.ticker !== "VND")?.ticker ?? "";
+    setMarkToken((value) => value || firstToken);
+    const mark = now.body.price_marks?.find((row) => row.token === firstToken);
+    if (mark) {
+      setMarkNum((value) => value || mark.vnd_numerator);
+      setMarkDen((value) => value || mark.vnd_denominator);
+    }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const next = new URLSearchParams(window.location.search).get("tab");
+    if (next) setTab(next);
+  }, []);
 
   useEffect(() => {
     if (!policyToken || policyToken === "VND") return;
@@ -319,6 +387,33 @@ export default function RiskPage() {
       clearTimeout(timer);
     };
   }, [policyToken]);
+
+  const takeFxPending = useCallback((pending: DualPending | null) => {
+    setFxPending(pending);
+    if (pending) setTab("fx_rate");
+    const payload = pending?.payload;
+    if (!payload) return;
+    if (typeof payload.vnd_per_usd_numerator === "string") setFxNum(payload.vnd_per_usd_numerator);
+    if (typeof payload.vnd_per_usd_denominator === "string") setFxDen(payload.vnd_per_usd_denominator);
+    if (typeof payload.effective_at === "string") {
+      const date = new Date(payload.effective_at);
+      if (!Number.isNaN(date.getTime())) setEffective(localInputValue(date));
+    }
+  }, []);
+
+  const takeMarkPending = useCallback((pending: DualPending | null) => {
+    setMarkPending(pending);
+    if (pending) setTab("price_marks");
+    const payload = pending?.payload;
+    if (!payload) return;
+    if (typeof payload.token === "string") setMarkToken(payload.token);
+    if (typeof payload.vnd_numerator === "string") setMarkNum(payload.vnd_numerator);
+    if (typeof payload.vnd_denominator === "string") setMarkDen(payload.vnd_denominator);
+    if (typeof payload.effective_at === "string") {
+      const date = new Date(payload.effective_at);
+      if (!Number.isNaN(date.getTime())) setEffective(localInputValue(date));
+    }
+  }, []);
 
   function ready(pending?: DualPending | null): string | null {
     if (!confirmingSeat(pending)) {
@@ -375,10 +470,108 @@ export default function RiskPage() {
   );
   const tokens = Array.from(
     new Set([
+      ...(current?.tokens ?? []).map((row) => row.ticker),
+      ...(current?.price_marks ?? []).map((row) => row.token),
       ...(current?.house_limits ?? []).map((row) => row.token),
       ...(current?.asset_policies ?? []).map((row) => row.token),
     ])
   );
+  const groups = current
+    ? (
+        [
+          "tax" in current
+            ? {
+                id: "tax",
+                label: t("params.tax"),
+                current: current.tax ? `${current.tax.withholding_bps} bps` : "—",
+                when: current.tax ? when(current.tax.effective_at) : "—",
+              }
+            : null,
+          "complaints" in current
+            ? {
+                id: "complaints",
+                label: t("params.complaints"),
+                current: current.complaints ? String(current.complaints.deadline_days) : "—",
+                when: current.complaints ? when(current.complaints.effective_at) : "—",
+              }
+            : null,
+          "surveillance" in current
+            ? {
+                id: "surveillance",
+                label: t("params.surveillance"),
+                current: current.surveillance ? onOff(current.surveillance.enabled) : "—",
+                when: current.surveillance ? when(current.surveillance.effective_at) : "—",
+              }
+            : null,
+          "fx_rate" in current
+            ? {
+                id: "fx_rate",
+                label: t("params.fx"),
+                current: current.fx_rate ? rateLabel(current.fx_rate, locale) : "—",
+                when: current.fx_rate ? when(current.fx_rate.effective_at) : "—",
+              }
+            : null,
+          "price_marks" in current
+            ? {
+                id: "price_marks",
+                label: t("params.price"),
+                current: `${(current.price_marks ?? []).length}/${(current.tokens ?? []).filter((row) => row.ticker !== "VND").length}`,
+                when: current.price_marks?.[0] ? when(current.price_marks[0].effective_at) : "—",
+              }
+            : null,
+          "travel_rule" in current
+            ? {
+                id: "travel_rule",
+                label: t("params.travel"),
+                current: current.travel_rule ? String(current.travel_rule.travel_rule_usd_cents) : "—",
+                when: current.travel_rule ? when(current.travel_rule.effective_at) : "—",
+              }
+            : null,
+          "risk_caps" in current
+            ? {
+                id: "risk_caps",
+                label: t("params.risk"),
+                current: current.risk_caps ? current.risk_caps.max_order_quote : "—",
+                when: current.risk_caps?.effective_at ? when(current.risk_caps.effective_at) : "—",
+              }
+            : null,
+          "circuit_breakers" in current
+            ? {
+                id: "circuit_breakers",
+                label: t("risk.circuit"),
+                current: String((current.circuit_breakers ?? []).length),
+                when: current.circuit_breakers?.[0] ? when(current.circuit_breakers[0].effective_at) : "—",
+              }
+            : null,
+          "market_risk" in current
+            ? {
+                id: "market_risk",
+                label: t("risk.marketRisk"),
+                current: String((current.market_risk ?? []).length),
+                when: current.market_risk?.[0] ? when(current.market_risk[0].effective_at) : "—",
+              }
+            : null,
+          "house_limits" in current
+            ? {
+                id: "house_limits",
+                label: t("risk.house"),
+                current: String((current.house_limits ?? []).length),
+                when: current.house_limits?.[0] ? when(current.house_limits[0].effective_at) : "—",
+              }
+            : null,
+          "asset_policies" in current
+            ? {
+                id: "asset_policies",
+                label: t("risk.assets"),
+                current: String((current.asset_policies ?? []).length),
+                when: current.asset_policies?.[0] ? when(current.asset_policies[0].effective_at) : "—",
+              }
+            : null,
+        ] as ({ id: string; label: string; current: string; when: string } | null)[]
+      ).filter((row): row is { id: string; label: string; current: string; when: string } => row !== null)
+    : [];
+  const visibleGroups = groups.filter((row) => row.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const needle = rowQuery.trim().toUpperCase();
 
   return (
     <Shell roles={ROLES}>
@@ -386,7 +579,52 @@ export default function RiskPage() {
       {failed && <p className="text-sm">{t("risk.failed")}</p>}
       {current && (
         <div className="space-y-4">
-          {"tax" in current && (
+          <TabBar
+            tabs={[
+              { id: "overview", label: t("desk.overview") },
+              ...groups.map((row) => ({ id: row.id, label: row.label })),
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {tab === "overview" && (
+            <section>
+              <p className="mb-3 text-sm text-text-dim">{t("risk.overviewHint")}</p>
+              <FilterBar>
+                <FilterField label={t("desk.search")}>
+                  <input className={fieldClass} value={query} onChange={(event) => setQuery(event.target.value)} />
+                </FilterField>
+              </FilterBar>
+              <Panel>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("desk.overview")}</th>
+                      <th className={th}>{t("risk.current")}</th>
+                      <th className={th}>{t("params.effective")}</th>
+                      <th className={th} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleGroups.length === 0 && <EmptyRow colSpan={4}>{t("params.empty")}</EmptyRow>}
+                    {visibleGroups.map((row) => (
+                      <tr key={row.id} className="border-b border-line last:border-0">
+                        <td className={td}>{row.label}</td>
+                        <td className={`${td} num`}>{row.current}</td>
+                        <td className={`${td} num text-text-dim`}>{row.when}</td>
+                        <td className={td}>
+                          <button type="button" className="text-sm text-brand" onClick={() => setTab(row.id)}>
+                            {t("desk.open")}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Panel>
+            </section>
+          )}
+          {tab === "tax" && "tax" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("params.tax")}</h2>
               <Panel className="space-y-3 p-4">
@@ -463,7 +701,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"complaints" in current && (
+          {tab === "complaints" && "complaints" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("params.complaints")}</h2>
               <Panel className="space-y-3 p-4">
@@ -514,7 +752,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"surveillance" in current && (
+          {tab === "surveillance" && "surveillance" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("params.surveillance")}</h2>
               <Panel className="space-y-3 p-4">
@@ -607,7 +845,291 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"travel_rule" in current && (
+          {tab === "fx_rate" && "fx_rate" in current && (
+            <section>
+              <h2 className="mb-2 text-sm">{t("params.fx")}</h2>
+              <Panel className="space-y-3 p-4">
+                {current.fx_rate ? (
+                  <Pairs
+                    rows={[
+                      {
+                        label: t("params.fx.rate"),
+                        current: rateLabel(current.fx_rate, locale),
+                        next: canLegal ? (
+                          <div className="flex gap-2">
+                            <input
+                              className={fieldClass}
+                              value={fxNum}
+                              readOnly={fxLocked}
+                              onChange={(event) => setFxNum(event.target.value)}
+                              aria-label={t("params.fx.num")}
+                            />
+                            <input
+                              className={fieldClass}
+                              value={fxDen}
+                              readOnly={fxLocked}
+                              onChange={(event) => setFxDen(event.target.value)}
+                              aria-label={t("params.fx.den")}
+                            />
+                          </div>
+                        ) : undefined,
+                      },
+                      {
+                        label: t("params.fx.num"),
+                        current: amount(current.fx_rate.vnd_per_usd_numerator, locale),
+                      },
+                      {
+                        label: t("params.fx.den"),
+                        current: amount(current.fx_rate.vnd_per_usd_denominator, locale),
+                      },
+                      ...(current.travel_rule
+                        ? [
+                            {
+                              label: t("params.fx.threshold"),
+                              current: amount(
+                                thresholdVnd(
+                                  current.travel_rule.travel_rule_usd_cents,
+                                  current.fx_rate.vnd_per_usd_numerator,
+                                  current.fx_rate.vnd_per_usd_denominator
+                                ) ?? "",
+                                locale
+                              ),
+                            },
+                          ]
+                        : []),
+                      { label: t("params.effective"), current: when(current.fx_rate.effective_at) },
+                    ]}
+                  />
+                ) : (
+                  <>
+                    <p className="text-sm text-text-dim">{t("params.empty")}</p>
+                    {canLegal && (
+                      <Pairs
+                        rows={[
+                          {
+                            label: t("params.fx.num"),
+                            current: "—",
+                            next: (
+                              <input
+                                className={fieldClass}
+                                value={fxNum}
+                                readOnly={fxLocked}
+                                onChange={(event) => setFxNum(event.target.value)}
+                              />
+                            ),
+                          },
+                          {
+                            label: t("params.fx.den"),
+                            current: "—",
+                            next: (
+                              <input
+                                className={fieldClass}
+                                value={fxDen}
+                                readOnly={fxLocked}
+                                onChange={(event) => setFxDen(event.target.value)}
+                              />
+                            ),
+                          },
+                        ]}
+                      />
+                    )}
+                  </>
+                )}
+                <HistoryTable
+                  rows={(history?.fx_rate ?? []).map((row) => [
+                    rateLabel(row, locale),
+                    amount(row.vnd_per_usd_numerator, locale),
+                    amount(row.vnd_per_usd_denominator, locale),
+                    when(row.effective_at),
+                  ])}
+                  heads={[t("params.fx.rate"), t("params.fx.num"), t("params.fx.den"), t("params.effective")]}
+                />
+                {canLegal && (
+                  <WriteDoor
+                    dual
+                    role="legal"
+                    kind="param_fx_rate"
+                    target="venue"
+                    reason={reason}
+                    onReason={setReason}
+                    effective={effective}
+                    onEffective={setEffective}
+                    onPending={takeFxPending}
+                    disabled={!staff?.may_approve}
+                    onConfirm={(pending) => {
+                      const at = ready(pending);
+                      if (!at) return;
+                      void send(
+                        "/ops/parameters/fx-rate",
+                        {
+                          vnd_per_usd_numerator: fxNum,
+                          vnd_per_usd_denominator: fxDen,
+                          effective_at: at,
+                          reason,
+                        },
+                        pending
+                      );
+                    }}
+                  />
+                )}
+              </Panel>
+            </section>
+          )}
+
+          {tab === "price_marks" && "price_marks" in current && (
+            <section>
+              <h2 className="mb-2 text-sm">{t("params.price")}</h2>
+              <Panel className="space-y-3 p-4">
+                <FilterBar>
+                  <FilterField label={t("list.search")}>
+                    <input
+                      className={fieldClass}
+                      value={rowQuery}
+                      onChange={(event) => setRowQuery(event.target.value.toUpperCase())}
+                    />
+                  </FilterField>
+                </FilterBar>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-line">
+                      <th className={th}>{t("assets.ticker")}</th>
+                      <th className={th}>{t("params.price.rate")}</th>
+                      <th className={th}>{t("params.effective")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(current.tokens ?? [])
+                      .filter((row) => row.ticker !== "VND" && (!needle || row.ticker.includes(needle)))
+                      .map((token) => {
+                        const mark = (current.price_marks ?? []).find((row) => row.token === token.ticker);
+                        return (
+                          <tr
+                            key={token.ticker}
+                            className="cursor-pointer border-b border-line last:border-0"
+                            onClick={() => {
+                              setMarkToken(token.ticker);
+                              if (mark) {
+                                setMarkNum(mark.vnd_numerator);
+                                setMarkDen(mark.vnd_denominator);
+                              }
+                            }}
+                          >
+                            <td className={td}>{token.ticker}</td>
+                            <td className={`${td} num`}>
+                              {mark ? markLabel(mark, locale) : t("params.price.missing")}
+                            </td>
+                            <td className={`${td} num text-text-dim`}>{mark ? when(mark.effective_at) : "—"}</td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+                <HistoryTable
+                  rows={(history?.price_marks ?? [])
+                    .filter((row) => !needle || row.token.includes(needle))
+                    .map((row) => [
+                      row.token,
+                      markLabel(row, locale),
+                      amount(row.vnd_numerator, locale),
+                      amount(row.vnd_denominator, locale),
+                      when(row.effective_at),
+                      row.created_by ? shortId(row.created_by) : "—",
+                    ])}
+                  heads={[
+                    t("assets.ticker"),
+                    t("params.price.rate"),
+                    t("params.price.num"),
+                    t("params.price.den"),
+                    t("params.effective"),
+                    t("risk.actor"),
+                  ]}
+                />
+                {canLegal && (
+                  <>
+                    <Pairs
+                      rows={[
+                        {
+                          label: t("assets.ticker"),
+                          current: markToken || "—",
+                          next: (
+                            <select
+                              className={fieldClass}
+                              value={markToken}
+                              disabled={markLocked}
+                              onChange={(event) => setMarkToken(event.target.value)}
+                            >
+                              {tokens
+                                .filter((token) => token !== "VND")
+                                .map((token) => (
+                                  <option key={token} value={token}>
+                                    {token}
+                                  </option>
+                                ))}
+                            </select>
+                          ),
+                        },
+                        {
+                          label: t("params.price.num"),
+                          current:
+                            (current.price_marks ?? []).find((row) => row.token === markToken)?.vnd_numerator ?? "—",
+                          next: (
+                            <input
+                              className={fieldClass}
+                              value={markNum}
+                              readOnly={markLocked}
+                              onChange={(event) => setMarkNum(event.target.value)}
+                            />
+                          ),
+                        },
+                        {
+                          label: t("params.price.den"),
+                          current:
+                            (current.price_marks ?? []).find((row) => row.token === markToken)?.vnd_denominator ?? "—",
+                          next: (
+                            <input
+                              className={fieldClass}
+                              value={markDen}
+                              readOnly={markLocked}
+                              onChange={(event) => setMarkDen(event.target.value)}
+                            />
+                          ),
+                        },
+                      ]}
+                    />
+                    <WriteDoor
+                      dual
+                      role="legal"
+                      kind="param_price_mark"
+                      target={markToken}
+                      reason={reason}
+                      onReason={setReason}
+                      effective={effective}
+                      onEffective={setEffective}
+                      onPending={takeMarkPending}
+                      disabled={!staff?.may_approve || !markToken}
+                      onConfirm={(pending) => {
+                        const at = ready(pending);
+                        if (!at) return;
+                        void send(
+                          "/ops/parameters/price-mark",
+                          {
+                            token: markToken,
+                            vnd_numerator: markNum,
+                            vnd_denominator: markDen,
+                            effective_at: at,
+                            reason,
+                          },
+                          pending
+                        );
+                      }}
+                    />
+                  </>
+                )}
+              </Panel>
+            </section>
+          )}
+
+          {tab === "travel_rule" && "travel_rule" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("params.travel")}</h2>
               <Panel className="space-y-3 p-4">
@@ -668,7 +1190,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"risk_caps" in current && (
+          {tab === "risk_caps" && "risk_caps" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("params.risk")}</h2>
               <Panel className="space-y-3 p-4">
@@ -849,7 +1371,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"circuit_breakers" in current && (
+          {tab === "circuit_breakers" && "circuit_breakers" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("risk.circuit")}</h2>
               <Panel className="space-y-3 p-4">
@@ -940,7 +1462,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"market_risk" in current && (
+          {tab === "market_risk" && "market_risk" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("risk.marketRisk")}</h2>
               <Panel className="space-y-3 p-4">
@@ -1010,7 +1532,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"house_limits" in current && (
+          {tab === "house_limits" && "house_limits" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("risk.house")}</h2>
               <Panel className="space-y-3 p-4">
@@ -1094,7 +1616,7 @@ export default function RiskPage() {
             </section>
           )}
 
-          {"asset_policies" in current && (
+          {tab === "asset_policies" && "asset_policies" in current && (
             <section>
               <h2 className="mb-2 text-sm">{t("risk.assets")}</h2>
               <Panel className="space-y-3 p-4">
@@ -1241,6 +1763,7 @@ function WriteDoor({
   onReason,
   effective,
   onEffective,
+  onPending,
   disabled,
   onConfirm,
 }: {
@@ -1253,6 +1776,7 @@ function WriteDoor({
   onReason: (value: string) => void;
   effective: string;
   onEffective: (value: string) => void;
+  onPending?: (pending: DualPending | null) => void;
   disabled?: boolean;
   onConfirm: (pending: DualPending | null) => void;
 }) {
@@ -1276,6 +1800,7 @@ function WriteDoor({
           target={target ?? ""}
           reason={reason}
           onReason={onReason}
+          onPending={onPending}
           needReason
           confirmLabel={t("risk.insert")}
           disabled={disabled}
