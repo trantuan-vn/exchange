@@ -238,6 +238,7 @@ export default function AssetsPage() {
   const [addrReason, setAddrReason] = useState("");
   const [custodyReason, setCustodyReason] = useState("");
   const [tab, setTab] = useState("catalog");
+  const [detailTab, setDetailTab] = useState("overview");
   const vn = staff?.venue_id === "vn";
   const missingBanks = (banks?.accounts ?? []).filter((row) => !row.declared);
   const opened = rows.find((row) => row.ticker === open);
@@ -246,6 +247,76 @@ export default function AssetsPage() {
   const fiatOpen = Boolean(banks?.credits_enabled && banks?.withdrawals_enabled);
   const clusterAddress = custody?.cluster_addresses?.find((row) => row.tier === addrTier)?.address;
   const memoBlocked = policy.network === "evm" && policy.contract.trim() !== "";
+  const tokenTabs = open
+    ? [
+        { id: "overview", label: t("desk.overview") },
+        { id: "policy", label: t("assets.policyGroup") },
+        ...(open !== "VND" ? [{ id: "sources", label: t("custody.sources") }] : []),
+        ...(open !== "VND" ? [{ id: "addresses", label: t("custody.addresses") }] : []),
+        ...(open !== "VND" ? [{ id: "custody", label: t("custody.title") }] : []),
+        ...(canLegal || canMarket ? [{ id: "draft", label: t("draft.assetTitle") }] : []),
+      ]
+    : [];
+  const tokenOverview = opened
+    ? [
+        { id: "overview", label: t("assets.name"), current: opened.name, when: "—" },
+        { id: "overview", label: t("assets.decimals"), current: String(opened.decimals), when: "—" },
+        {
+          id: opened.ticker === "VND" ? "overview" : "custody",
+          label: t("assets.credits"),
+          current: opened.credits_enabled ? t("assets.on") : t("assets.off"),
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: opened.ticker === "VND" ? "overview" : "custody",
+          label: t("assets.withdrawals"),
+          current: opened.withdrawals_enabled ? t("assets.on") : t("assets.off"),
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: "policy",
+          label: t("assets.confirmCredit"),
+          current: opened.confirmations_credit == null ? "—" : String(opened.confirmations_credit),
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: "policy",
+          label: t("assets.confirmFinal"),
+          current: opened.confirmations_final == null ? "—" : String(opened.confirmations_final),
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: "policy",
+          label: t("assets.dust"),
+          current: opened.dust_atoms ?? "—",
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: "policy",
+          label: t("assets.minWd"),
+          current: opened.min_withdrawal_atoms ?? "—",
+          when: opened.effective_at ? formatWhen(opened.effective_at, locale) : "—",
+        },
+        {
+          id: "policy",
+          label: t("assets.network"),
+          current: custody?.network ? `${custody.network}${custody.network_id ? ` · ${custody.network_id}` : ""}` : "—",
+          when: "—",
+        },
+        {
+          id: "sources",
+          label: t("custody.sources"),
+          current: String(custody?.sources.length ?? 0),
+          when: "—",
+        },
+        {
+          id: "addresses",
+          label: t("custody.addresses"),
+          current: String(custody?.addresses.length ?? 0),
+          when: "—",
+        },
+      ]
+    : [];
 
   const load = useCallback(async () => {
     const { ok, body } = await opsJson<{ assets?: Asset[] }>("/ops/assets");
@@ -278,28 +349,65 @@ export default function AssetsPage() {
 
   useEffect(() => {
     void load();
+    const params = new URLSearchParams(window.location.search);
+    const pageTab = params.get("tab");
+    const token = params.get("token");
+    if (pageTab === "create" || pageTab === "banks" || pageTab === "feed" || pageTab === "catalog") setTab(pageTab);
+    if (token) {
+      const nextDetail =
+        pageTab === "policy" ||
+        pageTab === "sources" ||
+        pageTab === "addresses" ||
+        pageTab === "custody" ||
+        pageTab === "draft" ||
+        pageTab === "overview"
+          ? pageTab
+          : "overview";
+      void show(token, nextDetail);
+    }
     void opsJson<{ open?: DualPending[] }>("/ops/dual").then((body) => {
       const waiting = body.ok ? (body.body.open ?? []) : [];
       const created = waiting.find((item) => item.kind === "asset_create");
       if (created?.target) setTicker(created.target);
+      if (!token && created) setTab("create");
+      const bank = waiting.find((item) => item.kind === "venue_bank");
+      if (bank?.target) setBankPurpose(bank.target as (typeof BANK_PURPOSES)[number]);
+      if (!token && !pageTab && bank) setTab("banks");
+      const feedWait = waiting.find((item) => item.kind === "fiat_feed");
+      if (!token && !pageTab && feedWait) setTab("feed");
       const policy = waiting.find(
-        (item) => item.kind === "asset_policy" || item.kind === "chain_source" || item.kind === "operating_address"
+        (item) =>
+          item.kind === "asset_policy" ||
+          item.kind === "chain_source" ||
+          item.kind === "operating_address" ||
+          item.kind === "asset_edit" ||
+          item.kind === "asset_remove"
       );
       const openTicker = policy?.target?.split(":")[0];
-      if (openTicker) void show(openTicker);
+      if (!token && openTicker) {
+        const nextDetail =
+          policy?.kind === "chain_source"
+            ? "sources"
+            : policy?.kind === "operating_address"
+              ? "addresses"
+              : policy?.kind === "asset_edit" || policy?.kind === "asset_remove"
+                ? "draft"
+                : "policy";
+        void show(openTicker, nextDetail);
+      }
       const source = waiting.find((item) => item.kind === "chain_source");
       const sourceLabel = source?.target?.split(":")[1];
       if (sourceLabel) setSourceName(sourceLabel);
       const address = waiting.find((item) => item.kind === "operating_address");
       const tier = address?.target?.split(":")[1];
       if (tier === "hot" || tier === "warm" || tier === "cold" || tier === "treasury") setAddrTier(tier);
-      const bank = waiting.find((item) => item.kind === "venue_bank");
-      if (bank?.target) setBankPurpose(bank.target as (typeof BANK_PURPOSES)[number]);
     });
   }, [load]);
 
-  async function show(next: string) {
+  async function show(next: string, nextTab = "overview") {
     setOpen(next);
+    setDetailTab(nextTab);
+    setTab("catalog");
     const { ok, body } = await opsJson<{ policies?: Policy[] }>(`/ops/assets/${next}/policies`);
     setHistory(ok ? (body.policies ?? []) : []);
     if (next === "VND") {
@@ -791,7 +899,10 @@ export default function AssetsPage() {
                 {rows.map((row) => (
                   <tr
                     key={row.ticker}
-                    className="cursor-pointer border-b border-line last:border-0"
+                    className={cn(
+                      "cursor-pointer border-b border-line last:border-0",
+                      open === row.ticker && "bg-surface-2"
+                    )}
                     onClick={() => void show(row.ticker)}
                   >
                     <td className={`${td} font-medium`}>{row.ticker}</td>
@@ -806,26 +917,90 @@ export default function AssetsPage() {
               </tbody>
             </table>
           </Panel>
-          {(canLegal || canMarket) && opened && (
-            <AssetDraftPanel
-              key={opened.ticker}
-              asset={opened}
-              revision={rows}
-              onSaved={async (next) => {
-                await load();
-                await show(next);
-                setNote(t("draft.saved"));
-              }}
-              onRemoved={async () => {
-                setOpen(null);
-                setHistory([]);
-                setCustody(null);
-                await load();
-                setNote(t("draft.removed"));
-              }}
-            />
+          {open && opened && (
+            <div className="mb-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium">
+                  {opened.ticker} · {opened.name}
+                </p>
+                <button
+                  type="button"
+                  className="text-sm text-brand"
+                  onClick={() => {
+                    setOpen(null);
+                    setHistory([]);
+                    setCustody(null);
+                    setDetailTab("overview");
+                  }}
+                >
+                  {t("assets.close")}
+                </button>
+              </div>
+              <TabBar tabs={tokenTabs} value={detailTab} onChange={setDetailTab} />
+              {detailTab === "overview" && (
+                <section>
+                  <p className="mb-3 text-sm text-text-dim">{t("assets.overviewHint")}</p>
+                  <Panel>
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-line">
+                          <th className={th}>{t("desk.overview")}</th>
+                          <th className={th}>{t("risk.current")}</th>
+                          <th className={th}>{t("params.effective")}</th>
+                          <th className={th} />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {tokenOverview
+                          .filter(
+                            (row) =>
+                              open !== "VND" || (row.id !== "sources" && row.id !== "addresses" && row.id !== "custody")
+                          )
+                          .map((row) => (
+                            <tr key={row.label} className="border-b border-line last:border-0">
+                              <td className={td}>{row.label}</td>
+                              <td className={`${td} num`}>{row.current}</td>
+                              <td className={`${td} num text-text-dim`}>{row.when}</td>
+                              <td className={td}>
+                                {row.id !== "overview" ? (
+                                  <button
+                                    type="button"
+                                    className="text-sm text-brand"
+                                    onClick={() => setDetailTab(row.id)}
+                                  >
+                                    {t("desk.open")}
+                                  </button>
+                                ) : null}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </Panel>
+                </section>
+              )}
+              {detailTab === "draft" && (canLegal || canMarket) && (
+                <AssetDraftPanel
+                  key={opened.ticker}
+                  asset={opened}
+                  revision={rows}
+                  onSaved={async (next) => {
+                    await load();
+                    await show(next, "draft");
+                    setNote(t("draft.saved"));
+                  }}
+                  onRemoved={async () => {
+                    setOpen(null);
+                    setHistory([]);
+                    setCustody(null);
+                    await load();
+                    setNote(t("draft.removed"));
+                  }}
+                />
+              )}
+            </div>
           )}
-          {open && (
+          {open && detailTab === "policy" && (
             <Panel className="mb-4 space-y-3 p-4">
               <p className="text-sm font-medium">
                 {t("assets.history")} · {open}
@@ -974,30 +1149,14 @@ export default function AssetsPage() {
               )}
             </Panel>
           )}
-          {open && open !== "VND" && custody && (
+          {open &&
+            open !== "VND" &&
+            !custody &&
+            (detailTab === "sources" || detailTab === "addresses" || detailTab === "custody") && (
+              <p className="mb-4 text-sm text-text-dim">{t("assets.empty")}</p>
+            )}
+          {open && open !== "VND" && custody && detailTab === "sources" && (
             <Panel className="mb-4 space-y-4 p-4">
-              <div>
-                <p className="text-sm font-medium">
-                  {t("custody.title")} · {open}
-                </p>
-                <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
-                {custody.network && (
-                  <p className="mt-1 text-xs text-text-dim">
-                    {t("assets.network")}: <span className="num">{custody.network}</span>
-                    {custody.network_id ? ` · ${custody.network_id}` : ""}
-                  </p>
-                )}
-                {custody.contract && (
-                  <p className="mt-1 text-xs text-text-dim">
-                    {t("assets.contract")}: <span className="num">{custody.contract}</span>
-                  </p>
-                )}
-                {custody.address_pattern && (
-                  <p className="mt-1 text-xs text-text-dim">
-                    {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
-                  </p>
-                )}
-              </div>
               <div>
                 <p className="text-sm font-medium">{t("custody.sources")}</p>
                 <table className="mt-2 w-full text-sm">
@@ -1056,6 +1215,10 @@ export default function AssetsPage() {
                   </div>
                 )}
               </div>
+            </Panel>
+          )}
+          {open && open !== "VND" && custody && detailTab === "addresses" && (
+            <Panel className="mb-4 space-y-4 p-4">
               <div>
                 <p className="text-sm font-medium">{t("custody.addresses")}</p>
                 <table className="mt-2 w-full text-sm">
@@ -1126,6 +1289,32 @@ export default function AssetsPage() {
                       onConfirm={(pending) => void addAddress(pending)}
                     />
                   </div>
+                )}
+              </div>
+            </Panel>
+          )}
+          {open && open !== "VND" && custody && detailTab === "custody" && (
+            <Panel className="mb-4 space-y-4 p-4">
+              <div>
+                <p className="text-sm font-medium">
+                  {t("custody.title")} · {open}
+                </p>
+                <p className="mt-1 text-sm text-text-dim">{t("custody.lead")}</p>
+                {custody.network && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.network")}: <span className="num">{custody.network}</span>
+                    {custody.network_id ? ` · ${custody.network_id}` : ""}
+                  </p>
+                )}
+                {custody.contract && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.contract")}: <span className="num">{custody.contract}</span>
+                  </p>
+                )}
+                {custody.address_pattern && (
+                  <p className="mt-1 text-xs text-text-dim">
+                    {t("assets.pattern")}: <span className="num">{custody.address_pattern}</span>
+                  </p>
                 )}
               </div>
               {custody.credits_enabled && custody.withdrawals_enabled ? (

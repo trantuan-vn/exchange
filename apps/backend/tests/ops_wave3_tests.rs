@@ -345,6 +345,12 @@ async fn create_market_goes_through_ops_and_detail_accepts_slash_id() {
     assert_eq!(status, 200, "{detail}");
     assert_eq!(detail["id"], "NEWC/VND");
     assert_eq!(detail["status"], "pending_notice");
+    assert!(
+        detail["param_history"].as_array().unwrap().len() >= 1,
+        "{detail}"
+    );
+    assert!(detail["circuit_history"].as_array().is_some(), "{detail}");
+    assert!(detail["risk_history"].as_array().is_some(), "{detail}");
 
     let (status, fees) = get(&world, &market, "/ops/fees").await;
     assert_eq!(status, 200, "{fees}");

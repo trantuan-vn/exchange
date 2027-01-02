@@ -24,7 +24,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { hasRole, loadStaff, logoutStaff, opsJson, type Staff } from "@/lib/ops";
-import { roleKey } from "@/lib/labels";
+import { roleLabel } from "@/lib/labels";
 import { useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
@@ -217,9 +217,8 @@ function NavLink({
 
 function RoleChip({ role }: { role: string }) {
   const { t } = useI18n();
-  const key = roleKey(role);
   return (
-    <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">{key ? t(key) : role}</span>
+    <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">{roleLabel(role, t)}</span>
   );
 }
 

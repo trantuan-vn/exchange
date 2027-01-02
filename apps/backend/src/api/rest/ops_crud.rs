@@ -265,6 +265,28 @@ pub async fn market_detail(
     .bind(&id)
     .fetch_optional(&state.db.postgres)
     .await?;
+    let param_history = sqlx::query(
+        "SELECT tick_size::text AS tick_size, lot_size::text AS lot_size, min_size::text AS min_size,
+                effective_at, actor_a, reason
+         FROM market_param_events WHERE market_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(&id)
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let circuit_history = sqlx::query(
+        "SELECT band_bps, window_seconds, effective_at, created_by
+         FROM circuit_breakers WHERE market_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(&id)
+    .fetch_all(&state.db.postgres)
+    .await?;
+    let risk_history = sqlx::query(
+        "SELECT max_slippage_bps, effective_at, created_by
+         FROM market_risk WHERE market_id = $1 ORDER BY effective_at DESC",
+    )
+    .bind(&id)
+    .fetch_all(&state.db.postgres)
+    .await?;
     let fee = sqlx::query(
         "SELECT maker_fee_bps, taker_fee_bps, vat_bps, effective_at FROM fee_schedules
          WHERE venue_id = $1 AND (market_id = $2 OR market_id IS NULL) AND effective_at <= NOW()
@@ -331,6 +353,25 @@ pub async fn market_detail(
             "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
         })),
         "listing_missing": missing,
+        "param_history": param_history.iter().map(|row| serde_json::json!({
+            "tick_size": row.get::<String, _>("tick_size"),
+            "lot_size": row.get::<String, _>("lot_size"),
+            "min_size": row.get::<String, _>("min_size"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            "actor_a": row.get::<Option<Uuid>, _>("actor_a"),
+            "reason": row.get::<Option<String>, _>("reason"),
+        })).collect::<Vec<_>>(),
+        "circuit_history": circuit_history.iter().map(|row| serde_json::json!({
+            "band_bps": row.get::<i32, _>("band_bps"),
+            "window_seconds": row.get::<i32, _>("window_seconds"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            "created_by": row.get::<Uuid, _>("created_by"),
+        })).collect::<Vec<_>>(),
+        "risk_history": risk_history.iter().map(|row| serde_json::json!({
+            "max_slippage_bps": row.get::<i32, _>("max_slippage_bps"),
+            "effective_at": row.get::<DateTime<Utc>, _>("effective_at"),
+            "created_by": row.get::<Uuid, _>("created_by"),
+        })).collect::<Vec<_>>(),
     })))
 }
 

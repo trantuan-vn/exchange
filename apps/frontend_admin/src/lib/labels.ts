@@ -61,6 +61,11 @@ export function roleKey(role: string): Key | null {
   return isKey(key) ? key : null;
 }
 
+export function roleLabel(role: string, t: (key: Key) => string): string {
+  const key = roleKey(role);
+  return key ? t(key) : role;
+}
+
 export function shortId(value: string): string {
   return value.length > 8 ? value.slice(0, 8) : value;
 }

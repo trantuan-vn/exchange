@@ -5,7 +5,7 @@ import { ReasonBox, Shell } from "@/components/Shell";
 import { ConfirmDestroy, Drawer, DualBlock, FilterBar, FilterField, Toast } from "@/components/desk";
 import { Badge, Button, EmptyRow, PageHeader, Panel, fieldClass, td, th } from "@/components/ui";
 import { confirmingSeat, dualBody, dualMessage, loadStaff, opsJson, reasonError, type DualPending } from "@/lib/ops";
-import { formatWhen, roleKey, shortId } from "@/lib/labels";
+import { formatWhen, roleLabel, shortId } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 
 type Row = {
@@ -39,7 +39,9 @@ export default function StaffPage() {
 
   async function load() {
     const { ok, body } = await opsJson<{ staff?: Row[] }>("/ops/staff");
-    setRows(ok ? (body.staff ?? []) : []);
+    const next = ok ? (body.staff ?? []) : [];
+    setRows(next);
+    return next;
   }
 
   useEffect(() => {
@@ -48,6 +50,8 @@ export default function StaffPage() {
 
   async function open(row: Row) {
     setDetail(row);
+    setConfirm("");
+    setDisablePending(null);
     const { ok, body } = await opsJson<{ events?: Event[] }>(`/ops/staff/${row.id}/roles`);
     setEvents(ok ? (body.events ?? []) : []);
     const dual = await opsJson<{ open?: DualPending[] }>("/ops/dual");
@@ -105,8 +109,11 @@ export default function StaffPage() {
       dualMessage(ok, status, body.code, t("action.recorded"), t("dual.wait"), t("kyc.self"), t("kyc.forbidden"))
     );
     if (ok) {
-      setDetail(null);
-      await load();
+      const next = await load();
+      const staffId = detail?.id ?? (typeof pending?.payload?.staff_id === "string" ? pending.payload.staff_id : null);
+      const row = next.find((item) => item.id === staffId);
+      if (row) await open(row);
+      else setDetail(null);
     }
   }
 
@@ -184,14 +191,11 @@ export default function StaffPage() {
                     <span className="text-text-dim">{t("staff.none")}</span>
                   ) : (
                     <span className="flex flex-wrap gap-1">
-                      {row.roles.map((item) => {
-                        const key = roleKey(item);
-                        return (
-                          <Badge key={item} tone="neutral">
-                            {key ? t(key) : item}
-                          </Badge>
-                        );
-                      })}
+                      {row.roles.map((item) => (
+                        <Badge key={item} tone="neutral">
+                          {roleLabel(item, t)}
+                        </Badge>
+                      ))}
                     </span>
                   )}
                 </td>
@@ -205,11 +209,47 @@ export default function StaffPage() {
       {detail && (
         <Drawer title={detail.display_name} onClose={() => setDetail(null)}>
           <p className="text-sm text-text-dim">{detail.signing_address}</p>
+          <h3 className="mt-4 text-sm font-medium">{t("staff.status")}</h3>
+          <p className="mt-2">
+            <Badge tone={detail.disabled_at ? "danger" : "ok"}>
+              {detail.disabled_at ? t("staff.disabled") : t("staff.active")}
+            </Badge>
+          </p>
+          {detail.disabled_at && (
+            <p className="mt-2 text-sm text-text-dim">
+              {t("staff.disabledAt")} {formatWhen(detail.disabled_at, locale)}
+            </p>
+          )}
+          {detail.is_system && <p className="mt-2 text-sm text-text-dim">{t("staff.statusSystem")}</p>}
+          {!detail.is_system && detail.id === staff?.staff_id && !detail.disabled_at && (
+            <p className="mt-2 text-sm text-text-dim">{t("staff.statusSelf")}</p>
+          )}
+          {!detail.is_system && !detail.disabled_at && detail.id !== staff?.staff_id && (
+            <div className="mt-3 space-y-3">
+              <ReasonBox value={reason} onChange={setReason} />
+              <DualBlock
+                role="legal"
+                kind="staff_disable"
+                target={detail.id}
+                showConfirm={false}
+                onPending={setDisablePending}
+              />
+              <ConfirmDestroy
+                expect={detail.display_name}
+                value={confirm}
+                onChange={setConfirm}
+                label={t("staff.disable")}
+                disabled={!staff?.may_approve}
+                onConfirm={() => void disable(disablePending)}
+              />
+            </div>
+          )}
           <h3 className="mt-4 text-sm font-medium">{t("staff.history")}</h3>
           <ul className="mt-2 space-y-1 text-sm">
             {events.map((event, index) => (
               <li key={index}>
-                {event.action} {event.role} {formatWhen(event.at, locale)} {shortId(event.actor_a)}
+                {event.action === "revoke" ? t("staff.revoke") : t("staff.grant")} {roleLabel(event.role, t)}{" "}
+                {formatWhen(event.at, locale)} {shortId(event.actor_a)}
               </li>
             ))}
           </ul>
@@ -218,7 +258,7 @@ export default function StaffPage() {
               <select className={fieldClass} value={role} onChange={(event) => setRole(event.target.value)}>
                 {ROLES.map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {roleLabel(item, t)}
                   </option>
                 ))}
               </select>
@@ -234,7 +274,9 @@ export default function StaffPage() {
                 onConfirm={(pending) => void grant(pending)}
                 confirmLabel={action === "grant" ? t("staff.grant") : t("staff.revoke")}
               />
-              <ReasonBox value={reason} onChange={setReason} />
+              {(detail.id === staff?.staff_id || detail.disabled_at) && (
+                <ReasonBox value={reason} onChange={setReason} />
+              )}
               <input
                 className={fieldClass}
                 value={account}
@@ -249,25 +291,6 @@ export default function StaffPage() {
                 onConfirm={(pending) => void subject(pending)}
                 confirmLabel={t("staff.subject")}
               />
-              {detail.id !== staff?.staff_id && (
-                <>
-                  <DualBlock
-                    role="legal"
-                    kind="staff_disable"
-                    target={detail.id}
-                    showConfirm={false}
-                    onPending={setDisablePending}
-                  />
-                  <ConfirmDestroy
-                    expect={detail.display_name}
-                    value={confirm}
-                    onChange={setConfirm}
-                    label={t("staff.disable")}
-                    disabled={!staff?.may_approve}
-                    onConfirm={() => void disable(disablePending)}
-                  />
-                </>
-              )}
             </div>
           )}
         </Drawer>

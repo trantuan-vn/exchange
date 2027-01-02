@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReasonBox } from "@/components/Shell";
 import { Button, fieldClass } from "@/components/ui";
 import { hasRole, loadStaff, opsJson, type DualPending } from "@/lib/ops";
-import { formatWhen, roleKey } from "@/lib/labels";
+import { formatWhen, roleKey, roleLabel } from "@/lib/labels";
 import { isKey, useI18n, type Key } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -58,10 +58,18 @@ export function DualPayload({ payload }: { payload?: Record<string, unknown> | n
       {rows.map(([key, value]) => {
         const labelKey = FIELD_LABEL[key] ?? (`dual.field.${key}` as Key);
         const label = FIELD_LABEL[key] ? t(FIELD_LABEL[key]) : isKey(labelKey) ? t(labelKey) : key;
+        const shown =
+          key === "role" && typeof value === "string"
+            ? roleLabel(value, t)
+            : key === "action" && value === "grant"
+              ? t("staff.grant")
+              : key === "action" && value === "revoke"
+                ? t("staff.revoke")
+                : payloadText(value, locale, t);
         return (
           <div key={key} className="flex justify-between gap-3">
             <dt className="text-text-dim">{label}</dt>
-            <dd className="num text-right">{payloadText(value, locale, t)}</dd>
+            <dd className="num text-right">{shown}</dd>
           </div>
         );
       })}

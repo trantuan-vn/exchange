@@ -122,25 +122,31 @@ function dualHref(row: DualPending) {
   if (kind === "account_risk") return `/accounts/${target}`;
   if (kind.startsWith("staff_")) return "/staff";
   if (kind === "market_create" || kind === "book_halt" || kind === "book_resume") return "/markets";
-  if (
-    kind === "market_status" ||
-    kind === "cancel_open" ||
-    kind === "go_live" ||
-    kind === "market_params" ||
-    kind === "market_edit" ||
-    kind === "market_remove"
-  ) {
-    return `/markets/${encodeURIComponent(target.split(":")[0] ?? target)}`;
+  if (kind === "market_status" || kind === "cancel_open" || kind === "go_live") {
+    return `/markets/${encodeURIComponent(target.split(":")[0] ?? target)}?tab=status`;
   }
-  if (
-    kind.startsWith("asset_") ||
-    kind === "chain_source" ||
-    kind === "operating_address" ||
-    kind === "venue_bank" ||
-    kind === "fiat_feed"
-  ) {
-    return "/assets";
+  if (kind === "market_params") {
+    return `/markets/${encodeURIComponent(target.split(":")[0] ?? target)}?tab=params`;
   }
+  if (kind === "market_edit" || kind === "market_remove") {
+    return `/markets/${encodeURIComponent(target.split(":")[0] ?? target)}?tab=draft`;
+  }
+  if (kind === "asset_create") return "/assets?tab=create";
+  if (kind === "venue_bank") return "/assets?tab=banks";
+  if (kind === "fiat_feed") return "/assets?tab=feed";
+  if (kind === "asset_edit" || kind === "asset_remove") {
+    return `/assets?token=${encodeURIComponent(target.split(":")[0] ?? target)}&tab=draft`;
+  }
+  if (kind === "asset_policy") {
+    return `/assets?token=${encodeURIComponent(target.split(":")[0] ?? target)}&tab=policy`;
+  }
+  if (kind === "chain_source") {
+    return `/assets?token=${encodeURIComponent(target.split(":")[0] ?? target)}&tab=sources`;
+  }
+  if (kind === "operating_address") {
+    return `/assets?token=${encodeURIComponent(target.split(":")[0] ?? target)}&tab=addresses`;
+  }
+  if (kind.startsWith("asset_")) return "/assets";
   if (kind === "disclosure" || kind === "procedure" || kind === "incident_drill") return "/publications";
   if (kind.startsWith("pilot_") || kind === "house_open" || kind === "filing") return "/pilot";
   if (kind === "venue_seal" || kind.startsWith("foreign_") || kind === "tax_policy" || kind === "liquidity_permit") {
